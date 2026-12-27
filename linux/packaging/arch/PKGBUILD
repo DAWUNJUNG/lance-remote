@@ -48,6 +48,8 @@ package() {
         "${pkgdir}/usr/bin/tailremote"
     install -Dm644 "${root}/linux/packaging/tailremote-host.service" \
         "${pkgdir}/usr/lib/systemd/user/tailremote-host.service"
+    install -Dm644 "${root}/linux/packaging/tailremote-x11.service" \
+        "${pkgdir}/usr/lib/systemd/user/tailremote-x11.service"
     install -Dm755 "${root}/linux/packaging/waybar-tailremote.sh" \
         "${pkgdir}/usr/share/tailremote/waybar-tailremote.sh"
     install -Dm644 "${root}/linux/packaging/tailremote.desktop" \
