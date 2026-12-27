@@ -1,7 +1,7 @@
 #include "tr_drop_target_internal.h"
-#include "tr_proc.h"
 #include "tr_capture.h"
 #include "tr_drop_target_x11.h"
+#include "util/tr_hypr.h"
 
 enum {
     TR_HYPR_TIMEOUT_MS = 1000,
@@ -9,19 +9,7 @@ enum {
 };
 
 static tr_jv_t *run_hyprctl_json(const char *subcmd) {
-    const char *argv[] = { "hyprctl", "-j", subcmd, NULL };
-    char *raw = NULL;
-    size_t raw_len = 0;
-    int exit_code = -1;
-    if (tr_proc_capture(argv, TR_HYPR_TIMEOUT_MS, TR_HYPR_MAX_JSON,
-                        false, &raw, &raw_len, &exit_code) != 0 ||
-        exit_code != 0 || !raw) {
-        free(raw);
-        return NULL;
-    }
-    tr_jv_t *root = tr_json_parse(raw, raw_len);
-    free(raw);
-    return root;
+    return tr_hypr_ctl_json(subcmd, TR_HYPR_TIMEOUT_MS, TR_HYPR_MAX_JSON);
 }
 
 /* ---------- Monitor & Client Parsing ---------- */
@@ -279,8 +267,10 @@ int tr_drop_target_resolve_tracked_window(const char *window_id,
                                           int orig_w, int orig_h,
                                           double *out_nx, double *out_ny,
                                           char *out_display, size_t out_display_cap) {
-    if (tr_capture_is_x11()) return tr_drop_target_x11_resolve(window_id, rel_x, rel_y,
-        orig_w, orig_h, out_nx, out_ny, out_display, out_display_cap);
+    if (tr_capture_is_x11()) {
+        return tr_drop_target_x11_resolve(window_id, rel_x, rel_y, orig_w, orig_h,
+                                          out_nx, out_ny, out_display, out_display_cap);
+    }
     if (!window_id || !window_id[0] || !out_nx || !out_ny ||
         orig_w <= 0 || orig_h <= 0 ||
         rel_x < 0 || rel_x >= orig_w || rel_y < 0 || rel_y >= orig_h) {

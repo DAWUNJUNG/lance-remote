@@ -1,10 +1,13 @@
 #include "tr_input.h"
-#include "tr_proc.h"
 #include "tr_input_x11.h"
+#include "tr_proc.h"
+#ifdef TAILREMOTE_HAS_X11
 #include "capture/tr_capture_x11_virtual.h"
+#endif
 
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -12,16 +15,71 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include <wayland-client.h>
 
 enum {
     TR_CLIP_TIMEOUT_MS   = 1500,
     TR_CLIP_MAX_BYTES    = 16 * 1024 * 1024, /* 16 MiB cap */
     TR_CLIP_TYPES_CAP    = 8192,
 };
+
+static const char wlr_manager[] = "zwlr_data_control_manager_v1";
+static const char ext_manager[] = "ext_data_control_manager_v1";
+
+struct clipboard_globals {
+    bool wlr, ext;
+};
+
+static void clipboard_global(void *data, struct wl_registry *registry, uint32_t name,
+                             const char *interface, uint32_t version) {
+    (void)registry; (void)name; (void)version;
+    struct clipboard_globals *globals = data;
+    if (!strcmp(interface, wlr_manager)) globals->wlr = true;
+    if (!strcmp(interface, ext_manager)) globals->ext = true;
+}
+
+static void clipboard_global_remove(void *data, struct wl_registry *registry, uint32_t name) {
+    (void)data; (void)registry; (void)name;
+}
+
+static bool paste_supports(struct clipboard_globals globals) {
+    char path[PATH_MAX];
+    if (!tr_proc_resolve_in_path("wl-paste", path, sizeof(path))) return false;
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    struct stat st;
+    void *image = MAP_FAILED;
+    if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0)
+        image = mmap(NULL, st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+    close(fd);
+    if (image == MAP_FAILED) return false;
+    bool match = (globals.wlr && memmem(image, st.st_size, wlr_manager, sizeof(wlr_manager)-1)) ||
+                 (globals.ext && memmem(image, st.st_size, ext_manager, sizeof(ext_manager)-1));
+    munmap(image, st.st_size);
+    return match;
+}
+
+bool tr_clipboard_can_poll(void) {
+    if (tr_input_use_x11()) return false;
+    static const struct wl_registry_listener listener = {
+        .global = clipboard_global, .global_remove = clipboard_global_remove,
+    };
+    struct wl_display *display = wl_display_connect(NULL);
+    if (!display) return false;
+    struct wl_registry *registry = wl_display_get_registry(display);
+    struct clipboard_globals globals = {0};
+    bool ok = registry && wl_registry_add_listener(registry, &listener, &globals) == 0 &&
+              wl_display_roundtrip(display) >= 0;
+    if (registry) wl_registry_destroy(registry);
+    wl_display_disconnect(display);
+    return ok && (globals.wlr || globals.ext) && paste_supports(globals);
+}
 
 static int64_t monotonic_ms(void) {
     struct timespec ts;
@@ -195,15 +253,14 @@ int tr_clipboard_read(char *mime_out, size_t mime_cap, uint8_t **data_out, size_
                          (strcmp(mime_copy, "UTF8_STRING") == 0);
     int rc = -1;
     if (x11) {
-        /* Request exactly the advertised atom; some owners provide MIME
-         * text targets without also providing the UTF8_STRING alias. */
         const bool plain_text = strcmp(mime_copy, "text/plain;charset=utf-8") == 0 ||
                                 strcmp(mime_copy, "text/plain") == 0 ||
                                 strcmp(mime_copy, "UTF8_STRING") == 0;
         const char *argv[] = { "xclip", "-selection", "clipboard", "-out", "-target", mime_copy, NULL };
         rc = run_capture_stdout(argv, TR_CLIP_TIMEOUT_MS, TR_CLIP_MAX_BYTES, data_out, len_out);
-        if (rc == 0 && plain_text)
+        if (rc == 0 && plain_text) {
             snprintf(mime_copy, sizeof(mime_copy), "%s", "text/plain;charset=utf-8");
+        }
     } else if (is_text) {
         const char *argv[] = { "wl-paste", "--no-newline", "--type", mime_copy, NULL };
         rc = run_capture_stdout(argv, TR_CLIP_TIMEOUT_MS, TR_CLIP_MAX_BYTES, data_out, len_out);
@@ -246,7 +303,6 @@ int tr_clipboard_write(const char *mime, const uint8_t *data, size_t len) {
     }
 
     const bool x11 = tr_input_use_x11();
-    /* xclip defaults to background ownership after reading stdin, just like wl-copy. */
     const bool plain_text = strcmp(mime_buf, "text/plain;charset=utf-8") == 0 ||
                             strcmp(mime_buf, "text/plain") == 0;
     const char *target = x11 && plain_text ? "UTF8_STRING" : mime_buf;
@@ -360,10 +416,9 @@ int tr_clipboard_write(const char *mime, const uint8_t *data, size_t len) {
     return (exit_code == 0) ? 0 : -1;
 }
 
-/* The pin is held until all subprocess I/O finishes, so deletion or resize
- * cannot remove the server or its Xauthority midway through an operation. */
+#ifdef TAILREMOTE_HAS_X11
 static Display *clipboard_scope_begin(const char *id, char *display, size_t display_cap,
-                                       char *authority, size_t authority_cap) {
+                                      char *authority, size_t authority_cap) {
     Display *connection = tr_x11_open_display(id);
     char name[32], file[160];
     if (!connection) return NULL;
@@ -375,9 +430,11 @@ static Display *clipboard_scope_begin(const char *id, char *display, size_t disp
     snprintf(authority, authority_cap, "XAUTHORITY=%s", file);
     return connection;
 }
+#endif
 
 int tr_clipboard_read_for_display(const char *id, char *mime, size_t mime_cap,
                                   uint8_t **data, size_t *length) {
+#ifdef TAILREMOTE_HAS_X11
     if (!tr_input_use_x11() || !tr_x11_virtual_id(id))
         return tr_clipboard_read(mime, mime_cap, data, length);
     if (data) *data = NULL;
@@ -393,9 +450,14 @@ int tr_clipboard_read_for_display(const char *id, char *mime, size_t mime_cap,
     clipboard_authority_env = previous_authority;
     tr_x11_close_display(pin);
     return rc;
+#else
+    (void)id;
+    return tr_clipboard_read(mime, mime_cap, data, length);
+#endif
 }
 
 int tr_clipboard_write_for_display(const char *id, const char *mime, const uint8_t *data, size_t length) {
+#ifdef TAILREMOTE_HAS_X11
     if (!tr_input_use_x11() || !tr_x11_virtual_id(id))
         return tr_clipboard_write(mime, data, length);
     char display[64], authority[192];
@@ -409,4 +471,8 @@ int tr_clipboard_write_for_display(const char *id, const char *mime, const uint8
     clipboard_authority_env = previous_authority;
     tr_x11_close_display(pin);
     return rc;
+#else
+    (void)id;
+    return tr_clipboard_write(mime, data, length);
+#endif
 }

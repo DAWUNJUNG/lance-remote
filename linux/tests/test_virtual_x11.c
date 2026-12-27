@@ -19,7 +19,9 @@ static atomic_int frames;
 static char threaded_id[64];
 static void *create_from_request_thread(void *unused) {
     (void)unused;
-    assert(tr_capture_ensure_headless(800, 600, 30, 1, threaded_id, sizeof(threaded_id)) == 0);
+    bool created = false;
+    assert(tr_capture_ensure_headless(800, 600, 30, 1, threaded_id, sizeof(threaded_id), &created) == 0);
+    assert(created);
     return NULL;
 }
 static void frame(const tr_frame_t *f, void *unused) {
@@ -66,9 +68,9 @@ int main(int argc, char **argv) {
     int main_x = x, main_y = y;
     assert(tr_capture_x11_virtual_available());
     char id[64], resized[64], same[64];
-    assert(tr_capture_ensure_headless(0, 600, 30, 1, id, sizeof(id)) == -1);
-    assert(tr_capture_ensure_headless(800, 600, 30, NAN, id, sizeof(id)) == -1);
-    assert(tr_capture_ensure_headless(800, 600, 30, 1, id, 1) == -1);
+    assert(tr_capture_ensure_headless(0, 600, 30, 1, id, sizeof(id), NULL) == -1);
+    assert(tr_capture_ensure_headless(800, 600, 30, NAN, id, sizeof(id), NULL) == -1);
+    assert(tr_capture_ensure_headless(800, 600, 30, 1, id, 1, NULL) == -1);
     pthread_t request_thread;
     assert(pthread_create(&request_thread, NULL, create_from_request_thread, NULL) == 0);
     assert(pthread_join(request_thread, NULL) == 0);
@@ -80,8 +82,9 @@ int main(int argc, char **argv) {
     XSync(after_request, False);
     tr_x11_close_display(after_request);
     assert(tr_x11_virtual_id(id));
-    assert(tr_capture_ensure_headless(800, 600, 30, 1, same, sizeof(same)) == 0);
-    assert(strcmp(id, same) == 0);
+    bool recreated = true;
+    assert(tr_capture_ensure_headless(800, 600, 30, 1, same, sizeof(same), &recreated) == 0);
+    assert(!recreated && strcmp(id, same) == 0);
 
     tr_display_t displays[16];
     int n = tr_capture_list_displays(displays, 16), found = 0;
@@ -159,7 +162,7 @@ int main(int argc, char **argv) {
     int status;
     assert(waitpid(unauthorized, &status, 0) == unauthorized && WIFEXITED(status) && WEXITSTATUS(status) == 0);
 
-    tr_capture_t *capture = tr_capture_create(id, 15, frame, NULL, NULL);
+    tr_capture_t *capture = tr_capture_create(id, 15, frame, NULL);
     assert(capture && tr_capture_start(capture) == 0);
     tr_input_x11_t *input = tr_input_x11_create(id);
     assert(input);
@@ -173,7 +176,7 @@ int main(int argc, char **argv) {
     assert(atomic_load(&frames) >= 3);
     /* Live clients must survive an accidental delete/resize request. */
     assert(tr_capture_remove_headless(id) == -1);
-    assert(tr_capture_ensure_headless(1024, 768, 30, 1, resized, sizeof(resized)) == -1);
+    assert(tr_capture_ensure_headless(1024, 768, 30, 1, resized, sizeof(resized), NULL) == -1);
     tr_input_x11_set_output(input, displays[0].id);
     tr_input_x11_set_output(input, "tailremote-xvfb-unowned");
     tr_input_x11_move(input, 0, 0);
@@ -187,7 +190,7 @@ int main(int argc, char **argv) {
     tr_x11_close_display(d);
     check_main_unchanged(main, w, h, main_x, main_y);
 
-    assert(tr_capture_ensure_headless(1024, 768, 30, 1, resized, sizeof(resized)) == 0);
+    assert(tr_capture_ensure_headless(1024, 768, 30, 1, resized, sizeof(resized), NULL) == 0);
     assert(strcmp(id, resized) != 0);
     assert(access(auth_file, F_OK) != 0 && access(directory, F_OK) != 0);
     assert(tr_x11_open_display(id) == NULL);
@@ -206,7 +209,7 @@ int main(int argc, char **argv) {
     if (!exiting) {
         close(pipefd[0]);
         char child_id[64];
-        assert(tr_capture_ensure_headless(800, 600, 30, 1, child_id, sizeof(child_id)) == 0);
+        assert(tr_capture_ensure_headless(800, 600, 30, 1, child_id, sizeof(child_id), NULL) == 0);
         Display *owned = tr_x11_open_display(child_id);
         assert(owned);
         int display_number = atoi(DisplayString(owned) + 1);

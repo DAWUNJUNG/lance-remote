@@ -23,6 +23,7 @@ struct tr_input_x11 {
     bool keys[256];
     unsigned buttons;
     double wheel_x, wheel_y;
+    bool magnify_synth_ctrl;
     bool idle_inhibit_supported;
     bool idle_inhibited;
 };
@@ -127,6 +128,10 @@ static void key_locked(tr_input_x11_t *in, unsigned key, bool down) {
 
 static void release_locked(tr_input_x11_t *in) {
     if (!in->display) return;
+    if (in->magnify_synth_ctrl) {
+        key_locked(in, 29 + 8, false);
+        in->magnify_synth_ctrl = false;
+    }
     for (unsigned key = 8; key < 256; ++key)
         if (in->keys[key]) key_locked(in, key, false);
     for (unsigned button = 1; button <= 9; ++button)
@@ -138,12 +143,14 @@ static void release_locked(tr_input_x11_t *in) {
 }
 
 void tr_input_x11_release_all(tr_input_x11_t *in) {
+    if (!in) return;
     pthread_mutex_lock(&in->lock);
     release_locked(in);
     pthread_mutex_unlock(&in->lock);
 }
 
 void tr_input_x11_set_output(tr_input_x11_t *in, const char *output) {
+    if (!in) return;
     const char *target = output ? output : "";
     pthread_mutex_lock(&in->lock);
     if (strcmp(in->output, target) != 0) {
@@ -179,6 +186,7 @@ void tr_input_x11_set_output(tr_input_x11_t *in, const char *output) {
 }
 
 void tr_input_x11_set_idle_inhibit(tr_input_x11_t *in, bool active) {
+    if (!in) return;
     pthread_mutex_lock(&in->lock);
     if (in->display && in->idle_inhibit_supported && in->idle_inhibited != active) {
         XScreenSaverSuspend(in->display, active ? True : False);
@@ -189,6 +197,7 @@ void tr_input_x11_set_idle_inhibit(tr_input_x11_t *in, bool active) {
 }
 
 void tr_input_x11_destroy(tr_input_x11_t *in) {
+    if (!in) return;
     tr_input_x11_release_all(in);
     tr_input_x11_set_idle_inhibit(in, false);
     tr_x11_close_display(in->display);
@@ -197,6 +206,7 @@ void tr_input_x11_destroy(tr_input_x11_t *in) {
 }
 
 void tr_input_x11_move(tr_input_x11_t *in, double x, double y) {
+    if (!in) return;
     if (!isfinite(x)) x = 0;
     if (!isfinite(y)) y = 0;
     x = fmin(1, fmax(0, x));
@@ -219,7 +229,7 @@ void tr_input_x11_move(tr_input_x11_t *in, double x, double y) {
 
 void tr_input_x11_button(tr_input_x11_t *in, uint32_t button, bool down) {
     static const unsigned map[] = {1, 2, 3, 8, 9};
-    if (button >= sizeof(map) / sizeof(map[0])) return;
+    if (!in || button >= sizeof(map) / sizeof(map[0])) return;
     pthread_mutex_lock(&in->lock);
     if (!in->display) { pthread_mutex_unlock(&in->lock); return; }
     unsigned b = map[button];
@@ -244,6 +254,7 @@ static void wheel_locked(tr_input_x11_t *in, double *acc, double delta,
 }
 
 void tr_input_x11_wheel(tr_input_x11_t *in, double dx, double dy) {
+    if (!in) return;
     pthread_mutex_lock(&in->lock);
     if (!in->display) { pthread_mutex_unlock(&in->lock); return; }
     wheel_locked(in, &in->wheel_y, dy, 4, 5);
@@ -252,9 +263,49 @@ void tr_input_x11_wheel(tr_input_x11_t *in, double dx, double dy) {
     pthread_mutex_unlock(&in->lock);
 }
 
+void tr_input_x11_magnify(tr_input_x11_t *in, tr_magnify_phase_t phase,
+                          bool has_pos, double x, double y, double amount) {
+    if (!in) return;
+    pthread_mutex_lock(&in->lock);
+    Display *d = in->display;
+    if (!d) { pthread_mutex_unlock(&in->lock); return; }
+    if (phase == TR_MAGNIFY_END) {
+        if (in->magnify_synth_ctrl) {
+            key_locked(in, 29 + 8, false);
+            in->magnify_synth_ctrl = false;
+            XFlush(d);
+        }
+        pthread_mutex_unlock(&in->lock);
+        return;
+    }
+    if (has_pos && isfinite(x) && isfinite(y)) {
+        x = fmin(1, fmax(0, x));
+        y = fmin(1, fmax(0, y));
+        uint64_t now = input_monotonic_ms();
+        if (!in->geometry_valid || now - in->geometry_checked_ms >= 1000ULL)
+            refresh_geometry_locked(in);
+        if (in->geometry_valid) {
+            XTestFakeMotionEvent(d, in->screen,
+                                 in->origin_x + (int)lround(x * (in->geometry_width - 1)),
+                                 in->origin_y + (int)lround(y * (in->geometry_height - 1)),
+                                 CurrentTime);
+        }
+    }
+    if (!in->magnify_synth_ctrl && !in->keys[29 + 8] && !in->keys[97 + 8]) {
+        key_locked(in, 29 + 8, true);
+        in->magnify_synth_ctrl = true;
+    }
+    if (isfinite(amount) && amount != 0.0) {
+        amount = fmin(4.0, fmax(-4.0, amount));
+        wheel_locked(in, &in->wheel_y, -amount * 100.0, 4, 5);
+    }
+    XFlush(d);
+    pthread_mutex_unlock(&in->lock);
+}
+
 void tr_input_x11_key(tr_input_x11_t *in, uint32_t evdev, bool down, uint8_t mods) {
     /* Xorg's evdev keyboard uses the Linux physical keycode plus eight. */
-    if (!evdev || evdev > 247) return;
+    if (!in || !evdev || evdev > 247) return;
     static const unsigned left[] = {42, 29, 56, 125};
     static const unsigned right[] = {54, 97, 100, 126};
     bool modifier = false;

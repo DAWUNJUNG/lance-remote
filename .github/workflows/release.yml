@@ -125,7 +125,22 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
           HOMEBREW_NO_INSTALL_CLEANUP: '1'
-        run: brew install esbuild xz
+        run: |
+          brew install xz
+          python3 -m venv "$RUNNER_TEMP/packaging-python"
+          "$RUNNER_TEMP/packaging-python/bin/pip" install zopfli==0.2.3.post1
+          echo "$RUNNER_TEMP/packaging-python/bin" >> "$GITHUB_PATH"
+          ESBUILD_DIR="$RUNNER_TEMP/esbuild"
+          npm install --prefix "$ESBUILD_DIR" --no-save --ignore-scripts "esbuild@${ESBUILD_VERSION}" terser@5.44.1
+          ESBUILD_BIN="$ESBUILD_DIR/node_modules/@esbuild/darwin-arm64/bin/esbuild"
+          if [[ ! -x "$ESBUILD_BIN" ]]; then
+            ESBUILD_BIN="$ESBUILD_DIR/node_modules/.bin/esbuild"
+          fi
+          [[ -x "$ESBUILD_BIN" ]] || { echo "::error::Pinned esbuild binary not found in $ESBUILD_DIR"; exit 1; }
+          ACTUAL_VER="$("$ESBUILD_BIN" --version)"
+          [[ "$ACTUAL_VER" == "$ESBUILD_VERSION" ]] || { echo "::error::Expected esbuild ${ESBUILD_VERSION}, got ${ACTUAL_VER}"; exit 1; }
+          echo "ESBUILD_PATH=$ESBUILD_BIN" >> "$GITHUB_ENV"
+          echo "TERSER_PATH=$ESBUILD_DIR/node_modules/.bin/terser" >> "$GITHUB_ENV"
 
       - name: macOS Release GUI smoke & deterministic UI fuzzer
         run: |
@@ -162,6 +177,9 @@ jobs:
           wait "$PID" 2>/dev/null || true
           trap - EXIT
           echo "macOS Release smoke gate passed (ObjC metadata + headless launch)."
+
+      - name: Verify macOS package compression round trips
+        run: python3 tests/macos/test_package_compression.py -v
 
       - name: macOS size ledger
         run: |
@@ -207,7 +225,7 @@ jobs:
       - name: Install esbuild for AST web minification
         shell: pwsh
         run: |
-          npm install -g esbuild@0.28.2
+          npm install -g --ignore-scripts "esbuild@$env:ESBUILD_VERSION" terser@5.44.1
           $npmRoot = (npm root -g).Trim()
           foreach ($cand in @(
             (Join-Path $npmRoot 'esbuild\node_modules\@esbuild\win32-x64\esbuild.exe'),
@@ -229,7 +247,7 @@ jobs:
         shell: pwsh
         run: |
           $exe = Join-Path $env:LOCALAPPDATA 'TailRemoteBuild\build-x64\Release\TailRemote.exe'
-          ./tests/gui/windows_ui_smoke.ps1 -ExePath $exe
+          ./tests/gui/windows_panel_render.ps1 -ExePath $exe -CaptureDirectory (Join-Path $env:RUNNER_TEMP 'panel-render')
 
       - name: Windows size ledger
         shell: pwsh
@@ -304,8 +322,18 @@ jobs:
       - name: Install Arch build dependencies
         run: |
           pacman -Syu --noconfirm --needed \
-            cmake ninja pkgconf wayland wayland-protocols libpipewire wl-clipboard \
-            curl openssl bzip2 tar zstd python esbuild nodejs libx11 libxext libxfixes libxrandr libxtst libxss xclip
+            cmake ninja pkgconf libdrm wayland wayland-protocols libpipewire libei wl-clipboard \
+            curl openssl bzip2 tar zstd python nodejs npm x264 \
+            libx11 libxext libxfixes libxrandr libxtst libxss xclip
+          npm install --prefix /opt/tailremote-esbuild --no-save --ignore-scripts "esbuild@${ESBUILD_VERSION}" terser@5.44.1
+          ESBUILD_BIN="/opt/tailremote-esbuild/node_modules/@esbuild/linux-x64/bin/esbuild"
+          [[ -x "$ESBUILD_BIN" ]] || { echo "::error::Pinned esbuild binary not found at $ESBUILD_BIN"; exit 1; }
+          ACTUAL_VER="$("$ESBUILD_BIN" --version)"
+          [[ "$ACTUAL_VER" == "$ESBUILD_VERSION" ]] || { echo "::error::Expected esbuild ${ESBUILD_VERSION}, got ${ACTUAL_VER}"; exit 1; }
+          ESBUILD_DIR=/opt/tailremote-esbuild
+          chmod -R a+rX /opt/tailremote-esbuild
+          echo "ESBUILD_PATH=$ESBUILD_BIN" >> "$GITHUB_ENV"
+          echo "TERSER_PATH=$ESBUILD_DIR/node_modules/.bin/terser" >> "$GITHUB_ENV"
 
       - name: Build Arch package
         env:
@@ -328,6 +356,78 @@ jobs:
         with:
           name: linux-arch-x86_64
           path: dist/tailremotex11-*.pkg.tar.zst
+          if-no-files-found: error
+
+  build-linux-deb:
+    if: needs.meta.outputs.signing_policy == 'release-signing'
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            esbuild_pkg: linux-x64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            esbuild_pkg: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install Debian/Ubuntu build dependencies and pinned esbuild
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build pkg-config \
+            libwayland-dev libdrm-dev wayland-protocols libpipewire-0.3-dev \
+            libx11-dev libxext-dev libxfixes-dev libxrandr-dev libxtst-dev libxss-dev \
+            libssl-dev libpam0g-dev libsystemd-dev libei-dev libx264-dev libopenh264-7 \
+            libxkbcommon0 xclip xvfb xauth xfwm4 xterm dbus-x11 thunar python3 dpkg-dev binutils
+          ESBUILD_DIR="$RUNNER_TEMP/esbuild"
+          npm install --prefix "$ESBUILD_DIR" --no-save --ignore-scripts "esbuild@${ESBUILD_VERSION}" terser@5.44.1
+          ESBUILD_BIN="$ESBUILD_DIR/node_modules/@esbuild/${{ matrix.esbuild_pkg }}/bin/esbuild"
+          if [[ ! -x "$ESBUILD_BIN" ]]; then
+            ESBUILD_BIN="$ESBUILD_DIR/node_modules/.bin/esbuild"
+          fi
+          [[ -x "$ESBUILD_BIN" ]] || { echo "::error::Pinned esbuild binary not found in $ESBUILD_DIR"; exit 1; }
+          ACTUAL_VER="$("$ESBUILD_BIN" --version)"
+          [[ "$ACTUAL_VER" == "$ESBUILD_VERSION" ]] || { echo "::error::Expected esbuild ${ESBUILD_VERSION}, got ${ACTUAL_VER}"; exit 1; }
+          echo "ESBUILD_PATH=$ESBUILD_BIN" >> "$GITHUB_ENV"
+          echo "TERSER_PATH=$ESBUILD_DIR/node_modules/.bin/terser" >> "$GITHUB_ENV"
+
+      - name: Build and test Linux host
+        run: |
+          cmake -S linux -B build-linux -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DTAILREMOTE_VERSION="${{ needs.meta.outputs.version }}"
+          cmake --build build-linux --parallel
+          ctest --test-dir build-linux --output-on-failure
+
+      - name: Build Debian package
+        run: |
+          ./linux/packaging/deb/build-deb.sh \
+            --binary build-linux/tailremote \
+            --version "${{ needs.meta.outputs.version }}" \
+            --arch "${{ matrix.arch }}" \
+            --out-dir dist
+          ls -lh dist/
+
+      - name: Linux .deb size ledger
+        run: |
+          DEB="dist/tailremotex11_${{ needs.meta.outputs.version }}_${{ matrix.arch }}.deb"
+          DEB_BYTES=$(stat -c%s "$DEB")
+          {
+            echo "### Linux .deb Size Ledger (${{ matrix.arch }})"
+            echo "| Segment | Bytes | KB |"
+            echo "| --- | ---: | ---: |"
+            awk -v d="$DEB_BYTES" 'BEGIN { printf "| Package (`.deb`) | %d | %.1f |\n", d, d/1000 }'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-deb-${{ matrix.arch }}
+          path: dist/tailremotex11_*.deb
           if-no-files-found: error
 
   publish:

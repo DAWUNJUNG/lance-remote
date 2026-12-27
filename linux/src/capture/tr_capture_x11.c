@@ -218,7 +218,8 @@ static uint8_t component(unsigned long pixel, unsigned long mask) {
     return (uint8_t)(((pixel & mask) * 255ul) / mask);
 }
 
-static void composite_cursor(x11_capture_t *x, int width, int height) {
+static void composite_cursor(x11_capture_t *x, uint8_t *pixels, size_t stride,
+                             int width, int height) {
     if (!x->fixes) return;
     XFixesCursorImage *cursor = XFixesGetCursorImage(x->display);
     if (!cursor) return;
@@ -232,7 +233,7 @@ static void composite_cursor(x11_capture_t *x, int width, int height) {
             if (dx < 0 || dx >= width) continue;
             unsigned long p = cursor->pixels[(size_t)y * cursor->width + col];
             unsigned int a = (p >> 24) & 255;
-            uint8_t *dst = x->pixels + ((size_t)dy * width + dx) * 4;
+            uint8_t *dst = pixels + (size_t)dy * stride + (size_t)dx * 4;
             /* XFixes returns premultiplied ARGB in native unsigned longs. */
             for (int c = 0; c < 3; ++c) {
                 unsigned int v = ((p >> (c * 8)) & 255) + (dst[c] * (255 - a) + 127) / 255;
@@ -247,92 +248,94 @@ static bool capture_frame(tr_capture_t *cap, x11_capture_t *x) {
     XWindowAttributes a;
     XImage *image = NULL;
     int left = x->output.x, top = x->output.y;
-    /* SHM setup takes a process-global X error-handler lock. Do it before
-     * grabbing the server so concurrent capture sessions cannot deadlock. */
-    if (XGetWindowAttributes(x->display, x->root, &a) && left >= 0 && top >= 0) {
-        int w = x->output.width < a.width - left ? x->output.width : a.width - left;
-        int h = x->output.height < a.height - top ? x->output.height : a.height - top;
-        if (w > 0 && h > 0) (void)prepare_shm(x, w, h);
-    }
     /* Do not grab the X server on the per-frame path: that freezes input,
      * clipboard watchers and unrelated clients at 60-240 Hz. Catch RandR
      * races with the per-display error trap and retry on the next frame. */
+    if (!XGetWindowAttributes(x->display, x->root, &a)) return false;
+    if (left < 0 || top < 0) return true;
+    int width = x->output.width < a.width - left ? x->output.width : a.width - left;
+    int height = x->output.height < a.height - top ? x->output.height : a.height - top;
+    if (width <= 0 || height <= 0 || a.visual->class != TrueColor) return true;
+    if (x->try_shm && (!x->shm_attached || !x->shm_image ||
+                       x->shm_image->width != width || x->shm_image->height != height)) {
+        (void)prepare_shm(x, width, height);
+    }
     if (!tr_x11_error_trap_begin(x->display)) return true;
-    bool attrs_ok = false;
-    int width = 0, height = 0;
-    if (XGetWindowAttributes(x->display, x->root, &a) && left >= 0 && top >= 0) {
-        attrs_ok = true;
-        width = x->output.width < a.width - left ? x->output.width : a.width - left;
-        height = x->output.height < a.height - top ? x->output.height : a.height - top;
-        if (width > 0 && height > 0 && a.visual->class == TrueColor) {
-            if (x->shm_attached && x->shm_image &&
-                x->shm_image->width == width && x->shm_image->height == height &&
-                XShmGetImage(x->display, x->root, x->shm_image, left, top, AllPlanes)) {
-                image = x->shm_image;
-            }
-            if (!image)
-                image = XGetImage(x->display, x->root, left, top, (unsigned)width,
-                                  (unsigned)height, AllPlanes, ZPixmap);
-        }
+    if (x->shm_attached && x->shm_image &&
+        x->shm_image->width == width && x->shm_image->height == height &&
+        XShmGetImage(x->display, x->root, x->shm_image, left, top, AllPlanes)) {
+        image = x->shm_image;
     }
+    if (!image)
+        image = XGetImage(x->display, x->root, left, top, (unsigned)width,
+                          (unsigned)height, AllPlanes, ZPixmap);
     bool no_errors = tr_x11_error_trap_end(x->display);
-    if (!attrs_ok) {
-        if (image && image != x->shm_image) XDestroyImage(image);
-        return false;
-    }
     if (!no_errors) {
         if (image && image != x->shm_image) XDestroyImage(image);
         if (x->shm_attached || x->shm_image) release_shm(x);
         return true;
     }
     if (!image) return true;
-    size_t size = (size_t)width * height * 4;
-    if (size > x->pixels_size) {
-        uint8_t *pixels = realloc(x->pixels, size);
-        if (!pixels) {
-            if (image != x->shm_image) XDestroyImage(image);
-            return false;
-        }
-        x->pixels = pixels;
-        x->pixels_size = size;
-    }
+
+    uint8_t *frame_pixels = NULL;
+    size_t frame_stride = 0;
+    size_t frame_size = 0;
     if (image->bits_per_pixel == 32 && image->byte_order == LSBFirst &&
-        image->red_mask == 0xff0000 && image->green_mask == 0xff00 && image->blue_mask == 0xff) {
-        for (int y = 0; y < height; ++y)
-            memcpy(x->pixels + (size_t)y * width * 4,
-                   image->data + (size_t)y * image->bytes_per_line, (size_t)width * 4);
+        image->red_mask == 0xff0000 && image->green_mask == 0xff00 && image->blue_mask == 0xff &&
+        image->bytes_per_line >= width * 4) {
+        /* Zero-copy fast path: emit XImage/MIT-SHM buffer directly. */
+        frame_pixels = (uint8_t *)image->data;
+        frame_stride = (size_t)image->bytes_per_line;
+        frame_size = frame_stride * (size_t)height;
     } else {
+        size_t size = (size_t)width * (size_t)height * 4;
+        if (size > x->pixels_size) {
+            uint8_t *pixels = realloc(x->pixels, size);
+            if (!pixels) {
+                if (image != x->shm_image) XDestroyImage(image);
+                return false;
+            }
+            x->pixels = pixels;
+            x->pixels_size = size;
+        }
         for (int y = 0; y < height; ++y) {
             for (int col = 0; col < width; ++col) {
                 unsigned long p = XGetPixel(image, col, y);
-                uint8_t *dst = x->pixels + ((size_t)y * width + col) * 4;
+                uint8_t *dst = x->pixels + ((size_t)y * (size_t)width + (size_t)col) * 4;
                 dst[0] = component(p, image->blue_mask);
                 dst[1] = component(p, image->green_mask);
                 dst[2] = component(p, image->red_mask);
                 dst[3] = 255;
             }
         }
+        frame_pixels = x->pixels;
+        frame_stride = (size_t)width * 4;
+        frame_size = size;
     }
-    if (image != x->shm_image) XDestroyImage(image);
-    if (atomic_load(&cap->show_cursor)) composite_cursor(x, width, height);
+    if (atomic_load(&cap->show_cursor)) {
+        composite_cursor(x, frame_pixels, frame_stride, width, height);
+    }
     tr_frame_t frame = {
+        .source_cap = cap,
         .width = (uint32_t)width, .height = (uint32_t)height,
-        .stride = (uint32_t)width * 4, .drm_format = 0x34325258u,
-        .dmabuf_fd = -1, .shm_data = x->pixels, .shm_size = size,
+        .stride = (uint32_t)frame_stride, .drm_format = TR_DRM_FORMAT_XRGB8888,
+        .dmabuf_fd = -1, .shm_data = frame_pixels, .shm_size = frame_size,
         .pts_us = now_us(), .is_settle = atomic_exchange(&cap->settle_req, false),
     };
     cap->on_frame(&frame, cap->userdata);
+    if (image != x->shm_image) XDestroyImage(image);
     return true;
 }
 
 void *tr_capture_x11_thread(void *arg) {
     tr_capture_t *cap = arg;
     x11_capture_t *x = cap->x11;
-    int fps = cap->target_fps > 0 ? cap->target_fps : 60;
-    if (fps > 240) fps = 240;
-    int64_t interval = 1000000 / fps;
     int64_t next = now_us(), next_outputs = next + 1000000;
     while (!atomic_load(&cap->stop_req)) {
+        int fps = atomic_load(&cap->target_fps);
+        if (fps <= 0) fps = 60;
+        if (fps > 240) fps = 240;
+        int64_t interval = 1000000 / fps;
         int64_t now = now_us();
         if (now >= next_outputs) {
             if (!select_output(cap, x)) break;

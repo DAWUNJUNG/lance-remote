@@ -137,7 +137,7 @@ int main(int argc, char **argv) {
     XDestroyWindow(d, target); XCloseDisplay(d);
     if (tr_capture_x11_virtual_available()) {
         char id[64];
-        assert(tr_capture_ensure_headless(640, 480, 30, 1, id, sizeof(id)) == 0);
+        assert(tr_capture_ensure_headless(640, 480, 30, 1, id, sizeof(id), NULL) == 0);
         d = tr_x11_open_display(id);
         assert(d);
         XSetWindowAttributes attrs = {.override_redirect = True};

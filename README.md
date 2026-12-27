@@ -16,10 +16,9 @@ This is a focused Linux/X11 fork, not a replacement for upstream. macOS, Windows
 
 **Do not assume parity with the newest upstream release.** At this revision:
 
-- The Git merge base with upstream is **`f35f252` (`v2.4.0`)**.
-- Upstream **`v2.5.0` exists but is not merged yet**. Changes added after the merged baseline — including newer Linux CLI commands such as `start`, `stop`, `direct`, `update`, and `wake`, and other upstream Wayland/Linux changes — are not all present here.
-- The Linux tree is not “latest upstream plus one patch”. It retains X11-capable earlier host code and selectively integrates fixes. Some upstream Linux refactors and capabilities are intentionally absent or still pending.
-- macOS, Windows and shared transport code remain at the merged baseline until upstream synchronization.
+- The Git merge base with upstream is **`aeb64bb` (`v2.5.1`)**.
+- All upstream Linux features (Wayland/Hyprland/Sway/Portal/PipeWire capture & input, HDR10, stylus uinput, software x264/OpenH264 fallback, mDNS Direct Network discovery, CLI subcommands `start`/`stop`/`direct`/`update`/`wake`, PAM remote unlock, and Wayland Hub panel) are retained alongside our X11/Xorg/XRDP backend.
+- macOS, Windows, Web viewer, and TailRTC are synchronized with upstream `v2.5.1`.
 - The X11-specific source in this fork does not add telemetry or new network endpoints.
 
 The weekly sync workflow merges upstream only when the merge and checks complete without conflicts. A conflict stops the sync with the repository unchanged for review. Use the commands in [Inspect and verify this fork](#inspect-and-verify-this-fork) to see the live difference rather than relying only on this status snapshot.
@@ -28,17 +27,16 @@ The weekly sync workflow merges upstream only when the merge and checks complete
 
 | Area | Upstream TailRemote | TailRemoteX11 fork |
 | :--- | :--- | :--- |
-| Linux display server | Wayland: Hyprland/Omarchy, wlroots/Sway, and portal-based GNOME/KDE support | Adds existing **X11/Xorg and XRDP** desktops; keeps the Wayland backend |
-| X11 screen capture | Not provided | RandR monitor discovery with root-window fallback; **MIT-SHM** capture with **XGetImage** fallback; XFixes cursor composition |
-| X11 input | Not provided | **XTest** keyboard, pointer and wheel input; standard Xorg evdev keycodes; releases held keys on disconnect; XScreenSaverSuspend while connected |
-| X11 clipboard | Not provided | Bounded `xclip` text/image read and write; XFixes selection watching; host text changes pushed to connected viewers; newly connected viewers fetch current text; copied **PNG** images offered through a short-lived download prompt; KDE `x-kde-passwordManagerHint` content is rejected |
+| Linux display server | Wayland: Hyprland/Omarchy, wlroots/Sway, and portal-based GNOME/KDE support | Adds existing **X11/Xorg and XRDP** desktops; keeps the full upstream Wayland/Portal/PipeWire backend |
+| X11 screen capture | Not provided | RandR monitor discovery with root-window fallback; zero-copy **MIT-SHM** capture with **XGetImage** fallback; XFixes cursor composition; dynamic FPS support |
+| X11 input | Not provided | **XTest** keyboard, pointer, wheel, and pinch-to-zoom magnify input; standard Xorg evdev keycodes; releases held keys on disconnect; XScreenSaverSuspend while connected |
+| X11 clipboard | Wayland clipboard polling (`wl-paste`) | Bounded `xclip` text/image/URI-list read and write; event-driven XFixes selection watching; host text, file, and **PNG** image changes pushed to connected viewers; newly connected viewers fetch current clipboard; KDE `x-kde-passwordManagerHint` content is rejected |
 | X11 file drops | Wayland drag-and-drop only | Native X11 **XDND** (`text/uri-list`) to supported apps and file managers, with pointer-target probing and fallbacks |
 | X11 virtual desktop | Native Wayland virtual displays | Optional **separate** managed Xvfb + XFWM4 + xterm desktop. It is not an extra monitor of the existing Xorg/XRDP session and does not resize that session |
-| Unsupported X11 UI | Wayland Hub panel and display mode controls exist upstream | Physical display-mode controls and the native Wayland Hub panel are unavailable on X11; use the desktop's own XRDP/Xorg controls. A native Wayland Hub panel remains for Wayland |
+| Unsupported X11 UI | Wayland Hub panel and display mode controls exist upstream | Physical display-mode controls and the native Wayland Hub panel are unavailable on X11; use the desktop's own XRDP/Xorg controls. The native Wayland Hub panel remains for Wayland |
 | Linux service | `tailremote-host.service` | Adds `tailremote-x11.service` with private `~/.config/tailremote/x11.env` display setup; `tailremote-host.service` remains for Wayland |
 | Linux packages | `tailremote` / `tailremote-bin` | Fork packages are **`tailremotex11`** (Debian) and **`tailremotex11-bin`** (Arch). They conflict with and replace the upstream `tailremote` package because both ship the same `tailremote` executable and system paths |
-| Linux release automation | Upstream manual release workflow | Fork tag workflow builds and attaches `tailremotex11_VERSION_ARCH.deb` on `v*-x11.*` tags; Arch release builds still use the manual inherited release workflow |
-| Linux in-app updater | Newer upstream Linux host has update checks/CLI | Not enabled in this fork's current Linux tree; update by downloading a newer fork package |
+| Linux release automation | Upstream manual release workflow | Fork tag workflow builds and attaches `tailremotex11_VERSION_ARCH.deb` on `v*-x11.*` tags; Arch and `.deb` release builds are also supported in the release workflow |
 
 The X11 host does not capture a microphone; PipeWire audio capture records a configured output sink. A headless machine needs a virtual output sink for audio. See [docs/X11.md](docs/X11.md) for setup, boundaries and security notes.
 

@@ -19,5 +19,5 @@ bool tr_x11_virtual_available(void);
 bool tr_x11_virtual_id(const char *id);
 int tr_x11_virtual_list(tr_display_t *out, int capacity);
 int tr_x11_virtual_ensure(int width, int height, int fps, float scale,
-                         char *name, size_t capacity);
+                         char *name, size_t capacity, bool *out_created);
 int tr_x11_virtual_remove(const char *id);

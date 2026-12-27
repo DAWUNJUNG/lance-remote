@@ -54,6 +54,7 @@ static Time server_time(Display *d, Window w) {
     XFlush(d);
     uint64_t deadline = now_ms() + 300;
     while (now_ms() < deadline) {
+        (void)XPending(d);
         XEvent ev;
         if (XCheckTypedWindowEvent(d, w, PropertyNotify, &ev) &&
             ev.xproperty.atom == prop) return ev.xproperty.time;
@@ -66,14 +67,14 @@ static Time server_time(Display *d, Window w) {
 }
 
 static void answer_selection(Display *d, XSelectionRequestEvent *req,
-                             Atom uri, Atom targets, Atom timestamp, Time time,
+                             Atom selection, Atom uri, Atom targets, Atom timestamp, Time time,
                              const char *data, size_t len) {
     XSelectionEvent answer = {0};
     answer.type = SelectionNotify; answer.display = d; answer.requestor = req->requestor;
     answer.selection = req->selection; answer.target = req->target;
     answer.time = req->time; answer.property = None;
     Atom prop = req->property == None ? req->target : req->property;
-    if (req->selection == XInternAtom(d, "XdndSelection", False)) {
+    if (req->selection == selection) {
         if (req->target == uri) {
             XChangeProperty(d, req->requestor, prop, uri, 8, PropModeReplace,
                             (const unsigned char *)data, (int)len);
@@ -156,7 +157,7 @@ tr_wl_dnd_result_t tr_x11_dnd_drop(double nx, double ny, const char *display_id,
         while (now_ms() < deadline && XPending(d)) {
             XEvent ev; XNextEvent(d, &ev);
             if (ev.type == SelectionRequest) {
-                answer_selection(d, &ev.xselectionrequest, uri, targets, timestamp, time, uri_list, uri_len);
+                answer_selection(d, &ev.xselectionrequest, selection, uri, targets, timestamp, time, uri_list, uri_len);
                 if (ev.xselectionrequest.target == uri &&
                     ev.xselectionrequest.selection == selection) served = true;
             } else if (ev.type == ClientMessage && ev.xclient.message_type == status &&

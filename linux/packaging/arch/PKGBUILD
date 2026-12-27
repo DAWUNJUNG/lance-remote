@@ -1,23 +1,23 @@
 pkgname=tailremotex11
-pkgver=2.0.0
+pkgver=2.5.1
 pkgrel=1
 pkgdesc="Native Linux remote desktop host over Tailscale (TailRemoteX11 fork)"
 arch=('x86_64' 'aarch64')
 url="https://github.com/iamcheyan/tailremotex11"
 license=('AGPL-3.0-only')
-depends=('wayland' 'libpipewire' 'wl-clipboard' 'curl' 'openssl' 'libx11' 'libxext' 'libxfixes' 'libxrandr' 'libxtst' 'libxss' 'xclip')
-makedepends=('cmake' 'ninja' 'gcc' 'pkgconf' 'wayland-protocols' 'python' 'esbuild' 'nodejs')
+depends=('wayland' 'libpipewire' 'libei' 'wl-clipboard' 'curl' 'openssl' 'libx11' 'libxext' 'libxfixes' 'libxrandr' 'libxtst' 'libxss' 'xclip')
+makedepends=('cmake' 'ninja' 'gcc' 'pkgconf' 'wayland-protocols' 'libdrm' 'python' 'nodejs')
+checkdepends=('x264')
 optdepends=(
     'hyprland: Wayland desktop capture and input integration'
     'xorg-server-xvfb: independent X11 virtual desktop'
     'xfwm4: virtual desktop window manager'
     'xterm: initial terminal on virtual desktop'
     'dbus: private virtual desktop session'
-    'systemd: idle and sleep inhibition'
     'libnotify: desktop notifications via notify-send'
     'waybar: Omarchy status bar module'
     'tailscale: Tailnet HTTPS access'
-    'ufw: automatic tailscale0 firewall rule on install'
+    'x264: software H.264 encoder fallback'
 )
 install=tailremotex11.install
 provides=('tailremote')
@@ -58,9 +58,6 @@ package() {
     install -dm755 "${pkgdir}/usr/share/icons/hicolor/scalable/apps"
     ln -s /usr/share/tailremote/web/icon.svg \
         "${pkgdir}/usr/share/icons/hicolor/scalable/apps/tailremote.svg"
-    install -dm755 "${pkgdir}/usr/share/icons/hicolor/180x180/apps"
-    ln -s /usr/share/tailremote/web/icon-180.png \
-        "${pkgdir}/usr/share/icons/hicolor/180x180/apps/tailremote.png"
     install -dm755 "${pkgdir}/usr/share/licenses/${pkgname}"
     ln -sf /usr/share/licenses/spdx/AGPL-3.0-only.txt \
         "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"

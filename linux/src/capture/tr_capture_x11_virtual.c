@@ -307,6 +307,7 @@ void tr_x11_close_display(Display *display) {
     for (int i = 0; i < 128; ++i) if (connections[i].display == display) {
         if (connections[i].owned) --desktop.refs;
         connections[i].display = NULL;
+        connections[i].owned = false;
         break;
     }
     XCloseDisplay(display);
@@ -347,8 +348,20 @@ int tr_x11_virtual_list(tr_display_t *out, int capacity) {
     return count;
 }
 
+static bool fill_random_bytes(unsigned char *buf, size_t len) {
+    size_t off = 0;
+    while (off < len) {
+        ssize_t n = getrandom(buf + off, len - off, 0);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) return false;
+        off += (size_t)n;
+    }
+    return true;
+}
+
 int tr_x11_virtual_ensure(int width, int height, int fps, float scale,
-                         char *name, size_t capacity) {
+                         char *name, size_t capacity, bool *out_created) {
+    if (out_created) *out_created = false;
     if (width < 640 || height < 480 || width > 7680 || height > 4320 ||
         fps < 1 || fps > 240 || !isfinite(scale) || scale < 1 || scale > 4 ||
         !name || capacity < 64 || !tr_x11_virtual_available()) return -1;
@@ -366,7 +379,7 @@ int tr_x11_virtual_ensure(int width, int height, int fps, float scale,
     if (!mkdtemp(desktop.directory)) goto fail;
     desktop.owns_directory = true;
     snprintf(desktop.authority, sizeof(desktop.authority), "%s/Xauthority", desktop.directory);
-    if (getrandom(desktop.cookie, 16, 0) != 16 || !write_authority("0")) goto fail;
+    if (!fill_random_bytes(desktop.cookie, 16) || !write_authority("0")) goto fail;
     char xvfb_path[4096];
     if (!executable_path("Xvfb", xvfb_path, sizeof(xvfb_path))) goto fail;
     int pipefd[2];
@@ -421,6 +434,7 @@ int tr_x11_virtual_ensure(int width, int height, int fps, float scale,
                 (long)wm_exit, wm_status, (long)terminal_exit, terminal_status);
         goto fail;
     }
+    if (out_created) *out_created = true;
     snprintf(name, capacity, "%s", desktop.id);
     pthread_mutex_unlock(&mu);
     return 0;

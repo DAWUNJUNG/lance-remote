@@ -1,15 +1,16 @@
+#include "cli/tr_cli.h"
 #include "tr_capture.h"
 #include "tr_encoder.h"
 #include "host/tr_host.h"
 #include "tr_json.h"
 #include "tr_omarchy.h"
-#include "tr_settings.h"
 #include "panel/tr_panel.h"
+#include "tr_settings.h"
 #include "tr_tailscale.h"
+#include "util/tr_diag.h"
+#include "util/tr_hypr.h"
 
 #include <arpa/inet.h>
-#include <ctype.h>
-#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <limits.h>
@@ -64,29 +65,38 @@ static void print_help(void) {
     printf(
         "TailRemote %s (Linux / X11 / Wayland native host)\n\n"
         "Usage:\n"
-        "  tailremote                  Open the native Wayland Hub UI (or 'up' when headless)\n"
-        "  tailremote panel [options]  Open the native Wayland / Omarchy Hub UI\n"
-        "  tailremote up [options]     Start the TailRemote host server\n"
-        "  tailremote status           Show Tailscale, display, encoder, and Omarchy status\n"
-        "  tailremote --version, -v    Print version\n"
-        "  tailremote --help, -h       Show this help\n\n"
+        "  tailremote                         Open the native Wayland Hub UI (or 'up' when headless)\n"
+        "  tailremote start                   Start tailremote-host.service and wait until ready\n"
+        "  tailremote stop                    Stop the running TailRemote host\n"
+        "  tailremote status                  Show host status, URL, displays, and diagnostics\n"
+        "  tailremote direct on [--port N]    Enable Direct Network (LAN / VPN) listener\n"
+        "  tailremote direct off              Disable Direct Network listener\n"
+        "  tailremote direct rotate-token     Generate a new Direct Network access token\n"
+        "  tailremote direct port <N>         Set Direct Network listener port\n"
+        "  tailremote direct status           Show Direct Network status and share URLs\n"
+        "  tailremote direct token            Print the Direct Network access token\n"
+        "  tailremote update [--check]        Check for updates and install if available\n"
+        "  tailremote wake <peer|mac> [--broadcast <ip>]\n"
+        "                                     Send Wake-on-LAN packet to an offline peer or MAC\n"
+        "  tailremote panel [options]         Open the native Wayland / Omarchy Hub UI\n"
+        "  tailremote up [options]            Run the TailRemote host server in the foreground\n"
+        "  tailremote --version, -v           Print version\n"
+        "  tailremote --help, -h              Show this help\n\n"
         "Options for 'panel':\n"
-        "  --port <N>                  Local host HTTP port to query (default: 7442)\n"
-        "  --theme <colors.toml>       Override Omarchy theme palette file\n"
-        "  --render-preview <out.png>  Render headless 2x HiDPI PNG screenshot and exit\n"
-        "  --scale <1..4>              Scale factor for --render-preview (default: 2)\n\n"
+        "  --port <N>                         Local host HTTP port to query (default: 7442)\n"
+        "  --theme <colors.toml>              Override Omarchy theme palette file\n"
+        "  --render-preview <out.png>         Render headless 2x HiDPI PNG screenshot and exit\n"
+        "  --scale <1..4>                     Scale factor for --render-preview (default: 2)\n\n"
         "Options for 'up':\n"
-        "  --port <N>                  Local HTTP listen port (default: 7442)\n"
-        "  --https-port <N>            Tailscale Serve HTTPS port (default: 7443)\n"
-        "  --web-dir <DIR>             Path to web/ static assets\n"
-        "  --headless                  Create a headless Hyprland output if no display exists\n"
-        "  --direct                    Direct Network mode (0.0.0.0 + session token auth)\n"
-        "  --token <TOKEN>             Custom token for --direct mode\n"
-        "  --no-serve                  Do not run 'tailscale serve --bg'\n"
-        "  --allow-local               Allow WebRTC offers from 127.0.0.1 (testing)\n\n"
-        "Environment:\n"
-        "  TAILREMOTE_BACKEND=x11      Use the existing DISPLAY with X11 capture and XTest input\n"
-        "  TAILREMOTE_BACKEND=wayland  Force the original Wayland backend\n",
+        "  --port <N>                         Local HTTP listen port (default: 7442)\n"
+        "  --https-port <N>                   Tailscale Serve HTTPS port (default: 7443)\n"
+        "  --web-dir <DIR>                    Path to web/ static assets\n"
+        "  --headless                         Create a headless Hyprland output if no display exists\n"
+        "  --direct                           Direct Network mode (0.0.0.0 + session token auth)\n"
+        "  --token <TOKEN>                    Custom token for --direct mode\n"
+        "  --no-serve                         Do not run 'tailscale serve --bg'\n"
+        "  --allow-local                      Allow WebRTC offers from 127.0.0.1 (testing)\n\n"
+        "Troubleshooting & agent guide: https://tailremote.com/SKILL.md\n",
         TAILREMOTE_VERSION);
 }
 
@@ -256,6 +266,10 @@ static bool probe_gbm_available(void) {
 }
 
 static void print_local_diagnostics(void) {
+    char sys_line[256];
+    tr_diag_format_system_line(sys_line, sizeof(sys_line));
+    printf("System:     %s\n", sys_line);
+
     const char *sess_type = getenv("XDG_SESSION_TYPE");
     const char *desktop = getenv("XDG_CURRENT_DESKTOP");
     const char *wl_dpy = getenv("WAYLAND_DISPLAY");
@@ -265,16 +279,12 @@ static void print_local_diagnostics(void) {
            (desktop && desktop[0]) ? desktop : "unset",
            (wl_dpy && wl_dpy[0]) ? wl_dpy : "unset",
            (hypr_sig && hypr_sig[0]) ? "yes" : "no");
-
     printf("Desktop:    backend=%s, DISPLAY=%s\n",
            tr_capture_is_x11() ? "x11" : "wayland",
            getenv("DISPLAY") ? getenv("DISPLAY") : "unset");
 
-    const char *render_state = "none";
-    struct stat st;
-    if (stat("/dev/dri/renderD128", &st) == 0) {
-        render_state = (access("/dev/dri/renderD128", R_OK | W_OK) == 0) ? "rw" : "denied";
-    }
+    char render_nodes[192];
+    tr_diag_format_render_nodes(render_nodes, sizeof(render_nodes));
 
     tr_encoder_probe_t enc;
     tr_encoder_probe(&enc);
@@ -285,19 +295,20 @@ static void print_local_diagnostics(void) {
 
     const char *gbm_state = probe_gbm_available() ? "yes" : "no";
     if (enc.vendor[0]) {
-        printf("GPU/Enc:    renderD128=%s, encoder=%s (%s), codecs=%s, gbm=%s\n",
-               render_state, enc.backend, enc.vendor, codecs, gbm_state);
+        printf("GPU/Enc:    %s, encoder=%s (%s), codecs=%s, gbm=%s\n",
+               render_nodes, enc.backend, enc.vendor, codecs, gbm_state);
     } else {
-        printf("GPU/Enc:    renderD128=%s, encoder=%s, codecs=%s, gbm=%s\n",
-               render_state, enc.backend, codecs, gbm_state);
+        printf("GPU/Enc:    %s, encoder=%s, codecs=%s, gbm=%s\n",
+               render_nodes, enc.backend, codecs, gbm_state);
     }
 
     const char *pw_state = probe_pipewire_state();
     bool x11 = tr_capture_is_x11();
-    bool has_clip = x11 ? has_executable_in_path("xclip") :
-                   (has_executable_in_path("wl-copy") && has_executable_in_path("wl-paste"));
-    printf("Subsystems: pipewire=%s, %s=%s\n",
-           pw_state, x11 ? "xclip" : "wl-clipboard", has_clip ? "ok" : "missing");
+    bool has_clip = x11 ? has_executable_in_path("xclip")
+                        : (has_executable_in_path("wl-copy") && has_executable_in_path("wl-paste"));
+    const char *portal_state = tr_diag_probe_portal();
+    printf("Subsystems: pipewire=%s, portal=%s, %s=%s\n",
+           pw_state, portal_state, x11 ? "xclip" : "wl-clipboard", has_clip ? "ok" : "missing");
     printf("Logs:       journalctl --user -u %s -n 50 --no-pager\n",
            x11 ? "tailremote-x11.service" : "tailremote-host.service");
 }
@@ -309,54 +320,6 @@ static void append_meta(char *buf, size_t cap, size_t *len, const char *part) {
         size_t added = (size_t)n;
         *len = (*len + added < cap) ? (*len + added) : (cap - 1);
     }
-}
-
-static bool str_contains_ci(const char *hay, const char *needle) {
-    if (!hay || !needle || !needle[0]) return false;
-    size_t nlen = strlen(needle);
-    for (const char *p = hay; *p; ++p) {
-        size_t i = 0;
-        while (i < nlen && p[i] &&
-               tolower((unsigned char)p[i]) == tolower((unsigned char)needle[i])) {
-            ++i;
-        }
-        if (i == nlen) return true;
-    }
-    return false;
-}
-
-static bool detect_hyprland(void) {
-    const char *sig = getenv("HYPRLAND_INSTANCE_SIGNATURE");
-    if (sig && sig[0] != '\0') return true;
-
-    const char *desktop = getenv("XDG_CURRENT_DESKTOP");
-    if (desktop && str_contains_ci(desktop, "hyprland")) return true;
-
-    char hypr_dir[PATH_MAX];
-    const char *xdg_rt = getenv("XDG_RUNTIME_DIR");
-    int n = (xdg_rt && xdg_rt[0] != '\0')
-                ? snprintf(hypr_dir, sizeof(hypr_dir), "%s/hypr", xdg_rt)
-                : snprintf(hypr_dir, sizeof(hypr_dir), "/run/user/%u/hypr", (unsigned)geteuid());
-    if (n <= 0 || (size_t)n >= sizeof(hypr_dir)) return false;
-
-    DIR *d = opendir(hypr_dir);
-    if (!d) return false;
-    bool found = false;
-    struct dirent *ent;
-    while ((ent = readdir(d)) != NULL) {
-        if (ent->d_name[0] == '.' &&
-            (ent->d_name[1] == '\0' || (ent->d_name[1] == '.' && ent->d_name[2] == '\0'))) {
-            continue;
-        }
-        char sock[PATH_MAX];
-        int sn = snprintf(sock, sizeof(sock), "%s/%s/.socket.sock", hypr_dir, ent->d_name);
-        if (sn > 0 && (size_t)sn < sizeof(sock) && access(sock, F_OK) == 0) {
-            found = true;
-            break;
-        }
-    }
-    closedir(d);
-    return found;
 }
 
 static const char *detect_platform_tag(const tr_jv_t *status_root) {
@@ -371,7 +334,7 @@ static const char *detect_platform_tag(const tr_jv_t *status_root) {
             return "linux/omarchy";
         }
     }
-    if (detect_hyprland()) {
+    if (tr_hypr_detect()) {
         return "linux/hyprland";
     }
     return "linux/wayland";
@@ -656,6 +619,8 @@ static int cmd_panel(int argc, char **argv) {
             cfg.theme_path = argv[++i];
         } else if (strcmp(argv[i], "--render-preview") == 0 && i + 1 < argc) {
             cfg.render_preview_path = argv[++i];
+        } else if (strcmp(argv[i], "--preview-update-sheet") == 0) {
+            cfg.preview_update_sheet = true;
         } else if (strcmp(argv[i], "--scale") == 0 && i + 1 < argc) {
             int s = atoi(argv[++i]);
             if (s < 1 || s > 4) {
@@ -718,12 +683,27 @@ int main(int argc, char **argv) {
         printf("tailremote %s (%s)\n", TAILREMOTE_VERSION, detect_platform_tag(NULL));
         return 0;
     }
-    if (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0) {
+    if (strcmp(argv[1], "help") == 0 || strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0) {
         print_help();
         return 0;
     }
+    if (strcmp(argv[1], "start") == 0) {
+        return tr_cli_cmd_start(argc - 2, argv + 2);
+    }
+    if (strcmp(argv[1], "stop") == 0) {
+        return tr_cli_cmd_stop(argc - 2, argv + 2);
+    }
     if (strcmp(argv[1], "status") == 0) {
         return cmd_status(argc - 2, argv + 2);
+    }
+    if (strcmp(argv[1], "direct") == 0) {
+        return tr_cli_cmd_direct(argc - 2, argv + 2);
+    }
+    if (strcmp(argv[1], "update") == 0) {
+        return tr_cli_cmd_update(argc - 2, argv + 2);
+    }
+    if (strcmp(argv[1], "wake") == 0) {
+        return tr_cli_cmd_wake(argc - 2, argv + 2);
     }
     if (strcmp(argv[1], "panel") == 0) {
         return cmd_panel(argc - 2, argv + 2);
@@ -734,7 +714,7 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "up") == 0) {
         return cmd_up(argc - 2, argv + 2);
     }
-    fprintf(stderr, "Unknown command: %s\n\n", argv[1]);
+    fprintf(stderr, "Error: Unknown command: %s\n\n", argv[1]);
     print_help();
-    return 1;
+    return 2;
 }

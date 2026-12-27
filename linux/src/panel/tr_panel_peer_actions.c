@@ -1,4 +1,5 @@
 #include "tr_panel_peer_actions.h"
+#include "tr_panel_browser.h"
 #include "tr_proc.h"
 
 static bool is_valid_http_url(const char *url) {
@@ -28,6 +29,22 @@ static bool is_valid_http_url(const char *url) {
     return true;
 }
 
+static bool find_bin_in_path_cb(const char *cmd, void *ctx) {
+    (void)ctx;
+    return tr_proc_find_in_path(cmd);
+}
+
+static bool has_flatpak_app_cb(const char *app_id, void *ctx) {
+    (void)ctx;
+    return tr_panel_flatpak_app_installed(app_id);
+}
+
+void tr_panel_open_default_browser(const char *url) {
+    const char *argv[] = { "xdg-open", url, NULL };
+    const char *unset_display[] = { "DISPLAY", NULL };
+    (void)tr_proc_spawn_detached(argv, getenv("WAYLAND_DISPLAY") != NULL ? unset_display : NULL);
+}
+
 static void launch_peer_url(const char *url) {
     if (!is_valid_http_url(url)) return;
     char url_buf[300];
@@ -39,25 +56,36 @@ static void launch_peer_url(const char *url) {
         return;
     }
 
-    static const char *const kBrowsers[] = {
-        "google-chrome-stable",
-        "google-chrome",
-        "chromium",
-        "brave",
-    };
-    char app_arg[320];
-    snprintf(app_arg, sizeof(app_arg), "--app=%s", url_buf);
-    for (size_t i = 0; i < sizeof(kBrowsers) / sizeof(kBrowsers[0]); ++i) {
-        if (tr_proc_find_in_path(kBrowsers[i])) {
-            const char *argv[] = { kBrowsers[i], app_arg, NULL };
-            (void)tr_proc_spawn_detached(argv, NULL);
-            return;
+    char *default_desktop = NULL;
+    if (tr_proc_find_in_path("xdg-settings")) {
+        const char *xdg_argv[] = { "xdg-settings", "get", "default-web-browser", NULL };
+        int exit_code = -1;
+        if (tr_proc_capture(xdg_argv, 500, 256, false, &default_desktop, NULL, &exit_code) != 0 ||
+            exit_code != 0) {
+            free(default_desktop);
+            default_desktop = NULL;
         }
     }
 
-    const char *argv[] = { "xdg-open", url_buf, NULL };
-    const char *unset_display[] = { "DISPLAY", NULL };
-    (void)tr_proc_spawn_detached(argv, getenv("WAYLAND_DISPLAY") != NULL ? unset_display : NULL);
+    tr_panel_browser_choice_t choice =
+        tr_panel_select_app_mode_browser(default_desktop, find_bin_in_path_cb, has_flatpak_app_cb, NULL);
+    free(default_desktop);
+    if (choice.kind == TR_PANEL_BROWSER_FLATPAK && choice.target) {
+        char app_arg[320];
+        snprintf(app_arg, sizeof(app_arg), "--app=%s", url_buf);
+        const char *argv[] = { "flatpak", "run", choice.target, app_arg, NULL };
+        (void)tr_proc_spawn_detached(argv, NULL);
+        return;
+    }
+    if (choice.kind == TR_PANEL_BROWSER_NATIVE && choice.target) {
+        char app_arg[320];
+        snprintf(app_arg, sizeof(app_arg), "--app=%s", url_buf);
+        const char *argv[] = { choice.target, app_arg, NULL };
+        (void)tr_proc_spawn_detached(argv, NULL);
+        return;
+    }
+
+    tr_panel_open_default_browser(url_buf);
 }
 
 typedef struct {
@@ -70,7 +98,7 @@ typedef struct {
     char peer_query[256];
     tr_lan_iface_t wol_lans[TR_WOL_MAX_PEER_LANS];
     size_t wol_lan_count;
-    tr_wol_online_peer_t online_peers[TR_TS_MAX_PEERS];
+    tr_wol_online_peer_t online_peers[TR_DISCOVERY_MAX_PEERS];
     size_t online_peer_count;
 } tr_wake_job_t;
 
@@ -102,13 +130,7 @@ static void *wake_worker_main(void *arg) {
 
         tr_jv_t *root = (ok && rbody && rlen > 0) ? tr_json_parse(rbody, rlen) : NULL;
         if (ok && rstatus == 200 && tr_jv_is_obj(root)) {
-            bool relayed = tr_jv_bool(tr_jv_get(root, "relayed"), false);
-            const char *via = tr_jv_str(tr_jv_get(root, "via"), "");
-            if (relayed && via[0]) {
-                snprintf(feedback, sizeof(feedback), "Wake sent via %s", via);
-            } else {
-                snprintf(feedback, sizeof(feedback), "Wake signal sent");
-            }
+            snprintf(feedback, sizeof(feedback), "Waking up...");
             is_err = false;
         } else {
             const char *e = tr_jv_is_obj(root) ? tr_jv_str(tr_jv_get(root, "error"), NULL) : NULL;
@@ -122,11 +144,7 @@ static void *wake_worker_main(void *arg) {
                                job->online_peers, job->online_peer_count, job->hostname,
                                NULL, 0, NULL, NULL, NULL, &wr);
         if (wr.ok) {
-            if (wr.relayed && wr.via[0]) {
-                snprintf(feedback, sizeof(feedback), "Wake sent via %s", wr.via);
-            } else {
-                snprintf(feedback, sizeof(feedback), "Wake signal sent");
-            }
+            snprintf(feedback, sizeof(feedback), "Waking up...");
             is_err = false;
         } else {
             snprintf(feedback, sizeof(feedback), "%s", wr.error[0] ? wr.error : "Wake failed");
@@ -148,6 +166,7 @@ static void *wake_worker_main(void *arg) {
         (void)wr;
     }
 
+    tr_wol_online_free(job->online_peers, job->online_peer_count);
     free(job);
     return NULL;
 }
@@ -184,7 +203,7 @@ void tr_panel_poll_wake_result(tr_wl_panel_t *p, int64_t now) {
             (pdns[0] && peer->dns[0] && strcmp(peer->dns, pdns) == 0)) {
             peer->waking_until_ms = 0;
             snprintf(peer->wake_feedback, sizeof(peer->wake_feedback), "%s",
-                     fb[0] ? fb : "Wake signal sent");
+                     fb[0] ? fb : "Waking up...");
             peer->wake_feedback_is_err = is_err;
             peer->wake_feedback_until_ms = now + 4000;
             matched = true;
@@ -208,10 +227,6 @@ void tr_panel_cleanup_wake(tr_wl_panel_t *p) {
         pthread_mutex_destroy(&p->wake_mu);
         p->wake_mu_init = false;
     }
-    if (p->wake_evfd >= 0) {
-        close(p->wake_evfd);
-        p->wake_evfd = -1;
-    }
 }
 
 void tr_panel_action_peer_click(tr_wl_panel_t *p, int idx) {
@@ -228,7 +243,7 @@ void tr_panel_action_peer_click(tr_wl_panel_t *p, int idx) {
         peer->wake_feedback[0] = '\0';
         peer->wake_feedback_until_ms = 0;
         if (p->cfg.fuzz_steps > 0) {
-            snprintf(peer->pending_wake_feedback, sizeof(peer->pending_wake_feedback), "Wake signal sent");
+            snprintf(peer->pending_wake_feedback, sizeof(peer->pending_wake_feedback), "Waking up...");
             peer->pending_wake_is_err = false;
             peer->waking_until_ms = now + 1100;
             p->dirty = true;
@@ -253,7 +268,7 @@ void tr_panel_action_peer_click(tr_wl_panel_t *p, int idx) {
         if (job->wol_lan_count > 0) {
             memcpy(job->wol_lans, peer->wol_lans, job->wol_lan_count * sizeof(peer->wol_lans[0]));
         }
-        for (size_t oi = 0; oi < p->state.peer_count && job->online_peer_count < TR_TS_MAX_PEERS; ++oi) {
+        for (size_t oi = 0; oi < p->state.peer_count && job->online_peer_count < TR_DISCOVERY_MAX_PEERS; ++oi) {
             const tr_panel_peer_t *op = &p->state.peers[oi];
             if (!op->online || !op->dns[0] || op->wol_lan_count == 0) continue;
             tr_wol_online_peer_t *dst = &job->online_peers[job->online_peer_count++];
@@ -261,6 +276,8 @@ void tr_panel_action_peer_click(tr_wl_panel_t *p, int idx) {
             snprintf(dst->id, sizeof(dst->id), "%s", op->id);
             snprintf(dst->name, sizeof(dst->name), "%s", op->hostname);
             snprintf(dst->dns, sizeof(dst->dns), "%s", op->dns);
+            dst->lans = calloc(op->wol_lan_count, sizeof(*dst->lans));
+            if (!dst->lans) { job->online_peer_count--; continue; }
             dst->lan_count = op->wol_lan_count;
             memcpy(dst->lans, op->wol_lans, op->wol_lan_count * sizeof(op->wol_lans[0]));
             dst->available = true;
@@ -272,6 +289,7 @@ void tr_panel_action_peer_click(tr_wl_panel_t *p, int idx) {
             peer->waking_until_ms = now + 20000;
             p->dirty = true;
         } else {
+            tr_wol_online_free(job->online_peers, job->online_peer_count);
             free(job);
             tr_panel_show_toast(p, "Failed to start Wake-on-LAN worker", 2000);
         }

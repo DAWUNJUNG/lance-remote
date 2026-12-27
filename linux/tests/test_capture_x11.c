@@ -76,12 +76,13 @@ int main(int argc, char **argv) {
     int n = tr_capture_list_displays(displays, 16);
     assert(n > 0 && n <= 16);
     assert(displays[0].width > 0 && displays[0].height > 0);
-    tr_capture_t *cap = tr_capture_create(displays[0].id, 15, on_frame, NULL, NULL);
+    tr_capture_t *cap = tr_capture_create(displays[0].id, 15, on_frame, NULL);
     assert(cap && tr_capture_start(cap) == 0);
     /* Simultaneous SHM setup must not deadlock on the X server grab. */
-    tr_capture_t *second = tr_capture_create(displays[0].id, 15, on_frame, NULL, NULL);
+    tr_capture_t *second = tr_capture_create(displays[0].id, 15, on_frame, NULL);
     assert(second && tr_capture_start(second) == 0);
     tr_capture_set_show_cursor(cap, true);
+    tr_capture_set_fps(cap, 30);
     for (int i = 0; i < 100 && atomic_load(&frames) < 3; ++i) usleep(20000);
     tr_capture_request_settle(cap);
     tr_capture_destroy(second);
@@ -94,14 +95,14 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 100 && atomic_load(&frames) == stopped; ++i) usleep(20000);
     tr_capture_destroy(cap);
     assert(atomic_load(&frames) > stopped);
-    assert(tr_capture_ensure_headless(800, 600, 30, 1, NULL, 0) == -1);
-    cap = tr_capture_create("nonexistent-output", 15, on_frame, NULL, NULL);
+    assert(tr_capture_ensure_headless(800, 600, 30, 1, NULL, 0, NULL) == -1);
+    cap = tr_capture_create("nonexistent-output", 15, on_frame, NULL);
     assert(cap && tr_capture_start(cap) == -1);
     tr_capture_destroy(cap);
     char *display = getenv("DISPLAY") ? strdup(getenv("DISPLAY")) : NULL;
     setenv("DISPLAY", ":59999", 1);
     assert(tr_capture_list_displays(displays, 16) == -1);
-    cap = tr_capture_create(NULL, 15, on_frame, NULL, NULL);
+    cap = tr_capture_create(NULL, 15, on_frame, NULL);
     assert(cap && tr_capture_start(cap) == -1);
     tr_capture_destroy(cap);
     if (display) { setenv("DISPLAY", display, 1); free(display); }

@@ -15,10 +15,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/eventfd.h>
 #include <unistd.h>
 
 struct tr_x11_clipboard_watch {
     Display *display;
+    int wake_fd;
     pthread_t thread;
     atomic_bool stop;
     Atom clipboard;
@@ -36,9 +38,10 @@ static uint64_t text_hash(const uint8_t *data, size_t len) {
     return h;
 }
 
-static void publish_selection(tr_x11_clipboard_watch_t *watch, uint64_t *last_hash,
-                              size_t *last_len) {
-    char mime[128] = {0};
+static void publish_selection(tr_x11_clipboard_watch_t *watch, char last_mime[128],
+                              uint64_t *last_hash, size_t *last_len) {
+    char mime[128];
+    snprintf(mime, sizeof(mime), "text/uri-list");
     uint8_t *data = NULL;
     size_t len = 0;
     if (tr_clipboard_read(mime, sizeof(mime), &data, &len) != 0 || !data) {
@@ -52,7 +55,8 @@ static void publish_selection(tr_x11_clipboard_watch_t *watch, uint64_t *last_ha
         return;
     }
     uint64_t hash = text_hash(data, len);
-    if (hash != *last_hash || len != *last_len) {
+    if (strcmp(mime, last_mime) != 0 || hash != *last_hash || len != *last_len) {
+        snprintf(last_mime, 128, "%s", mime);
         *last_hash = hash;
         *last_len = len;
         watch->callback(mime, data, len, watch->userdata);
@@ -62,19 +66,29 @@ static void publish_selection(tr_x11_clipboard_watch_t *watch, uint64_t *last_ha
 
 static void *watch_thread(void *arg) {
     tr_x11_clipboard_watch_t *watch = (tr_x11_clipboard_watch_t *)arg;
+    char last_mime[128] = {0};
     uint64_t last_hash = 0;
     size_t last_len = 0;
     const int fd = ConnectionNumber(watch->display);
     while (!atomic_load(&watch->stop)) {
-        struct pollfd pfd = { .fd = fd, .events = POLLIN };
-        int rc = poll(&pfd, 1, 500);
+        struct pollfd pfds[2] = {
+            { .fd = fd, .events = POLLIN },
+            { .fd = watch->wake_fd, .events = POLLIN },
+        };
+        int rc = poll(pfds, watch->wake_fd >= 0 ? 2 : 1, 500);
         if (rc < 0) {
             if (errno == EINTR) continue;
             break;
         }
         if (rc == 0) continue;
-        if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) break;
-        if (!(pfd.revents & POLLIN)) continue;
+        if (watch->wake_fd >= 0 && (pfds[1].revents & POLLIN)) {
+            uint64_t val = 0;
+            ssize_t ignored = read(watch->wake_fd, &val, sizeof(val));
+            (void)ignored;
+            if (atomic_load(&watch->stop)) break;
+        }
+        if (pfds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) break;
+        if (!(pfds[0].revents & POLLIN)) continue;
 
         while (XPending(watch->display) > 0) {
             XEvent event;
@@ -82,7 +96,7 @@ static void *watch_thread(void *arg) {
             if (event.type != watch->fixes_event_base + XFixesSelectionNotify) continue;
             XFixesSelectionNotifyEvent *selection = (XFixesSelectionNotifyEvent *)&event;
             if (selection->selection != watch->clipboard || selection->owner == None) continue;
-            publish_selection(watch, &last_hash, &last_len);
+            publish_selection(watch, last_mime, &last_hash, &last_len);
         }
     }
     return NULL;
@@ -107,6 +121,7 @@ tr_x11_clipboard_watch_t *tr_x11_clipboard_watch_start(tr_x11_clipboard_changed_
         return NULL;
     }
     watch->display = display;
+    watch->wake_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
     watch->fixes_event_base = fixes_event_base;
     watch->clipboard = XInternAtom(display, "CLIPBOARD", False);
     watch->callback = callback;
@@ -117,6 +132,7 @@ tr_x11_clipboard_watch_t *tr_x11_clipboard_watch_start(tr_x11_clipboard_changed_
                                XFixesSetSelectionOwnerNotifyMask);
     XFlush(display);
     if (pthread_create(&watch->thread, NULL, watch_thread, watch) != 0) {
+        if (watch->wake_fd >= 0) close(watch->wake_fd);
         tr_x11_close_display(display);
         free(watch);
         return NULL;
@@ -127,7 +143,13 @@ tr_x11_clipboard_watch_t *tr_x11_clipboard_watch_start(tr_x11_clipboard_changed_
 void tr_x11_clipboard_watch_stop(tr_x11_clipboard_watch_t *watch) {
     if (!watch) return;
     atomic_store(&watch->stop, true);
+    if (watch->wake_fd >= 0) {
+        uint64_t one = 1;
+        ssize_t ignored = write(watch->wake_fd, &one, sizeof(one));
+        (void)ignored;
+    }
     pthread_join(watch->thread, NULL);
+    if (watch->wake_fd >= 0) close(watch->wake_fd);
     tr_x11_close_display(watch->display);
     free(watch);
 }

@@ -1,11 +1,12 @@
 #include "tr_host_internal.h"
-#include "../capture/tr_capture_x11_virtual.h"
 #include "transfer_pacer.h"
+#include "capture/tr_cursor_hash.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
+#include <time.h>
 
 static uint16_t read_le16(const uint8_t *p) {
     return (uint16_t)p[0] | ((uint16_t)p[1] << 8);
@@ -26,11 +27,9 @@ static float read_le_f32(const uint8_t *p) {
 static void on_encoded_packet(const tr_encoded_pkt_t *pkt, void *userdata) {
     tr_session_t *s = (tr_session_t *)userdata;
     if (!s || !s->rtc || !pkt || !pkt->data || pkt->size == 0) return;
+    if (s->enc && tr_encoder_codec(s->enc) != s->codec) return;
 
-    if (s->first_video_pts_us == 0) s->first_video_pts_us = pkt->pts_us;
-    int64_t delta_us = pkt->pts_us - s->first_video_pts_us;
-    if (delta_us < 0) delta_us = 0;
-    uint32_t rtp_ts = (uint32_t)(((uint64_t)delta_us * 90ULL) / 1000ULL);
+    uint32_t rtp_ts = (uint32_t)(((uint64_t)pkt->pts_us * 90ULL) / 1000ULL);
 
     tailrtc_video_frame_t vf;
     memset(&vf, 0, sizeof(vf));
@@ -46,12 +45,46 @@ static void on_encoded_packet(const tr_encoded_pkt_t *pkt, void *userdata) {
     s->total_encode_sec += pkt->encode_ms / 1000.0;
 }
 
+void tr_host_media_cursor_shape(tr_session_t *s, uint8_t shape) {
+    if (!s || !s->rtc || shape >= TR_CURSOR_SHAPE_COUNT ||
+        (s->cursor_shape_sent && s->cursor_shape == shape)) return;
+    const char *name = tr_cursor_shape_name(shape);
+    size_t len = strlen(name);
+    uint8_t frame[32] = {0x11u, (uint8_t)len};
+    memcpy(frame + 2, name, len);
+    if (tailrtc_send_datachannel_binary(s->rtc, frame, len + 2) == 0) {
+        s->cursor_shape_sent = true;
+        s->cursor_shape = shape;
+    }
+}
+
 static void on_capture_frame(const tr_frame_t *frame, void *userdata) {
     tr_session_t *s = (tr_session_t *)userdata;
     if (!s || !frame || frame->width == 0 || frame->height == 0) return;
-    if (!atomic_load(&s->connected) || atomic_load(&s->tearing_down)) return;
+    if (atomic_load(&s->tearing_down) || atomic_load(&s->startup_failed)) return;
 
     pthread_mutex_lock(&s->media_mu);
+    if (frame->source_cap != s->cap || !s->cap || atomic_load(&s->tearing_down) ||
+        (frame->hdr && !s->hdr_requested)) {
+        pthread_mutex_unlock(&s->media_mu);
+        return;
+    }
+    if (frame->has_cursor_shape) tr_host_media_cursor_shape(s, frame->cursor_shape);
+    bool congested = false;
+    bool bitrate_updated = false;
+    if (atomic_exchange_explicit(&s->pending_bitrate_dirty, false, memory_order_acquire)) {
+        uint32_t bitrate_bps = atomic_load_explicit(&s->pending_bitrate_bps, memory_order_relaxed);
+        uint32_t cap = s->max_bitrate_bps > 0 ? s->max_bitrate_bps : bitrate_bps;
+        uint32_t clamped = bitrate_bps < 300000u ? 300000u : bitrate_bps;
+        if (cap > 0 && clamped > cap) {
+            clamped = cap;
+        }
+        uint32_t effective_prev = (cap > 0 && s->target_bitrate_bps > cap) ? cap : s->target_bitrate_bps;
+        congested = tr_pacer_bitrate_dropped(effective_prev, clamped);
+        s->target_bitrate_bps = clamped;
+        bitrate_updated = true;
+    }
+
     int cur_fps = s->fps > 0 ? s->fps : 60;
     uint32_t enc_w = frame->width;
     uint32_t enc_h = frame->height;
@@ -59,7 +92,7 @@ static void on_capture_frame(const tr_frame_t *frame, void *userdata) {
                         &s->capture_limits, s->max_capture_width, s->max_capture_height,
                         &enc_w, &enc_h);
 
-    if (!s->enc || s->frame_width != enc_w || s->frame_height != enc_h || s->enc_fps != cur_fps) {
+    if (!s->enc || s->frame_width != enc_w || s->frame_height != enc_h || s->enc_fps != cur_fps || s->hdr != (s->hdr_requested && frame->hdr)) {
         if (s->enc) {
             tr_encoder_destroy(s->enc);
             s->enc = NULL;
@@ -67,62 +100,113 @@ static void on_capture_frame(const tr_frame_t *frame, void *userdata) {
         tr_encoder_cfg_t ecfg;
         memset(&ecfg, 0, sizeof(ecfg));
         ecfg.codec = s->codec;
+        ecfg.hdr = s->hdr_requested && frame->hdr;
         ecfg.width = enc_w;
         ecfg.height = enc_h;
         ecfg.fps = (uint32_t)cur_fps;
         ecfg.bitrate_bps = s->target_bitrate_bps > 0 ? s->target_bitrate_bps : s->max_bitrate_bps;
         ecfg.h264_profile_idc = 100; /* High profile */
         ecfg.h264_profile_iop = 0;
+        ecfg.preferred_render_idx = s->cap ? tr_capture_get_drm_render_idx(s->cap) : 0;
 
         s->enc = tr_encoder_create(&ecfg, on_encoded_packet, s);
+        if (!s->enc && ecfg.hdr) {
+            s->hdr_requested = false;
+            if (s->cap) tr_capture_set_hdr(s->cap, false);
+        }
         if (!s->enc) {
-            snprintf(s->last_error, sizeof(s->last_error), "Hardware encoder initialization failed");
+            snprintf(s->last_error, sizeof(s->last_error), "Video encoder initialization failed");
+            if (!ecfg.hdr) atomic_store(&s->startup_failed, true);
             pthread_mutex_unlock(&s->media_mu);
+            if (congested) {
+                tailhttp_pacer_note_congestion();
+            }
             return;
         }
+        s->hdr = ecfg.hdr;
         s->frame_width = enc_w;
         s->frame_height = enc_h;
         s->enc_fps = cur_fps;
         const char *bname = tr_encoder_backend_name(s->enc);
-        snprintf(s->backend, sizeof(s->backend), "%s", bname ? bname : "hw");
+        snprintf(s->backend, sizeof(s->backend), "%s", bname ? bname : "sw_h264");
         atomic_store(&s->force_idr, true);
+    } else if (bitrate_updated) {
+        tr_encoder_set_bitrate(s->enc, s->target_bitrate_bps);
     }
 
+    if (!atomic_load(&s->connected)) {
+        pthread_mutex_unlock(&s->media_mu);
+        return;
+    }
     bool idr = atomic_exchange(&s->force_idr, false);
-    if (tr_encoder_encode(s->enc, frame, idr) != 0) {
+    int enc_rc = tr_encoder_encode(s->enc, frame, idr);
+    const char *cur_backend = tr_encoder_backend_name(s->enc);
+    if (cur_backend && strcmp(s->backend, cur_backend) != 0) {
+        snprintf(s->backend, sizeof(s->backend), "%s", cur_backend);
+    }
+    if (tr_encoder_codec(s->enc) != s->codec) {
+        atomic_store(&s->codec_mismatch, true);
+        if (!s->codec_renegotiate_sent && s->rtc) {
+            static const char k_reneg[] = "display-configuration-changed";
+            if (tailrtc_send_datachannel(s->rtc, k_reneg, sizeof(k_reneg) - 1u) == 0) {
+                s->codec_renegotiate_sent = true;
+            }
+        }
+    }
+    if (enc_rc != 0) {
         if (frame->is_dmabuf && s->cap) {
             atomic_store(&s->capture_dmabuf, false);
             tr_capture_disable_dmabuf(s->cap);
         } else {
+            if (s->hdr && s->cap) {
+                s->hdr_requested = false;
+                tr_capture_set_hdr(s->cap, false);
+            }
             snprintf(s->last_error, sizeof(s->last_error), "Frame encode error");
         }
     } else {
+        s->last_error[0] = '\0';
         atomic_store(&s->capture_dmabuf, frame->is_dmabuf);
     }
     pthread_mutex_unlock(&s->media_mu);
-}
-
-static void on_capture_cursor(const tr_cursor_t *cursor, void *userdata) {
-    (void)cursor;
-    (void)userdata;
-    /* Wayland cursor shape updates can be mapped to CSS cursor-shape JSON messages as needed. */
+    if (congested) {
+        tailhttp_pacer_note_congestion();
+    }
 }
 
 static void on_audio_packet(const uint8_t *opus_data, size_t opus_len,
                             int64_t pts_us, void *userdata) {
     tr_session_t *s = (tr_session_t *)userdata;
     if (!s || !s->rtc || !opus_data || opus_len == 0) return;
-    if (s->first_audio_pts_us == 0) s->first_audio_pts_us = pts_us;
-    int64_t delta_us = pts_us - s->first_audio_pts_us;
-    if (delta_us < 0) delta_us = 0;
-    uint32_t rtp_ts = (uint32_t)(((uint64_t)delta_us * 48ULL) / 1000ULL);
+    uint32_t rtp_ts = (uint32_t)(((uint64_t)pts_us * 48ULL) / 1000ULL);
     tailrtc_send_audio_packet(s->rtc, opus_data, opus_len, rtp_ts);
+}
+
+static bool clipboard_event(void *ctx, const uint8_t *frame, size_t len, uint64_t revision) {
+    tr_host_t *host = ctx;
+    bool active = false;
+    pthread_mutex_lock(&host->mu);
+    for (int i = 0; i < TR_MAX_SESSIONS; i++) {
+        tr_session_t *s = host->sessions[i];
+        if (!s || !s->clipboard_ready || !atomic_load(&s->connected) ||
+            atomic_load(&s->tearing_down)) continue;
+        active = true;
+        if (frame && s->rtc && s->clipboard_revision != revision &&
+            tailrtc_send_datachannel_binary(s->rtc, frame, len) >= 0)
+            s->clipboard_revision = revision;
+    }
+    pthread_mutex_unlock(&host->mu);
+    return active;
 }
 
 static void on_rtc_connected(void *userdata) {
     tr_session_t *s = (tr_session_t *)userdata;
     if (!s || atomic_load(&s->tearing_down)) return;
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    tailrtc_set_media_clock(s->rtc, (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec);
     atomic_store(&s->connected, true);
+    tr_transfer_monitor_clipboard(s->host->transfer, clipboard_event, s->host);
     atomic_store(&s->disconnected_ms, 0);
     atomic_store(&s->force_idr, true);
     pthread_mutex_lock(&s->media_mu);
@@ -138,6 +222,7 @@ static void on_rtc_connected(void *userdata) {
     pthread_mutex_lock(&s->host->mu);
     tr_host_refresh_idle_inhibit_locked(s->host);
     pthread_mutex_unlock(&s->host->mu);
+    tr_host_sync_sleep_inhibit(s->host);
 }
 
 static void on_rtc_disconnected(void *userdata) {
@@ -151,127 +236,101 @@ static void on_rtc_disconnected(void *userdata) {
     }
     pthread_mutex_unlock(&s->media_mu);
     if (atomic_load(&s->tearing_down)) return;
-    tr_input_t *in = s->input ? s->input :
-        (!s->display_id[0] && s->host ? s->host->input : NULL);
+    tr_input_t *in = s->input ? s->input : (s->host ? s->host->input : NULL);
+    tr_stylus_uinput_close(&s->stylus, in);
     if (in) {
         tr_input_release_all(in);
     }
     pthread_mutex_lock(&s->host->mu);
     tr_host_refresh_idle_inhibit_locked(s->host);
     pthread_mutex_unlock(&s->host->mu);
+    tr_host_sync_sleep_inhibit(s->host);
 }
 
 static void on_rtc_request_keyframe(void *userdata) {
     tr_session_t *s = (tr_session_t *)userdata;
     if (!s) return;
+    pthread_mutex_lock(&s->media_mu);
     atomic_store(&s->force_idr, true);
+    if (s->cap) tr_capture_request_settle(s->cap);
+    pthread_mutex_unlock(&s->media_mu);
 }
 
 static void on_rtc_target_bitrate(void *userdata, uint32_t bitrate_bps) {
     tr_session_t *s = (tr_session_t *)userdata;
     if (!s) return;
-    pthread_mutex_lock(&s->media_mu);
-    uint32_t cap = s->max_bitrate_bps > 0 ? s->max_bitrate_bps : bitrate_bps;
-    uint32_t clamped = bitrate_bps < 300000u ? 300000u : bitrate_bps;
-    if (cap > 0 && clamped > cap) {
-        clamped = cap;
-    }
-    uint32_t effective_prev = (cap > 0 && s->target_bitrate_bps > cap) ? cap : s->target_bitrate_bps;
-    const bool congested = tr_pacer_bitrate_dropped(effective_prev, clamped);
-    s->target_bitrate_bps = clamped;
-    if (s->enc) {
-        tr_encoder_set_bitrate(s->enc, clamped);
-    }
-    pthread_mutex_unlock(&s->media_mu);
-    if (congested) {
-        tailhttp_pacer_note_congestion();
+    atomic_store_explicit(&s->pending_bitrate_bps, bitrate_bps, memory_order_relaxed);
+    atomic_store_explicit(&s->pending_bitrate_dirty, true, memory_order_release);
+}
+
+void tr_host_media_on_datachannel_open(tr_session_t *s, const char *label) {
+    if (!s || !s->rtc || !label) return;
+    if (strcmp(label, "input") == 0) {
+        pthread_mutex_lock(&s->host->mu);
+        s->clipboard_ready = true;
+        s->clipboard_revision = 0;
+        pthread_mutex_unlock(&s->host->mu);
+        tr_transfer_monitor_clipboard(s->host->transfer, clipboard_event, s->host);
+        const uint8_t msg[2] = { 0x10u, 0u };
+        tailrtc_send_datachannel_binary(s->rtc, msg, sizeof(msg));
+#ifdef TAILREMOTE_HAS_X11
+        if (tr_capture_is_x11()) {
+            static const uint8_t fetch_clipboard[] = { 0x12u, 0x01u, 0x00u, 0x00u, 0x00u, 0x00u };
+            tailrtc_send_datachannel_binary(s->rtc, fetch_clipboard, sizeof(fetch_clipboard));
+        }
+#endif
+        pthread_mutex_lock(&s->media_mu);
+        s->cursor_shape_sent = false;
+        if (s->cap) tr_capture_request_settle(s->cap);
+        pthread_mutex_unlock(&s->media_mu);
+        if (atomic_load(&s->codec_mismatch)) {
+            static const char k_reneg[] = "display-configuration-changed";
+            pthread_mutex_lock(&s->media_mu);
+            if (!s->codec_renegotiate_sent &&
+                tailrtc_send_datachannel(s->rtc, k_reneg, sizeof(k_reneg) - 1u) == 0) {
+                s->codec_renegotiate_sent = true;
+            }
+            pthread_mutex_unlock(&s->media_mu);
+        }
     }
 }
 
 static void on_rtc_datachannel_open(void *userdata, const char *label) {
-    tr_session_t *s = (tr_session_t *)userdata;
-    if (!s || !s->rtc || !label) return;
-    if (strcmp(label, "input") == 0) {
-        const char *msg = "{\"type\":\"cursor-embedded\",\"embedded\":false}";
-        tailrtc_send_datachannel(s->rtc, msg, strlen(msg));
-        if (tr_capture_is_x11()) {
-            static const uint8_t fetch_clipboard[] = {0x12, 0x01, 0x00, 0x00, 0x00, 0x00};
-            tailrtc_send_datachannel_binary(s->rtc, fetch_clipboard, sizeof(fetch_clipboard));
-        }
-    }
+    tr_host_media_on_datachannel_open((tr_session_t *)userdata, label);
 }
 
-static void handle_json_input(tr_session_t *s, const char *data, size_t len) {
-    tr_jv_t *root = tr_json_parse(data, len);
-    if (!tr_jv_is_obj(root)) {
-        tr_json_free(root);
-        return;
-    }
-    tr_input_t *in = s->input ? s->input :
-        (!s->display_id[0] && s->host ? s->host->input : NULL);
-    const char *type = tr_jv_str(tr_jv_get(root, "type"), "");
-    if (strcmp(type, "pointer") == 0 && in) {
-        const char *action = tr_jv_str(tr_jv_get(root, "action"), "");
-        double x = tr_jv_num(tr_jv_get(root, "x"), 0.5);
-        double y = tr_jv_num(tr_jv_get(root, "y"), 0.5);
-        uint32_t btn = (uint32_t)tr_jv_i64(tr_jv_get(root, "button"), 0);
-        tr_input_mouse_move(in, x, y);
-        if (strcmp(action, "down") == 0) tr_input_mouse_button(in, btn, true);
-        else if (strcmp(action, "up") == 0) tr_input_mouse_button(in, btn, false);
-    } else if (strcmp(type, "wheel") == 0 && in) {
-        const tr_jv_t *jx = tr_jv_get(root, "x");
-        const tr_jv_t *jy = tr_jv_get(root, "y");
-        if (tr_jv_is_num(jx) && tr_jv_is_num(jy)) {
-            tr_input_mouse_move(in, tr_jv_num(jx, 0.5), tr_jv_num(jy, 0.5));
-        }
-        double dx = tr_jv_num(tr_jv_get(root, "dx"), 0.0);
-        double dy = tr_jv_num(tr_jv_get(root, "dy"), 0.0);
-        tr_input_mouse_wheel(in, dx, dy);
-    } else if (strcmp(type, "key") == 0 && in) {
-        const char *action = tr_jv_str(tr_jv_get(root, "action"), "");
-        const char *code = tr_jv_str(tr_jv_get(root, "code"), "");
-        uint8_t mods = (uint8_t)tr_jv_i64(tr_jv_get(root, "modifiers"), 0);
-        if (code[0]) {
-            tr_input_key(in, code, strcmp(action, "down") == 0, mods);
-        }
-    }
-    tr_json_free(root);
-}
-
-static void on_rtc_datachannel_message(void *userdata, const uint8_t *data, size_t len) {
-    tr_session_t *s = (tr_session_t *)userdata;
+void tr_host_media_on_datachannel_message(tr_session_t *s, const uint8_t *data, size_t len) {
     if (!s || !data || len == 0) return;
 
-    /* Binary input frames from web/input-sender.js (opcodes 0x01..0x06) */
     uint8_t op = data[0];
-    tr_input_t *in = s->input ? s->input :
-        (!s->display_id[0] && s->host ? s->host->input : NULL);
+    tr_input_t *in = s->input ? s->input : (s->host ? s->host->input : NULL);
 
     if (op == 0x01 && len == 10 && in) {
-        /* BIN_MOUSE_MOVE: [0]=1, [1]=mods, [2..3]=u16 x, [4..5]=u16 y, [6..9]=u32 seq */
         uint32_t seq = read_le32(data + 6);
         if (seq != 0 && s->last_pointer_seq != 0 && (int32_t)(seq - s->last_pointer_seq) <= 0) {
             return;
         }
         s->last_pointer_seq = seq;
+        if (!tr_stylus_uinput_leave_proximity(&s->stylus, in, true)) return;
         double nx = (double)read_le16(data + 2) / 65535.0;
         double ny = (double)read_le16(data + 4) / 65535.0;
         tr_input_mouse_move(in, nx, ny);
         return;
     }
     if ((op == 0x02 || op == 0x03) && len == 11 && in) {
-        /* BIN_MOUSE_DOWN / UP: [0]=2/3, [1]=mods, [2]=button, [3..4]=u16 x, [5..6]=u16 y, [7..10]=u32 seq */
         uint8_t button = data[2];
         double nx = (double)read_le16(data + 3) / 65535.0;
         double ny = (double)read_le16(data + 5) / 65535.0;
         s->last_pointer_seq = read_le32(data + 7);
+        tr_stylus_uinput_leave_proximity(&s->stylus, in, false);
         tr_input_mouse_move(in, nx, ny);
         tr_input_mouse_button(in, button, op == 0x02);
+        if (op == 0x03 && button == 0) tr_host_focus_request(s);
         return;
     }
     if (op == 0x04 && len == 15 && in) {
-        /* BIN_WHEEL: [0]=4, [1]=mods, [2]=flags, [3..4]=u16 x, [5..6]=u16 y, [7..10]=f32 dx, [11..14]=f32 dy */
         uint8_t flags = data[2];
+        tr_stylus_uinput_leave_proximity(&s->stylus, in, false);
         if (flags & 0x02) {
             double nx = (double)read_le16(data + 3) / 65535.0;
             double ny = (double)read_le16(data + 5) / 65535.0;
@@ -283,7 +342,6 @@ static void on_rtc_datachannel_message(void *userdata, const uint8_t *data, size
         return;
     }
     if ((op == 0x05 || op == 0x06) && len >= 5 && in) {
-        /* BIN_KEY_DOWN / UP: [0]=5/6, [1]=mods, [2]=repeat, [3]=code_len, [4..]=code */
         uint8_t mods = data[1];
         uint8_t code_len = data[3];
         if ((size_t)4 + code_len <= len) {
@@ -294,23 +352,58 @@ static void on_rtc_datachannel_message(void *userdata, const uint8_t *data, size
         }
         return;
     }
+    if (op == 0x07 && len >= 3 && in) {
+        uint16_t byte_len = read_le16(data + 1);
+        if (byte_len > 0 && (size_t)3 + byte_len <= len) {
+            char stack_buf[512];
+            char *buf = stack_buf;
+            if ((size_t)byte_len >= sizeof(stack_buf)) {
+                buf = (char *)malloc((size_t)byte_len + 1u);
+                if (!buf) return;
+            }
+            size_t out_len = 0;
+            for (size_t i = 0; i < (size_t)byte_len; i++) {
+                if (data[3 + i] != 0) buf[out_len++] = (char)data[3 + i];
+            }
+            buf[out_len] = '\0';
+            if (out_len > 0) tr_input_text(in, buf);
+            if (buf != stack_buf) free(buf);
+        }
+        return;
+    }
+    if (op == 0x08 && len == 11 && in) {
+        uint8_t phase_raw = data[1];
+        if (phase_raw > 2) return;
+        tr_stylus_uinput_leave_proximity(&s->stylus, in, false);
+        tr_magnify_phase_t phase = (phase_raw == 0) ? TR_MAGNIFY_BEGIN
+                                 : (phase_raw == 1) ? TR_MAGNIFY_CHANGE
+                                                    : TR_MAGNIFY_END;
+        bool has_pos = (data[2] & 0x01u) != 0;
+        double nx = has_pos ? (double)read_le16(data + 3) / 65535.0 : 0.5;
+        double ny = has_pos ? (double)read_le16(data + 5) / 65535.0 : 0.5;
+        float amount_f = read_le_f32(data + 7);
+        double amount = isfinite(amount_f) ? (double)amount_f : 0.0;
+        tr_input_magnify(in, phase, has_pos, nx, ny, amount);
+        return;
+    }
+    if (op == 0x09 && len == 20) {
+        bool pen_up = false;
+        tr_stylus_uinput_handle(&s->stylus, data, len, in, &pen_up);
+        if (pen_up) tr_host_focus_request(s);
+        return;
+    }
 
-    /* Plain text control messages */
     if (len == 16 && memcmp(data, "request-keyframe", 16) == 0) {
-        atomic_store(&s->force_idr, true);
-        pthread_mutex_lock(&s->media_mu);
-        if (s->cap) tr_capture_request_settle(s->cap);
-        pthread_mutex_unlock(&s->media_mu);
+        on_rtc_request_keyframe(s);
         return;
     }
     if (len == 11 && memcmp(data, "video-ready", 11) == 0) {
         return;
     }
+}
 
-    /* JSON control / input payload */
-    if (data[0] == '{') {
-        handle_json_input(s, (const char *)data, len);
-    }
+static void on_rtc_datachannel_message(void *userdata, const uint8_t *data, size_t len) {
+    tr_host_media_on_datachannel_message((tr_session_t *)userdata, data, len);
 }
 
 tailrtc_t *tr_host_create_rtc(tr_session_t *s) {
@@ -332,8 +425,11 @@ tailrtc_t *tr_host_create_rtc(tr_session_t *s) {
 }
 
 tr_capture_t *tr_host_create_capture(tr_session_t *s) {
-    tr_capture_t *new_cap = tr_capture_create(s->display_id, s->fps, on_capture_frame, on_capture_cursor, s);
-    if (new_cap) tr_capture_set_show_cursor(new_cap, s->show_cursor);
+    tr_capture_t *new_cap = tr_capture_create(s->display_id, s->fps, on_capture_frame, s);
+    if (new_cap) {
+        tr_capture_set_show_cursor(new_cap, s->show_cursor);
+        tr_capture_set_hdr(new_cap, s->hdr_requested);
+    }
     return new_cap;
 }
 
@@ -342,93 +438,48 @@ void tr_host_start_audio(tr_session_t *s) {
     if (s->audio) tr_audio_start(s->audio);
 }
 
+#ifdef TAILREMOTE_HAS_X11
 void tr_host_on_x11_clipboard_changed(const char *mime, const uint8_t *data, size_t len,
                                       void *userdata) {
     tr_host_t *host = (tr_host_t *)userdata;
-    if (!host || !mime || !data || len == 0) return;
+    if (!host || !host->transfer || !mime || !data || len == 0) return;
 
-    tr_session_t *targets[TR_MAX_SESSIONS];
-    int target_count = 0;
+    size_t frame_len = 0;
+    uint8_t *frame = tr_transfer_encode_clipboard(host->transfer, mime, data, len, &frame_len);
+    if (!frame || frame_len == 0) {
+        free(frame);
+        return;
+    }
+
     pthread_mutex_lock(&host->mu);
-    if (!host->stopping) {
-        for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
-            tr_session_t *s = host->sessions[i];
-            if (!s || !s->rtc || !atomic_load(&s->connected) ||
-                atomic_load(&s->tearing_down) || tr_x11_virtual_id(s->display_id)) continue;
-            atomic_fetch_add(&s->external_refs, 1);
-            targets[target_count++] = s;
+    for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
+        tr_session_t *s = host->sessions[i];
+        if (s && s->rtc && s->clipboard_ready && atomic_load(&s->connected) &&
+            !atomic_load(&s->tearing_down)) {
+            tailrtc_send_datachannel_binary(s->rtc, frame, frame_len);
         }
     }
     pthread_mutex_unlock(&host->mu);
-    if (target_count == 0) return;
-
-    uint8_t fetch_frame[] = {0x12, 0x01, 0x00, 0x00, 0x00, 0x00};
-    uint8_t *frame = fetch_frame;
-    size_t frame_len = sizeof(fetch_frame);
-    bool allocated = false;
-    if (strcmp(mime, "image/png") == 0) {
-        char token[64] = {0};
-        char name[256] = {0};
-        if (!tr_transfer_stage_download_data(host->transfer, data, len, "clipboard-image.png",
-                                             token, sizeof(token), name, sizeof(name))) goto out;
-        size_t token_len = strlen(token), name_len = strlen(name);
-        frame_len = 3 + 8 + 2 + token_len + 2 + name_len;
-        frame = malloc(frame_len);
-        if (!frame) goto out;
-        allocated = true;
-        size_t off = 0;
-        frame[off++] = 0x13;
-        frame[off++] = 1;
-        frame[off++] = 0;
-        uint64_t image_len = len;
-        for (unsigned i = 0; i < 8; ++i) frame[off++] = (uint8_t)(image_len >> (i * 8));
-        frame[off++] = (uint8_t)token_len;
-        frame[off++] = (uint8_t)(token_len >> 8);
-        memcpy(frame + off, token, token_len);
-        off += token_len;
-        frame[off++] = (uint8_t)name_len;
-        frame[off++] = (uint8_t)(name_len >> 8);
-        memcpy(frame + off, name, name_len);
-    } else if (strncmp(mime, "text/", 5) == 0 || strcmp(mime, "UTF8_STRING") == 0) {
-        if (len <= 64u * 1024u) {
-            frame = malloc(6 + len);
-            if (!frame) goto out;
-            allocated = true;
-            frame[0] = 0x12;
-            frame[1] = 0x00;
-            uint32_t text_len = (uint32_t)len;
-            frame[2] = (uint8_t)text_len;
-            frame[3] = (uint8_t)(text_len >> 8);
-            frame[4] = (uint8_t)(text_len >> 16);
-            frame[5] = (uint8_t)(text_len >> 24);
-            memcpy(frame + 6, data, len);
-            frame_len = 6 + len;
-        }
-    } else {
-        goto out;
-    }
-
-    /* Keep the session pinned by external_refs, but never hold host->mu while
-     * entering TailRTC (media/input callbacks may acquire other locks). */
-    for (int i = 0; i < target_count; ++i) {
-        (void)tailrtc_send_datachannel_binary(targets[i]->rtc, frame, frame_len);
-    }
-out:
-    if (allocated) free(frame);
-    for (int i = 0; i < target_count; ++i) {
-        atomic_fetch_sub(&targets[i]->external_refs, 1);
-    }
+    free(frame);
 }
+#endif
 
 void tr_host_teardown_session_resources(tr_session_t *s) {
     if (!s) return;
     atomic_store(&s->tearing_down, true);
     atomic_store(&s->connected, false);
-    while (atomic_load(&s->external_refs) > 0) usleep(1000);
+    tr_host_focus_stop(s);
+    if (s->startup_started) pthread_join(s->startup_thread, NULL);
+    pthread_mutex_lock(&s->media_mu);
+    while (s->captures_draining > 0) pthread_cond_wait(&s->capture_idle, &s->media_mu);
+    pthread_mutex_unlock(&s->media_mu);
     if (s->audio) {
         tr_audio_stop(s->audio);
         tr_audio_destroy(s->audio);
         s->audio = NULL;
+    }
+    if (s->input) {
+        tr_input_set_portal_session(s->input, NULL);
     }
     pthread_mutex_lock(&s->media_mu);
     tr_capture_t *cap = s->cap;
@@ -442,6 +493,8 @@ void tr_host_teardown_session_resources(tr_session_t *s) {
         tailrtc_destroy(s->rtc);
         s->rtc = NULL;
     }
+    tr_stylus_uinput_destroy(&s->stylus, s->input ? s->input : (s->host ? s->host->input : NULL));
+    tr_host_focus_destroy(s);
     if (s->input) {
         tr_input_destroy(s->input);
         s->input = NULL;
@@ -455,6 +508,7 @@ void tr_host_teardown_session_resources(tr_session_t *s) {
         s->enc = NULL;
     }
     pthread_mutex_unlock(&s->media_mu);
+    pthread_cond_destroy(&s->capture_idle);
     pthread_mutex_destroy(&s->media_mu);
     free(s);
 }

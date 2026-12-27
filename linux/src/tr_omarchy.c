@@ -1,11 +1,11 @@
 #include "tr_omarchy.h"
 #include "tr_proc.h"
+#include "util/tr_proc_internal.h"
 
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
-#include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -442,40 +442,46 @@ static bool build_ai_terminal_argv(const char *prompt, const char *argv[8],
     return true;
 }
 
-static bool launch_ai_terminal_cli(const char *prompt, char *out_cli, size_t cli_cap) {
-    const char *argv[8];
-    const char *cli = NULL;
-    if (!build_ai_terminal_argv(prompt, argv, &cli)) return false;
-    if (tr_proc_spawn_detached(argv, NULL) != 0) return false;
-    if (out_cli && cli_cap > 0) snprintf(out_cli, cli_cap, "%s", cli);
-    return true;
-}
-
 static pid_t spawn_ai_terminal_cli_async(const char *prompt, char *out_cli, size_t cli_cap) {
     const char *argv[8];
     const char *cli = NULL;
     if (!build_ai_terminal_argv(prompt, argv, &cli)) return -1;
 
+    int fd_upper = tr_proc_probe_fd_upper_bound();
+
     pid_t pid = fork();
     if (pid < 0) return -1;
     if (pid == 0) {
-        tr_proc_close_fds_from(3);
-        _exit(tr_proc_spawn_detached(argv, NULL) == 0 ? 0 : 1);
+        int epfd[2];
+        if (tr_proc_open_cloexec_pipe(epfd) != 0) _exit(1);
+
+        pid_t gpid = fork();
+        if (gpid < 0) _exit(1);
+        if (gpid > 0) {
+            close(epfd[1]);
+            int exec_err = 0;
+            ssize_t rn = tr_proc_read_err_fd(epfd[0], &exec_err);
+            close(epfd[0]);
+            if (rn != 0) {
+                int st = 0;
+                while (waitpid(gpid, &st, 0) < 0 && errno == EINTR) {}
+                _exit(1);
+            }
+            _exit(0);
+        }
+
+        close(epfd[0]);
+        (void)setsid();
+        tr_proc_redirect_devnull(true, true);
+        tr_proc_close_fds_except(3, epfd[1], fd_upper);
+        execvp(argv[0], (char *const *)argv);
+        tr_proc_write_err_fd(epfd[1], errno ? errno : ENOENT);
+        close(epfd[1]);
+        _exit(127);
     }
 
     if (out_cli && cli_cap > 0) snprintf(out_cli, cli_cap, "%s", cli);
     return pid;
-}
-
-int tr_omarchy_launch_ai_fix(const char *prompt, char *out_cli, size_t cli_cap) {
-    if (out_cli && cli_cap > 0) out_cli[0] = '\0';
-    if (!prompt || !*prompt) return -1;
-
-    bool copied = tr_omarchy_copy_text(prompt);
-    if (launch_ai_terminal_cli(prompt, out_cli, cli_cap)) {
-        return 1;
-    }
-    return copied ? 0 : -1;
 }
 
 int tr_omarchy_launch_ai_fix_async(const char *prompt, char *out_cli, size_t cli_cap,
@@ -550,24 +556,14 @@ void tr_sleep_inhibit_set(tr_sleep_inhibit_t *inh, bool active) {
     if (!tr_proc_find_in_path("systemd-inhibit") || !tr_proc_find_in_path("cat")) return;
 
     int pfd[2];
-    int ready[2];
     if (pipe(pfd) != 0) return;
-    if (pipe(ready) != 0) {
-        close(pfd[0]);
-        close(pfd[1]);
-        return;
-    }
     (void)fcntl(pfd[0], F_SETFD, FD_CLOEXEC);
     (void)fcntl(pfd[1], F_SETFD, FD_CLOEXEC);
-    (void)fcntl(ready[0], F_SETFD, FD_CLOEXEC);
-    (void)fcntl(ready[1], F_SETFD, FD_CLOEXEC);
 
     pid_t pid = fork();
     if (pid < 0) {
         close(pfd[0]);
         close(pfd[1]);
-        close(ready[0]);
-        close(ready[1]);
         return;
     }
     if (pid == 0) {
@@ -578,24 +574,20 @@ void tr_sleep_inhibit_set(tr_sleep_inhibit_t *inh, bool active) {
             (void)fcntl(STDIN_FILENO, F_SETFD, 0);
         }
         close(pfd[1]);
-        close(ready[0]);
-        if (ready[1] != STDOUT_FILENO) {
-            (void)dup2(ready[1], STDOUT_FILENO);
-            close(ready[1]);
-        } else {
-            (void)fcntl(STDOUT_FILENO, F_SETFD, 0);
+        int dn = open("/dev/null", O_WRONLY);
+        if (dn >= 0) {
+            (void)dup2(dn, STDOUT_FILENO);
+            (void)dup2(dn, STDERR_FILENO);
+            if (dn > 2) close(dn);
         }
         tr_proc_close_fds_from(3);
         char *argv[] = {
             "systemd-inhibit",
-            "--no-ask-password",
             "--what=idle:sleep",
             "--who=TailRemote",
             "--why=Active remote desktop session",
             "--mode=block",
-            "/bin/sh",
-            "-c",
-            "printf R; exec cat",
+            "cat",
             NULL
         };
         execvp(argv[0], argv);
@@ -603,22 +595,6 @@ void tr_sleep_inhibit_set(tr_sleep_inhibit_t *inh, bool active) {
     }
 
     close(pfd[0]);
-    close(ready[1]);
-    struct pollfd ready_event = { .fd = ready[0], .events = POLLIN | POLLHUP };
-    int poll_rc;
-    do {
-        poll_rc = poll(&ready_event, 1, 2000);
-    } while (poll_rc < 0 && errno == EINTR);
-    char marker = 0;
-    ssize_t marker_len = poll_rc > 0 ? read(ready[0], &marker, 1) : 0;
-    close(ready[0]);
-    if (marker_len == 1 && marker == 'R') {
-        inh->pid = pid;
-        inh->pipe_fd = pfd[1];
-        return;
-    }
-
-    close(pfd[1]);
-    fprintf(stderr, "[power] systemd sleep inhibition unavailable (authorization or logind error)\n");
-    sleep_inhibit_wait_reap(pid);
+    inh->pid = pid;
+    inh->pipe_fd = pfd[1];
 }
