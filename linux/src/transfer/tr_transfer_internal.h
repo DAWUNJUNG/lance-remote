@@ -9,7 +9,12 @@
 #include <sys/types.h>
 #include "tailhttp/tailhttp.h"
 
+#ifndef TR_MAX_PROBED_FOLDERS
 #define TR_MAX_PROBED_FOLDERS   64
+#endif
+#ifndef TR_MAX_DOWNLOADS
+#define TR_MAX_DOWNLOADS        64
+#endif
 
 typedef struct {
     bool in_use;
@@ -38,7 +43,7 @@ struct tr_transfer {
     uint8_t *clip_data;
     size_t clip_len;
     char clip_mime[128];
-    tr_download_t downloads[64];
+    tr_download_t downloads[TR_MAX_DOWNLOADS];
     size_t download_next;
     pthread_mutex_t mu;
     probed_folder_t probed[TR_MAX_PROBED_FOLDERS];

@@ -17,6 +17,17 @@ typedef struct {
     char prerelease[64];
 } tr_semver_t;
 
+static inline bool is_ascii_alnum(unsigned char c) {
+    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+}
+
+static inline int update_hex_val(unsigned char c) {
+    if (c >= '0' && c <= '9') return (int)(c - '0');
+    if (c >= 'a' && c <= 'f') return (int)(c - 'a' + 10);
+    if (c >= 'A' && c <= 'F') return (int)(c - 'A' + 10);
+    return -1;
+}
+
 static bool validate_dot_identifiers(const char *s, size_t len) {
     if (!s || len == 0) return false;
     size_t i = 0;
@@ -24,7 +35,7 @@ static bool validate_dot_identifiers(const char *s, size_t len) {
         size_t start = i;
         while (i < len && s[i] != '.') {
             unsigned char c = (unsigned char)s[i];
-            if (!(isalnum(c) || c == '-')) return false;
+            if (!(is_ascii_alnum(c) || c == '-')) return false;
             i++;
         }
         if (i == start) return false;
@@ -158,22 +169,25 @@ static int compare_prerelease(const char *a, const char *b) {
     return 0;
 }
 
+static int compare_parsed_semver(const tr_semver_t *r, const tr_semver_t *l) {
+    for (int i = 0; i < 4; ++i) {
+        if (r->parts[i] != l->parts[i]) {
+            return r->parts[i] > l->parts[i] ? 1 : -1;
+        }
+    }
+    bool r_pre = r->prerelease[0] != '\0';
+    bool l_pre = l->prerelease[0] != '\0';
+    if (!r_pre && !l_pre) return 0;
+    if (!r_pre && l_pre) return 1;
+    if (r_pre && !l_pre) return -1;
+    return compare_prerelease(r->prerelease, l->prerelease);
+}
+
 bool tr_update_semver_is_newer(const char *remote, const char *local) {
     tr_semver_t r, l;
     if (!parse_semver_strict(remote, &r, NULL, 0)) return false;
     if (!parse_semver_strict(local, &l, NULL, 0)) return false;
-
-    for (int i = 0; i < 4; ++i) {
-        if (r.parts[i] != l.parts[i]) {
-            return r.parts[i] > l.parts[i];
-        }
-    }
-    bool r_pre = r.prerelease[0] != '\0';
-    bool l_pre = l.prerelease[0] != '\0';
-    if (!r_pre && !l_pre) return false;
-    if (!r_pre && l_pre) return true;
-    if (r_pre && !l_pre) return false;
-    return compare_prerelease(r.prerelease, l.prerelease) > 0;
+    return compare_parsed_semver(&r, &l) > 0;
 }
 
 bool tr_update_is_safe_url(const char *url) {
@@ -188,6 +202,33 @@ bool tr_update_is_safe_url(const char *url) {
     }
     size_t len = strlen(url);
     if (len <= prefix || len >= 312) return false;
+
+    size_t auth_end = prefix;
+    while (auth_end < len && url[auth_end] != '/' &&
+           url[auth_end] != '?' && url[auth_end] != '#') {
+        auth_end++;
+    }
+    if (auth_end == prefix || url[prefix] == '-' || url[prefix] == ':') return false;
+
+    size_t colon = auth_end;
+    for (size_t i = prefix; i < auth_end; ++i) {
+        if (url[i] == '@') return false;
+        if (url[i] == ':') {
+            if (colon != auth_end) return false;
+            colon = i;
+        }
+    }
+    if (colon < auth_end) {
+        if (colon + 1 >= auth_end) return false;
+        uint32_t port = 0;
+        for (size_t i = colon + 1; i < auth_end; ++i) {
+            if (url[i] < '0' || url[i] > '9') return false;
+            port = port * 10u + (uint32_t)(url[i] - '0');
+            if (port > 65535u) return false;
+        }
+        if (port == 0u) return false;
+    }
+
     for (size_t i = prefix; i < len; ++i) {
         unsigned char c = (unsigned char)url[i];
         if (c <= 0x20 || c >= 0x7F) return false;
@@ -199,8 +240,31 @@ bool tr_update_is_safe_url(const char *url) {
         default:
             break;
         }
+        if (c == '%') {
+            if (i + 2 >= len) return false;
+            int hi = update_hex_val((unsigned char)url[i + 1]);
+            int lo = update_hex_val((unsigned char)url[i + 2]);
+            if (hi < 0 || lo < 0) return false;
+            unsigned int dec = ((unsigned int)hi << 4) | (unsigned int)lo;
+            if (dec <= 0x1Fu || dec == 0x7Fu) return false;
+        }
     }
     return true;
+}
+
+static bool has_url_traversal(const char *url) {
+    if (strstr(url, "..") != NULL) return true;
+    for (const char *p = url; *p; ++p) {
+        if (*p == '%') {
+            if (!p[1] || !p[2]) return true;
+            int hi = update_hex_val((unsigned char)p[1]);
+            int lo = update_hex_val((unsigned char)p[2]);
+            if (hi < 0 || lo < 0) return true;
+            unsigned int dec = ((unsigned int)hi << 4) | (unsigned int)lo;
+            if (dec == '.' || dec == '/' || dec == '\\') return true;
+        }
+    }
+    return false;
 }
 
 static bool normalize_sha256_hex(const char *raw, char out[65]) {
@@ -208,9 +272,9 @@ static bool normalize_sha256_hex(const char *raw, char out[65]) {
     size_t len = strlen(raw);
     if (len != 64) return false;
     for (size_t i = 0; i < 64; ++i) {
-        unsigned char c = (unsigned char)raw[i];
-        if (!isxdigit(c)) return false;
-        out[i] = (char)tolower(c);
+        int hv = update_hex_val((unsigned char)raw[i]);
+        if (hv < 0) return false;
+        out[i] = (char)(hv < 10 ? ('0' + hv) : ('a' + (hv - 10)));
     }
     out[64] = '\0';
     return true;
@@ -257,9 +321,8 @@ bool tr_update_verify_manifest(const char *json, size_t json_len, const char *pu
 
 static bool is_trusted_pkg_url(const char *url) {
     static const char k_prefix[] = TR_UPDATE_DOWNLOAD_PREFIX;
-    return tr_update_is_safe_url(url) && strncmp(url, k_prefix, sizeof(k_prefix) - 1) == 0 &&
-           strstr(url, "..") == NULL && strchr(url, '?') == NULL && strchr(url, '#') == NULL &&
-           strchr(url, '%') == NULL;
+    return tr_update_is_safe_url(url) && !has_url_traversal(url) && strncmp(url, k_prefix, sizeof(k_prefix) - 1) == 0 &&
+           strchr(url, '?') == NULL && strchr(url, '#') == NULL && strchr(url, '%') == NULL;
 }
 
 static bool is_deb_platform(const char *platform_key) {
