@@ -3,6 +3,7 @@
 #include "capture/tr_cursor_hash.h"
 #ifdef TAILREMOTE_HAS_X11
 #include "capture/tr_capture_x11_virtual.h"
+#include "tr_x11_clipboard_watch.h"
 #endif
 
 #include <math.h>
@@ -477,12 +478,74 @@ void tr_host_on_x11_clipboard_changed(const char *mime, const uint8_t *data, siz
     for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
         tr_session_t *s = host->sessions[i];
         if (s && s->rtc && s->clipboard_ready && atomic_load(&s->connected) &&
-            !atomic_load(&s->tearing_down)) {
+            !atomic_load(&s->tearing_down) && !tr_x11_virtual_id(s->display_id)) {
             tailrtc_send_datachannel_binary(s->rtc, frame, frame_len);
         }
     }
     pthread_mutex_unlock(&host->mu);
     free(frame);
+}
+
+static bool session_vdisp_should_publish(void *userdata) {
+    tr_session_t *s = (tr_session_t *)userdata;
+    return s && s->rtc && s->clipboard_ready && atomic_load(&s->connected) &&
+           !atomic_load(&s->tearing_down);
+}
+
+static void on_session_vdisp_clipboard_changed(const char *mime, const uint8_t *data, size_t len,
+                                               void *userdata) {
+    tr_session_t *s = (tr_session_t *)userdata;
+    if (!s || !s->host || !s->host->transfer || !mime || !data || len == 0) return;
+    if (!session_vdisp_should_publish(s)) return;
+    size_t frame_len = 0;
+    uint8_t *frame = tr_transfer_encode_clipboard(s->host->transfer, mime, data, len, &frame_len);
+    if (!frame || frame_len == 0) {
+        free(frame);
+        return;
+    }
+    if (session_vdisp_should_publish(s)) {
+        tailrtc_send_datachannel_binary(s->rtc, frame, frame_len);
+    }
+    free(frame);
+}
+
+void tr_host_sync_session_x11_clipboard_watch(tr_session_t *s) {
+    if (!s || !tr_capture_is_x11()) return;
+    char want_id[64] = {0};
+    pthread_mutex_lock(&s->media_mu);
+    if (!atomic_load(&s->tearing_down) && tr_x11_virtual_id(s->display_id)) {
+        snprintf(want_id, sizeof(want_id), "%s", s->display_id);
+    }
+    if (s->x11_vdisp_clipboard_watch && strcmp(s->x11_vdisp_watch_id, want_id) == 0) {
+        pthread_mutex_unlock(&s->media_mu);
+        return;
+    }
+    tr_x11_clipboard_watch_t *old = s->x11_vdisp_clipboard_watch;
+    s->x11_vdisp_clipboard_watch = NULL;
+    s->x11_vdisp_watch_id[0] = '\0';
+    pthread_mutex_unlock(&s->media_mu);
+
+    if (old) tr_x11_clipboard_watch_stop(old);
+    if (!want_id[0] || atomic_load(&s->tearing_down)) return;
+
+    tr_x11_clipboard_watch_t *next = tr_x11_clipboard_watch_start_for_display(
+        want_id, on_session_vdisp_clipboard_changed, session_vdisp_should_publish, s);
+    if (!next) return;
+
+    pthread_mutex_lock(&s->media_mu);
+    if (atomic_load(&s->tearing_down) || strcmp(s->display_id, want_id) != 0 ||
+        s->x11_vdisp_clipboard_watch != NULL) {
+        pthread_mutex_unlock(&s->media_mu);
+        tr_x11_clipboard_watch_stop(next);
+        return;
+    }
+    s->x11_vdisp_clipboard_watch = next;
+    snprintf(s->x11_vdisp_watch_id, sizeof(s->x11_vdisp_watch_id), "%s", want_id);
+    pthread_mutex_unlock(&s->media_mu);
+}
+#else
+void tr_host_sync_session_x11_clipboard_watch(tr_session_t *s) {
+    (void)s;
 }
 #endif
 
@@ -506,7 +569,15 @@ void tr_host_teardown_session_resources(tr_session_t *s) {
     pthread_mutex_lock(&s->media_mu);
     tr_capture_t *cap = s->cap;
     s->cap = NULL;
+    tr_x11_clipboard_watch_t *vclip = s->x11_vdisp_clipboard_watch;
+    s->x11_vdisp_clipboard_watch = NULL;
+    s->x11_vdisp_watch_id[0] = '\0';
     pthread_mutex_unlock(&s->media_mu);
+#ifdef TAILREMOTE_HAS_X11
+    if (vclip) tr_x11_clipboard_watch_stop(vclip);
+#else
+    (void)vclip;
+#endif
     if (cap) {
         tr_capture_stop(cap);
         tr_capture_destroy(cap);

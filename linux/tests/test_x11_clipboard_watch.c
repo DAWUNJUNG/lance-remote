@@ -50,6 +50,12 @@ int tr_clipboard_read(char *mime_out, size_t mime_cap, uint8_t **data_out, size_
     return 0;
 }
 
+int tr_clipboard_read_for_display(const char *display_id, char *mime_out, size_t mime_cap,
+                                  uint8_t **data_out, size_t *len_out) {
+    (void)display_id;
+    return tr_clipboard_read(mime_out, mime_cap, data_out, len_out);
+}
+
 static void on_clipboard_changed(const char *mime, const uint8_t *text, size_t len, void *userdata) {
     (void)userdata;
     assert(strcmp(mime, "text/plain;charset=utf-8") == 0);

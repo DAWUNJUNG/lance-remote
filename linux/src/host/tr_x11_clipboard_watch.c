@@ -20,6 +20,7 @@
 
 struct tr_x11_clipboard_watch {
     Display *display;
+    char display_id[64];
     int wake_fd;
     pthread_t thread;
     atomic_bool stop;
@@ -46,7 +47,10 @@ static void publish_selection(tr_x11_clipboard_watch_t *watch, char last_mime[12
     snprintf(mime, sizeof(mime), "text/uri-list");
     uint8_t *data = NULL;
     size_t len = 0;
-    if (tr_clipboard_read(mime, sizeof(mime), &data, &len) != 0 || !data) {
+    int read_rc = watch->display_id[0]
+        ? tr_clipboard_read_for_display(watch->display_id, mime, sizeof(mime), &data, &len)
+        : tr_clipboard_read(mime, sizeof(mime), &data, &len);
+    if (read_rc != 0 || !data) {
         free(data);
         return;
     }
@@ -104,11 +108,14 @@ static void *watch_thread(void *arg) {
     return NULL;
 }
 
-tr_x11_clipboard_watch_t *tr_x11_clipboard_watch_start(tr_x11_clipboard_changed_cb callback,
-                                                       tr_x11_clipboard_should_publish_cb should_publish,
-                                                       void *userdata) {
+tr_x11_clipboard_watch_t *tr_x11_clipboard_watch_start_for_display(
+    const char *display_id,
+    tr_x11_clipboard_changed_cb callback,
+    tr_x11_clipboard_should_publish_cb should_publish,
+    void *userdata) {
     if (!callback) return NULL;
-    Display *display = tr_x11_open_display(NULL);
+    const char *target = (display_id && display_id[0]) ? display_id : NULL;
+    Display *display = tr_x11_open_display(target);
     if (!display) return NULL;
 
     int fixes_error_base = 0;
@@ -124,6 +131,7 @@ tr_x11_clipboard_watch_t *tr_x11_clipboard_watch_start(tr_x11_clipboard_changed_
         return NULL;
     }
     watch->display = display;
+    if (target) snprintf(watch->display_id, sizeof(watch->display_id), "%s", target);
     watch->wake_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
     watch->fixes_event_base = fixes_event_base;
     watch->clipboard = XInternAtom(display, "CLIPBOARD", False);
@@ -142,6 +150,12 @@ tr_x11_clipboard_watch_t *tr_x11_clipboard_watch_start(tr_x11_clipboard_changed_
         return NULL;
     }
     return watch;
+}
+
+tr_x11_clipboard_watch_t *tr_x11_clipboard_watch_start(tr_x11_clipboard_changed_cb callback,
+                                                       tr_x11_clipboard_should_publish_cb should_publish,
+                                                       void *userdata) {
+    return tr_x11_clipboard_watch_start_for_display(NULL, callback, should_publish, userdata);
 }
 
 void tr_x11_clipboard_watch_stop(tr_x11_clipboard_watch_t *watch) {

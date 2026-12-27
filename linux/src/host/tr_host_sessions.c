@@ -463,6 +463,7 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
         atomic_store(&s->force_idr, true);
         tr_capture_request_settle(new_cap);
         pthread_mutex_unlock(&host->mu);
+        tr_host_sync_session_x11_clipboard_watch(s);
         drain_inactive_capture(s, old_cap);
         tr_json_free(body);
         tailhttp_send_json(conn, 200, "{}", 2, NULL);

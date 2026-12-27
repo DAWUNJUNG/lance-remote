@@ -4,8 +4,10 @@
 #include "tr_capture_x11.h"
 #include "tr_capture_x11_virtual.h"
 #include "tr_capture_internal.h"
+#include "tr_cursor_hash.h"
 
 #include <errno.h>
+#include <math.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #ifdef TAILREMOTE_HAS_XDAMAGE
@@ -48,6 +50,12 @@ typedef struct {
     int cursor_w;
     int cursor_h;
     unsigned long cursor_serial;
+    unsigned long shape_serial;
+    uint8_t cursor_shape;
+    bool has_cursor_shape;
+    bool cursor_shape_dirty;
+    bool cursor_table_loaded;
+    tr_cursor_hash_t *cursor_table;
 } x11_capture_t;
 
 static pthread_once_t x11_once = PTHREAD_ONCE_INIT;
@@ -69,6 +77,33 @@ static Display *open_display(void) {
     return tr_x11_open_display(NULL);
 }
 
+static int32_t randr_monitor_refresh_hz(Display *dpy, XRRScreenResources *res,
+                                        const XRRMonitorInfo *m) {
+    if (!dpy || !res || !m || m->noutput <= 0 || !m->outputs) return 0;
+    int32_t hz = 0;
+    XRROutputInfo *oi = XRRGetOutputInfo(dpy, res, m->outputs[0]);
+    if (oi && oi->crtc != None) {
+        XRRCrtcInfo *ci = XRRGetCrtcInfo(dpy, res, oi->crtc);
+        if (ci && ci->mode != None) {
+            for (int j = 0; j < res->nmode; ++j) {
+                const XRRModeInfo *mode = &res->modes[j];
+                if (mode->id == ci->mode && mode->hTotal > 0 && mode->vTotal > 0 &&
+                    mode->dotClock > 0) {
+                    double rate = (double)mode->dotClock /
+                                  ((double)mode->hTotal * (double)mode->vTotal);
+                    if (mode->modeFlags & RR_DoubleScan) rate /= 2.0;
+                    if (mode->modeFlags & RR_Interlace) rate *= 2.0;
+                    if (rate >= 1.0 && rate <= 1000.0) hz = (int32_t)lround(rate);
+                    break;
+                }
+            }
+        }
+        if (ci) XRRFreeCrtcInfo(ci);
+    }
+    if (oi) XRRFreeOutputInfo(oi);
+    return hz;
+}
+
 static int list_displays(Display *dpy, tr_display_t *out, int max_out) {
     int count = 0, major = 1, minor = 5;
     Window root = DefaultRootWindow(dpy);
@@ -76,6 +111,7 @@ static int list_displays(Display *dpy, tr_display_t *out, int max_out) {
         (major > 1 || (major == 1 && minor >= 5))) {
         int n = 0;
         XRRMonitorInfo *monitors = XRRGetMonitors(dpy, root, True, &n);
+        XRRScreenResources *res = monitors && n > 0 ? XRRGetScreenResourcesCurrent(dpy, root) : NULL;
         for (int i = 0; monitors && i < n && count < max_out; ++i) {
             XRRMonitorInfo *m = &monitors[i];
             if (m->width <= 0 || m->height <= 0) continue;
@@ -87,9 +123,11 @@ static int list_displays(Display *dpy, tr_display_t *out, int max_out) {
             if (name) XFree(name);
             o->x = m->x; o->y = m->y;
             o->width = m->width; o->height = m->height;
+            o->refresh_hz = randr_monitor_refresh_hz(dpy, res, m);
             o->scale = 1.0f;
             o->primary = m->primary;
         }
+        if (res) XRRFreeScreenResources(res);
         if (monitors) XRRFreeMonitors(monitors);
     }
     if (!count) {
@@ -239,6 +277,7 @@ void tr_capture_x11_close(tr_capture_t *cap) {
     release_shm(x);
     free(x->pixels);
     free(x->previous_pixels);
+    free(x->cursor_table);
     tr_x11_close_display(x->display);
     free(x);
     cap->x11 = NULL;
@@ -256,11 +295,104 @@ static uint8_t component(unsigned long pixel, unsigned long mask) {
     return (uint8_t)(((pixel & mask) * 255ul) / mask);
 }
 
+static bool x11_cursor_name_to_shape(const char *name, uint8_t *shape_out) {
+    if (!name || !name[0] || !shape_out) return false;
+    static const struct { const char *name; uint8_t shape; } map[] = {
+        {"default", 0}, {"left_ptr", 0}, {"arrow", 0}, {"top_left_arrow", 0},
+        {"none", 1}, {"blank", 1},
+        {"text", 2}, {"xterm", 2}, {"ibeam", 2},
+        {"pointer", 3}, {"hand", 3}, {"hand1", 3}, {"hand2", 3}, {"pointing_hand", 3},
+        {"ew-resize", 4}, {"col-resize", 4}, {"sb_h_double_arrow", 4}, {"h_double_arrow", 4},
+        {"e-resize", 4}, {"w-resize", 4}, {"left_side", 4}, {"right_side", 4},
+        {"ns-resize", 5}, {"row-resize", 5}, {"sb_v_double_arrow", 5}, {"v_double_arrow", 5},
+        {"n-resize", 5}, {"s-resize", 5}, {"top_side", 5}, {"bottom_side", 5},
+        {"nwse-resize", 6}, {"nw-resize", 6}, {"se-resize", 6}, {"bd_double_arrow", 6},
+        {"top_left_corner", 6}, {"bottom_right_corner", 6}, {"size_fdiag", 6},
+        {"nesw-resize", 7}, {"ne-resize", 7}, {"sw-resize", 7}, {"fd_double_arrow", 7},
+        {"top_right_corner", 7}, {"bottom_left_corner", 7}, {"size_bdiag", 7},
+        {"move", 8}, {"all-scroll", 8}, {"fleur", 8}, {"size_all", 8},
+        {"wait", 9}, {"watch", 9},
+        {"progress", 10}, {"left_ptr_watch", 10}, {"half-busy", 10},
+        {"crosshair", 11}, {"cross", 11}, {"tcross", 11}, {"plus", 11},
+        {"not-allowed", 12}, {"no-drop", 12}, {"crossed_circle", 12}, {"pirate", 12},
+        {"grab", 13}, {"openhand", 13},
+        {"grabbing", 14}, {"closedhand", 14}, {"dnd-move", 14},
+    };
+    for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); ++i) {
+        if (strcmp(name, map[i].name) == 0) {
+            *shape_out = map[i].shape;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool classify_xfixes_cursor(x11_capture_t *x, const XFixesCursorImage *cursor,
+                                   uint8_t *shape_out) {
+    if (!x || !cursor || !shape_out) return false;
+    if (cursor->name && x11_cursor_name_to_shape(cursor->name, shape_out)) return true;
+    if (cursor->width == 0 || cursor->height == 0 ||
+        cursor->width > 512 || cursor->height > 512 || !cursor->pixels) {
+        *shape_out = 1; /* none */
+        return true;
+    }
+    bool any_visible = false;
+    size_t count = (size_t)cursor->width * (size_t)cursor->height;
+    uint8_t *bgra = malloc(count * 4u);
+    if (!bgra) return false;
+    for (size_t i = 0; i < count; ++i) {
+        unsigned long p = cursor->pixels[i];
+        uint8_t a = (uint8_t)((p >> 24) & 0xffu);
+        if (a != 0) any_visible = true;
+        bgra[i * 4u + 0] = (uint8_t)(p & 0xffu);
+        bgra[i * 4u + 1] = (uint8_t)((p >> 8) & 0xffu);
+        bgra[i * 4u + 2] = (uint8_t)((p >> 16) & 0xffu);
+        bgra[i * 4u + 3] = a;
+    }
+    if (!any_visible) {
+        free(bgra);
+        *shape_out = 1; /* none */
+        return true;
+    }
+    if (!x->cursor_table_loaded) {
+        x->cursor_table_loaded = true;
+        x->cursor_table = calloc(1, sizeof(*x->cursor_table));
+        if (x->cursor_table) {
+            tr_cursor_theme_t theme;
+            tr_cursor_theme_settings(&theme);
+            tr_cursor_hash_load(x->cursor_table, &theme);
+        }
+    }
+    uint8_t shape = 0;
+    if (x->cursor_table && x->cursor_table->count > 0) {
+        shape = tr_cursor_bitmap_match(x->cursor_table, bgra, count * 4u,
+                                       cursor->width, cursor->height,
+                                       (uint32_t)cursor->width * 4u, true, false, NULL);
+    }
+    free(bgra);
+    *shape_out = shape < TR_CURSOR_SHAPE_COUNT ? shape : 0;
+    return true;
+}
+
+static bool update_cursor_shape(x11_capture_t *x, const XFixesCursorImage *cursor) {
+    if (!x || !cursor) return false;
+    if (x->has_cursor_shape && cursor->cursor_serial == x->shape_serial) return false;
+    uint8_t shape = 0;
+    if (!classify_xfixes_cursor(x, cursor, &shape)) return false;
+    bool changed = !x->has_cursor_shape || shape != x->cursor_shape;
+    x->shape_serial = cursor->cursor_serial;
+    x->cursor_shape = shape;
+    x->has_cursor_shape = true;
+    if (changed) x->cursor_shape_dirty = true;
+    return changed;
+}
+
 static void composite_cursor(x11_capture_t *x, uint8_t *pixels, size_t stride,
                              int width, int height) {
     if (!x->fixes) return;
     XFixesCursorImage *cursor = XFixesGetCursorImage(x->display);
     if (!cursor) return;
+    (void)update_cursor_shape(x, cursor);
     int left = cursor->x - cursor->xhot - x->output.x;
     int top = cursor->y - cursor->yhot - x->output.y;
     for (int y = 0; y < cursor->height; ++y) {
@@ -352,16 +484,24 @@ static bool capture_frame(tr_capture_t *cap, x11_capture_t *x) {
     }
     if (atomic_load(&cap->show_cursor)) {
         composite_cursor(x, frame_pixels, frame_stride, width, height);
+    } else if (x->fixes && !x->has_cursor_shape) {
+        XFixesCursorImage *cursor = XFixesGetCursorImage(x->display);
+        if (cursor) {
+            (void)update_cursor_shape(x, cursor);
+            XFree(cursor);
+        }
     }
     const bool settle = atomic_exchange(&cap->settle_req, false);
     const bool cursor_dirty = atomic_exchange(&cap->cursor_dirty, false);
-    if (!settle && !cursor_dirty && x->previous_width == width &&
+    const bool shape_dirty = x->cursor_shape_dirty;
+    if (!settle && !cursor_dirty && !shape_dirty && x->previous_width == width &&
         x->previous_height == height && x->previous_pixels &&
         x->previous_pixels_size == frame_size &&
         memcmp(x->previous_pixels, frame_pixels, frame_size) == 0) {
         if (image != x->shm_image) XDestroyImage(image);
         return true;
     }
+    x->cursor_shape_dirty = false;
     if (frame_size > x->previous_pixels_size) {
         uint8_t *previous = realloc(x->previous_pixels, frame_size);
         if (!previous) {
@@ -380,20 +520,23 @@ static bool capture_frame(tr_capture_t *cap, x11_capture_t *x) {
         .stride = (uint32_t)frame_stride, .drm_format = TR_DRM_FORMAT_XRGB8888,
         .dmabuf_fd = -1, .shm_data = frame_pixels, .shm_size = frame_size,
         .pts_us = now_us(), .is_settle = settle,
+        .has_cursor_shape = x->has_cursor_shape,
+        .cursor_shape = x->cursor_shape,
     };
     cap->on_frame(&frame, cap->userdata);
     if (image != x->shm_image) XDestroyImage(image);
     return true;
 }
 
-static bool cursor_state_changed(x11_capture_t *x) {
+static bool cursor_state_changed(x11_capture_t *x, bool show_cursor) {
     if (!x->fixes) return false;
     XFixesCursorImage *cursor = XFixesGetCursorImage(x->display);
     if (!cursor) return false;
-    bool changed = !x->cursor_known || cursor->x != x->cursor_x ||
-                   cursor->y != x->cursor_y || cursor->width != x->cursor_w ||
-                   cursor->height != x->cursor_h ||
-                   cursor->cursor_serial != x->cursor_serial;
+    bool shape_changed = update_cursor_shape(x, cursor);
+    bool geom_changed = !x->cursor_known || cursor->x != x->cursor_x ||
+                        cursor->y != x->cursor_y || cursor->width != x->cursor_w ||
+                        cursor->height != x->cursor_h ||
+                        cursor->cursor_serial != x->cursor_serial;
     x->cursor_known = true;
     x->cursor_x = cursor->x;
     x->cursor_y = cursor->y;
@@ -401,7 +544,7 @@ static bool cursor_state_changed(x11_capture_t *x) {
     x->cursor_h = cursor->height;
     x->cursor_serial = cursor->cursor_serial;
     XFree(cursor);
-    return changed;
+    return show_cursor ? (geom_changed || shape_changed) : shape_changed;
 }
 
 static bool same_output(const tr_display_t *a, const tr_display_t *b) {
@@ -447,17 +590,19 @@ void *tr_capture_x11_thread(void *arg) {
         }
 
         const bool show_cursor = atomic_load(&cap->show_cursor);
-        const bool cursor_poll = x->damage && show_cursor && x->fixes;
+        const bool cursor_poll = x->fixes && (x->damage || !show_cursor);
         const bool periodic_capture = !x->damage || (show_cursor && !x->fixes);
+        const int64_t cursor_interval = show_cursor ? interval : 50000;
         if (periodic_capture) {
             if (now >= next_fallback) {
                 need_capture = true;
                 next_fallback += interval;
                 if (next_fallback < now) next_fallback = now + interval;
             }
-        } else if (cursor_poll && now >= next_cursor) {
-            if (cursor_state_changed(x)) need_capture = true;
-            next_cursor = now + interval;
+        }
+        if (cursor_poll && now >= next_cursor) {
+            if (cursor_state_changed(x, show_cursor)) need_capture = true;
+            next_cursor = now + cursor_interval;
         }
 
         if (need_capture) {
@@ -468,7 +613,7 @@ void *tr_capture_x11_thread(void *arg) {
         now = now_us();
         int64_t deadline = next_outputs;
         if (periodic_capture && next_fallback < deadline) deadline = next_fallback;
-        else if (cursor_poll && next_cursor < deadline) deadline = next_cursor;
+        if (cursor_poll && next_cursor < deadline) deadline = next_cursor;
         int timeout_ms = -1;
         if (deadline > now) {
             int64_t remaining = deadline - now;

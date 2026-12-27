@@ -31,6 +31,7 @@ void *tr_host_start_media(void *userdata) {
     s->startup_done = true;
     pthread_cond_broadcast(&s->capture_idle);
     pthread_mutex_unlock(&s->media_mu);
+    tr_host_sync_session_x11_clipboard_watch(s);
     if (cap) tr_capture_destroy(cap);
     tr_host_wake_reaper(s->host);
     return NULL;

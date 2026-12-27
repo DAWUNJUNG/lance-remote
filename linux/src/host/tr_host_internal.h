@@ -75,6 +75,8 @@ typedef struct tr_session {
     tr_encoder_t *enc;
     tr_audio_t *audio;
     tr_input_t *input;
+    tr_x11_clipboard_watch_t *x11_vdisp_clipboard_watch;
+    char x11_vdisp_watch_id[64];
 
     pthread_mutex_t media_mu;
     pthread_cond_t capture_idle;
@@ -222,6 +224,7 @@ void tr_host_start_audio(tr_session_t *s);
 void tr_host_on_x11_clipboard_changed(const char *mime, const uint8_t *data, size_t len,
                                       void *userdata);
 bool tr_host_has_connected_x11_viewer(void *userdata);
+void tr_host_sync_session_x11_clipboard_watch(tr_session_t *s);
 void *tr_host_start_media(void *userdata);
 void tr_host_teardown_session_resources(tr_session_t *s);
 
