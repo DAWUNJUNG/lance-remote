@@ -105,6 +105,14 @@ export function isIOSWebKit(nav = typeof navigator !== 'undefined' ? navigator :
   return /\bMacintosh\b/i.test(ua) && Number(nav.maxTouchPoints || 0) > 1;
 }
 
+export function isWebKit(nav = typeof navigator !== 'undefined' ? navigator : null) {
+  if (!nav) return false;
+  const ua = String(nav.userAgent || '');
+  if (/\b(?:iPhone|iPad|iPod)\b/i.test(ua)) return true;
+  if (/Apple/i.test(String(nav.vendor || ''))) return true;
+  return /AppleWebKit/i.test(ua) && !/(?:Chrome|Chromium|Edg|OPR|Android)/i.test(ua);
+}
+
 export async function probeHEVCLevel(display, fps, requirePowerEfficient = true, profileId = 1) {
   if (!navigator.mediaCapabilities?.decodingInfo) return null;
   const { pixelWidth: width, pixelHeight: height } = display;
@@ -417,7 +425,14 @@ export async function setViewerOffer(pc, display, fps, codec, preferHdr = false,
   return acceptedVideo();
 }
 
-export function createJitterBufferController(pc, isActive) {
+export function createJitterBufferController(pc, isActive, nav = typeof navigator !== 'undefined' ? navigator : null) {
+  if (isWebKit(nav)) {
+    return {
+      setReceiver() {},
+      start() {},
+      stop() {},
+    };
+  }
   let videoReceiver = null;
   let videoTargetMs;
   let desiredVideoMs;
@@ -449,7 +464,7 @@ export function createJitterBufferController(pc, isActive) {
       for (const r of report.values()) {
         if (r.type === 'transport' && r.selectedCandidatePairId) {
           selectedPairId = r.selectedCandidatePairId;
-        } else if (r.type === 'candidate-pair' && (r.selected || (r.nominated && r.state === 'succeeded'))) {
+        } else if (r.type === 'candidate-pair' && (r.selected || (!fallbackPair && r.nominated && r.state === 'succeeded'))) {
           fallbackPair = r;
         }
       }

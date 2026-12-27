@@ -6,6 +6,7 @@ import time
 
 from .cdp import CDPClient
 from .web_harness import Diagnostics, open_cdp_target
+from .web_webkit_checks import run_webkit_jitter_buffer_check
 
 
 _NO_WEBRTC_TITLE = "This browser can’t show the remote screen. Open this page in another browser."
@@ -138,7 +139,20 @@ def _max_h264_level(sdp: str) -> int:
 
 
 def _check_rendered_colors(cdp, session, url):
-    script = cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": """
+    loopback_src = """
+      window.__jbtWrites = [];
+      window.__pdhWrites = [];
+      const wrapProp = (prop, log) => {
+        const desc = Object.getOwnPropertyDescriptor(RTCRtpReceiver.prototype, prop);
+        if (!desc?.set) return;
+        Object.defineProperty(RTCRtpReceiver.prototype, prop, {
+          configurable: true,
+          get() { return desc.get.call(this); },
+          set(v) { desc.set.call(this, v); if (this.track?.kind === 'video') log.push(v); },
+        });
+      };
+      wrapProp('jitterBufferTarget', window.__jbtWrites);
+      wrapProp('playoutDelayHint', window.__pdhWrites);
       const host = new RTCPeerConnection();
       const fetchApi = window.fetch;
       window.fetch = async (path, options) => {
@@ -163,31 +177,51 @@ def _check_rendered_colors(cdp, session, url):
         await gathered;
         return Response.json({sessionID: 'color-bars', sdp: host.localDescription.sdp});
       };
-    """}, session_id=session)
-    cdp.call("Page.navigate", {"url": url + "display/ds-h264"}, session_id=session)
-    cdp.call("Page.removeScriptToEvaluateOnNewDocument", script, session_id=session)
-    deadline = time.monotonic() + 10
-    while time.monotonic() < deadline:
-        pixels = cdp.evaluate("""(() => {
-          const video = document.getElementById('screen');
-          if (!video || video.readyState < 2) return null;
-          const canvas = document.createElement('canvas');
-          canvas.width = 640;
-          canvas.height = 360;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(video, 0, 0, 640, 360);
-          return Array.from({length: 5}, (_, i) =>
-            Array.from(ctx.getImageData(64 + i * 128, 180, 1, 1).data.slice(0, 3)));
-        })()""", session)
-        if pixels:
-            black, white, *primaries = pixels
-            if (max(black) > 12 or min(white) < 244 or
-                    any(rgb[i] < 240 or max(rgb[:i] + rgb[i+1:]) > 15 for i, rgb in enumerate(primaries))):
-                raise RuntimeError(f"WebRTC black, white, red, green, blue outside RGB limits: {pixels}")
-            print(f"WebRTC rendered color bars: {pixels}")
-            return
-        time.sleep(0.05)
-    raise RuntimeError("No decoded WebRTC color bars on the viewer video")
+    """
+    script = cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": loopback_src}, session_id=session)
+    try:
+        cdp.call("Page.navigate", {"url": url + "display/ds-h264"}, session_id=session)
+        deadline = time.monotonic() + 10
+        colors_ok = False
+        while time.monotonic() < deadline:
+            pixels = cdp.evaluate("""(() => {
+              const video = document.getElementById('screen');
+              if (!video || video.readyState < 2) return null;
+              const canvas = document.createElement('canvas');
+              canvas.width = 640;
+              canvas.height = 360;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(video, 0, 0, 640, 360);
+              return Array.from({length: 5}, (_, i) =>
+                Array.from(ctx.getImageData(64 + i * 128, 180, 1, 1).data.slice(0, 3)));
+            })()""", session)
+            if pixels:
+                black, white, *primaries = pixels
+                if (max(black) > 12 or min(white) < 244 or
+                        any(rgb[i] < 240 or max(rgb[:i] + rgb[i+1:]) > 15 for i, rgb in enumerate(primaries))):
+                    raise RuntimeError(f"WebRTC black, white, red, green, blue outside RGB limits: {pixels}")
+                print(f"WebRTC rendered color bars: {pixels}")
+                colors_ok = True
+                break
+            time.sleep(0.05)
+        if not colors_ok:
+            raise RuntimeError("No decoded WebRTC color bars on the viewer video")
+
+        jbt_deadline = time.monotonic() + 3.0
+        while time.monotonic() < jbt_deadline:
+            writes = cdp.evaluate(
+                "({hasJbt: 'jitterBufferTarget' in RTCRtpReceiver.prototype, "
+                "hasPdh: 'playoutDelayHint' in RTCRtpReceiver.prototype, "
+                "jbt: window.__jbtWrites, pdh: window.__pdhWrites})",
+                session,
+            )
+            if writes and (writes["jbt"] if writes["hasJbt"] else (writes["hasPdh"] and writes["pdh"])):
+                break
+            time.sleep(0.05)
+        else:
+            raise RuntimeError("Chromium viewer did not apply video jitter buffer target")
+    finally:
+        cdp.call("Page.removeScriptToEvaluateOnNewDocument", script, session_id=session)
 
 
 def _check_hdr_offers(cdp, session, url, status, offers):
@@ -324,6 +358,7 @@ def run_data_saver_offer_check(
 
     try:
         _check_rendered_colors(cdp, session, url)
+        run_webkit_jitter_buffer_check(url)
         cdp.call("Page.addScriptToEvaluateOnNewDocument", {
             "source": """
               localStorage.setItem('tailremote.lastDisplay', 'ds-h264');

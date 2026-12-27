@@ -440,11 +440,13 @@ export function initOverlay({
         latestStats = { session: curSession, report, at: performance.now() };
         recordRtcStats?.(report, curSession.pc);
         notifyStats(curSession, report, null);
-        let videoIn, codec, pair;
+        let videoIn, codec, selectedPairId, fallbackPair;
         for (const s of report.values()) {
           if (s.type === 'inbound-rtp' && s.kind === 'video') videoIn = s;
-          if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded') pair = s;
+          else if (s.type === 'transport' && s.selectedCandidatePairId) selectedPairId = s.selectedCandidatePairId;
+          else if (s.type === 'candidate-pair' && (s.selected || (!fallbackPair && s.nominated && s.state === 'succeeded'))) fallbackPair = s;
         }
+        const pair = (selectedPairId && report.get?.(selectedPairId)) || fallbackPair;
         if (videoIn?.codecId) codec = report.get(videoIn.codecId);
         if (!videoIn) return;
         const now = videoIn.timestamp;
