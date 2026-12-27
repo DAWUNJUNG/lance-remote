@@ -3,30 +3,583 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101c1b">
-  <meta name="description" content="TailRemote X11 adds Linux Xorg and XRDP desktop support to TailRemote, the browser based remote desktop host.">
-  <title>TailRemote X11 — remote desktop for Linux Xorg</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%2377e2ba'/%3E%3Cpath d='M10 20h20M20 10v20' stroke='%23101c1b' stroke-width='3'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#070a0d">
+  <meta name="description" content="TailRemoteX11 brings TailRemote's ultra-lightweight native browser remote desktop to Linux X11, Xorg, Xfce, and XRDP desktops—with MIT-SHM, XDAMAGE, XTest, XDND, and Xvfb virtual desktops.">
+  <title>TailRemoteX11 — Native Browser Remote Desktop for Linux X11 &amp; Xorg</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2334d399'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='40' height='40' rx='10' fill='%230b1218' stroke='url(%23g)' stroke-width='2'/%3E%3Cpath d='M11 13h18M20 13v16' stroke='url(%23g)' stroke-width='3.2' stroke-linecap='round'/%3E%3Ccircle cx='28' cy='27' r='3' fill='%2334d399'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="topbar"><a class="brand" href="#top"><span class="mark">T</span> TailRemoteX11 <span class="fork">X11 fork</span></a><nav><a href="#features">Features</a><a href="#install">Build</a><a class="nav-button" href="https://github.com/iamcheyan/tailremotex11">View on GitHub <span aria-hidden="true">↗</span></a></nav></header>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <path d="M5 7h14M12 7v11" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+            <circle cx="18" cy="17" r="2.2" fill="#34d399"/>
+          </svg>
+        </span>
+        <span class="brand-name">TailRemote<strong>X11</strong></span>
+        <span class="badge-pill">v2.5.1-x11.1</span>
+      </a>
+      <nav class="nav">
+        <a href="#pipeline">Architecture</a>
+        <a href="#features">X11 Engine</a>
+        <a href="#compare">Upstream Parity</a>
+        <a href="#install">Install</a>
+        <a class="nav-cta" href="https://github.com/iamcheyan/tailremotex11" target="_blank" rel="noopener">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.53 2.87 8.37 6.84 9.73.5.09.68-.22.68-.49 0-.24-.01-.88-.01-1.73-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.9 1.57 2.36 1.12 2.94.86.09-.67.35-1.12.63-1.38-2.22-.26-4.56-1.14-4.56-5.08 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.31.1-2.73 0 0 .84-.28 2.75 1.05A9.3 9.3 0 0 1 12 6.84c.85 0 1.71.12 2.51.35 1.91-1.33 2.75-1.05 2.75-1.05.55 1.42.2 2.47.1 2.73.64.72 1.03 1.64 1.03 2.76 0 3.95-2.34 4.82-4.57 5.07.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.59.69.49A10.26 10.26 0 0 0 22 12.26C22 6.58 17.52 2 12 2Z"/></svg>
+          GitHub
+        </a>
+      </nav>
+    </div>
+  </header>
+
   <main id="top">
-    <section class="hero wrap"><div class="eyebrow"><span></span> COMMUNITY FORK · LINUX XORG</div><h1>Your Linux desktop,<br><em>in any browser.</em></h1><p class="lede">TailRemote X11 brings the TailRemote browser based remote desktop host to existing X11 sessions, including Xfce and XRDP.</p><div class="actions"><a class="button primary" href="https://github.com/iamcheyan/tailremotex11#what-this-fork-adds">Get started <span>→</span></a><a class="button secondary" href="https://github.com/iamcheyan/tailremotex11">Explore the source</a></div><div class="hero-note"><span class="pulse"></span> Runs alongside the original Wayland backend</div>
-      <div class="screen" aria-label="Illustration of a Linux desktop connected through a browser"><div class="screen-bar"><i></i><i></i><i></i><span>tailremote · secure session</span><b>•••</b></div><div class="screen-body"><div class="desktop"><div class="window terminal"><div class="window-title">terminal — x11</div><div><span class="prompt">cheyan@linux</span>:~$ tailremote up</div><div class="muted">Starting TailRemote host…</div><div class="success">✓ Browser viewer ready</div><div class="url">https://host.example.ts.net:7443</div><div class="cursor"></div></div><div class="desktop-chip">XORG <span>●</span></div></div><div class="connection"><div class="browser-icon">↗</div><div class="connection-line"><span></span></div><div class="phone-icon">▯</div><small>WebRTC · direct connection</small></div></div></div>
+    <!-- HERO -->
+    <section class="hero wrap">
+      <div class="hero-copy">
+        <div class="eyebrow">
+          <span class="live-dot"></span>
+          <span>PURE C11 NATIVE HOST · LINUX X11 / XORG / XRDP + WAYLAND</span>
+        </div>
+        <h1>Your Linux X11 desktop,<br><span class="gradient-text">streamed to any browser.</span></h1>
+        <p class="lede">
+          No Electron. No viewer app. No cloud relay. TailRemoteX11 brings TailRemote's sub-megabyte P2P WebRTC remote desktop directly to existing <strong>Xorg</strong>, <strong>Xfce</strong>, <strong>i3/Openbox</strong>, and <strong>XRDP</strong> sessions—while keeping full upstream Wayland support.
+        </p>
+
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="https://github.com/iamcheyan/tailremotex11/releases/latest" target="_blank" rel="noopener">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Download .deb Release
+          </a>
+          <a class="btn btn-secondary" href="#install">
+            Quick Install
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/iamcheyan/tailremotex11/blob/main/docs/X11.md" target="_blank" rel="noopener">
+            X11 Docs ↗
+          </a>
+        </div>
+
+        <div class="hero-metrics">
+          <div class="metric">
+            <strong>Zero-Copy</strong>
+            <span>MIT-SHM + XDAMAGE</span>
+          </div>
+          <div class="metric-sep"></div>
+          <div class="metric">
+            <strong>P2P WebRTC</strong>
+            <span>Tailscale WireGuard / LAN</span>
+          </div>
+          <div class="metric-sep"></div>
+          <div class="metric">
+            <strong>v2.5.1 Parity</strong>
+            <span>Synced with upstream</span>
+          </div>
+          <div class="metric-sep"></div>
+          <div class="metric">
+            <strong>~0.5 MB</strong>
+            <span>Pure C11, no Electron</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- INTERACTIVE REMOTE DESKTOP STAGE -->
+      <div class="stage-shell" aria-label="Interactive preview of TailRemoteX11 streaming a Linux X11 desktop in a browser">
+        <div class="browser-chrome">
+          <div class="traffic-lights" aria-hidden="true">
+            <span class="tl red"></span>
+            <span class="tl yellow"></span>
+            <span class="tl green"></span>
+          </div>
+          <div class="address-bar">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span class="addr-text">https://dev-box.tailnet.ts.net:7443</span>
+            <span class="addr-tag">DTLS-SRTP</span>
+          </div>
+          <div class="mode-switcher" role="tablist" aria-label="Desktop session mode">
+            <button class="mode-btn active" data-mode="xorg" role="tab" aria-selected="true">Xorg :0</button>
+            <button class="mode-btn" data-mode="xrdp" role="tab" aria-selected="false">XRDP :10</button>
+            <button class="mode-btn" data-mode="xvfb" role="tab" aria-selected="false">Xvfb Virtual</button>
+          </div>
+        </div>
+
+        <div class="viewport" data-active-mode="xorg">
+          <!-- Floating TailRemote HUD -->
+          <div class="stream-hud">
+            <span class="hud-pill hud-live"><i class="live-dot"></i> Connected</span>
+            <span class="hud-pill" id="hud-display">DP-1 · 2560×1440@120Hz</span>
+            <span class="hud-pill" id="hud-codec">VA-API H.265 · 3.8 ms</span>
+            <span class="hud-pill hud-x11" id="hud-backend">X11 · MIT-SHM + XDAMAGE</span>
+          </div>
+
+          <!-- Simulated Linux X11 Desktop -->
+          <div class="x11-desktop">
+            <div class="xfce-panel">
+              <div class="xfce-left">
+                <span class="xfce-app">Applications</span>
+                <span class="xfce-win active-win" id="panel-win-1">terminal — tailremote</span>
+                <span class="xfce-win" id="panel-win-2">Thunar — ~/Projects</span>
+              </div>
+              <div class="xfce-right">
+                <span class="xfce-tray">XFixes Clipboard</span>
+                <span class="xfce-tray">PipeWire</span>
+                <span class="xfce-clock">23:10</span>
+              </div>
+            </div>
+
+            <div class="desktop-canvas">
+              <!-- Terminal Window -->
+              <div class="xwin xwin-term">
+                <div class="xwin-bar">
+                  <span class="xwin-title" id="term-title">tetsuya@linux: ~ (DISPLAY=:0)</span>
+                  <span class="xwin-controls" aria-hidden="true"><i></i><i></i><i></i></span>
+                </div>
+                <div class="xwin-body mono">
+                  <div><span class="c-em">tetsuya@linux</span><span class="c-muted">:~$</span> <span id="term-cmd">TAILREMOTE_BACKEND=x11 tailremote up</span></div>
+                  <div class="c-muted" id="term-line-1">[x11] RandR 1.5: DP-1 2560x1440 @ 120Hz (primary)</div>
+                  <div class="c-cyan" id="term-line-2">[capture] MIT-SHM zero-copy + XDAMAGE active</div>
+                  <div class="c-muted" id="term-line-3">[input] XTest + BIN_TEXT UTF-8 + XFixes cursor sync</div>
+                  <div class="c-em" id="term-line-4">✓ Ready at https://dev-box.tailnet.ts.net:7443</div>
+                  <div class="c-muted">  clipboard: xclip + XFixes watch · dnd: XDND v5<span class="caret"></span></div>
+                </div>
+              </div>
+
+              <!-- Secondary Window (Thunar XDND target) -->
+              <div class="xwin xwin-files">
+                <div class="xwin-bar">
+                  <span class="xwin-title" id="files-title">Thunar — /home/tetsuya/Drops</span>
+                  <span class="xwin-controls" aria-hidden="true"><i></i><i></i><i></i></span>
+                </div>
+                <div class="xwin-body files-body">
+                  <div class="file-row"><span class="file-dot cyan"></span><span>tailremotex11_2.5.1_amd64.deb</span><span class="file-meta">340 KB</span></div>
+                  <div class="file-row"><span class="file-dot em"></span><span>architecture-diagram.png</span><span class="file-meta">Clipboard</span></div>
+                  <div class="drop-badge">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+                    <span>XDND Target Ready · Drop files directly</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Remote Cursor Indicator -->
+              <div class="remote-cursor" aria-hidden="true">
+                <svg width="18" height="22" viewBox="0 0 18 22" fill="none">
+                  <path d="M1.5 1.5L15.5 11.2L9.4 12.1L12.4 19.2L9.5 20.5L6.4 13.4L1.5 17.5V1.5Z" fill="#f8fafc" stroke="#070a0d" stroke-width="1.6" stroke-linejoin="round"/>
+                </svg>
+                <span class="cursor-tag">0x11 · pointer</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
-    <section class="strip"><div class="wrap strip-inner"><span>Linux desktop support</span><b>X11 / Xorg</b><b>XRDP</b><b>XFCE</b><b>Wayland retained</b></div></section>
-    <section class="section wrap" id="features"><div class="section-heading"><div class="eyebrow">MADE FOR EXISTING DESKTOPS</div><h2>Remote access that fits<br>your Linux session.</h2><p>Upstream TailRemote does not provide Linux X11 desktop support; its Linux host targets Wayland. This fork adds an X11 backend while keeping the browser viewer and shared transport.</p></div><div class="cards"><article><div class="card-icon">◉</div><h3>Capture and control</h3><p>Captures X11 screens with monitor discovery and cursor support. Sends keyboard, pointer, and wheel input through XTest.</p></article><article><div class="card-icon">▧</div><h3>Useful desktop sharing</h3><p>PipeWire output audio, clipboard integration, and native XDND file drops connect the remote viewer to your desktop.</p></article><article><div class="card-icon">▣</div><h3>Optional private desktop</h3><p>Start a managed Xvfb desktop with XFWM4 and xterm. It is independent from your existing XRDP or Xorg display.</p></article><article><div class="card-icon">⌁</div><h3>Connected-only inhibition</h3><p>Screen saver and authorized system sleep inhibition apply while viewers are connected and release on disconnect.</p></article></div><p class="fineprint">X11 physical display mode controls and the native Wayland Hub panel are unavailable on X11. See the <a href="https://github.com/iamcheyan/tailremotex11/blob/main/docs/X11.md">X11 guide</a> for requirements and boundaries.</p></section>
-    <section class="install" id="install"><div class="wrap install-grid"><div><div class="eyebrow">BUILD FROM SOURCE</div><h2>Run it on your host.</h2><p>Install the Linux development packages listed in the X11 guide, then build with CMake and Ninja.</p><a class="text-link" href="https://github.com/iamcheyan/tailremotex11/blob/main/docs/X11.md">Full build and service instructions →</a></div><div class="code"><div class="code-head"><span>Debian / Ubuntu</span><span>● ● ●</span></div><pre><code><span class="comment"># install build dependencies (see guide)</span>
-cmake -S linux -B linux/build -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release
-cmake --build linux/build -j2
+
+    <!-- COMPATIBILITY STRIP -->
+    <section class="compat-strip">
+      <div class="wrap compat-inner">
+        <span class="compat-label">SUPPORTED ENVIRONMENTS</span>
+        <div class="compat-tags">
+          <span>X11 / Xorg</span>
+          <span>XRDP Sessions</span>
+          <span>Xfce · MATE · Cinnamon</span>
+          <span>i3 · Openbox · bspwm</span>
+          <span>Xvfb Virtual Desktop</span>
+          <span class="tag-way">Wayland · Hyprland · GNOME · KDE</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ARCHITECTURE PIPELINE -->
+    <section class="section wrap" id="pipeline">
+      <div class="section-head">
+        <div class="eyebrow"><span class="live-dot cyan"></span> LOW-LATENCY X11 PIPELINE</div>
+        <h2>Engineered directly against X11 extensions.</h2>
+        <p>No X11-to-VNC bridge, no FFmpeg subprocess, no Electron shell. Every stage runs in native C11 inside a single lightweight binary.</p>
+      </div>
+
+      <div class="pipeline">
+        <div class="pipe-node">
+          <div class="pipe-step">01 · CAPTURE</div>
+          <h3>MIT-SHM + XDAMAGE</h3>
+          <p>Zero-copy shared memory capture with damage tracking and pixel-diff dedup. Still screens consume zero encode bandwidth.</p>
+          <div class="pipe-chips"><code>XShmGetImage</code><code>XDamage</code><code>RandR 1.5</code></div>
+        </div>
+        <div class="pipe-arrow" aria-hidden="true">→</div>
+        <div class="pipe-node">
+          <div class="pipe-step">02 · ENCODE</div>
+          <h3>Hardware &amp; Software</h3>
+          <p>Automatic NVENC or VA-API HEVC/H.264 acceleration with seamless runtime fallback to libx264 / OpenH264 on headless VMs.</p>
+          <div class="pipe-chips"><code>NVENC</code><code>VA-API</code><code>x264 SW</code></div>
+        </div>
+        <div class="pipe-arrow" aria-hidden="true">→</div>
+        <div class="pipe-node">
+          <div class="pipe-step">03 · TRANSPORT</div>
+          <h3>TailRTC P2P</h3>
+          <p>Custom pure-C11 WebRTC engine with TWCC congestion control, PipeWire Opus audio, and binary input/clipboard DataChannels.</p>
+          <div class="pipe-chips"><code>DTLS/SRTP</code><code>Tailscale</code><code>Direct LAN</code></div>
+        </div>
+        <div class="pipe-arrow" aria-hidden="true">→</div>
+        <div class="pipe-node">
+          <div class="pipe-step">04 · VIEWER</div>
+          <h3>Any Modern Browser</h3>
+          <p>Hardware-decoded video on macOS, Windows, Linux, iPad, and iPhone—with touch controls, local cursor, and drag-and-drop.</p>
+          <div class="pipe-chips"><code>Chrome</code><code>Safari</code><code>Firefox</code></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BENTO FEATURES -->
+    <section class="section wrap" id="features">
+      <div class="section-head">
+        <div class="eyebrow"><span class="live-dot"></span> BUILT FOR REAL X11 WORKFLOWS</div>
+        <h2>Every desktop detail adapted for X11.</h2>
+        <p>Beyond basic screen capture—TailRemoteX11 implements the input, cursor, clipboard, drag-and-drop, and virtual display plumbing that makes a remote Linux session feel local.</p>
+      </div>
+
+      <div class="bento">
+        <article class="bento-card bento-wide">
+          <div class="card-top">
+            <span class="icon-box">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+            </span>
+            <span class="card-tag">CAPTURE</span>
+          </div>
+          <h3>Zero-Copy MIT-SHM, XDAMAGE &amp; True Refresh Rates</h3>
+          <p>Reads RandR 1.5 monitor geometry and real CRTC refresh rates (60/120/144Hz), falls back cleanly to root window attributes on single-monitor Xvfb/XRDP setups, and skips re-encoding unchanged frames via XDAMAGE + frame diffs. Supports dynamic FPS switching on the fly.</p>
+        </article>
+
+        <article class="bento-card">
+          <div class="card-top">
+            <span class="icon-box cyan">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 4 7.07 17 2.51-7.39L21 11.07z"/></svg>
+            </span>
+            <span class="card-tag">CURSOR</span>
+          </div>
+          <h3>Local-Latency Cursor Shape Sync</h3>
+          <p>Classifies XFixes cursors by name and bitmap hash, pushing binary <code>0x11</code> shape updates so your browser renders crisp native cursors with zero stream latency.</p>
+        </article>
+
+        <article class="bento-card">
+          <div class="card-top">
+            <span class="icon-box">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></svg>
+            </span>
+            <span class="card-tag">INPUT</span>
+          </div>
+          <h3>XTest, UTF-8 IME &amp; Pinch-to-Zoom</h3>
+          <p>Injects physical evdev keys, pointer motion, smooth scroll, pinch magnify (Ctrl+wheel), and full <code>BIN_TEXT</code> UTF-8 strings—temporarily mapping missing Unicode keysyms cleanly.</p>
+        </article>
+
+        <article class="bento-card">
+          <div class="card-top">
+            <span class="icon-box cyan">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+            </span>
+            <span class="card-tag">CLIPBOARD</span>
+          </div>
+          <h3>Event-Driven Text, HTML, Files &amp; PNGs</h3>
+          <p>Uses XFixes selection notifications (no polling overhead, skipped when idle) to sync copied text, files, and PNG images to viewers, plus a direct X11 selection owner for rich HTML + plain text paste. Blocks KDE password-manager secrets.</p>
+        </article>
+
+        <article class="bento-card">
+          <div class="card-top">
+            <span class="icon-box">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            </span>
+            <span class="card-tag">DRAG &amp; DROP</span>
+          </div>
+          <h3>Native XDND File Drops</h3>
+          <p>Probes viewable X11 window stacking with <code>XdndAware</code> detection and delivers native <code>text/uri-list</code> drops straight into Thunar, Nautilus, Dolphin, and desktop apps.</p>
+        </article>
+
+        <article class="bento-card bento-wide">
+          <div class="card-top">
+            <span class="icon-box cyan">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></svg>
+            </span>
+            <span class="card-tag">ISOLATED DESKTOP</span>
+          </div>
+          <h3>On-Demand Private Xvfb Virtual Desktop</h3>
+          <p>Need a custom resolution without touching your physical monitor or XRDP session? Launch a private managed <code>Xvfb + XFWM4 + xterm</code> server on demand—protected by a per-instance random MIT-MAGIC-COOKIE, private D-Bus bus, isolated clipboard watch, and automatic process-group cleanup.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- UPSTREAM PARITY / COMPARISON -->
+    <section class="section wrap" id="compare">
+      <div class="section-head">
+        <div class="eyebrow"><span class="live-dot cyan"></span> FULL UPSTREAM PARITY</div>
+        <h2>Everything from TailRemote v2.5.1, plus X11.</h2>
+        <p>TailRemoteX11 tracks upstream TailRemote cleanly—retaining Wayland, Portal, PipeWire, HDR10, and CLI tools while adding first-class X11 support.</p>
+      </div>
+
+      <div class="table-wrap">
+        <table class="spec-table">
+          <thead>
+            <tr>
+              <th>Capability</th>
+              <th>Upstream TailRemote</th>
+              <th class="col-fork">TailRemoteX11 Fork</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Wayland (Hyprland, Sway, GNOME, KDE)</td>
+              <td><span class="pill-ok">Supported</span></td>
+              <td class="col-fork"><span class="pill-ok">Retained in full (v2.5.1)</span></td>
+            </tr>
+            <tr>
+              <td>X11 / Xorg / Xfce / XRDP Capture</td>
+              <td><span class="pill-no">Not supported</span></td>
+              <td class="col-fork"><span class="pill-em">MIT-SHM zero-copy + XDAMAGE + RandR Hz</span></td>
+            </tr>
+            <tr>
+              <td>X11 Input &amp; Cursor</td>
+              <td><span class="pill-no">Not supported</span></td>
+              <td class="col-fork"><span class="pill-em">XTest + BIN_TEXT UTF-8 + 0x11 cursor sync</span></td>
+            </tr>
+            <tr>
+              <td>X11 Clipboard &amp; File Drops</td>
+              <td><span class="pill-no">Wayland only</span></td>
+              <td class="col-fork"><span class="pill-em">XFixes watch (text/HTML/files/PNG) + XDND v5</span></td>
+            </tr>
+            <tr>
+              <td>X11 Virtual Desktop</td>
+              <td><span class="pill-no">Wayland only</span></td>
+              <td class="col-fork"><span class="pill-em">Private Xvfb + XFWM4 + isolated clipboard</span></td>
+            </tr>
+            <tr>
+              <td>Hardware + Software Video Encoding</td>
+              <td><span class="pill-ok">NVENC / VA-API / x264</span></td>
+              <td class="col-fork"><span class="pill-ok">NVENC / VA-API / x264 / OpenH264</span></td>
+            </tr>
+            <tr>
+              <td>Direct LAN (mDNS), CLI &amp; Wake-on-LAN</td>
+              <td><span class="pill-ok">Included</span></td>
+              <td class="col-fork"><span class="pill-ok">Included (start / stop / direct / wake)</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="table-note">
+        Note: Physical Xorg/XRDP display-mode resizing and the native Wayland Hub panel are intentionally disabled on X11. See <a href="https://github.com/iamcheyan/tailremotex11/blob/main/docs/X11.md" target="_blank" rel="noopener">docs/X11.md</a> for boundaries and security details.
+      </p>
+    </section>
+
+    <!-- INSTALL SECTION -->
+    <section class="install-section" id="install">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="eyebrow"><span class="live-dot"></span> GET RUNNING IN 60 SECONDS</div>
+          <h2>Install on your Linux host.</h2>
+          <p>Download a prebuilt Debian/Ubuntu package from GitHub Releases, package for Arch Linux, or build directly from source.</p>
+        </div>
+
+        <div class="install-box">
+          <div class="install-tabs" role="tablist" aria-label="Installation method">
+            <button class="tab-btn active" data-tab="deb" role="tab" aria-selected="true">Debian / Ubuntu (.deb)</button>
+            <button class="tab-btn" data-tab="service" role="tab" aria-selected="false">X11 systemd Service</button>
+            <button class="tab-btn" data-tab="source" role="tab" aria-selected="false">Build from Source</button>
+            <button class="tab-btn" data-tab="arch" role="tab" aria-selected="false">Arch Linux</button>
+          </div>
+
+          <div class="tab-panel active" data-panel="deb">
+            <div class="code-bar">
+              <span>Install latest release package (amd64 / arm64)</span>
+              <button class="copy-btn" data-copy="code-deb">Copy</button>
+            </div>
+            <pre><code id="code-deb"><span class="c-muted"># Download the latest .deb from GitHub Releases, then install:</span>
+sudo apt install ./tailremotex11_2.5.1-x11.1_amd64.deb
+
+<span class="c-muted"># Optional: install xclip (clipboard) and virtual desktop helpers</span>
+sudo apt install -y xclip xvfb xfwm4 xterm dbus-x11
+
+<span class="c-muted"># Start on your current X11 display</span>
+TAILREMOTE_BACKEND=x11 DISPLAY=:0 tailremote up</code></pre>
+          </div>
+
+          <div class="tab-panel" data-panel="service">
+            <div class="code-bar">
+              <span>Run persistently with tailremote-x11.service</span>
+              <button class="copy-btn" data-copy="code-service">Copy</button>
+            </div>
+            <pre><code id="code-service"><span class="c-muted"># Configure your X11 display &amp; Xauthority privately (0600)</span>
+mkdir -p ~/.config/tailremote
+cat &lt;&lt;'EOF' &gt; ~/.config/tailremote/x11.env
+TAILREMOTE_BACKEND=x11
+DISPLAY=:0
+XAUTHORITY=/home/$USER/.Xauthority
+EOF
+chmod 600 ~/.config/tailremote/x11.env
+
+<span class="c-muted"># Enable and start the user service</span>
+systemctl --user enable --now tailremote-x11.service
+tailremote status</code></pre>
+          </div>
+
+          <div class="tab-panel" data-panel="source">
+            <div class="code-bar">
+              <span>CMake + Ninja build &amp; full test suite</span>
+              <button class="copy-btn" data-copy="code-source">Copy</button>
+            </div>
+            <pre><code id="code-source">git clone https://github.com/iamcheyan/tailremotex11.git
+cd tailremotex11
+
+cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build linux/build --parallel
 ctest --test-dir linux/build --output-on-failure
 
-<span class="comment"># connect the host to your X11 session</span>
 TAILREMOTE_BACKEND=x11 DISPLAY=:0 \
-  ./linux/build/tailremote up --web-dir "$PWD/web"</code></pre></div></div></section>
-    <section class="closing wrap"><div><div class="eyebrow">OPEN SOURCE · AGPL-3.0</div><h2>Keep the desktop you already have.</h2><p>Read the implementation, report an issue, or follow upstream TailRemote.</p></div><div class="closing-links"><a href="https://github.com/iamcheyan/tailremotex11">Fork source ↗</a><a href="https://github.com/LewisOrton/tailremote">Upstream project ↗</a></div></section>
-  </main><footer><div class="wrap footer-inner"><span>TailRemote X11 · maintained by <a href="https://github.com/iamcheyan">CHEYAN</a></span><span>Built on <a href="https://github.com/LewisOrton/tailremote">TailRemote by Lewis Orton</a></span><a href="https://github.com/iamcheyan/tailremotex11/blob/main/LICENSE">AGPL-3.0</a></div></footer>
+  ./linux/build/tailremote up --web-dir "$PWD/web"</code></pre>
+          </div>
+
+          <div class="tab-panel" data-panel="arch">
+            <div class="code-bar">
+              <span>Arch Linux PKGBUILD</span>
+              <button class="copy-btn" data-copy="code-arch">Copy</button>
+            </div>
+            <pre><code id="code-arch">git clone https://github.com/iamcheyan/tailremotex11.git
+cd tailremotex11/linux/packaging/arch
+TAILREMOTE_SRC_DIR="$PWD/../../.." makepkg -si
+
+<span class="c-muted"># Start on X11</span>
+TAILREMOTE_BACKEND=x11 tailremote up</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CLOSING CTA -->
+    <section class="closing wrap">
+      <div class="closing-card">
+        <div>
+          <div class="eyebrow"><span class="live-dot"></span> OPEN SOURCE · AGPL-3.0</div>
+          <h2>Keep the Linux desktop you already love.</h2>
+          <p>Inspect the C11 source, grab the latest release, or report X11 / XRDP issues directly in the fork repository.</p>
+        </div>
+        <div class="closing-actions">
+          <a class="btn btn-primary" href="https://github.com/iamcheyan/tailremotex11/releases/latest" target="_blank" rel="noopener">Latest Release ↗</a>
+          <a class="btn btn-secondary" href="https://github.com/iamcheyan/tailremotex11/issues" target="_blank" rel="noopener">Report X11 Issue</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <div class="footer-left">
+        <strong>TailRemoteX11</strong> · Community X11 fork maintained by <a href="https://github.com/iamcheyan" target="_blank" rel="noopener">CHEYAN</a>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/iamcheyan/tailremotex11" target="_blank" rel="noopener">Fork Source</a>
+        <a href="https://github.com/iamcheyan/tailremotex11/blob/main/docs/X11.md" target="_blank" rel="noopener">X11 Guide</a>
+        <a href="https://github.com/iamcheyan/tailremotex11/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a>
+        <a href="https://github.com/LewisOrton/tailremote" target="_blank" rel="noopener">Upstream TailRemote</a>
+        <a href="https://github.com/iamcheyan/tailremotex11/blob/main/LICENSE" target="_blank" rel="noopener">AGPL-3.0</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const modes = {
+        xorg: {
+          display: 'DP-1 · 2560×1440@120Hz',
+          codec: 'VA-API H.265 · 3.8 ms',
+          backend: 'X11 · MIT-SHM + XDAMAGE',
+          title: 'tetsuya@linux: ~ (DISPLAY=:0)',
+          cmd: 'TAILREMOTE_BACKEND=x11 tailremote up',
+          l1: '[x11] RandR 1.5: DP-1 2560x1440 @ 120Hz (primary)',
+          l2: '[capture] MIT-SHM zero-copy + XDAMAGE active',
+          l3: '[input] XTest + BIN_TEXT UTF-8 + XFixes cursor sync',
+          l4: '✓ Ready at https://dev-box.tailnet.ts.net:7443',
+          files: 'Thunar — /home/tetsuya/Drops'
+        },
+        xrdp: {
+          display: 'x11-screen-0 · 1920×1080@60Hz',
+          codec: 'x264 SW H.264 · 6.4 ms',
+          backend: 'XRDP · MIT-SHM + Frame Diff',
+          title: 'tetsuya@xrdp: ~ (DISPLAY=:10.0)',
+          cmd: 'TAILREMOTE_BACKEND=x11 DISPLAY=:10 tailremote up',
+          l1: '[x11] Root geometry: x11-screen-0 1920x1080 (XRDP)',
+          l2: '[capture] MIT-SHM zero-copy + pixel-diff dedup active',
+          l3: '[encoder] No /dev/dri — automatic libx264 fallback',
+          l4: '✓ Ready at https://xrdp-vm.tailnet.ts.net:7443',
+          files: 'Thunar — /home/tetsuya/XRDP-Session'
+        },
+        xvfb: {
+          display: 'tailremote-xvfb · 1920×1080@60Hz',
+          codec: 'VA-API H.264 · 4.1 ms',
+          backend: 'Xvfb Private · XFWM4 + Cookie',
+          title: 'xterm — tailremote-xvfb (DISPLAY=:99)',
+          cmd: 'POST /api/displays/virtual {"width":1920,"height":1080}',
+          l1: '[xvfb] Private MIT-MAGIC-COOKIE-1 + isolated D-Bus',
+          l2: '[xvfb] XFWM4 + xterm ready (physical monitor untouched)',
+          l3: '[clipboard] Per-session XFixes watch isolated to :99',
+          l4: '✓ Virtual desktop active · auto-reaps on disconnect',
+          files: 'Isolated Workspace — Private Xauthority'
+        }
+      };
+
+      const viewport = document.querySelector('.viewport');
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const m = modes[btn.dataset.mode];
+          if (!m) return;
+          document.querySelectorAll('.mode-btn').forEach(b => {
+            b.classList.toggle('active', b === btn);
+            b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
+          });
+          viewport.dataset.activeMode = btn.dataset.mode;
+          document.getElementById('hud-display').textContent = m.display;
+          document.getElementById('hud-codec').textContent = m.codec;
+          document.getElementById('hud-backend').textContent = m.backend;
+          document.getElementById('term-title').textContent = m.title;
+          document.getElementById('term-cmd').textContent = m.cmd;
+          document.getElementById('term-line-1').textContent = m.l1;
+          document.getElementById('term-line-2').textContent = m.l2;
+          document.getElementById('term-line-3').textContent = m.l3;
+          document.getElementById('term-line-4').textContent = m.l4;
+          document.getElementById('files-title').textContent = m.files;
+        });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tab = btn.dataset.tab;
+          document.querySelectorAll('.tab-btn').forEach(b => {
+            b.classList.toggle('active', b === btn);
+            b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
+          });
+          document.querySelectorAll('.tab-panel').forEach(p => {
+            p.classList.toggle('active', p.dataset.panel === tab);
+          });
+        });
+      });
+
+      document.querySelectorAll('.copy-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const el = document.getElementById(btn.dataset.copy);
+          if (!el) return;
+          try {
+            await navigator.clipboard.writeText(el.innerText);
+            const orig = btn.textContent;
+            btn.textContent = 'Copied ✓';
+            btn.classList.add('copied');
+            setTimeout(() => {
+              btn.textContent = orig;
+              btn.classList.remove('copied');
+            }, 1600);
+          } catch (_) {}
+        });
+      });
+    })();
+  </script>
 </body>
 </html>
