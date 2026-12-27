@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#070a0d">
   <meta name="description" content="TailRemoteX11 brings TailRemote's ultra-lightweight native browser remote desktop to Linux X11, Xorg, Xfce, and XRDP desktops—with MIT-SHM, XDAMAGE, XTest, XDND, and Xvfb virtual desktops.">
-  <title>TailRemoteX11 — Native Browser Remote Desktop for Linux X11 &amp; Xorg</title>
+  <title>TailRemoteX11 v2.5.1-x11.1 — Native Browser Remote Desktop for Linux X11 &amp; Xorg</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2334d399'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='40' height='40' rx='10' fill='%230b1218' stroke='url(%23g)' stroke-width='2'/%3E%3Cpath d='M11 13h18M20 13v16' stroke='url(%23g)' stroke-width='3.2' stroke-linecap='round'/%3E%3Ccircle cx='28' cy='27' r='3' fill='%2334d399'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
   <div class="bg-grid" aria-hidden="true"></div>
@@ -536,9 +536,11 @@
         <div class="install-box">
           <div class="install-tabs" role="tablist" aria-label="Installation method">
             <button class="tab-btn active" data-tab="deb" role="tab" aria-selected="true" data-i18n="tabDeb">Debian / Ubuntu (.deb)</button>
+            <button class="tab-btn" data-tab="rpm" role="tab" aria-selected="false" data-i18n="tabRpm">Fedora / RHEL (.rpm)</button>
+            <button class="tab-btn" data-tab="arch" role="tab" aria-selected="false" data-i18n="tabArch">Arch Linux</button>
+            <button class="tab-btn" data-tab="tarball" role="tab" aria-selected="false" data-i18n="tabTar">Universal (.tar.gz)</button>
             <button class="tab-btn" data-tab="service" role="tab" aria-selected="false" data-i18n="tabService">X11 systemd Service</button>
             <button class="tab-btn" data-tab="source" role="tab" aria-selected="false" data-i18n="tabSource">Build from Source</button>
-            <button class="tab-btn" data-tab="arch" role="tab" aria-selected="false" data-i18n="tabArch">Arch Linux</button>
           </div>
 
           <div class="tab-panel active" data-panel="deb">
@@ -546,7 +548,8 @@
               <span data-i18n="barDeb">Install latest release package (amd64 / arm64)</span>
               <button class="copy-btn" data-copy="code-deb" data-i18n="copyBtn">Copy</button>
             </div>
-            <pre><code id="code-deb"><span class="c-muted"># Download the latest .deb from GitHub Releases, then install:</span>
+            <pre><code id="code-deb"><span class="c-muted"># Download and install v2.5.1-x11.1 (replace amd64 with arm64 on ARM)</span>
+curl -LO https://github.com/iamcheyan/tailremotex11/releases/download/v2.5.1-x11.1/tailremotex11_2.5.1-x11.1_amd64.deb
 sudo apt install ./tailremotex11_2.5.1-x11.1_amd64.deb
 
 <span class="c-muted"># Optional: install xclip (clipboard) and virtual desktop helpers</span>
@@ -554,6 +557,44 @@ sudo apt install -y xclip xvfb xfwm4 xterm dbus-x11
 
 <span class="c-muted"># Start on your current X11 display</span>
 TAILREMOTE_BACKEND=x11 DISPLAY=:0 tailremote up</code></pre>
+          </div>
+
+          <div class="tab-panel" data-panel="rpm">
+            <div class="code-bar">
+              <span data-i18n="barRpm">Install Fedora / RHEL / openSUSE package (x86_64 / aarch64)</span>
+              <button class="copy-btn" data-copy="code-rpm" data-i18n="copyBtn">Copy</button>
+            </div>
+            <pre><code id="code-rpm"><span class="c-muted"># Download and install v2.5.1-x11.1 (replace x86_64 with aarch64 on ARM)</span>
+curl -LO https://github.com/iamcheyan/tailremotex11/releases/download/v2.5.1-x11.1/tailremotex11-2.5.1-x11.1-x86_64.rpm
+sudo dnf install ./tailremotex11-2.5.1-x11.1-x86_64.rpm
+
+<span class="c-muted"># Start on your current X11 display</span>
+TAILREMOTE_BACKEND=x11 DISPLAY=:0 tailremote up</code></pre>
+          </div>
+
+          <div class="tab-panel" data-panel="arch">
+            <div class="code-bar">
+              <span data-i18n="barArch">Install Arch Linux package (x86_64)</span>
+              <button class="copy-btn" data-copy="code-arch" data-i18n="copyBtn">Copy</button>
+            </div>
+            <pre><code id="code-arch"><span class="c-muted"># Install prebuilt Arch package from GitHub Releases</span>
+curl -LO https://github.com/iamcheyan/tailremotex11/releases/download/v2.5.1-x11.1/tailremotex11-2.5.1_x11.1-1-x86_64.pkg.tar.zst
+sudo pacman -U ./tailremotex11-2.5.1_x11.1-1-x86_64.pkg.tar.zst
+
+<span class="c-muted"># Start on X11</span>
+TAILREMOTE_BACKEND=x11 DISPLAY=:0 tailremote up</code></pre>
+          </div>
+
+          <div class="tab-panel" data-panel="tarball">
+            <div class="code-bar">
+              <span data-i18n="barTar">Universal Linux archive (x86_64 / aarch64)</span>
+              <button class="copy-btn" data-copy="code-tar" data-i18n="copyBtn">Copy</button>
+            </div>
+            <pre><code id="code-tar"><span class="c-muted"># Works on any Linux distro (replace x86_64 with aarch64 on ARM)</span>
+curl -LO https://github.com/iamcheyan/tailremotex11/releases/download/v2.5.1-x11.1/tailremotex11-2.5.1-x11.1-linux-x86_64.tar.gz
+tar -xzf tailremotex11-2.5.1-x11.1-linux-x86_64.tar.gz
+cd tailremotex11-2.5.1-x11.1-linux-x86_64
+TAILREMOTE_BACKEND=x11 DISPLAY=:0 ./tailremote up --web-dir "$PWD/web"</code></pre>
           </div>
 
           <div class="tab-panel" data-panel="service">
@@ -590,19 +631,6 @@ ctest --test-dir linux/build --output-on-failure
 TAILREMOTE_BACKEND=x11 DISPLAY=:0 \
   ./linux/build/tailremote up --web-dir "$PWD/web"</code></pre>
           </div>
-
-          <div class="tab-panel" data-panel="arch">
-            <div class="code-bar">
-              <span data-i18n="barArch">Arch Linux PKGBUILD</span>
-              <button class="copy-btn" data-copy="code-arch" data-i18n="copyBtn">Copy</button>
-            </div>
-            <pre><code id="code-arch">git clone https://github.com/iamcheyan/tailremotex11.git
-cd tailremotex11/linux/packaging/arch
-TAILREMOTE_SRC_DIR="$PWD/../../.." makepkg -si
-
-<span class="c-muted"># Start on X11</span>
-TAILREMOTE_BACKEND=x11 tailremote up</code></pre>
-          </div>
         </div>
       </div>
     </section>
@@ -638,6 +666,6 @@ TAILREMOTE_BACKEND=x11 tailremote up</code></pre>
     </div>
   </footer>
 
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

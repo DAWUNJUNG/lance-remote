@@ -1,7 +1,7 @@
 (function () {
   const I18N = {
     en: {
-      pageTitle: 'TailRemoteX11 — Native Browser Remote Desktop for Linux X11 & Xorg',
+      pageTitle: 'TailRemoteX11 v2.5.1-x11.1 — Native Browser Remote Desktop for Linux X11 & Xorg',
       navArch: 'Architecture',
       navEngine: 'X11 Engine',
       navParity: 'Upstream Parity',
@@ -93,13 +93,17 @@
       instH2: 'Install on your Linux host.',
       instLead: 'Download a prebuilt Debian/Ubuntu package from GitHub Releases, package for Arch Linux, or build directly from source.',
       tabDeb: 'Debian / Ubuntu (.deb)',
+      tabRpm: 'Fedora / RHEL (.rpm)',
+      tabArch: 'Arch Linux',
+      tabTar: 'Universal (.tar.gz)',
       tabService: 'X11 systemd Service',
       tabSource: 'Build from Source',
-      tabArch: 'Arch Linux',
       barDeb: 'Install latest release package (amd64 / arm64)',
+      barRpm: 'Install Fedora / RHEL / openSUSE package (x86_64 / aarch64)',
+      barArch: 'Install Arch Linux package (x86_64)',
+      barTar: 'Universal Linux archive (x86_64 / aarch64)',
       barService: 'Run persistently with tailremote-x11.service',
       barSource: 'CMake + Ninja build & full test suite',
-      barArch: 'Arch Linux PKGBUILD',
       copyBtn: 'Copy',
       copiedBtn: 'Copied ✓',
       closeEyebrow: 'OPEN SOURCE · AGPL-3.0',
@@ -114,7 +118,7 @@
       footUp: 'Upstream TailRemote'
     },
     zh: {
-      pageTitle: 'TailRemoteX11 — 面向 Linux X11 / Xorg 的浏览器原生远程桌面',
+      pageTitle: 'TailRemoteX11 v2.5.1-x11.1 — 面向 Linux X11 / Xorg 的浏览器原生远程桌面',
       navArch: '技术架构',
       navEngine: 'X11 深度适配',
       navParity: '上游特性对比',
@@ -206,13 +210,17 @@
       instH2: '安装到你的 Linux 宿主机。',
       instLead: '可直接从 GitHub Releases 下载预编译的 Debian/Ubuntu `.deb` 包、使用 Arch PKGBUILD 打包，或从源码构建。',
       tabDeb: 'Debian / Ubuntu (.deb)',
+      tabRpm: 'Fedora / RHEL (.rpm)',
+      tabArch: 'Arch Linux',
+      tabTar: '通用 Linux (.tar.gz)',
       tabService: 'X11 systemd 服务',
       tabSource: '从源码编译',
-      tabArch: 'Arch Linux',
-      barDeb: '安装最新版预编译包（amd64 / arm64）',
+      barDeb: '安装最新版 Debian / Ubuntu 包（amd64 / arm64）',
+      barRpm: '安装最新版 Fedora / RHEL / openSUSE 包（x86_64 / aarch64）',
+      barArch: '安装最新版 Arch Linux 预编译包（x86_64）',
+      barTar: '通用 Linux 压缩包（任意发行版，x86_64 / aarch64）',
       barService: '通过 tailremote-x11.service 后台常驻运行',
       barSource: 'CMake + Ninja 编译与全量测试',
-      barArch: 'Arch Linux PKGBUILD 打包安装',
       copyBtn: '复制',
       copiedBtn: '已复制 ✓',
       closeEyebrow: '开源协议 · AGPL-3.0',
@@ -227,7 +235,7 @@
       footUp: '上游 TailRemote'
     },
     ja: {
-      pageTitle: 'TailRemoteX11 — Linux X11 / Xorg 向けブラウザネイティブ遠隔デスクトップ',
+      pageTitle: 'TailRemoteX11 v2.5.1-x11.1 — Linux X11 / Xorg 向けブラウザネイティブ遠隔デスクトップ',
       navArch: 'アーキテクチャ',
       navEngine: 'X11 最適化',
       navParity: '上流との比較',
@@ -319,13 +327,17 @@
       instH2: 'Linux ホストにインストール。',
       instLead: 'GitHub Releases のビルド済み Debian/Ubuntu `.deb` パッケージ、Arch Linux PKGBUILD、またはソースビルドから導入できます。',
       tabDeb: 'Debian / Ubuntu (.deb)',
+      tabRpm: 'Fedora / RHEL (.rpm)',
+      tabArch: 'Arch Linux',
+      tabTar: '汎用 Linux (.tar.gz)',
       tabService: 'X11 systemd サービス',
       tabSource: 'ソースからビルド',
-      tabArch: 'Arch Linux',
-      barDeb: '最新リリースパッケージを導入（amd64 / arm64）',
+      barDeb: 'Debian / Ubuntu 向けパッケージを導入（amd64 / arm64）',
+      barRpm: 'Fedora / RHEL / openSUSE 向け RPM を導入（x86_64 / aarch64）',
+      barArch: 'Arch Linux 向けビルド済みパッケージを導入（x86_64）',
+      barTar: '汎用 Linux アーカイブ（x86_64 / aarch64）',
       barService: 'tailremote-x11.service で常駐起動',
       barSource: 'CMake + Ninja ビルド & 全テスト実行',
-      barArch: 'Arch Linux PKGBUILD で導入',
       copyBtn: 'コピー',
       copiedBtn: 'コピー完了 ✓',
       closeEyebrow: 'オープンソース · AGPL-3.0',
@@ -474,4 +486,48 @@
   });
 
   applyLang(detectLang());
+
+  /* Live-sync latest GitHub Release tag so version badge, title, and install
+   * commands stay current even between static Pages deployments. */
+  (function syncLatestRelease() {
+    const applyTag = (tag) => {
+      if (!tag || !/^v\d+\.\d+\.\d+-x11\.\d+$/.test(tag)) return;
+      const ver = tag.slice(1);
+      const upstream = 'v' + ver.split('-x11.')[0];
+      const archVer = ver.replace(/-/g, '_');
+      const badge = document.querySelector('.badge-pill');
+      if (badge) badge.textContent = tag;
+      Object.values(I18N).forEach(dict => {
+        Object.keys(dict).forEach(k => {
+          if (typeof dict[k] === 'string') {
+            dict[k] = dict[k]
+              .replace(/v\d+\.\d+\.\d+-x11\.\d+/g, tag)
+              .replace(/v\d+\.\d+\.\d+(?!-x11)/g, upstream);
+          }
+        });
+      });
+      document.querySelectorAll('#code-deb, #code-rpm, #code-arch, #code-tar').forEach(el => {
+        el.innerHTML = el.innerHTML
+          .replace(/v\d+\.\d+\.\d+-x11\.\d+/g, tag)
+          .replace(/([^v0-9]|^)\d+\.\d+\.\d+-x11\.\d+(?![0-9])/g, '$1' + ver)
+          .replace(/([^0-9]|^)\d+\.\d+\.\d+_x11\.\d+(?![0-9])/g, '$1' + archVer);
+      });
+      applyLang(currentLang);
+    };
+    try {
+      const cached = sessionStorage.getItem('tr_x11_latest_tag');
+      if (cached) { applyTag(cached); return; }
+    } catch (_) {}
+    fetch('https://api.github.com/repos/iamcheyan/tailremotex11/releases/latest', {
+      headers: { Accept: 'application/vnd.github+json' }
+    })
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (data && data.tag_name) {
+          try { sessionStorage.setItem('tr_x11_latest_tag', data.tag_name); } catch (_) {}
+          applyTag(data.tag_name);
+        }
+      })
+      .catch(() => {});
+  })();
 })();
