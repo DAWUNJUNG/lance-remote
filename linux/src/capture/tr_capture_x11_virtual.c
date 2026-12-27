@@ -127,7 +127,12 @@ static void remove_private_tree(const char *path, int depth) {
     rmdir(path);
 }
 
+__attribute__((weak)) void tr_clipboard_stop_virtual_owners(const char *display_id);
+
 static void clear_locked(void) {
+    if (desktop.id[0] && tr_clipboard_stop_virtual_owners) {
+        tr_clipboard_stop_virtual_owners(desktop.id);
+    }
     reap(&desktop.terminal);
     reap(&desktop.wm);
     reap(&desktop.server);
@@ -299,6 +304,18 @@ Display *tr_x11_open_display(const char *output) {
     }
     pthread_mutex_unlock(&mu);
     return display;
+}
+
+void tr_x11_detach_display(Display *display) {
+    if (!display) return;
+    pthread_mutex_lock(&mu);
+    for (int i = 0; i < 128; ++i) if (connections[i].display == display) {
+        if (connections[i].owned) --desktop.refs;
+        connections[i].display = NULL;
+        connections[i].owned = false;
+        break;
+    }
+    pthread_mutex_unlock(&mu);
 }
 
 void tr_x11_close_display(Display *display) {

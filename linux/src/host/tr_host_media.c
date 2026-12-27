@@ -1,6 +1,9 @@
 #include "tr_host_internal.h"
 #include "transfer_pacer.h"
 #include "capture/tr_cursor_hash.h"
+#ifdef TAILREMOTE_HAS_X11
+#include "capture/tr_capture_x11_virtual.h"
+#endif
 
 #include <math.h>
 #include <stdio.h>
@@ -353,6 +356,7 @@ void tr_host_media_on_datachannel_message(tr_session_t *s, const uint8_t *data, 
         return;
     }
     if (op == 0x07 && len >= 3 && in) {
+        /* BIN_TEXT: [0]=7, [1..2]=u16le byte length, [3..]=UTF-8 text */
         uint16_t byte_len = read_le16(data + 1);
         if (byte_len > 0 && (size_t)3 + byte_len <= len) {
             char stack_buf[512];
@@ -439,6 +443,24 @@ void tr_host_start_audio(tr_session_t *s) {
 }
 
 #ifdef TAILREMOTE_HAS_X11
+bool tr_host_has_connected_x11_viewer(void *userdata) {
+    tr_host_t *host = (tr_host_t *)userdata;
+    if (!host) return false;
+    bool connected = false;
+    pthread_mutex_lock(&host->mu);
+    if (!host->stopping) {
+        for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
+            tr_session_t *s = host->sessions[i];
+            if (s && s->rtc && atomic_load(&s->connected) &&
+                !atomic_load(&s->tearing_down) && !tr_x11_virtual_id(s->display_id)) {
+                connected = true;
+                break;
+            }
+        }
+    }
+    pthread_mutex_unlock(&host->mu);
+    return connected;
+}
 void tr_host_on_x11_clipboard_changed(const char *mime, const uint8_t *data, size_t len,
                                       void *userdata) {
     tr_host_t *host = (tr_host_t *)userdata;

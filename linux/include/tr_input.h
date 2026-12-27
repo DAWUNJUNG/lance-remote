@@ -70,10 +70,19 @@ bool tr_clipboard_can_poll(void);
  * On success, *data_out is heap-allocated and NUL-terminated at (*data_out)[*len_out]; caller frees *data_out. */
 int tr_clipboard_read(char *mime_out, size_t mime_cap, uint8_t **data_out, size_t *len_out);
 int tr_clipboard_write(const char *mime, const uint8_t *data, size_t len);
+/* Offer rich text and, when provided, its plain-text fallback simultaneously. */
+int tr_clipboard_write_html(const char *html, size_t html_len,
+                            const char *fallback_text, size_t text_len);
+/* Explicit X11 desktop routing; unknown owned IDs fail closed. Other IDs use
+ * the existing session clipboard. Child processes receive private connection
+ * metadata without changing the host's environment. */
 int tr_clipboard_read_for_display(const char *display_id, char *mime_out, size_t mime_cap,
                                   uint8_t **data_out, size_t *len_out);
 int tr_clipboard_write_for_display(const char *display_id, const char *mime,
                                    const uint8_t *data, size_t len);
+int tr_clipboard_write_html_for_display(const char *display_id,
+                                        const char *html, size_t html_len,
+                                        const char *fallback_text, size_t text_len);
 
 /* Dynamic drag-drop target probe (Phase 2) via hyprctl clients + /proc/<pid>/cwd. */
 int tr_drop_target_probe(double norm_x, double norm_y, const char *display_id,

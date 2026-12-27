@@ -221,6 +221,7 @@ tr_capture_t *tr_host_create_capture(tr_session_t *s);
 void tr_host_start_audio(tr_session_t *s);
 void tr_host_on_x11_clipboard_changed(const char *mime, const uint8_t *data, size_t len,
                                       void *userdata);
+bool tr_host_has_connected_x11_viewer(void *userdata);
 void *tr_host_start_media(void *userdata);
 void tr_host_teardown_session_resources(tr_session_t *s);
 

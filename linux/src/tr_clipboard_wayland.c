@@ -3,18 +3,23 @@
 #include "tr_proc.h"
 #ifdef TAILREMOTE_HAS_X11
 #include "capture/tr_capture_x11_virtual.h"
+#include <X11/Xatom.h>
+#include <X11/Xlib.h>
 #endif
 
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <poll.h>
+#include <pthread.h>
 #include <signal.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/eventfd.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -140,6 +145,9 @@ static void reap_child_with_timeout(pid_t pid, int timeout_ms, int *exit_code_ou
 
 static _Thread_local const char *clipboard_display_env;
 static _Thread_local const char *clipboard_authority_env;
+#ifdef TAILREMOTE_HAS_X11
+static _Thread_local const char *clipboard_virtual_id;
+#endif
 
 /* env runs directly, never through a shell. These arguments contain only
  * connection metadata; the actual cookie is read from its private file. */
@@ -176,6 +184,398 @@ static int run_capture_stdout(const char *const argv[], int timeout_ms, size_t m
     *len_out = len;
     return 0;
 }
+
+#ifdef TAILREMOTE_HAS_X11
+#define TR_CLIP_OWNER_MAX_TARGETS 8
+#define TR_CLIP_OWNER_INCR_THRESHOLD (128u * 1024u)
+#define TR_CLIP_OWNER_INCR_CHUNK 65536u
+
+typedef struct {
+    Atom atom;
+    Atom type;
+    const uint8_t *data;
+    size_t len;
+} x11_clip_target_t;
+
+typedef struct x11_clip_owner {
+    Display *display;
+    Window window;
+    Atom clipboard;
+    Atom targets_atom;
+    Atom incr_atom;
+    x11_clip_target_t targets[TR_CLIP_OWNER_MAX_TARGETS];
+    size_t target_count;
+    bool incr_active;
+    Window incr_requestor;
+    Atom incr_property;
+    Atom incr_type;
+    const uint8_t *incr_data;
+    size_t incr_len;
+    size_t incr_offset;
+    long incr_old_mask;
+    bool incr_mask_saved;
+    uint8_t *owned[2];
+    pthread_t thread;
+    bool thread_started;
+    bool detached;
+    atomic_bool stop;
+    atomic_bool finished;
+    int wake_fd;
+    char display_key[64];
+    struct x11_clip_owner *next;
+} x11_clip_owner_t;
+
+static pthread_mutex_t g_x11_owners_mu = PTHREAD_MUTEX_INITIALIZER;
+static x11_clip_owner_t *g_x11_owners = NULL;
+
+static void x11_clip_owner_cleanup(x11_clip_owner_t *owner) {
+    if (!owner) return;
+    if (owner->display) {
+        if (owner->window) XDestroyWindow(owner->display, owner->window);
+        if (owner->detached) {
+            XCloseDisplay(owner->display);
+        } else {
+            tr_x11_close_display(owner->display);
+        }
+        owner->display = NULL;
+        owner->window = 0;
+    }
+    free(owner->owned[0]);
+    free(owner->owned[1]);
+    owner->owned[0] = NULL;
+    owner->owned[1] = NULL;
+    if (owner->wake_fd >= 0) {
+        close(owner->wake_fd);
+        owner->wake_fd = -1;
+    }
+}
+
+static void x11_clip_owner_free(x11_clip_owner_t *owner) {
+    if (!owner) return;
+    x11_clip_owner_cleanup(owner);
+    free(owner);
+}
+
+static void x11_clip_owner_stop_locked(x11_clip_owner_t *owner) {
+    if (owner->thread_started) {
+        if (!atomic_load(&owner->finished)) {
+            atomic_store(&owner->stop, true);
+            if (owner->wake_fd >= 0) {
+                uint64_t one = 1;
+                ssize_t ignored = write(owner->wake_fd, &one, sizeof(one));
+                (void)ignored;
+            }
+        }
+        pthread_join(owner->thread, NULL);
+        owner->thread_started = false;
+    }
+}
+
+static void x11_clip_reap_finished_locked(void) {
+    x11_clip_owner_t **link = &g_x11_owners;
+    while (*link) {
+        x11_clip_owner_t *owner = *link;
+        if (atomic_load(&owner->finished)) {
+            *link = owner->next;
+            if (owner->thread_started) {
+                pthread_join(owner->thread, NULL);
+                owner->thread_started = false;
+            }
+            x11_clip_owner_free(owner);
+        } else {
+            link = &owner->next;
+        }
+    }
+}
+
+static void x11_clip_stop_matching_locked_except(const x11_clip_owner_t *keep) {
+    x11_clip_owner_t **link = &g_x11_owners;
+    while (*link) {
+        x11_clip_owner_t *owner = *link;
+        if (owner != keep && keep &&
+            strcmp(owner->display_key, keep->display_key) == 0) {
+            *link = owner->next;
+            x11_clip_owner_stop_locked(owner);
+            x11_clip_owner_free(owner);
+        } else {
+            link = &owner->next;
+        }
+    }
+}
+
+static void x11_clip_stop_matching_locked(const char *display_key) {
+    x11_clip_owner_t **link = &g_x11_owners;
+    while (*link) {
+        x11_clip_owner_t *owner = *link;
+        if (strcmp(owner->display_key, display_key) == 0) {
+            *link = owner->next;
+            x11_clip_owner_stop_locked(owner);
+            x11_clip_owner_free(owner);
+        } else {
+            link = &owner->next;
+        }
+    }
+}
+
+void tr_clipboard_stop_virtual_owners(const char *display_id) {
+    if (!display_id || !display_id[0]) return;
+    pthread_mutex_lock(&g_x11_owners_mu);
+    x11_clip_stop_matching_locked(display_id);
+    pthread_mutex_unlock(&g_x11_owners_mu);
+}
+
+static void x11_clip_stop_current_owners(void) {
+    char key[64] = {0};
+    if (clipboard_virtual_id) snprintf(key, sizeof(key), "%s", clipboard_virtual_id);
+    pthread_mutex_lock(&g_x11_owners_mu);
+    x11_clip_reap_finished_locked();
+    x11_clip_stop_matching_locked(key);
+    pthread_mutex_unlock(&g_x11_owners_mu);
+}
+
+static void x11_clip_send_notify(x11_clip_owner_t *owner,
+                                 const XSelectionRequestEvent *req,
+                                 Atom property) {
+    XEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.xselection.type = SelectionNotify;
+    ev.xselection.display = owner->display;
+    ev.xselection.requestor = req->requestor;
+    ev.xselection.selection = req->selection;
+    ev.xselection.target = req->target;
+    ev.xselection.property = property;
+    ev.xselection.time = req->time;
+    XSendEvent(owner->display, req->requestor, False, NoEventMask, &ev);
+    XFlush(owner->display);
+}
+
+static bool x11_clip_start_incr(x11_clip_owner_t *owner,
+                                const XSelectionRequestEvent *req,
+                                Atom property, const x11_clip_target_t *target) {
+    unsigned long lower = (unsigned long)target->len;
+    XChangeProperty(owner->display, req->requestor, property, owner->incr_atom,
+                    32, PropModeReplace, (const unsigned char *)&lower, 1);
+    XWindowAttributes attr;
+    if (XGetWindowAttributes(owner->display, req->requestor, &attr)) {
+        owner->incr_old_mask = attr.your_event_mask;
+        owner->incr_mask_saved = true;
+        XSelectInput(owner->display, req->requestor,
+                     attr.your_event_mask | PropertyChangeMask);
+    }
+    owner->incr_active = true;
+    owner->incr_requestor = req->requestor;
+    owner->incr_property = property;
+    owner->incr_type = target->type;
+    owner->incr_data = target->data;
+    owner->incr_len = target->len;
+    owner->incr_offset = 0;
+    return true;
+}
+
+static void x11_clip_handle_request(x11_clip_owner_t *owner,
+                                    const XSelectionRequestEvent *req) {
+    Atom property = req->property != None ? req->property : req->target;
+    bool ok = false;
+    if (!owner->incr_active) {
+        if (req->target == owner->targets_atom) {
+            Atom advertised[TR_CLIP_OWNER_MAX_TARGETS + 1];
+            size_t count = 0;
+            advertised[count++] = owner->targets_atom;
+            for (size_t i = 0; i < owner->target_count; ++i) {
+                advertised[count++] = owner->targets[i].atom;
+            }
+            XChangeProperty(owner->display, req->requestor, property, XA_ATOM,
+                            32, PropModeReplace,
+                            (const unsigned char *)advertised, (int)count);
+            ok = true;
+        } else {
+            for (size_t i = 0; i < owner->target_count; ++i) {
+                const x11_clip_target_t *target = &owner->targets[i];
+                if (target->atom != req->target) continue;
+                if (target->len <= TR_CLIP_OWNER_INCR_THRESHOLD) {
+                    XChangeProperty(owner->display, req->requestor, property,
+                                    target->type, 8, PropModeReplace,
+                                    target->data, (int)target->len);
+                    ok = true;
+                } else {
+                    ok = x11_clip_start_incr(owner, req, property, target);
+                }
+                break;
+            }
+        }
+    }
+    x11_clip_send_notify(owner, req, ok ? property : None);
+}
+
+static void x11_clip_handle_property(x11_clip_owner_t *owner,
+                                     const XPropertyEvent *event) {
+    if (!owner->incr_active || event->state != PropertyDelete ||
+        event->window != owner->incr_requestor ||
+        event->atom != owner->incr_property) {
+        return;
+    }
+    size_t remaining = owner->incr_len - owner->incr_offset;
+    if (remaining == 0) {
+        const unsigned char empty = 0;
+        XChangeProperty(owner->display, owner->incr_requestor, owner->incr_property,
+                        owner->incr_type, 8, PropModeReplace, &empty, 0);
+        if (owner->incr_mask_saved) {
+            XSelectInput(owner->display, owner->incr_requestor, owner->incr_old_mask);
+        }
+        owner->incr_active = false;
+        owner->incr_mask_saved = false;
+        XFlush(owner->display);
+        return;
+    }
+    size_t chunk = remaining > TR_CLIP_OWNER_INCR_CHUNK
+                        ? TR_CLIP_OWNER_INCR_CHUNK : remaining;
+    XChangeProperty(owner->display, owner->incr_requestor, owner->incr_property,
+                    owner->incr_type, 8, PropModeReplace,
+                    owner->incr_data + owner->incr_offset, (int)chunk);
+    owner->incr_offset += chunk;
+    XFlush(owner->display);
+}
+
+static void *x11_clip_owner_thread(void *arg) {
+    x11_clip_owner_t *owner = (x11_clip_owner_t *)arg;
+    const int fd = ConnectionNumber(owner->display);
+    while (!atomic_load(&owner->stop)) {
+        while (XPending(owner->display) > 0) {
+            XEvent ev;
+            XNextEvent(owner->display, &ev);
+            if (ev.type == SelectionRequest) {
+                x11_clip_handle_request(owner, &ev.xselectionrequest);
+            } else if (ev.type == SelectionClear) {
+                if (ev.xselectionclear.selection == owner->clipboard) {
+                    atomic_store(&owner->stop, true);
+                    break;
+                }
+            } else if (ev.type == PropertyNotify) {
+                x11_clip_handle_property(owner, &ev.xproperty);
+            }
+        }
+        if (atomic_load(&owner->stop)) break;
+        struct pollfd pfds[2] = {
+            { .fd = fd, .events = POLLIN },
+            { .fd = owner->wake_fd, .events = POLLIN },
+        };
+        int rc = poll(pfds, 2, -1);
+        if (rc < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (pfds[1].revents & POLLIN) {
+            uint64_t value;
+            ssize_t ignored = read(owner->wake_fd, &value, sizeof(value));
+            (void)ignored;
+            if (atomic_load(&owner->stop)) break;
+        }
+        if (pfds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) break;
+    }
+    x11_clip_owner_cleanup(owner);
+    atomic_store(&owner->finished, true);
+    return NULL;
+}
+
+static int x11_clip_write_html_owner(const char *html, size_t html_len,
+                                     const char *fallback_text, size_t text_len) {
+    if (!html || html_len == 0 || html_len > TR_CLIP_MAX_BYTES) return -1;
+    bool have_text = fallback_text && text_len > 0 && text_len <= TR_CLIP_MAX_BYTES;
+
+    x11_clip_owner_t *owner = calloc(1, sizeof(*owner));
+    if (!owner) return -1;
+    owner->wake_fd = -1;
+    atomic_init(&owner->stop, false);
+    atomic_init(&owner->finished, false);
+    if (clipboard_virtual_id) {
+        snprintf(owner->display_key, sizeof(owner->display_key), "%s", clipboard_virtual_id);
+    }
+    owner->owned[0] = (uint8_t *)malloc(html_len);
+    if (have_text) owner->owned[1] = (uint8_t *)malloc(text_len);
+    if (!owner->owned[0] || (have_text && !owner->owned[1])) {
+        x11_clip_owner_free(owner);
+        return -1;
+    }
+    memcpy(owner->owned[0], html, html_len);
+    if (have_text) memcpy(owner->owned[1], fallback_text, text_len);
+
+    owner->display = tr_x11_open_display(clipboard_virtual_id);
+    if (!owner->display) {
+        x11_clip_owner_free(owner);
+        return -1;
+    }
+    Display *d = owner->display;
+    owner->window = XCreateSimpleWindow(d, DefaultRootWindow(d), 0, 0, 1, 1, 0, 0, 0);
+    if (!owner->window) {
+        x11_clip_owner_free(owner);
+        return -1;
+    }
+    owner->clipboard = XInternAtom(d, "CLIPBOARD", False);
+    owner->targets_atom = XInternAtom(d, "TARGETS", False);
+    owner->incr_atom = XInternAtom(d, "INCR", False);
+    Atom html_atom = XInternAtom(d, "text/html", False);
+    Atom plain_mime_atom = XInternAtom(d, "text/plain;charset=utf-8", False);
+    Atom plain_atom = XInternAtom(d, "text/plain", False);
+    Atom utf8_atom = XInternAtom(d, "UTF8_STRING", False);
+
+    owner->targets[owner->target_count++] = (x11_clip_target_t){
+        .atom = html_atom, .type = html_atom,
+        .data = owner->owned[0], .len = html_len,
+    };
+    if (have_text) {
+        owner->targets[owner->target_count++] = (x11_clip_target_t){
+            .atom = plain_mime_atom, .type = plain_mime_atom,
+            .data = owner->owned[1], .len = text_len,
+        };
+        owner->targets[owner->target_count++] = (x11_clip_target_t){
+            .atom = utf8_atom, .type = utf8_atom,
+            .data = owner->owned[1], .len = text_len,
+        };
+        owner->targets[owner->target_count++] = (x11_clip_target_t){
+            .atom = plain_atom, .type = plain_atom,
+            .data = owner->owned[1], .len = text_len,
+        };
+    }
+
+    XSetSelectionOwner(d, owner->clipboard, owner->window, CurrentTime);
+    XSync(d, False);
+    if (XGetSelectionOwner(d, owner->clipboard) != owner->window) {
+        x11_clip_owner_free(owner);
+        return -1;
+    }
+    owner->wake_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    if (owner->wake_fd < 0) {
+        XSetSelectionOwner(d, owner->clipboard, None, CurrentTime);
+        XSync(d, False);
+        x11_clip_owner_free(owner);
+        return -1;
+    }
+
+    /* The owner owns its display connection and closes it directly so virtual
+     * desktop teardown can stop the thread without a lock inversion. */
+    tr_x11_detach_display(d);
+    owner->detached = true;
+
+    pthread_mutex_lock(&g_x11_owners_mu);
+    x11_clip_reap_finished_locked();
+    owner->next = g_x11_owners;
+    g_x11_owners = owner;
+    if (pthread_create(&owner->thread, NULL, x11_clip_owner_thread, owner) != 0) {
+        g_x11_owners = owner->next;
+        owner->next = NULL;
+        pthread_mutex_unlock(&g_x11_owners_mu);
+        XSetSelectionOwner(d, owner->clipboard, None, CurrentTime);
+        XSync(d, False);
+        x11_clip_owner_free(owner);
+        return -1;
+    }
+    owner->thread_started = true;
+    /* Replacing a rich selection stops the previous owner thread for this display. */
+    x11_clip_stop_matching_locked_except(owner);
+    pthread_mutex_unlock(&g_x11_owners_mu);
+    return 0;
+}
+#endif
 
 static bool mime_list_contains(const char *list, const char *target) {
     if (!list || !target) {
@@ -294,6 +694,9 @@ int tr_clipboard_write(const char *mime, const uint8_t *data, size_t len) {
     if (len > TR_CLIP_MAX_BYTES) {
         return -1;
     }
+#ifdef TAILREMOTE_HAS_X11
+    if (tr_input_use_x11()) x11_clip_stop_current_owners();
+#endif
 
     char mime_buf[128];
     if (mime && mime[0] != '\0') {
@@ -416,7 +819,33 @@ int tr_clipboard_write(const char *mime, const uint8_t *data, size_t len) {
     return (exit_code == 0) ? 0 : -1;
 }
 
+int tr_clipboard_write_html(const char *html, size_t html_len,
+                            const char *fallback_text, size_t text_len) {
+    if (!html) return -1;
 #ifdef TAILREMOTE_HAS_X11
+    if (tr_input_use_x11()) {
+        int rc = x11_clip_write_html_owner(html, html_len, fallback_text, text_len);
+        if (rc == 0) return 0;
+        if (fallback_text && text_len > 0) {
+            return tr_clipboard_write("text/plain;charset=utf-8",
+                                      (const uint8_t *)fallback_text, text_len);
+        }
+        return -1;
+    }
+#endif
+    if (tr_clipboard_write("text/html", (const uint8_t *)html, html_len) == 0) {
+        return 0;
+    }
+    if (fallback_text && text_len > 0) {
+        return tr_clipboard_write("text/plain;charset=utf-8",
+                                  (const uint8_t *)fallback_text, text_len);
+    }
+    return -1;
+}
+
+#ifdef TAILREMOTE_HAS_X11
+/* The pin is held until all subprocess I/O finishes, so deletion or resize
+ * cannot remove the server or its Xauthority midway through an operation. */
 static Display *clipboard_scope_begin(const char *id, char *display, size_t display_cap,
                                       char *authority, size_t authority_cap) {
     Display *connection = tr_x11_open_display(id);
@@ -474,5 +903,31 @@ int tr_clipboard_write_for_display(const char *id, const char *mime, const uint8
 #else
     (void)id;
     return tr_clipboard_write(mime, data, length);
+#endif
+}
+
+int tr_clipboard_write_html_for_display(const char *id, const char *html, size_t html_len,
+                                        const char *fallback_text, size_t text_len) {
+#ifdef TAILREMOTE_HAS_X11
+    if (!tr_input_use_x11() || !tr_x11_virtual_id(id))
+        return tr_clipboard_write_html(html, html_len, fallback_text, text_len);
+    char display[64], authority[192];
+    Display *pin = clipboard_scope_begin(id, display, sizeof(display), authority, sizeof(authority));
+    if (!pin) return -1;
+    const char *previous_display = clipboard_display_env;
+    const char *previous_authority = clipboard_authority_env;
+    const char *previous_virtual = clipboard_virtual_id;
+    clipboard_display_env = display;
+    clipboard_authority_env = authority;
+    clipboard_virtual_id = id;
+    int rc = tr_clipboard_write_html(html, html_len, fallback_text, text_len);
+    clipboard_display_env = previous_display;
+    clipboard_authority_env = previous_authority;
+    clipboard_virtual_id = previous_virtual;
+    tr_x11_close_display(pin);
+    return rc;
+#else
+    (void)id;
+    return tr_clipboard_write_html(html, html_len, fallback_text, text_len);
 #endif
 }

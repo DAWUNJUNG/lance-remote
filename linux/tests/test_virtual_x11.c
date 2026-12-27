@@ -127,6 +127,23 @@ int main(int argc, char **argv) {
     assert(tr_clipboard_read(mime, sizeof(mime), &clip, &clip_len) == 0);
     assert(clip_len == 12 && !memcmp(clip, "fixture-main", 12));
     free(clip);
+    assert(tr_clipboard_write_html_for_display(id, "<i>Virtual</i>", 16, "Virtual", 7) == 0);
+    usleep(30000);
+    mime[0] = '\0';
+    clip = NULL;
+    clip_len = 0;
+    assert(tr_clipboard_read_for_display(id, mime, sizeof(mime), &clip, &clip_len) == 0);
+    assert(clip_len == 7 && !memcmp(clip, "Virtual", 7));
+    free(clip);
+    snprintf(mime, sizeof(mime), "text/html");
+    clip = NULL;
+    clip_len = 0;
+    assert(tr_clipboard_read_for_display(id, mime, sizeof(mime), &clip, &clip_len) == 0);
+    assert(clip_len == 16 && !memcmp(clip, "<i>Virtual</i>", 16));
+    free(clip);
+    assert(tr_clipboard_read(mime, sizeof(mime), &clip, &clip_len) == 0);
+    assert(clip_len == 12 && !memcmp(clip, "fixture-main", 12));
+    free(clip);
     assert(tr_clipboard_write_for_display("tailremote-xvfb-unowned", mime_type,
                                          (const uint8_t *)"forbidden", 9) == -1);
     assert(tr_clipboard_read(mime, sizeof(mime), &clip, &clip_len) == 0);
@@ -172,8 +189,20 @@ int main(int argc, char **argv) {
     assert(abs(wx - 200) <= 1 && abs(wy - 449) <= 1);
     tr_input_x11_button(input, 0, true);
     tr_input_x11_release_all(input);
-    for (int i = 0; i < 100 && atomic_load(&frames) < 3; ++i) usleep(20000);
+    Window probe = XCreateSimpleWindow(d, root, 10, 10, 100, 100, 0, 0, 0);
+    XMapRaised(d, probe);
+    XSync(d, False);
+    for (int i = 0; i < 100 && atomic_load(&frames) < 3; ++i) {
+        if (i % 5 == 0) {
+            XSetWindowBackground(d, probe, 0x102030UL + (unsigned long)i * 0x010203UL);
+            XClearWindow(d, probe);
+            XSync(d, False);
+        }
+        usleep(20000);
+    }
     assert(atomic_load(&frames) >= 3);
+    XDestroyWindow(d, probe);
+    XSync(d, False);
     /* Live clients must survive an accidental delete/resize request. */
     assert(tr_capture_remove_headless(id) == -1);
     assert(tr_capture_ensure_headless(1024, 768, 30, 1, resized, sizeof(resized), NULL) == -1);

@@ -83,13 +83,32 @@ int main(int argc, char **argv) {
     assert(second && tr_capture_start(second) == 0);
     tr_capture_set_show_cursor(cap, true);
     tr_capture_set_fps(cap, 30);
-    for (int i = 0; i < 100 && atomic_load(&frames) < 3; ++i) usleep(20000);
+    for (int i = 0; i < 100 && atomic_load(&frames) < 2; ++i) usleep(20000);
+    assert(atomic_load(&frames) >= 2);
+    int before_settle = atomic_load(&frames);
     tr_capture_request_settle(cap);
+    for (int i = 0; i < 100 && atomic_load(&frames) == before_settle; ++i) usleep(10000);
+    assert(atomic_load(&frames) > before_settle);
+    int idle_start = atomic_load(&frames);
+    usleep(120000);
+    assert(atomic_load(&frames) == idle_start);
+    if (fixture) {
+        Window probe = XCreateSimpleWindow(fixture, DefaultRootWindow(fixture),
+                                           100, 100, 32, 32, 0, 0, 0x0000ffUL);
+        XSetWindowBackground(fixture, probe, 0x0000ffUL);
+        XMapRaised(fixture, probe);
+        XSync(fixture, False);
+        for (int i = 0; i < 100 && atomic_load(&frames) == idle_start; ++i) usleep(10000);
+        assert(atomic_load(&frames) > idle_start);
+        XDestroyWindow(fixture, probe);
+        XSync(fixture, False);
+    }
+    tr_capture_request_settle(cap);
+    usleep(20000);
     tr_capture_destroy(second);
     tr_capture_stop(cap);
-    assert(atomic_load(&frames) >= 3);
     int stopped = atomic_load(&frames);
-    usleep(100000);
+    usleep(120000);
     assert(atomic_load(&frames) == stopped);
     assert(tr_capture_start(cap) == 0);
     for (int i = 0; i < 100 && atomic_load(&frames) == stopped; ++i) usleep(20000);

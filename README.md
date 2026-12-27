@@ -96,7 +96,7 @@ sudo apt-get update
 sudo apt-get install -y \
   build-essential cmake ninja-build pkg-config \
   libssl-dev libwayland-dev wayland-protocols libpipewire-0.3-dev \
-  libx11-dev libxext-dev libxfixes-dev libxrandr-dev libxtst-dev libxss-dev \
+  libx11-dev libxext-dev libxfixes-dev libxdamage-dev libxrandr-dev libxtst-dev libxss-dev \
   libva-dev libdrm-dev libgbm-dev libx264-dev \
   xclip xvfb xauth xfwm4 xterm dbus-x11 thunar \
   python3 nodejs npm

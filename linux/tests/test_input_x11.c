@@ -70,11 +70,82 @@ int main(void) {
         if (e.type == ButtonPress && e.xbutton.button == 4) wheel = true;
     }
     assert(key_press && key_release && wheel);
-    const uint8_t text[] = "TailRemote X11 UTF-8: 日本語\n";
-    assert(tr_clipboard_write("text/plain;charset=utf-8", text, sizeof(text) - 1) == 0);
+
+    tr_input_x11_text(in, "A b!\n日本");
+    usleep(50000);
+    int plain_presses = 0, shifted_a = 0, unshifted_b = 0, unicode_seen = 0;
+    int unicode_ji = 0;
+    unsigned unicode_keycode = 0;
+    while (XPending(d)) {
+        XEvent e;
+        XNextEvent(d, &e);
+        if (e.type == MappingNotify) {
+            XRefreshKeyboardMapping(&e.xmapping);
+        } else if (e.type == KeyPress && e.xkey.keycode != 50 && e.xkey.keycode != 62) {
+            ++plain_presses;
+            if (e.xkey.keycode == 38 && (e.xkey.state & ShiftMask)) ++shifted_a;
+            if (e.xkey.keycode == 56 && !(e.xkey.state & ShiftMask)) ++unshifted_b;
+            if (XLookupKeysym(&e.xkey, 0) == (KeySym)0x010065e5) {
+                ++unicode_seen;
+                unicode_keycode = e.xkey.keycode;
+            }
+            if (XLookupKeysym(&e.xkey, 0) == (KeySym)0x0100672c) ++unicode_ji;
+        }
+    }
+    assert(plain_presses >= 5);
+    assert(shifted_a == 1);
+    assert(unshifted_b == 1);
+    assert(unicode_seen == 1);
+    assert(unicode_ji == 1);
+    assert(unicode_keycode != 0);
+    usleep(150000);
+    int scratch_per = 0;
+    KeySym *scratch_map = XGetKeyboardMapping(d, (KeyCode)unicode_keycode, 1, &scratch_per);
+    assert(scratch_map != NULL && scratch_per > 0);
+    for (int i = 0; i < scratch_per; ++i) assert(scratch_map[i] == NoSymbol);
+    XFree(scratch_map);
+
     char mime[128] = {0};
     uint8_t *data = NULL;
     size_t len = 0;
+    const char *rich_html = "<b>Rich</b>";
+    const char *rich_text = "Rich";
+    assert(tr_clipboard_write_html(rich_html, strlen(rich_html), rich_text, strlen(rich_text)) == 0);
+    usleep(50000);
+    mime[0] = '\0';
+    data = NULL;
+    len = 0;
+    assert(tr_clipboard_read(mime, sizeof(mime), &data, &len) == 0);
+    assert(len == strlen(rich_text) && memcmp(data, rich_text, len) == 0);
+    assert(strcmp(mime, "text/plain;charset=utf-8") == 0);
+    free(data);
+    snprintf(mime, sizeof(mime), "text/html");
+    data = NULL;
+    len = 0;
+    assert(tr_clipboard_read(mime, sizeof(mime), &data, &len) == 0);
+    assert(len == strlen(rich_html) && memcmp(data, rich_html, len) == 0);
+    assert(strcmp(mime, "text/html") == 0);
+    free(data);
+
+    size_t large_len = 200000;
+    char *large_html = malloc(large_len + 8);
+    assert(large_html != NULL);
+    memcpy(large_html, "<p>", 3);
+    memset(large_html + 3, 'L', large_len);
+    memcpy(large_html + 3 + large_len, "</p>", 4);
+    large_len += 7;
+    assert(tr_clipboard_write_html(large_html, large_len, rich_text, strlen(rich_text)) == 0);
+    free(large_html);
+    usleep(50000);
+    snprintf(mime, sizeof(mime), "text/html");
+    data = NULL;
+    len = 0;
+    assert(tr_clipboard_read(mime, sizeof(mime), &data, &len) == 0);
+    assert(len == large_len && data[0] == '<' && data[3] == 'L' && data[len - 1] == '>');
+    free(data);
+
+    const uint8_t text[] = "TailRemote X11 UTF-8: 日本語\n";
+    assert(tr_clipboard_write("text/plain;charset=utf-8", text, sizeof(text) - 1) == 0);
     /* Let xclip acquire ownership. */
     usleep(50000);
     assert(tr_clipboard_read(mime, sizeof(mime), &data, &len) == 0);

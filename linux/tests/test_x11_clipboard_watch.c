@@ -14,12 +14,15 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_cv = PTHREAD_COND_INITIALIZER;
 static char g_clipboard_value[128] = "first clipboard value";
 static char g_received[128];
 static unsigned g_received_count;
+static unsigned g_read_count;
+static bool g_should_publish = true;
 
 Display *tr_x11_open_display(const char *output) {
     (void)output;
@@ -32,6 +35,9 @@ void tr_x11_close_display(Display *display) {
 
 int tr_clipboard_read(char *mime_out, size_t mime_cap, uint8_t **data_out, size_t *len_out) {
     if (!mime_out || mime_cap == 0 || !data_out || !len_out) return -1;
+    pthread_mutex_lock(&g_mu);
+    g_read_count++;
+    pthread_mutex_unlock(&g_mu);
     snprintf(mime_out, mime_cap, "%s", "text/plain;charset=utf-8");
     pthread_mutex_lock(&g_mu);
     size_t len = strlen(g_clipboard_value);
@@ -65,6 +71,14 @@ static void set_clipboard_owner(Display *display, Window owner, const char *text
     XSync(display, False);
 }
 
+static bool should_publish(void *userdata) {
+    (void)userdata;
+    pthread_mutex_lock(&g_mu);
+    bool result = g_should_publish;
+    pthread_mutex_unlock(&g_mu);
+    return result;
+}
+
 static bool wait_for_clipboard(const char *expected, unsigned previous_count) {
     struct timespec deadline;
     clock_gettime(CLOCK_REALTIME, &deadline);
@@ -86,8 +100,20 @@ int main(void) {
     Window second = XCreateSimpleWindow(display, DefaultRootWindow(display), 1, 1, 1, 1, 0, 0, 0);
     XSync(display, False);
 
-    tr_x11_clipboard_watch_t *watch = tr_x11_clipboard_watch_start(on_clipboard_changed, NULL);
+    pthread_mutex_lock(&g_mu);
+    g_should_publish = false;
+    pthread_mutex_unlock(&g_mu);
+    tr_x11_clipboard_watch_t *watch =
+        tr_x11_clipboard_watch_start(on_clipboard_changed, should_publish, NULL);
     assert(watch != NULL);
+
+    set_clipboard_owner(display, first, "suppressed clipboard value");
+    usleep(200000);
+    pthread_mutex_lock(&g_mu);
+    assert(g_received_count == 0);
+    assert(g_read_count == 0);
+    g_should_publish = true;
+    pthread_mutex_unlock(&g_mu);
 
     set_clipboard_owner(display, first, "first clipboard value");
     assert(wait_for_clipboard("first clipboard value", 0));

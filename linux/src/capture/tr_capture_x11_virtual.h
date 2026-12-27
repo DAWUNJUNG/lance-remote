@@ -7,6 +7,8 @@
  * connections pin the managed server until tr_x11_close_display(). */
 Display *tr_x11_open_display(const char *output);
 void tr_x11_close_display(Display *display);
+/* Stop tracking a connection and drop its virtual pin; caller owns closing it. */
+void tr_x11_detach_display(Display *display);
 /* Shared process-wide Xlib error dispatcher. A trap is per Display and may
  * coexist with traps on other connections; end synchronizes before unregister. */
 bool tr_x11_error_trap_begin(Display *display);

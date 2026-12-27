@@ -52,7 +52,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build pkg-config \
             libssl-dev libwayland-dev wayland-protocols libpipewire-0.3-dev \
-            libx11-dev libxext-dev libxfixes-dev libxrandr-dev libxtst-dev libxss-dev \
+            libx11-dev libxext-dev libxfixes-dev libxdamage-dev libxrandr-dev libxtst-dev libxss-dev \
             libva-dev libdrm-dev libgbm-dev libx264-dev xclip xvfb xauth xfwm4 xterm dbus-x11 thunar \
             python3 nodejs npm
 
@@ -68,7 +68,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/workspace" -w /workspace archlinux:base-devel bash -euo pipefail -c '
             pacman -Syu --noconfirm --needed cmake ninja pkgconf wayland wayland-protocols libpipewire \
-              curl openssl bzip2 tar python libx11 libxext libxfixes libxrandr libxtst libxss \
+              curl openssl bzip2 tar python libx11 libxext libxfixes libxdamage libxrandr libxtst libxss \
               x264 xclip xorg-server-xvfb xorg-xauth xfwm4 xterm dbus thunar nodejs
             cmake -S linux -B build-linux-arch -G Ninja -DCMAKE_BUILD_TYPE=Release
             cmake --build build-linux-arch --parallel

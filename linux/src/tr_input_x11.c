@@ -9,6 +9,8 @@
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 struct tr_input_x11 {
@@ -26,6 +28,15 @@ struct tr_input_x11 {
     bool magnify_synth_ctrl;
     bool idle_inhibit_supported;
     bool idle_inhibited;
+    pthread_t scratch_restore_thread;
+    pthread_cond_t scratch_restore_cv;
+    bool scratch_restore_started;
+    bool scratch_restore_stop;
+    bool scratch_dirty;
+    unsigned scratch_keycodes[128];
+    size_t scratch_keycode_count;
+    int scratch_per;
+    int64_t scratch_dirty_until_ms;
 };
 
 static pthread_once_t x11_once = PTHREAD_ONCE_INIT;
@@ -91,6 +102,11 @@ tr_input_x11_t *tr_input_x11_create(const char *output) {
     tr_input_x11_t *in = calloc(1, sizeof(*in));
     if (!in) return NULL;
     if (pthread_mutex_init(&in->lock, NULL) != 0) { free(in); return NULL; }
+    if (pthread_cond_init(&in->scratch_restore_cv, NULL) != 0) {
+        pthread_mutex_destroy(&in->lock);
+        free(in);
+        return NULL;
+    }
     in->display = tr_x11_open_display(output);
     int event, error, major, minor;
     if (!in->display) {
@@ -98,12 +114,14 @@ tr_input_x11_t *tr_input_x11_create(const char *output) {
             snprintf(in->output, sizeof(in->output), "%s", output);
             return in; /* Inert object; never fall back to the primary desktop. */
         }
+        pthread_cond_destroy(&in->scratch_restore_cv);
         pthread_mutex_destroy(&in->lock);
         free(in);
         return NULL;
     }
     if (!XTestQueryExtension(in->display, &event, &error, &major, &minor)) {
         tr_x11_close_display(in->display);
+        pthread_cond_destroy(&in->scratch_restore_cv);
         pthread_mutex_destroy(&in->lock);
         free(in);
         return NULL;
@@ -196,10 +214,64 @@ void tr_input_x11_set_idle_inhibit(tr_input_x11_t *in, bool active) {
     pthread_mutex_unlock(&in->lock);
 }
 
+static void restore_scratch_locked(tr_input_x11_t *in) {
+    if (in->scratch_dirty && in->display && in->scratch_per > 0) {
+        KeySym *zeros = calloc((size_t)in->scratch_per, sizeof(KeySym));
+        if (zeros) {
+            for (size_t i = 0; i < in->scratch_keycode_count; ++i) {
+                XChangeKeyboardMapping(in->display, (int)in->scratch_keycodes[i],
+                                       in->scratch_per, zeros, 1);
+            }
+            XFlush(in->display);
+            free(zeros);
+        }
+    }
+    in->scratch_dirty = false;
+    in->scratch_keycode_count = 0;
+}
+
+static void *scratch_restore_thread_main(void *arg) {
+    tr_input_x11_t *in = (tr_input_x11_t *)arg;
+    pthread_mutex_lock(&in->lock);
+    for (;;) {
+        if (in->scratch_restore_stop) break;
+        if (!in->scratch_dirty) {
+            pthread_cond_wait(&in->scratch_restore_cv, &in->lock);
+            continue;
+        }
+        int64_t now = (int64_t)input_monotonic_ms();
+        int64_t wait_ms = in->scratch_dirty_until_ms - now;
+        if (wait_ms > 0) {
+            struct timespec ts;
+            clock_gettime(CLOCK_REALTIME, &ts);
+            ts.tv_sec += (time_t)(wait_ms / 1000);
+            ts.tv_nsec += (long)((wait_ms % 1000) * 1000000);
+            if (ts.tv_nsec >= 1000000000L) {
+                ts.tv_sec += 1;
+                ts.tv_nsec -= 1000000000L;
+            }
+            (void)pthread_cond_timedwait(&in->scratch_restore_cv, &in->lock, &ts);
+            continue;
+        }
+        restore_scratch_locked(in);
+    }
+    pthread_mutex_unlock(&in->lock);
+    return NULL;
+}
+
 void tr_input_x11_destroy(tr_input_x11_t *in) {
     if (!in) return;
     tr_input_x11_release_all(in);
     tr_input_x11_set_idle_inhibit(in, false);
+    pthread_mutex_lock(&in->lock);
+    restore_scratch_locked(in);
+    in->scratch_restore_stop = true;
+    pthread_cond_broadcast(&in->scratch_restore_cv);
+    pthread_mutex_unlock(&in->lock);
+    if (in->scratch_restore_started) {
+        pthread_join(in->scratch_restore_thread, NULL);
+    }
+    pthread_cond_destroy(&in->scratch_restore_cv);
     tr_x11_close_display(in->display);
     pthread_mutex_destroy(&in->lock);
     free(in);
@@ -326,5 +398,188 @@ void tr_input_x11_key(tr_input_x11_t *in, uint32_t evdev, bool down, uint8_t mod
     }
     key_locked(in, evdev + 8, down);
     XFlush(in->display);
+    pthread_mutex_unlock(&in->lock);
+}
+
+static const char *decode_utf8_next(const char *p, uint32_t *cp_out) {
+    const unsigned char *s = (const unsigned char *)p;
+    if (s[0] < 0x80u) {
+        *cp_out = s[0];
+        return p + 1;
+    }
+    if (s[0] >= 0xc2u && s[0] <= 0xdfu && (s[1] & 0xc0u) == 0x80u) {
+        *cp_out = ((uint32_t)(s[0] & 0x1fu) << 6) | (uint32_t)(s[1] & 0x3fu);
+        return p + 2;
+    }
+    if (s[0] >= 0xe0u && s[0] <= 0xefu && (s[1] & 0xc0u) == 0x80u &&
+        (s[2] & 0xc0u) == 0x80u) {
+        uint32_t cp = ((uint32_t)(s[0] & 0x0fu) << 12) |
+                      ((uint32_t)(s[1] & 0x3fu) << 6) |
+                      (uint32_t)(s[2] & 0x3fu);
+        if (cp >= 0x800u && (cp < 0xd800u || cp > 0xdfffu)) {
+            *cp_out = cp;
+            return p + 3;
+        }
+    }
+    if (s[0] >= 0xf0u && s[0] <= 0xf4u && (s[1] & 0xc0u) == 0x80u &&
+        (s[2] & 0xc0u) == 0x80u && (s[3] & 0xc0u) == 0x80u) {
+        uint32_t cp = ((uint32_t)(s[0] & 0x07u) << 18) |
+                      ((uint32_t)(s[1] & 0x3fu) << 12) |
+                      ((uint32_t)(s[2] & 0x3fu) << 6) |
+                      (uint32_t)(s[3] & 0x3fu);
+        if (cp >= 0x10000u && cp <= 0x10ffffu) {
+            *cp_out = cp;
+            return p + 4;
+        }
+    }
+    *cp_out = 0;
+    return p + 1;
+}
+
+static bool keymap_find_keysym(const KeySym *map, int min_keycode, int max_keycode,
+                               int per, KeySym keysym, unsigned *keycode_out,
+                               bool *shift_out) {
+    for (int kc = min_keycode; kc <= max_keycode; ++kc) {
+        const KeySym *row = map + (size_t)(kc - min_keycode) * (size_t)per;
+        if (row[0] == keysym) {
+            *keycode_out = (unsigned)kc;
+            *shift_out = false;
+            return true;
+        }
+        if (per > 1 && row[1] == keysym) {
+            *keycode_out = (unsigned)kc;
+            *shift_out = true;
+            return true;
+        }
+    }
+    return false;
+}
+
+static void x11_tap_key_locked(tr_input_x11_t *in, unsigned keycode, bool shift) {
+    const unsigned shift_keycode = 50; /* evdev LeftShift 42 + 8 */
+    if (shift) key_locked(in, shift_keycode, true);
+    key_locked(in, keycode, true);
+    key_locked(in, keycode, false);
+    if (shift) key_locked(in, shift_keycode, false);
+}
+
+void tr_input_x11_text(tr_input_x11_t *in, const char *utf8_text) {
+    if (!in || !utf8_text || !utf8_text[0]) return;
+    pthread_mutex_lock(&in->lock);
+    Display *d = in->display;
+    if (!d) {
+        pthread_mutex_unlock(&in->lock);
+        return;
+    }
+
+    int min_keycode = 8, max_keycode = 255;
+    XDisplayKeycodes(d, &min_keycode, &max_keycode);
+    if (min_keycode < 8) min_keycode = 8;
+    if (max_keycode > 255) max_keycode = 255;
+    int per = 0;
+    KeySym *map = max_keycode >= min_keycode
+                      ? XGetKeyboardMapping(d, (KeyCode)min_keycode,
+                                            max_keycode - min_keycode + 1, &per)
+                      : NULL;
+    if (!map || per <= 0) {
+        if (map) XFree(map);
+        pthread_mutex_unlock(&in->lock);
+        return;
+    }
+
+    bool held[256] = {0};
+    for (unsigned k = 8; k < 256; ++k) {
+        if (in->keys[k]) {
+            held[k] = true;
+            key_locked(in, k, false);
+        }
+    }
+
+    unsigned scratch_pool[128];
+    size_t scratch_count = 0;
+    for (int kc = min_keycode; kc <= max_keycode && scratch_count < 128; ++kc) {
+        const KeySym *row = map + (size_t)(kc - min_keycode) * (size_t)per;
+        bool empty = true;
+        for (int i = 0; i < per; ++i) {
+            if (row[i] != NoSymbol) {
+                empty = false;
+                break;
+            }
+        }
+        if (empty) scratch_pool[scratch_count++] = (unsigned)kc;
+    }
+    size_t scratch_next = 0;
+    KeySym *scratch_syms = scratch_count ? calloc((size_t)per, sizeof(KeySym)) : NULL;
+    if (!scratch_syms) scratch_count = 0;
+    bool scratch_dirty = false;
+
+    const char *p = utf8_text;
+    while (*p) {
+        uint32_t cp = 0;
+        const char *next = decode_utf8_next(p, &cp);
+        if (cp == '\r') {
+            if (*next == '\n') next++;
+            p = next;
+            x11_tap_key_locked(in, 36, false); /* Return */
+            continue;
+        }
+        if (cp == '\n') {
+            p = next;
+            x11_tap_key_locked(in, 36, false);
+            continue;
+        }
+        if (cp == '\t') {
+            p = next;
+            x11_tap_key_locked(in, 23, false); /* Tab */
+            continue;
+        }
+        if (cp == '\b') {
+            p = next;
+            x11_tap_key_locked(in, 22, false); /* BackSpace */
+            continue;
+        }
+        p = next;
+        if (cp < 0x20u || cp == 0x7fu) continue;
+
+        KeySym keysym = ((cp >= 0x20u && cp <= 0x7eu) ||
+                         (cp >= 0xa0u && cp <= 0xffu))
+                            ? (KeySym)cp : (KeySym)(0x01000000u | cp);
+        unsigned keycode = 0;
+        bool shift = false;
+        if (keymap_find_keysym(map, min_keycode, max_keycode, per, keysym,
+                               &keycode, &shift)) {
+            x11_tap_key_locked(in, keycode, shift);
+        } else if (scratch_next < scratch_count && scratch_syms &&
+                   in->scratch_keycode_count < sizeof(in->scratch_keycodes) /
+                                                    sizeof(in->scratch_keycodes[0])) {
+            unsigned scratch = scratch_pool[scratch_next++];
+            memset(scratch_syms, 0, (size_t)per * sizeof(KeySym));
+            scratch_syms[0] = keysym;
+            XChangeKeyboardMapping(d, (int)scratch, per, scratch_syms, 1);
+            scratch_dirty = true;
+            in->scratch_keycodes[in->scratch_keycode_count++] = scratch;
+            in->scratch_per = per;
+            x11_tap_key_locked(in, scratch, false);
+        }
+    }
+
+    for (unsigned k = 8; k < 256; ++k) {
+        if (held[k]) key_locked(in, k, true);
+    }
+    XFlush(d);
+    free(scratch_syms);
+    XFree(map);
+    if (scratch_dirty) {
+        in->scratch_dirty = true;
+        in->scratch_dirty_until_ms = (int64_t)input_monotonic_ms() + 100;
+        if (in->scratch_restore_started) {
+            pthread_cond_broadcast(&in->scratch_restore_cv);
+        } else if (pthread_create(&in->scratch_restore_thread, NULL,
+                                  scratch_restore_thread_main, in) == 0) {
+            in->scratch_restore_started = true;
+        } else {
+            restore_scratch_locked(in);
+        }
+    }
     pthread_mutex_unlock(&in->lock);
 }

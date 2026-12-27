@@ -5,8 +5,12 @@
 #include "tr_capture_x11_virtual.h"
 #include "tr_capture_internal.h"
 
+#include <errno.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#ifdef TAILREMOTE_HAS_XDAMAGE
+#include <X11/extensions/Xdamage.h>
+#endif
 #include <X11/extensions/Xfixes.h>
 #include <X11/extensions/Xrandr.h>
 #include <X11/extensions/XShm.h>
@@ -29,6 +33,21 @@ typedef struct {
     bool shm_attached;
     XImage *shm_image;
     XShmSegmentInfo shm;
+    uint8_t *previous_pixels;
+    size_t previous_pixels_size;
+    int previous_width;
+    int previous_height;
+    bool damage;
+    int damage_event_base;
+#ifdef TAILREMOTE_HAS_XDAMAGE
+    Damage damage_id;
+#endif
+    bool cursor_known;
+    int cursor_x;
+    int cursor_y;
+    int cursor_w;
+    int cursor_h;
+    unsigned long cursor_serial;
 } x11_capture_t;
 
 static pthread_once_t x11_once = PTHREAD_ONCE_INIT;
@@ -137,6 +156,21 @@ bool tr_capture_x11_open(tr_capture_t *cap) {
         free(x);
         return false;
     }
+#ifdef TAILREMOTE_HAS_XDAMAGE
+    int damage_error = 0;
+    x->damage = XDamageQueryExtension(x->display, &x->damage_event_base, &damage_error) != 0;
+    if (x->damage) {
+        x->damage_id = XDamageCreate(x->display, x->root, XDamageReportNonEmpty);
+        if (!x->damage_id) {
+            x->damage = false;
+        } else {
+            XSync(x->display, False);
+        }
+    }
+#endif
+    if (!x->damage) {
+        fprintf(stderr, "[capture] X11 DAMAGE unavailable, using frame diffs\n");
+    }
     cap->x11 = x;
     return true;
 }
@@ -199,8 +233,12 @@ fail:
 void tr_capture_x11_close(tr_capture_t *cap) {
     x11_capture_t *x = cap->x11;
     if (!x) return;
+#ifdef TAILREMOTE_HAS_XDAMAGE
+    if (x->damage && x->damage_id) XDamageDestroy(x->display, x->damage_id);
+#endif
     release_shm(x);
     free(x->pixels);
+    free(x->previous_pixels);
     tr_x11_close_display(x->display);
     free(x);
     cap->x11 = NULL;
@@ -315,46 +353,154 @@ static bool capture_frame(tr_capture_t *cap, x11_capture_t *x) {
     if (atomic_load(&cap->show_cursor)) {
         composite_cursor(x, frame_pixels, frame_stride, width, height);
     }
+    const bool settle = atomic_exchange(&cap->settle_req, false);
+    const bool cursor_dirty = atomic_exchange(&cap->cursor_dirty, false);
+    if (!settle && !cursor_dirty && x->previous_width == width &&
+        x->previous_height == height && x->previous_pixels &&
+        x->previous_pixels_size == frame_size &&
+        memcmp(x->previous_pixels, frame_pixels, frame_size) == 0) {
+        if (image != x->shm_image) XDestroyImage(image);
+        return true;
+    }
+    if (frame_size > x->previous_pixels_size) {
+        uint8_t *previous = realloc(x->previous_pixels, frame_size);
+        if (!previous) {
+            if (image != x->shm_image) XDestroyImage(image);
+            return false;
+        }
+        x->previous_pixels = previous;
+    }
+    memcpy(x->previous_pixels, frame_pixels, frame_size);
+    x->previous_pixels_size = frame_size;
+    x->previous_width = width;
+    x->previous_height = height;
     tr_frame_t frame = {
         .source_cap = cap,
         .width = (uint32_t)width, .height = (uint32_t)height,
         .stride = (uint32_t)frame_stride, .drm_format = TR_DRM_FORMAT_XRGB8888,
         .dmabuf_fd = -1, .shm_data = frame_pixels, .shm_size = frame_size,
-        .pts_us = now_us(), .is_settle = atomic_exchange(&cap->settle_req, false),
+        .pts_us = now_us(), .is_settle = settle,
     };
     cap->on_frame(&frame, cap->userdata);
     if (image != x->shm_image) XDestroyImage(image);
     return true;
 }
 
+static bool cursor_state_changed(x11_capture_t *x) {
+    if (!x->fixes) return false;
+    XFixesCursorImage *cursor = XFixesGetCursorImage(x->display);
+    if (!cursor) return false;
+    bool changed = !x->cursor_known || cursor->x != x->cursor_x ||
+                   cursor->y != x->cursor_y || cursor->width != x->cursor_w ||
+                   cursor->height != x->cursor_h ||
+                   cursor->cursor_serial != x->cursor_serial;
+    x->cursor_known = true;
+    x->cursor_x = cursor->x;
+    x->cursor_y = cursor->y;
+    x->cursor_w = cursor->width;
+    x->cursor_h = cursor->height;
+    x->cursor_serial = cursor->cursor_serial;
+    XFree(cursor);
+    return changed;
+}
+
+static bool same_output(const tr_display_t *a, const tr_display_t *b) {
+    return strcmp(a->id, b->id) == 0 && a->x == b->x && a->y == b->y &&
+           a->width == b->width && a->height == b->height;
+}
+
 void *tr_capture_x11_thread(void *arg) {
     tr_capture_t *cap = arg;
     x11_capture_t *x = cap->x11;
-    int64_t next = now_us(), next_outputs = next + 1000000;
+    int64_t now = now_us();
+    int64_t next_outputs = now + 1000000;
+    int64_t next_fallback = now;
+    int64_t next_cursor = now;
+    bool need_capture = true;
+
     while (!atomic_load(&cap->stop_req)) {
         int fps = atomic_load(&cap->target_fps);
         if (fps <= 0) fps = 60;
         if (fps > 240) fps = 240;
         int64_t interval = 1000000 / fps;
-        int64_t now = now_us();
+#ifdef TAILREMOTE_HAS_XDAMAGE
+        while (x->damage && XPending(x->display) > 0) {
+            XEvent ev;
+            XNextEvent(x->display, &ev);
+            if (ev.type == x->damage_event_base + XDamageNotify) {
+                XDamageNotifyEvent *damage = (XDamageNotifyEvent *)&ev;
+                XDamageSubtract(x->display, damage->damage, None, None);
+                need_capture = true;
+            }
+        }
+        if (x->damage) XFlush(x->display);
+#endif
+        now = now_us();
         if (now >= next_outputs) {
+            tr_display_t previous = x->output;
             if (!select_output(cap, x)) break;
+            if (!same_output(&previous, &x->output)) {
+                need_capture = true;
+                x->cursor_known = false;
+            }
             next_outputs = now + 1000000;
         }
-        if (now >= next) {
-            if (!capture_frame(cap, x)) break;
-            next += interval;
-            if (next < now_us()) next = now_us() + interval;
+
+        const bool show_cursor = atomic_load(&cap->show_cursor);
+        const bool cursor_poll = x->damage && show_cursor && x->fixes;
+        const bool periodic_capture = !x->damage || (show_cursor && !x->fixes);
+        if (periodic_capture) {
+            if (now >= next_fallback) {
+                need_capture = true;
+                next_fallback += interval;
+                if (next_fallback < now) next_fallback = now + interval;
+            }
+        } else if (cursor_poll && now >= next_cursor) {
+            if (cursor_state_changed(x)) need_capture = true;
+            next_cursor = now + interval;
         }
-        int64_t delay = next - now_us();
-        int timeout = delay > 0 ? (int)((delay + 999) / 1000) : 0;
-        struct pollfd wake = {.fd = cap->wake_fd, .events = POLLIN};
-        if (poll(&wake, 1, timeout) > 0 && (wake.revents & POLLIN)) {
+
+        if (need_capture) {
+            if (!capture_frame(cap, x)) break;
+            need_capture = false;
+        }
+
+        now = now_us();
+        int64_t deadline = next_outputs;
+        if (periodic_capture && next_fallback < deadline) deadline = next_fallback;
+        else if (cursor_poll && next_cursor < deadline) deadline = next_cursor;
+        int timeout_ms = -1;
+        if (deadline > now) {
+            int64_t remaining = deadline - now;
+            timeout_ms = (int)((remaining + 999) / 1000);
+        } else {
+            timeout_ms = 0;
+        }
+
+        struct pollfd pfds[2];
+        nfds_t nfds = 0;
+        pfds[nfds].fd = cap->wake_fd;
+        pfds[nfds].events = POLLIN;
+        pfds[nfds].revents = 0;
+        nfds++;
+        if (x->damage) {
+            pfds[nfds].fd = ConnectionNumber(x->display);
+            pfds[nfds].events = POLLIN;
+            pfds[nfds].revents = 0;
+            nfds++;
+        }
+        int poll_rc = poll(pfds, nfds, timeout_ms);
+        if (poll_rc < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (pfds[0].revents & POLLIN) {
             uint64_t value;
             ssize_t ignored = read(cap->wake_fd, &value, sizeof(value));
             (void)ignored;
-            next = now_us();
+            need_capture = true;
         }
+        if (x->damage && (pfds[1].revents & (POLLERR | POLLHUP | POLLNVAL))) break;
     }
     tr_capture_x11_close(cap);
     atomic_store(&cap->active, false);

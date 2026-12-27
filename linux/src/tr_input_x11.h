@@ -26,5 +26,6 @@ void tr_input_x11_wheel(tr_input_x11_t *in, double dx, double dy);
 void tr_input_x11_magnify(tr_input_x11_t *in, tr_magnify_phase_t phase,
                           bool has_pos, double x, double y, double amount);
 void tr_input_x11_key(tr_input_x11_t *in, uint32_t evdev, bool down, uint8_t mods);
+void tr_input_x11_text(tr_input_x11_t *in, const char *utf8_text);
 void tr_input_x11_release_all(tr_input_x11_t *in);
 void tr_input_x11_set_idle_inhibit(tr_input_x11_t *in, bool active);

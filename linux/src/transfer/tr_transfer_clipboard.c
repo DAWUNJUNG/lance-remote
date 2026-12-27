@@ -131,14 +131,7 @@ int tr_transfer_clipboard_set_html(tr_transfer_t *t, const char *html, size_t ht
                                    const char *fallback_text, size_t text_len) {
     (void)t;
     if (!html) return -1;
-    if (tr_clipboard_write("text/html", (const uint8_t *)html, html_len) == 0) {
-        return 0;
-    }
-    if (fallback_text && text_len > 0) {
-        return tr_clipboard_write("text/plain;charset=utf-8",
-                                  (const uint8_t *)fallback_text, text_len);
-    }
-    return -1;
+    return tr_clipboard_write_html(html, html_len, fallback_text, text_len);
 }
 
 int tr_transfer_build_uri_list(tr_transfer_t *t, const char *const *rel_paths, size_t count,
