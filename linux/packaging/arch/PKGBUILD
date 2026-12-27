@@ -33,7 +33,7 @@ build() {
     export CFLAGS CXXFLAGS
     cmake -S "${root}/linux" -B "${srcdir}/build" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
-        -DTAILREMOTE_VERSION="${pkgver}"
+        -DTAILREMOTE_VERSION="${pkgver//_/-}"
     cmake --build "${srcdir}/build"
 }
 

@@ -96,7 +96,8 @@ jobs:
           mkdir -p "$STAGE/web" "$STAGE/systemd"
           install -m755 build-linux/tailremote "$STAGE/tailremote"
           strip --strip-unneeded "$STAGE/tailremote" 2>/dev/null || true
-          python3 scripts/minify-web.py --out "$STAGE/web"
+          cp -a web/. "$STAGE/web/"
+          python3 scripts/minify-web.py "$STAGE/web"
           install -m644 linux/packaging/tailremote-x11.service "$STAGE/systemd/"
           install -m644 linux/packaging/tailremote-host.service "$STAGE/systemd/"
           install -m644 linux/packaging/tailremote.desktop "$STAGE/"

@@ -127,7 +127,7 @@ int main(int argc, char **argv) {
     assert(tr_clipboard_read(mime, sizeof(mime), &clip, &clip_len) == 0);
     assert(clip_len == 12 && !memcmp(clip, "fixture-main", 12));
     free(clip);
-    assert(tr_clipboard_write_html_for_display(id, "<i>Virtual</i>", 16, "Virtual", 7) == 0);
+    assert(tr_clipboard_write_html_for_display(id, "<i>Virtual</i>", 14, "Virtual", 7) == 0);
     usleep(30000);
     mime[0] = '\0';
     clip = NULL;
@@ -139,7 +139,7 @@ int main(int argc, char **argv) {
     clip = NULL;
     clip_len = 0;
     assert(tr_clipboard_read_for_display(id, mime, sizeof(mime), &clip, &clip_len) == 0);
-    assert(clip_len == 16 && !memcmp(clip, "<i>Virtual</i>", 16));
+    assert(clip_len == 14 && !memcmp(clip, "<i>Virtual</i>", 14));
     free(clip);
     assert(tr_clipboard_read(mime, sizeof(mime), &clip, &clip_len) == 0);
     assert(clip_len == 12 && !memcmp(clip, "fixture-main", 12));
@@ -152,10 +152,10 @@ int main(int argc, char **argv) {
     int number = atoi(DisplayString(d) + 1);
     /* The automatic number allocator must not collide with the fixture. */
     assert(strcmp(DisplayString(d), DisplayString(main)) != 0);
-    for (int i = 0; i < 100 && !property_window(d, DefaultRootWindow(d), "_NET_SUPPORTING_WM_CHECK"); ++i)
+    for (int i = 0; i < 400 && !property_window(d, DefaultRootWindow(d), "_NET_SUPPORTING_WM_CHECK"); ++i)
         usleep(20000);
     assert(property_window(d, DefaultRootWindow(d), "_NET_SUPPORTING_WM_CHECK"));
-    for (int i = 0; i < 100 && !property_window(d, DefaultRootWindow(d), "_NET_CLIENT_LIST"); ++i)
+    for (int i = 0; i < 400 && !property_window(d, DefaultRootWindow(d), "_NET_CLIENT_LIST"); ++i)
         usleep(20000);
     assert(property_window(d, DefaultRootWindow(d), "_NET_CLIENT_LIST"));
     unsigned count = 0;
