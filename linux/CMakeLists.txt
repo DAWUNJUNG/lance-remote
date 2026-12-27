@@ -835,6 +835,7 @@ if(BUILD_TESTING)
     src/tr_proc.c
     src/util/tr_proc_spawn.c
     src/util/tr_hypr.c
+    src/input/tr_input_xkb.c
     ${TR_WL_GENERATED_SRCS}
     ${TR_WL_GENERATED_HDRS}
   )
@@ -878,7 +879,6 @@ if(BUILD_TESTING)
     src/tr_input_keyboard.c
     src/input/tr_input_outputs.c
     src/input/tr_input_portal.c
-    src/input/tr_input_xkb.c
     src/input/tr_input_hypr.c
     ${TR_X11_CAPTURE_DEPS}
   )

@@ -59,13 +59,12 @@ TOPDIR="${WORK_DIR}/rpmbuild"
 STAGE="${WORK_DIR}/stage"
 mkdir -p "${TOPDIR}"/{BUILD,RPMS,SOURCES,SPECS,SRPMS} "${STAGE}"
 
-# Stage web assets (minified if esbuild/terser available)
+# Stage web assets (minified in-place with Python minifier)
 WEB_STAGE="${STAGE}/web"
 mkdir -p "$WEB_STAGE"
+cp -a "${SOURCE_DIR}/web/." "$WEB_STAGE/"
 if command -v python3 >/dev/null 2>&1 && [[ -f "${SOURCE_DIR}/scripts/minify-web.py" ]]; then
-    python3 "${SOURCE_DIR}/scripts/minify-web.py" --out "$WEB_STAGE"
-else
-    cp -a "${SOURCE_DIR}/web/." "$WEB_STAGE/"
+    python3 "${SOURCE_DIR}/scripts/minify-web.py" --no-esbuild "$WEB_STAGE"
 fi
 
 cp "$BINARY" "${STAGE}/tailremote"
