@@ -43,7 +43,7 @@ const HIDDEN_RELEASE_MS = 600000;
 const ALLOWED_CURSOR_SHAPES = new Set([
   'default', 'none', 'text', 'pointer', 'ew-resize', 'ns-resize', 'nwse-resize',
   'nesw-resize', 'move', 'wait', 'progress', 'crosshair', 'not-allowed', 'grab', 'grabbing',
-  'zoom-in', 'zoom-out', 'context-menu', 'copy', 'alias',
+  'zoom-in', 'zoom-out', 'context-menu', 'copy', 'alias', 'col-resize', 'row-resize',
 ]);
 
 export function initSession({
