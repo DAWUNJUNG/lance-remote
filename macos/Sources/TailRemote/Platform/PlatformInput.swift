@@ -1,5 +1,30 @@
 import AppKit
 import Carbon
+import os
+
+struct MousePress {
+    private static let counter = OSAllocatedUnfairLock(initialState: Int16(0))
+    private var number: Int64 = 0
+
+    mutating func stamp(_ event: CGEvent) {
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            number = Self.counter.withLock { last in
+                last = last == .max ? 1 : last + 1
+                return Int64(last)
+            }
+        case .leftMouseUp, .rightMouseUp, .otherMouseUp:
+            event.setIntegerValueField(.mouseEventNumber, value: number)
+            number = 0
+            return
+        case .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+            break
+        default:
+            return
+        }
+        event.setIntegerValueField(.mouseEventNumber, value: number)
+    }
+}
 
 enum BinaryInputFrame: Equatable {
     case mouseMove(modifiers: UInt8, x: UInt16, y: UInt16, seq: UInt32)
@@ -124,6 +149,8 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     private var lastPointerLocation: CGPoint?
     /// The second click can be slower on the way than the first one.
     static let clickJitter: TimeInterval = 0.1
+    /// By CGEvent button number. Shared, as one viewer can let go of what another one pressed. Used on `queue`.
+    nonisolated(unsafe) private static var mousePresses = Array(repeating: MousePress(), count: 5)
     private var lastClickButton: UInt8 = 0xFF
     private var lastClickTime: TimeInterval = 0
     var clock: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
@@ -605,6 +632,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     ) -> CGEvent? {
         let button: CGMouseButton = cgButtonNumber == 0 ? .left : cgButtonNumber == 1 ? .right : .center
         guard let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: button) else { return nil }
+        if type != .mouseMoved { mousePresses[Int(cgButtonNumber)].stamp(event) }
         if cgButtonNumber >= 2 {
             event.setIntegerValueField(.mouseEventButtonNumber, value: cgButtonNumber)
         }
