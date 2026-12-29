@@ -142,6 +142,10 @@ chmod 0644 "${STAGE_DIR}/usr/share/doc/tailremote/copyright"
 INSTALLED_SIZE="$(du -sk "${STAGE_DIR}" | awk '{print $1}')"
 
 DLOPEN_DEPENDS="curl, libcurl4t64 | libcurl4, libwayland-cursor0, libxkbcommon0, libcairo2, libpango-1.0-0, libpangocairo-1.0-0"
+LIBEI_DEPENDS=""
+if command -v ldd >/dev/null 2>&1 && ldd "${STAGE_DIR}/usr/bin/tailremote" 2>/dev/null | grep -q 'libei\.so'; then
+    LIBEI_DEPENDS=", libei1"
+fi
 SHLIBS_DEPENDS=""
 if command -v dpkg-shlibdeps >/dev/null 2>&1; then
     mkdir -p "${SHLIB_DIR}/debian"
@@ -158,7 +162,7 @@ fi
 if [[ -n "$SHLIBS_DEPENDS" ]]; then
     DEPENDS="${SHLIBS_DEPENDS}, ${DLOPEN_DEPENDS}"
 else
-    DEPENDS="libc6, libssl3t64 | libssl3, libwayland-client0, libpipewire-0.3-0t64 | libpipewire-0.3-0, libsystemd0, libei1, ${DLOPEN_DEPENDS}"
+    DEPENDS="libc6, libssl3t64 | libssl3, libwayland-client0, libpipewire-0.3-0t64 | libpipewire-0.3-0, libsystemd0${LIBEI_DEPENDS}, ${DLOPEN_DEPENDS}"
 fi
 
 SW_CODEC_RECOMMENDS="libx264-165 | libx264-164 | libx264-163 | libopenh264-8 | libopenh264-7 | libopenh264-6"

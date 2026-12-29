@@ -156,6 +156,7 @@ class DebPackagingContractTest(unittest.TestCase):
                 self.assertEqual(fields.get("Architecture"), arch)
 
                 depends = fields.get("Depends", "")
+                self.assertNotIn("libei1", depends)
                 self.assertNotIn("libx264-", depends)
                 self.assertNotIn("libopenh264-", depends)
 

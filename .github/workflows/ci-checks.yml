@@ -277,6 +277,38 @@ jobs:
           dpkg-deb --info "$DEB"
           dpkg-deb --contents "$DEB"
 
+  build-linux-jammy-arm64:
+    name: Ubuntu 22.04 ARM64 Host Build, Tests & .deb
+    runs-on: ubuntu-24.04-arm
+    container: ubuntu:22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Ubuntu 22.04 ARM64 build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config dpkg-dev binutils python3 \
+            libssl-dev libpam0g-dev libsystemd-dev \
+            libwayland-dev wayland-protocols libpipewire-0.3-dev \
+            libx11-dev libxext-dev libxfixes-dev libxdamage-dev libxrandr-dev libxtst-dev libxss-dev \
+            libva-dev libdrm-dev libgbm-dev libx264-dev \
+            xclip xvfb xauth xfwm4 xterm dbus-x11 thunar
+
+      - name: Build, test, and inspect Jammy package dependencies
+        run: |
+          cmake -S linux -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-linux --parallel 2
+          ctest --test-dir build-linux --output-on-failure
+          ./linux/packaging/deb/build-deb.sh \
+            --binary build-linux/tailremote \
+            --version 0.0.0-ci \
+            --arch arm64 \
+            --out-dir dist
+          dpkg-deb --info dist/tailremotex11_0.0.0-ci_arm64.deb
+          ! dpkg-deb --field dist/tailremotex11_0.0.0-ci_arm64.deb Depends | grep -q libei1
+
   macos-tests:
     name: macOS HostHTTPServerTests
     needs: changes

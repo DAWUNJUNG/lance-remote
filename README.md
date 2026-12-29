@@ -138,7 +138,7 @@ Fork packages are built from source on public runners. Their workflow files are 
 | Workflow | Trigger and purpose |
 | :--- | :--- |
 | [CI Checks](.github/workflows/ci-checks.yml) | On pushes touching Linux/Web/TailRTC paths or manual dispatch: web minifier, JS tests, Chromium smoke, TailRTC ASan/UBSan C tests with Mbed TLS and OpenSSL, Debian X11 build/CTest, Arch build/CTest |
-| [Release Linux Debian packages](.github/workflows/release-linux-deb.yml) | On `v*-x11.*` tags or manual dispatch: builds from source on Ubuntu 24.04 (`amd64`) and Ubuntu 24.04 ARM (`arm64`), runs CTest/JS/minifier checks, builds `tailremotex11_*.deb`, uploads workflow artifacts, then attaches them to the matching GitHub Release. Existing releases are updated with `--clobber` |
+| [Release Linux Debian packages](.github/workflows/release-linux-deb.yml) | On `v*-x11.*` tags or manual dispatch: builds the standard packages on Ubuntu 24.04 (`amd64` and `arm64`) and an additional ARM64 `.deb` and tarball on Ubuntu 22.04, runs build/test/minifier checks, and attaches artifacts to the matching GitHub Release. The Ubuntu 22.04 package is named `tailremotex11_VERSION_arm64_ubuntu22.04.deb`. |
 | [Release](.github/workflows/release.yml) | Manual upstream-compatible release workflow for macOS/Windows/Arch and optional upstream R2/Cloudflare publishing. It requires repository secrets/signing services when configured; Linux Arch artifacts now use `tailremotex11-*.pkg.tar.zst`, and checksums/attestations in this workflow cover its release artifacts |
 | [Sync upstream](.github/workflows/sync-upstream.yml) | Weekly Monday 07:23 UTC or manual dispatch: merges upstream `main` into an automation branch, runs Debian/Arch/Web/TailRTC checks, and opens a pull request if the merge and checks pass; it does not push directly to `main`, and a conflict stops the workflow for review |
 | [Deploy website](.github/workflows/deploy-website.yml) | Publishes `site/` to GitHub Pages when website files change |
@@ -162,6 +162,9 @@ Open [GitHub Releases](https://github.com/iamcheyan/tailremotex11/releases) and 
 ```sh
 # Debian / Ubuntu amd64 (use the actual downloaded filename)
 sudo apt install ./tailremotex11_VERSION_amd64.deb
+
+# Ubuntu 22.04 LTS ARM64 (Jetson; use the Jammy-specific release asset)
+sudo apt install ./tailremotex11_VERSION_arm64_ubuntu22.04.deb
 
 # Arch Linux / Omarchy
 sudo pacman -U tailremotex11-*.pkg.tar.zst

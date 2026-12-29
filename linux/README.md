@@ -9,9 +9,9 @@ Native C11 Wayland host with PipeWire audio, Wayland/portal capture and input, h
   sudo pacman -U tailremote-*.pkg.tar.zst
   systemctl --user enable --now tailremote-host.service
   ```
-- **Ubuntu 24.04+ / Debian (amd64 / arm64):**
+- **Ubuntu 22.04 LTS (ARM64) / Ubuntu 24.04+ / Debian (amd64 / arm64):**
   ```sh
-  sudo apt install ./tailremote*amd64.deb   # or tailremote*arm64.deb
+  sudo apt install ./tailremotex11_*_amd64.deb   # or ./tailremotex11_*_arm64*.deb
   systemctl --user enable --now tailremote-host.service
   ```
 
@@ -33,6 +33,16 @@ These environments are actively tested on real x86_64 and ARM64 (`.deb`) setups 
 <sub>¹ GNOME virtual displays use `xdg-desktop-portal` with live Match Screen resize; requires a one-time local approval (remembered automatically) and an active unlocked session.</sub><br />
 <sub>² KDE virtual displays require Plasma 6.5+ (live Match Screen resize requires Plasma 6.8+) and a one-time local approval (remembered automatically).</sub><br />
 <sub>System audio uses PipeWire across all supported sessions. Display wake (DPMS) works on Hyprland and Sway; sleep inhibit works everywhere.</sub>
+
+### Ubuntu 22.04 LTS on ARM64
+
+The Jammy ARM64 `.deb` is built on Ubuntu 22.04 and uses Jammy's glibc 2.35, OpenSSL 3, PipeWire, and system library packages. Install the release asset ending in `_arm64_ubuntu22.04.deb`:
+
+```sh
+sudo apt install ./tailremotex11_VERSION_arm64_ubuntu22.04.deb
+```
+
+Jammy does not provide the `libei` development/runtime package used for EIS portal input. The Jammy build therefore omits that optional integration: X11 and ordinary Wayland capture/input remain available, while GNOME portal virtual displays that require EIS input are unavailable. ARM64 does not imply NVIDIA encoder support; hardware encoding depends on the Jetson's driver/runtime exposing a supported VA-API or NVENC interface. Software H.264 is available when an x264/OpenH264 runtime is installed.
 
 ### Best-Effort
 

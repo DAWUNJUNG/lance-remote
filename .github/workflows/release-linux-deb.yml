@@ -114,6 +114,71 @@ jobs:
             dist/tailremotex11-*.tar.gz
           if-no-files-found: error
 
+  build-deb-jammy-arm64:
+    name: Build Ubuntu 22.04 ARM64 .deb & .tar.gz
+    needs: meta
+    runs-on: ubuntu-24.04-arm
+    container: ubuntu:22.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      - name: Install Ubuntu 22.04 ARM64 build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config dpkg-dev binutils \
+            libssl-dev libpam0g-dev libsystemd-dev \
+            libwayland-dev wayland-protocols libpipewire-0.3-dev \
+            libx11-dev libxext-dev libxfixes-dev libxdamage-dev libxrandr-dev libxtst-dev libxss-dev \
+            libva-dev libdrm-dev libgbm-dev libx264-dev \
+            xclip xvfb xauth xfwm4 xterm dbus-x11 thunar \
+            python3 nodejs npm
+          npm install --global --ignore-scripts "esbuild@${ESBUILD_VERSION}" "terser@${TERSER_VERSION}"
+
+      - name: Build and test Linux host
+        run: |
+          cmake -S linux -B build-linux -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DTAILREMOTE_VERSION="${{ needs.meta.outputs.version }}"
+          cmake --build build-linux --parallel 2
+          ctest --test-dir build-linux --output-on-failure
+          node --test tests/*.test.mjs
+          python3 scripts/minify-web.py --check
+
+      - name: Build Ubuntu 22.04 ARM64 Debian package and tarball
+        run: |
+          ./linux/packaging/deb/build-deb.sh \
+            --binary build-linux/tailremote \
+            --version "${{ needs.meta.outputs.version }}" \
+            --arch arm64 \
+            --out-dir dist
+          mv "dist/tailremotex11_${{ needs.meta.outputs.version }}_arm64.deb" \
+            "dist/tailremotex11_${{ needs.meta.outputs.version }}_arm64_ubuntu22.04.deb"
+          dpkg-deb --info "dist/tailremotex11_${{ needs.meta.outputs.version }}_arm64_ubuntu22.04.deb"
+
+          STAGE="dist/tailremotex11-${{ needs.meta.outputs.version }}-linux-aarch64-ubuntu22.04"
+          mkdir -p "$STAGE/web" "$STAGE/systemd"
+          install -m755 build-linux/tailremote "$STAGE/tailremote"
+          strip --strip-unneeded "$STAGE/tailremote" 2>/dev/null || true
+          cp -a web/. "$STAGE/web/"
+          python3 scripts/minify-web.py "$STAGE/web"
+          install -m644 linux/packaging/tailremote-x11.service "$STAGE/systemd/"
+          install -m644 linux/packaging/tailremote-host.service "$STAGE/systemd/"
+          install -m644 linux/packaging/tailremote.desktop "$STAGE/"
+          install -m644 LICENSE "$STAGE/"
+          tar -C dist -czf "dist/tailremotex11-${{ needs.meta.outputs.version }}-linux-aarch64-ubuntu22.04.tar.gz" \
+            "tailremotex11-${{ needs.meta.outputs.version }}-linux-aarch64-ubuntu22.04"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-deb-arm64-ubuntu22.04
+          path: |
+            dist/tailremotex11_*_arm64_ubuntu22.04.deb
+            dist/tailremotex11-*-aarch64-ubuntu22.04.tar.gz
+          if-no-files-found: error
+
   build-arch:
     name: Build Arch Linux (.pkg.tar.zst x86_64)
     needs: meta
@@ -214,7 +279,7 @@ jobs:
 
   publish:
     name: Publish All Linux Packages to GitHub Release
-    needs: [meta, build-deb, build-arch, build-rpm]
+    needs: [meta, build-deb, build-deb-jammy-arm64, build-arch, build-rpm]
     runs-on: ubuntu-latest
     permissions:
       contents: write
