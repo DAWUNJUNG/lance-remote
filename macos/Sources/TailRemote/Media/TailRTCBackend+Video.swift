@@ -612,6 +612,9 @@ extension TailRTCSession {
             guard totalLen > 0 else { return }
         }
 
+        let isHDRKeyframe = sampleIsHEVC && isKeyframe && CMFormatDescriptionGetExtension(
+            format, extensionKey: kCMFormatDescriptionExtension_TransferFunction
+        ).map { CFEqual($0, MediaColor.hdr10.transfer) } == true
         let nowNs = DispatchTime.now().uptimeNanoseconds
         let sentOK: Bool = packetizeLock.withLock {
             guard let activeRTC = self.packetizeRTC else { return false }
@@ -628,11 +631,20 @@ extension TailRTCSession {
             frame.pps = ppsPtr
             frame.pps_len = ppsLen
 
+            func send(_ data: UnsafePointer<UInt8>?) -> Int32 {
+                frame.data = data
+                guard isHDRKeyframe else { return tailrtc_send_video_frame_ex(activeRTC, &frame) }
+                return MediaColor.hdr10PrefixSEI.withUnsafeBufferPointer { sei in
+                    frame.prefix_sei = sei.baseAddress
+                    frame.prefix_sei_len = sei.count
+                    return tailrtc_send_video_frame_ex(activeRTC, &frame)
+                }
+            }
+
             let sendRc: Int32
             if isContiguous, let dataPtr {
                 sendRc = dataPtr.withMemoryRebound(to: UInt8.self, capacity: totalLen) { u8Ptr in
-                    frame.data = UnsafePointer(u8Ptr)
-                    return tailrtc_send_video_frame_ex(activeRTC, &frame)
+                    send(UnsafePointer(u8Ptr))
                 }
             } else {
                 if contiguousScratch.count < totalLen {
@@ -647,10 +659,7 @@ extension TailRTCSession {
                     )
                 }
                 guard copyStatus == kCMBlockBufferNoErr else { return false }
-                sendRc = contiguousScratch.withUnsafeBufferPointer { buf in
-                    frame.data = buf.baseAddress
-                    return tailrtc_send_video_frame_ex(activeRTC, &frame)
-                }
+                sendRc = contiguousScratch.withUnsafeBufferPointer { send($0.baseAddress) }
             }
             if sendRc == 0 {
                 stateLock.withLock { $0.pendingKeyFrame = true }
