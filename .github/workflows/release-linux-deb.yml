@@ -134,7 +134,7 @@ jobs:
             libx11-dev libxext-dev libxfixes-dev libxdamage-dev libxrandr-dev libxtst-dev libxss-dev \
             libva-dev libdrm-dev libgbm-dev libx264-dev \
             xclip xvfb xauth xfwm4 xterm dbus-x11 thunar \
-            python3 nodejs npm
+            python3 nodejs npm curl
           npm install --global --ignore-scripts "esbuild@${ESBUILD_VERSION}" "terser@${TERSER_VERSION}"
 
       - name: Build and test Linux host

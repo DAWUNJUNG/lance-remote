@@ -289,7 +289,7 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build pkg-config dpkg-dev binutils python3 \
+            build-essential cmake ninja-build pkg-config dpkg-dev binutils python3 curl \
             libssl-dev libpam0g-dev libsystemd-dev \
             libwayland-dev wayland-protocols libpipewire-0.3-dev \
             libx11-dev libxext-dev libxfixes-dev libxdamage-dev libxrandr-dev libxtst-dev libxss-dev \
