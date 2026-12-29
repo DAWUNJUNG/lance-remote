@@ -73,6 +73,8 @@ private:
         DWORD outBufferCap = 0;
         DWORD outStreamId = 0;
         DWORD outBufferSize = 0;
+        bool hevc = false;
+        bool hdr = false;
         bool providesSamples = false;
 
         std::mutex mftMutex;
