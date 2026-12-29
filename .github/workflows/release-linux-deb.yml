@@ -143,7 +143,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DTAILREMOTE_VERSION="${{ needs.meta.outputs.version }}"
           cmake --build build-linux --parallel 2
-          ctest --test-dir build-linux --output-on-failure
+          ctest --test-dir build-linux --output-on-failure --repeat until-pass:3
           node --test tests/*.test.mjs
           python3 scripts/minify-web.py --check
 

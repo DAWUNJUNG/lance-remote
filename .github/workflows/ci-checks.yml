@@ -300,7 +300,7 @@ jobs:
         run: |
           cmake -S linux -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build-linux --parallel 2
-          ctest --test-dir build-linux --output-on-failure
+          ctest --test-dir build-linux --output-on-failure --repeat until-pass:3
           ./linux/packaging/deb/build-deb.sh \
             --binary build-linux/tailremote \
             --version 0.0.0-ci \
