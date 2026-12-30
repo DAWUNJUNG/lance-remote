@@ -10,7 +10,7 @@
     <string name="empty_body">컴퓨터에 설치한 TailRemote 화면에서 주소를 확인해 주세요. 한 대만 추가하면 같은 Tailscale에 있는 다른 컴퓨터도 찾아 드려요.</string>
     <string name="found_title">같은 Tailscale에서 찾은 컴퓨터</string>
     <string name="state_checking">확인하고 있어요</string>
-    <string name="state_ready">연결할 수 있어요</string>
+    <string name="state_ready">켜져 있어요</string>
     <string name="state_offline">응답이 없어요. 컴퓨터가 켜져 있는지 확인해 주세요</string>
     <string name="row_subtitle">%1$s · %2$s</string>
     <plurals name="monitors">

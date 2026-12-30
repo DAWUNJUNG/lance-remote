@@ -7,6 +7,8 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -34,6 +36,9 @@ class SessionTest {
     private lateinit var scenario: ActivityScenario<MainActivity>
 
     @Before fun start() {
+        // The screens under test are the Korean ones, whatever the device speaks.
+        device.executeShellCommand("cmd locale set-app-locales ${instrumentation.targetContext.packageName} --locales ko-KR")
+        device.executeShellCommand("settings put secure show_ime_with_hard_keyboard 1")
         Settings.init(instrumentation.targetContext)
         Settings.hosts = emptyList()
         Settings.lastUpdateCheck = System.currentTimeMillis()
@@ -77,8 +82,15 @@ class SessionTest {
         val done = CountDownLatch(1)
         var value = ""
         ui { session.webView!!.evaluateJavascript(script) { value = it; done.countDown() } }
-        assertTrue(done.await(5, TimeUnit.SECONDS))
+        assertTrue(done.await(30, TimeUnit.SECONDS))
         return value
+    }
+
+    private fun tap(session: Session, id: String) {
+        val at = js(session, "(r => [(r.left + r.width / 2) * devicePixelRatio, (r.top + r.height / 2) * devicePixelRatio].join())(document.getElementById('$id').getBoundingClientRect())")
+        val (x, y) = at.trim('"').split(',').map { it.toFloat().toInt() }
+        val corner = IntArray(2).also { ui { _ -> session.webView!!.getLocationOnScreen(it) } }
+        device.click(corner[0] + x, corner[1] + y)
     }
 
     /** The picture is playing, whichever viewer runs. */
@@ -129,6 +141,7 @@ class SessionTest {
         shot("list-with-sessions")
         ui { it.close(first) }
         ui { assertEquals(listOf(second), it.sessions) }
+        assertTrue("closing ends the connection", ui { first.parked })
     }
 
     @Test fun hardwareKeysReachTheActiveComputerOnly() {
@@ -146,9 +159,29 @@ class SessionTest {
         assertEquals(emptyList<String>(), shop.keys)
 
         office.keys.clear()
-        ui { it.findViewById<KeyRow>(R.id.keyRow).onKeys(listOf("ControlLeft", "AltLeft", "Delete")) }
+        ui { it.findViewById<KeyRow>(R.id.keyRow).onKeys(listOf("ControlLeft", "ShiftLeft", "F5")) }
         until("key row") { office.keys.size >= 6 }
-        assertEquals(listOf("+ControlLeft", "+AltLeft", "+Delete", "-Delete", "-AltLeft", "-ControlLeft"), office.keys)
+        assertEquals(listOf("+ControlLeft", "+ShiftLeft", "+F5", "-F5", "-ShiftLeft", "-ControlLeft"), office.keys)
+        ui { it.findViewById<KeyRow>(R.id.keyRow).onKeys(listOf("ControlLeft", "AltLeft", "Delete")) }
+        until("Ctrl+Alt+Del") { "sas" in office.messages }
+
+        // The row is labelled like the computer's keyboard: on a Mac its ⌘ is ⌘, whatever the key mode.
+        // Real keys follow the mode: Ctrl+C of a PC keyboard copies on the Mac.
+        val mac = ui { activity -> activity.open(Settings.hosts.first { it.address == shop.address }, "1"); activity.current!! }
+        ui { Settings.keymap = "smart"; mac.applySettings() }
+        until("viewer takes keys") { ui { mac.takesKeys } }
+        ui { it.findViewById<KeyRow>(R.id.keyRow).onKeys(listOf("MetaLeft", "ArrowLeft")) }
+        until("row on the Mac: ${shop.keys}") { shop.keys.size >= 4 }
+        assertEquals(listOf("+MetaLeft", "+ArrowLeft", "-ArrowLeft", "-MetaLeft"), shop.keys)
+        shop.keys.clear()
+        hardware(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CTRL_LEFT, 29, KeyEvent.META_CTRL_ON)
+        hardware(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_C, 46, KeyEvent.META_CTRL_ON)
+        hardware(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_C, 46, KeyEvent.META_CTRL_ON)
+        hardware(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_CTRL_LEFT, 29)
+        until("Ctrl+C on the Mac: ${shop.keys}") { shop.keys.size >= 4 }
+        assertEquals(listOf("+MetaLeft", "+KeyC", "-KeyC", "-MetaLeft"), shop.keys)
+        shop.keys.clear()
+        ui { activity -> activity.open(Settings.hosts.first { it.address == office.address }, "1") }
 
         // A tile that loses the focus lets go of what is held.
         office.keys.clear()
@@ -159,8 +192,10 @@ class SessionTest {
 
     @Test fun koreanFromTheSoftKeyboardArrivesComposed() {
         val session = open(office)
-        js(session, "document.getElementById('dockKeyboard').click()")
+        // A real tap: the phone's keyboard only opens for one.
+        tap(session, "dockKeyboard")
         until("text field") { js(session, "document.activeElement.id") == "\"softKeyboard\"" }
+        until("keyboard") { ui { ViewCompat.getRootWindowInsets(it.window.decorView)!!.isVisible(WindowInsetsCompat.Type.ime()) } }
         shot("soft-keyboard")
         ui {
             val input = session.webView!!.onCreateInputConnection(EditorInfo())

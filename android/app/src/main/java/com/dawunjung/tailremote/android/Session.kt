@@ -180,6 +180,20 @@ class Session(private val host: SessionHost, private val context: android.conten
 
     fun applySettings() = js("window.trViewer&&trViewer.setSettings(${Settings.forViewer(host.viewerLanguage)})")
 
+    /**
+     * Keys of the on-screen row, pressed in order and released in reverse. The row is labelled like the
+     * computer's own keyboard, so shortcuts are not translated the way a phone keyboard's are.
+     */
+    fun press(codes: List<String>) {
+        val combo = when (codes.singleOrNull()) { "Lang1" -> "hangul"; "Lang2" -> "hanja"; else -> null }
+        if (combo != null) return js("trViewer.combo('$combo')")
+        keys.releaseAll()
+        js("trViewer.setSettings({keymap:'raw'})")
+        val row = HeldKeys { js("trViewer.nativeKey(${it.toJson()})") }
+        row.press(codes)
+        js("trViewer.setSettings({keymap:'${Settings.keymap}'})")
+    }
+
     fun releaseKeys() {
         keys.releaseAll()
         js("window.trViewer&&trViewer.releaseAll()")

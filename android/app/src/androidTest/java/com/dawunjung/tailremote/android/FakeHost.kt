@@ -44,6 +44,7 @@ import org.webrtc.VideoFrame
 class FakeHost(private val name: String, private val platform: String, private val monitors: Int = 1, private val color: Int = Color.rgb(28, 78, 120)) {
     val keys = CopyOnWriteArrayList<String>()
     val texts = CopyOnWriteArrayList<String>()
+    val messages = CopyOnWriteArrayList<String>()
     val clicks = CopyOnWriteArrayList<String>()
     val offers = CopyOnWriteArrayList<String>()
     val uploads = CopyOnWriteArrayList<Pair<String, String>>()
@@ -165,8 +166,11 @@ class FakeHost(private val name: String, private val platform: String, private v
 
     /** The viewer's wire format, web/input-sender.js. */
     private fun record(data: ByteBuffer, binary: Boolean) {
-        if (!binary) return
         val bytes = ByteArray(data.remaining()).also(data::get)
+        if (!binary) {
+            messages += String(bytes, Charsets.UTF_8)
+            return
+        }
         val view = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         fun text(from: Int, length: Int) = String(bytes, from, length, Charsets.UTF_8)
         when (bytes[0].toInt()) {

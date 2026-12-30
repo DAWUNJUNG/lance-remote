@@ -56,6 +56,15 @@ class HeldKeys(private val send: (KeyMessage) -> Unit) {
         return true
     }
 
+    /** [codes] go down in order and up in reverse. */
+    fun press(codes: List<String>) {
+        codes.forEachIndexed { index, code ->
+            held[Physical(MADE_UP, index)] = Held(code)
+            emit(code, down = true)
+        }
+        for (index in codes.indices.reversed()) held.remove(Physical(MADE_UP, index))?.let(::release)
+    }
+
     fun releaseAll() {
         for ((physical, key) in held.entries.map { it.toPair() }.sortedBy { isModifier(it.second.code) }) {
             held.remove(physical)

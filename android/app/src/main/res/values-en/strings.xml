@@ -9,7 +9,7 @@
     <string name="empty_body">Find the address in the TailRemote window on your computer. Add one, and we’ll look for the others on the same Tailscale network.</string>
     <string name="found_title">Found on the same Tailscale network</string>
     <string name="state_checking">Checking</string>
-    <string name="state_ready">Ready to connect</string>
+    <string name="state_ready">Ready</string>
     <string name="state_offline">No answer. Check that the computer is on</string>
     <string name="row_subtitle">%1$s · %2$s</string>
     <plurals name="monitors">

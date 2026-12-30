@@ -112,7 +112,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
         binding.addButton.setOnClickListener { computers.showAdd() }
         binding.listButton.setOnClickListener { showList() }
         binding.splitButton.setOnClickListener(::showSplitMenu)
-        binding.keysButton.setOnClickListener { binding.keyRowScroll.isVisible = !binding.keyRowScroll.isVisible }
+        binding.keysButton.setOnClickListener { keyRowWanted = !keyRowWanted; renderKeyRow() }
         binding.fullscreenButton.setOnClickListener { setFullscreen(true) }
         binding.revealButton.setOnClickListener { setFullscreen(false) }
         binding.moreButton.setOnClickListener(::showMore)
@@ -199,8 +199,8 @@ class MainActivity : AppCompatActivity(), SessionHost {
     }
 
     fun close(session: Session) {
+        space.close(session) // first, or parking would find it on screen and start it again
         session.park()
-        space.close(session)
         binding.panes.removeView(session.view)
         if (sessions.isEmpty()) {
             space.split(1)
@@ -244,14 +244,14 @@ class MainActivity : AppCompatActivity(), SessionHost {
             shownPane?.releaseKeys()
             shownPane = active
             binding.keyRow.clear()
-            active?.webView?.requestFocus()
         }
         val visible = if (showing && running) space.panes.filterNotNull() else emptyList()
-        visible.forEach(Session::start)
+        visible.filter { it.problem == null }.forEach(Session::start)
         space.overLimit(liveLimit) { !it.parked }.forEach(Session::park)
         for (session in sessions) session.applySound(session in visible)
 
         binding.panes.show(space.panes.mapIndexed { index, session -> session?.view ?: placeholder(index) }, space.active)
+        if (showing) active?.webView?.let { if (!it.isFocused) it.requestFocus() }
         renderTabs()
         binding.keyRow.platform = active?.platform
         val connected = visible.any { it.state?.phase == Phase.CONNECTED }
@@ -329,7 +329,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
                 }, LinearLayout.LayoutParams(size, size))
             }
             binding.tabs.addView(tab, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, size).apply { marginEnd = size / 10 })
-            if (selected) binding.tabScroll.post { binding.tabScroll.requestChildFocus(tab, tab); binding.tabScroll.smoothScrollTo(tab.left - size, 0) }
+            if (selected) binding.tabScroll.post { binding.tabScroll.smoothScrollTo(tab.left - size, 0) }
         }
     }
 
@@ -375,6 +375,13 @@ class MainActivity : AppCompatActivity(), SessionHost {
         ViewCompat.requestApplyInsets(binding.root)
     }
 
+    private var keyRowWanted = false
+
+    /** Over the soft keyboard the viewer shows its own bar with Ctrl and the like. */
+    private fun renderKeyRow(typing: Boolean = ViewCompat.getRootWindowInsets(binding.root)?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
+        binding.keyRowScroll.isVisible = keyRowWanted && !typing
+    }
+
     private fun applyInsets(insets: WindowInsetsCompat): WindowInsetsCompat {
         val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
         val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
@@ -383,6 +390,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
             bottomMargin = binding.root.dp(16) + bars.bottom
             marginEnd = binding.root.dp(16) + bars.right
         }
+        renderKeyRow(typing = insets.isVisible(WindowInsetsCompat.Type.ime()))
         // Full screen uses the area around the camera too; the viewer keeps its own buttons clear of it.
         val stage = if (fullscreen) Insets.NONE else bars
         binding.sessionScreen.updatePadding(stage.left, stage.top, stage.right, maxOf(stage.bottom, keyboard.bottom))
@@ -422,22 +430,18 @@ class MainActivity : AppCompatActivity(), SessionHost {
         Toast.makeText(this, if (keysToComputer) R.string.keys_to_computer else R.string.keys_to_phone, Toast.LENGTH_LONG).show()
     }
 
-    /** The key row. [codes] go down in order and up in reverse. */
+    /** The key row. */
     private fun pressKeys(codes: List<String>) {
         lastInput = SystemClock.uptimeMillis()
         val session = current ?: return
+        if (session.takesKeys) return session.press(codes)
+        // A viewer without the bridge still understands ordinary key events.
         val events = codes.mapNotNull(HardwareKeys::keyCodeFor)
         val down = SystemClock.uptimeMillis()
-        val states = events.runningFold(0) { state, key -> state or metaOf(key) }.drop(1)
-        if (session.takesKeys) {
-            events.zip(states) { key, state -> session.keys.down(ROW_DEVICE, key, 0, state) }
-            for (index in events.indices.reversed()) session.keys.up(ROW_DEVICE, events[index], 0, states.getOrElse(index - 1) { 0 })
-        } else {
-            // A viewer without `nativeKey` still understands ordinary key events.
-            fun send(action: Int, key: Int, state: Int) = session.webView?.dispatchKeyEvent(KeyEvent(down, SystemClock.uptimeMillis(), action, key, 0, state))
-            events.zip(states) { key, state -> send(KeyEvent.ACTION_DOWN, key, state) }
-            for (index in events.indices.reversed()) send(KeyEvent.ACTION_UP, events[index], states.getOrElse(index - 1) { 0 })
-        }
+        val states = events.runningFold(0) { state, key -> state or metaOf(key) }
+        fun send(action: Int, key: Int, state: Int) = session.webView?.dispatchKeyEvent(KeyEvent(down, SystemClock.uptimeMillis(), action, key, 0, state))
+        events.forEachIndexed { index, key -> send(KeyEvent.ACTION_DOWN, key, states[index + 1]) }
+        for (index in events.indices.reversed()) send(KeyEvent.ACTION_UP, events[index], states[index])
     }
 
     private fun metaOf(key: Int) = when (key) {
@@ -538,6 +542,5 @@ class MainActivity : AppCompatActivity(), SessionHost {
     private companion object {
         const val OPEN = "open"
         const val SCAN_F12 = 88
-        const val ROW_DEVICE = -2
     }
 }
