@@ -1,0 +1,99 @@
+// Drives the viewer in a headless Chromium against fake-host.mjs.
+//   PLAYWRIGHT_CORE=<dir of playwright-core> node tests/e2e/viewer/run.mjs [web-dir] [shots-dir]
+import assert from 'node:assert/strict';
+import { mkdirSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { pagePeer, startHost } from './fake-host.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const webDir = path.resolve(process.argv[2] || path.join(here, '../../../web'));
+const shots = process.argv[3] && path.resolve(process.argv[3]);
+if (shots) mkdirSync(shots, { recursive: true });
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+
+const CLIENTS = { macos: 'MacIntel', windows: 'Win32', linux: 'Linux x86_64' };
+const browser = await chromium.launch({
+  // Chromium builds without H.264 cannot finish the handshake; installed Chrome can.
+  ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : { channel: 'chrome' }),
+  args: ['--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'],
+});
+const problems = [];
+
+async function open({ host = {}, client = 'macos', native, at = '/', size = { width: 1280, height: 800 }, touch = false, locale = 'en-US', scheme = 'dark', storage = {}, wait = true }) {
+  const server = await startHost({ webDir, ...host });
+  const context = await browser.newContext({
+    viewport: size, screen: size, locale, colorScheme: scheme, hasTouch: touch, isMobile: touch,
+    deviceScaleFactor: touch ? 2 : 1,
+    userAgent: touch ? 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36' : undefined,
+  });
+  await context.addInitScript(pagePeer, { clientPlatform: touch ? 'Linux armv81' : CLIENTS[client] });
+  await context.addInitScript((entries) => { for (const [k, v] of entries) localStorage.setItem(k, v); }, Object.entries(storage));
+  if (native) {
+    await context.addInitScript((shell) => {
+      window.__states = [];
+      window.__clipboard = 'from the shell';
+      window.trNative = {
+        ...shell,
+        clipboardRead: async () => window.__clipboard,
+        clipboardWrite: async (text) => { window.__clipboard = text; },
+        state: (s) => window.__states.push(s),
+      };
+    }, native);
+  }
+  await context.route('**/*', (route) => {
+    const url = route.request().url();
+    if (url.startsWith(server.url) || url.startsWith('data:') || url.startsWith('blob:')) return route.continue();
+    problems.push(`request left the host: ${url}`);
+    return route.abort();
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
+  page.on('console', (m) => { if (m.type() === 'error') problems.push(`console: ${m.text()} ${m.location().url}`); });
+  await page.goto(server.url + at);
+  if (wait) await connected(page);
+  const close = async () => { await context.close(); await server.close(); };
+  return { page, server, context, close };
+}
+const connected = (frame) => frame.waitForFunction(() => document.getElementById('connection')?.hidden && document.getElementById('screen')?.videoWidth > 0, null, { timeout: 15000 })
+  .catch(async () => {
+    throw new Error(`not connected: ${await frame.evaluate(() => JSON.stringify({
+      title: document.getElementById('connectionTitle')?.textContent, host: window.__hostPeer?.connectionState,
+      ice: window.__hostPeer?.iceConnectionState, sdp: window.__hostPeer?.localDescription?.sdp.match(/^(m=|a=rtpmap|a=candidate).*/gm)?.slice(0, 12),
+    }))}`);
+  });
+const wire = async (frame) => {
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  return frame.evaluate(() => window.__wire.splice(0)
+    .filter((e) => e.op !== 'raw')
+    .map((e) => (e.op === 'sas' ? 'sas' : `${e.op === 'down' ? '+' : '-'}${e.code}${e.repeat ? '*' : ''}:${e.mods}`)).join(' '));
+};
+const shot = (page, name) => shots && page.screenshot({ path: path.join(shots, `${name}.png`) });
+
+const checks = [];
+const check = (name, fn) => checks.push([name, fn]);
+
+for (const file of readdirSync(here).filter((f) => f.endsWith('.check.mjs')).sort()) {
+  (await import(path.join(here, file))).default({ check, open, wire, shot, connected, assert });
+}
+let failed = 0;
+const only = process.env.ONLY;
+const queue = checks.filter(([name]) => !only || name.includes(only));
+async function worker() {
+  for (let next; (next = queue.shift());) {
+    const [name, fn] = next;
+    try {
+      await fn();
+      console.log(`ok   ${name}`);
+    } catch (error) {
+      failed++;
+      console.log(`FAIL ${name}\n     ${String(error.stack || error).split('\n').slice(0, 12).join('\n     ')}`);
+    }
+  }
+}
+await Promise.all([worker(), worker(), worker()]);
+await browser.close();
+for (const problem of new Set(problems)) console.log(`FAIL ${problem}`);
+console.log(`${failed + problems.length ? 'FAILED' : 'PASSED'}: ${failed} checks failed, ${problems.length} page problems`);
+process.exit(failed || problems.length ? 1 : 0);
