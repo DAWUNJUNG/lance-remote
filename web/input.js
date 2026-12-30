@@ -692,10 +692,23 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     releaseAll();
     return transmit({ type: 'sas' });
   }
+  /** Whether CapsLock is on, from what a shell reports. Its own state comes after the press on macOS, only
+      with a later event on Linux and Android, and never on Windows, which does not see the key at all. */
+  let shellCaps;
+  let caps = false;
+  function capsFromShell({ type, code, repeat, capsLock }) {
+    const reported = Boolean(capsLock);
+    const press = type === 'keydown' && code === 'CapsLock' && !repeat;
+    if (shellCaps === undefined) caps = shellCaps = press && clientOS === 'macos' ? !reported : reported;
+    if (reported !== shellCaps) caps = shellCaps = reported;
+    else if (press) caps = !caps;
+    return caps;
+  }
   /** Keys captured by the app shell take the same path as DOM key events. */
   function nativeKey(e) {
     if (typeof e?.code !== 'string' || (e.type !== 'keydown' && e.type !== 'keyup')) return;
     if (e.type === 'keydown' && ((connectionEl && !connectionEl.hidden) || panelEl?.open)) return;
+    const capsOn = capsFromShell(e);
     hardwareKey({
       type: e.type,
       code: e.code,
@@ -707,7 +720,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       ctrlKey: Boolean(e.ctrlKey),
       altKey: Boolean(e.altKey),
       metaKey: Boolean(e.metaKey),
-      getModifierState: (name) => name === 'CapsLock' && Boolean(e.capsLock),
+      getModifierState: (name) => name === 'CapsLock' && capsOn,
       preventDefault() {},
       fromShell: true,
     });
