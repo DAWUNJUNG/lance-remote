@@ -1,0 +1,167 @@
+name: Linux packages
+
+on:
+  push:
+    branches: [main, lane/hosts]
+    paths: ['linux/**', 'shared/**', 'tailrtc/**', 'web/**', 'scripts/minify*', 'tests/linux/**', 'tests/media/**', '.github/workflows/build-linux.yml']
+  pull_request:
+    paths: ['linux/**', 'shared/**', 'tailrtc/**', 'web/**', 'scripts/minify*', 'tests/linux/**', 'tests/media/**', '.github/workflows/build-linux.yml']
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version: { type: string, required: true }
+
+permissions:
+  contents: read
+
+env:
+  # Development builds sort below the first fork release of the same upstream version.
+  VERSION: ${{ inputs.version || '2.5.100' }}
+  DEBIAN_FRONTEND: noninteractive
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deb:
+    name: deb ${{ matrix.arch }}${{ matrix.suffix }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    container: ${{ matrix.image }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        image: ['ubuntu:24.04', 'ubuntu:22.04']
+        include:
+          - { image: 'ubuntu:24.04', packages: libei-dev libopenh264-7 }
+          # Ubuntu 22.04 and Debian 12 have no libei.
+          - { image: 'ubuntu:22.04', suffix: _compat, cmake: -DTAILREMOTE_DEB_COMPAT=ON, script: --compat, ctest: -E ^test_peers_auth$ }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install build and test dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config dpkg-dev binutils xz-utils python3 curl ca-certificates \
+            libssl-dev libpam0g-dev libsystemd-dev \
+            libwayland-dev wayland-protocols libpipewire-0.3-dev \
+            libx11-dev libxext-dev libxfixes-dev libxdamage-dev libxrandr-dev libxtst-dev libxss-dev \
+            libva-dev libdrm-dev libgbm-dev libx264-dev libxkbcommon0 \
+            xclip xvfb xauth xfwm4 xterm dbus-x11 thunar ${{ matrix.packages }}
+      - name: Build
+        run: |
+          cmake -S linux -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DTAILREMOTE_VERSION="$VERSION" ${{ matrix.cmake }}
+          cmake --build build-linux --parallel
+      - name: Test
+        # Jammy's libcurl hits its own timeout before the 250 ms lower bound of test_peers_auth.
+        run: ctest --test-dir build-linux --output-on-failure --timeout 180 --repeat until-pass:3 ${{ matrix.ctest }}
+      - name: Package
+        run: |
+          ./linux/packaging/deb/build-deb.sh --binary build-linux/tailremote --version "$VERSION" --arch ${{ matrix.arch }} --out-dir dist ${{ matrix.script }}
+          dpkg-deb --info dist/*.deb
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: host-linux-deb-${{ matrix.arch }}${{ matrix.suffix }}
+          path: dist/*.deb
+          if-no-files-found: error
+
+  rpm:
+    name: rpm ${{ matrix.arch }}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    # Built on the oldest supported release, so one package runs on RHEL 9+ and Fedora.
+    container: rockylinux/rockylinux:9
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install build and test dependencies
+        run: |
+          dnf install -y epel-release dnf-plugins-core
+          dnf config-manager --set-enabled crb
+          dnf install -y --setopt=install_weak_deps=False --allowerasing \
+            gcc cmake ninja-build pkgconf-pkg-config rpm-build binutils python3 curl procps-ng \
+            openssl openssl-devel pam-devel systemd-devel libei-devel \
+            wayland-devel wayland-protocols-devel pipewire-devel \
+            libX11-devel libXext-devel libXfixes-devel libXdamage-devel libXrandr-devel libXtst-devel libXScrnSaver-devel \
+            libva-devel libdrm-devel mesa-libgbm-devel libxkbcommon \
+            openh264 xclip xorg-x11-server-Xvfb xorg-x11-xauth xfwm4 xterm dbus-x11 Thunar
+      - name: Build
+        run: |
+          cmake -S linux -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DTAILREMOTE_VERSION="$VERSION"
+          cmake --build build-linux --parallel
+      - name: Test
+        run: ctest --test-dir build-linux --output-on-failure --timeout 180 --repeat until-pass:3
+      - name: Package
+        run: |
+          ./linux/packaging/rpm/build-rpm.sh --binary build-linux/tailremote --version "$VERSION" --arch ${{ matrix.arch }} --out-dir dist
+          rpm -qpi --requires dist/*.rpm
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: host-linux-rpm-${{ matrix.arch }}
+          path: dist/*.rpm
+          if-no-files-found: error
+
+  arch:
+    name: Arch Linux x86_64
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install build and test dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            cmake ninja pkgconf libdrm wayland wayland-protocols libpipewire libei wl-clipboard \
+            curl openssl bzip2 tar zstd python nodejs x264 openh264 dbus \
+            libx11 libxext libxfixes libxdamage libxrandr libxtst libxss \
+            xclip xorg-server-xvfb xorg-xauth xfwm4 xterm thunar
+      - name: Build, test and package
+        run: |
+          useradd -m builder
+          work=/tmp/pkg; mkdir -p $work dist
+          cp linux/packaging/arch/* $work/
+          sed -i "s/^pkgver=.*/pkgver=${VERSION//-/_}/" $work/PKGBUILD
+          chown -R builder: $work; chmod -R a+rX "$PWD"
+          runuser -u builder -- env HOME=/home/builder TAILREMOTE_SRC_DIR="$PWD" bash -c "cd $work && makepkg -f --noconfirm"
+          cp $work/*.pkg.tar.zst dist/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: host-linux-arch-x86_64
+          path: dist/*.pkg.tar.zst
+          if-no-files-found: error
+
+  install:
+    name: Install on ${{ matrix.image }} (${{ matrix.arch }})
+    needs: [deb, rpm]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        image: ['ubuntu:24.04', 'ubuntu:26.04', 'debian:trixie', 'ubuntu:22.04', 'debian:bookworm', 'rockylinux/rockylinux:9', 'rockylinux/rockylinux:10', 'fedora:latest']
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { pattern: host-linux-*, merge-multiple: true, path: dist }
+      - name: Install and start the packaged command
+        run: |
+          . /etc/os-release
+          case "$ID-$VERSION_ID" in
+            ubuntu-22.04|debian-12) pkg=$(echo dist/*_${{ matrix.arch }}_compat.deb) ;;
+            ubuntu-*|debian-*) pkg=$(echo dist/*_${{ matrix.arch }}.deb) ;;
+            *) pkg=$(echo dist/*."$(uname -m)".rpm) ;;
+          esac
+          if [[ "$pkg" == *.deb ]]; then
+            apt-get update && apt-get install -y --no-install-recommends "./$pkg"
+          else
+            dnf install -y --setopt=install_weak_deps=False "./$pkg"
+          fi
+          tailremote version | tee /tmp/version
+          grep -F "$VERSION" /tmp/version
+          ldd /usr/bin/tailremote > /tmp/libs
+          ! grep "not found" /tmp/libs

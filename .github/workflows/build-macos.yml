@@ -1,0 +1,90 @@
+name: macOS host
+
+on:
+  push:
+    branches: [main, lane/hosts]
+    paths: ['macos/**', 'shared/**', 'tailrtc/**', 'web/**', 'scripts/minify*', 'tests/macos/**', '.github/workflows/build-macos.yml']
+  pull_request:
+    paths: ['macos/**', 'shared/**', 'tailrtc/**', 'web/**', 'scripts/minify*', 'tests/macos/**', '.github/workflows/build-macos.yml']
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version: { type: string, required: true }
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version || '2.5.100' }}
+
+jobs:
+  test:
+    name: Swift tests
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: tailrtc/.deps/mbedtls-min
+          key: mbedtls-macos-arm64-${{ hashFiles('tailrtc/scripts/build_mbedtls_min.sh', 'tailrtc/third_party/mbedtls_tailrtc_config.h', 'tailrtc/third_party/apple_alt/**') }}
+      - run: ./tailrtc/scripts/build_mbedtls_min.sh
+      - run: python3 -m unittest -v tests/macos/test_release_contract.py
+      - run: swift test --package-path macos
+
+  package:
+    name: Package ${{ matrix.arch }}
+    runs-on: macos-15
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    env:
+      ARCH: ${{ matrix.arch }}
+      # Ad-hoc: macOS asks for the screen and input permissions again after each update.
+      SIGN_IDENTITY: '-'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install packaging tools
+        run: |
+          command -v xz || brew install xz
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install -r windows/requirements-release.txt
+          echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
+      - name: Build and package macOS app
+        run: ./macos/release.sh
+      - name: Verify package compression round trips
+        run: python3 tests/macos/test_package_compression.py -v
+      - name: Start the packaged app
+        run: |
+          mkdir "$RUNNER_TEMP/app"
+          ditto -x -k "macos/dist/TailRemote-$VERSION-$ARCH.zip" "$RUNNER_TEMP/app"
+          app="$RUNNER_TEMP/app/TailRemote.app"
+          codesign --verify --deep --strict "$app"
+          lipo -archs "$app/Contents/MacOS/TailRemote" | grep -Fx "$ARCH"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION"
+          "$app/Contents/MacOS/TailRemote" --headless > "$RUNNER_TEMP/host.log" 2>&1 & pid=$!
+          code=000
+          for _ in $(seq 40); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:17581/ || true)
+            [[ "$code" == 000 ]] || break
+            sleep 0.5
+          done
+          cat "$RUNNER_TEMP/host.log"; echo "GET / -> $code"
+          kill $pid
+          [[ "$code" != 000 ]]
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: host-macos-${{ matrix.arch }}
+          path: |
+            macos/dist/*.zip
+            macos/dist/*.dmg
+          if-no-files-found: error
+
+  signing-identity:
+    name: Which signature keeps permissions across updates
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: ./tests/macos/signing_identity_check.sh
