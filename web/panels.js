@@ -41,8 +41,7 @@ export function installPanels({
   getDisplay,
   setDisplay,
   getPrefs,
-  getSwapCtrlCmd,
-  setSwapCtrlCmd,
+  keySettings,
   getCurrent,
   save,
   streamMode,
@@ -492,19 +491,14 @@ export function installPanels({
     const streamPanel = renderStreamPanel({
       panel,
       content,
-      touchViewer,
-      input,
       getHost,
       getPrefs,
-      getSwapCtrlCmd,
-      setSwapCtrlCmd,
       getCurrent,
       save,
       setDataSaver,
       refreshHud,
       subscribeRtcStats,
       getLatestRtcStats,
-      closePanel,
     });
     syncDataSaverUi = streamPanel.syncDataSaverUi;
     disposeStream = streamPanel.dispose;

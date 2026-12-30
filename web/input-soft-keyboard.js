@@ -1,30 +1,3 @@
-export const modifierBits = {
-  ShiftLeft: 1,
-  ShiftRight: 1,
-  ControlLeft: 2,
-  ControlRight: 2,
-  AltLeft: 4,
-  AltRight: 4,
-  MetaLeft: 8,
-  MetaRight: 8,
-};
-export const swapCodes = {
-  ControlLeft: 'MetaLeft',
-  ControlRight: 'MetaRight',
-  MetaLeft: 'ControlLeft',
-  MetaRight: 'ControlRight',
-};
-export const isMetaCode = (code) => code === 'MetaLeft' || code === 'MetaRight';
-export const swapModBits = (flags) => (flags & ~10) | ((flags & 2) << 2) | ((flags & 8) >> 2);
-
-export function canSwapCtrlCmd(hostPlatform, touchViewer = false) {
-  if (touchViewer || !hostPlatform) return false;
-  const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
-  const plat = typeof navigator !== 'undefined' ? (navigator.platform || ua) : '';
-  if (/iPhone|iPad|iPod|Android/i.test(ua)) return false;
-  return /Mac/i.test(plat) ? (hostPlatform === 'windows' || hostPlatform === 'linux') : hostPlatform === 'macos';
-}
-
 export function isClipboardShortcut(code, mods) {
   if (!((((mods & 8) && !(mods & 1)) || (mods & 2)) && !(mods & 4))) return null;
   if (code === 'KeyV') return 'paste';
@@ -176,6 +149,7 @@ export function createKeyCodeResolver(held, { androidFallback = false, getHostPl
     if (event.key === 'HangulMode') {
       return getHostPlatform?.() === 'macos' ? 'HangulMode' : 'Lang1';
     }
+    if (event.key === 'HanjaMode') return 'Lang2';
     if (raw) return raw;
     const ime = imeKeyCodes.get(event.key);
     if (ime) return ime;
