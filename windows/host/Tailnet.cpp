@@ -50,10 +50,6 @@ std::wstring resolveTailscaleExe() {
 }
 } // namespace
 
-bool isTailscaleInstalled() {
-    return !resolveTailscaleExe().empty();
-}
-
 std::wstring executableDirectory() {
     std::wstring path(32768, L'\0');
     auto n = GetModuleFileNameW(nullptr, path.data(), DWORD(path.size()));
@@ -72,7 +68,7 @@ bool tailscale(std::wstring args, std::string& output, std::string& err, Tailnet
     };
     auto exe = resolveTailscaleExe();
     if (exe.empty())
-        return fail(TailnetErrKind::Fatal, "Tailscale isn't installed.");
+        return fail(TailnetErrKind::Fatal, kTailscaleNotInstalled);
     SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
     Handle reader, writer;
     if (!CreatePipe(&reader.h, &writer.h, &sa, 0))

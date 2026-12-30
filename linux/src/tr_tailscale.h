@@ -11,6 +11,8 @@ extern "C" {
 #define TR_DISCOVERY_MAX_PEERS 64
 #define TR_TS_DEFAULT_HTTPS_PORT 7443
 
+#define TR_TS_NOT_INSTALLED "tailscale CLI not found"
+
 typedef struct {
     char id[128];
     char hostname[128];
@@ -41,8 +43,6 @@ typedef struct {
     tr_ts_peer_t *peers;
     size_t peer_count;
 } tr_ts_status_t;
-
-bool tr_tailscale_is_installed(void);
 
 /* Status objects must be zero-initialized. Free owned peers after use. */
 void tr_ts_status_free(tr_ts_status_t *status);

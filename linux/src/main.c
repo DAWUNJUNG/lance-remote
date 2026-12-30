@@ -495,9 +495,7 @@ static int cmd_status(int argc, char **argv) {
         printf("LastError:  %s\n", last_err);
     }
     const char *net_err = tr_jv_str(tr_jv_get(root, "networkError"), "");
-    if (net_err[0]) {
-        printf("NetworkError: %s\n", net_err);
-    }
+    tr_cli_print_network_error(net_err);
 
     print_local_diagnostics();
 

@@ -77,6 +77,7 @@ extension HostController {
             "direct": directStatusPayload(includeToken: req.local),
             "lan": localLANs.map(\.dictionary)
         ]
+        if req.local { status["autoUpdate"] = SettingsStore.loadAutoUpdate() }
         if let deviceId = Self.localDeviceID {
             status["deviceId"] = deviceId
         }

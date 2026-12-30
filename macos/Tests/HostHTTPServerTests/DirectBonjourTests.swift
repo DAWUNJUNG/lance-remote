@@ -121,7 +121,7 @@ final class DirectBonjourTests: XCTestCase {
         let id2 = SettingsStore.loadOrCreateDeviceID(from: settingsURL)
         XCTAssertEqual(id1, id2)
 
-        let reloadedDirect = SettingsStore.loadDirectNetwork(from: settingsURL, tailscaleInstalled: { true })
+        let reloadedDirect = SettingsStore.loadDirectNetwork(from: settingsURL)
         XCTAssertTrue(reloadedDirect.enabled)
         XCTAssertEqual(reloadedDirect.port, 7446)
         XCTAssertEqual(reloadedDirect.token, "ABCD23")

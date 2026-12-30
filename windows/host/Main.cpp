@@ -405,6 +405,10 @@ LRESULT CALLBACK messages(HWND window, UINT msg, WPARAM w, LPARAM l) {
         if (!updateLabel.empty()) {
             AppendMenuW(menu, MF_STRING, 3, updateLabel.c_str());
         }
+        const bool autoUpdate = tv::autoUpdate();
+        const bool canAutoUpdate = tv::serviceInstalled() || tv::updater::canInstallUnattended();
+        AppendMenuW(menu, MF_STRING | (canAutoUpdate ? 0 : MF_GRAYED) | (autoUpdate && canAutoUpdate ? MF_CHECKED : 0), 4,
+                    tv::i18n::tr(lang, tv::i18n::Key::UpdateAutoMenu).c_str());
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, 2, tv::i18n::tr(lang, tv::i18n::Key::TrayQuit).c_str());
         POINT pt{}; GetCursorPos(&pt); SetForegroundWindow(window);
@@ -416,6 +420,10 @@ LRESULT CALLBACK messages(HWND window, UINT msg, WPARAM w, LPARAM l) {
                                   cachedUpdate.state == "verifying" ||
                                   cachedUpdate.state == "installing";
             panel(inFlight ? nullptr : L"--check-updates");
+        }
+        if (choice == 4) {
+            auto change = tv::JsonDoc::parse(autoUpdate ? R"({"autoUpdate":false})" : R"({"autoUpdate":true})");
+            tv::saveSettings(change.root(), nullptr);
         }
         if (choice == 2 && IsWindow(window)) {
             {

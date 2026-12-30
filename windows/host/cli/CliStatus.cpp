@@ -78,6 +78,9 @@ int emitStatus(const JsonDoc& statusDoc, bool includePeers) {
             actions.push_back(directErr);
         } else {
             actions.push_back(netErr.empty() ? "Connect Tailscale and enable HTTPS on your tailnet." : netErr);
+            if (netErr == kTailscaleNotInstalled) {
+                actions.push_back("Viewers connect over Tailscale. Install it: https://tailscale.com/download/windows");
+            }
         }
     }
     if (!displays.isArray() || displays.size() == 0) {

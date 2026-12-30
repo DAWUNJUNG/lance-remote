@@ -39,40 +39,9 @@ TAILREMOTE_WEBRTC_LOCAL_PATH=/path/to/WebRTC.xcframework swift test --package-pa
 
 ---
 
-## Versions
-
-`MAJOR.MINOR.PATCH`, where `PATCH` is the upstream patch number times 100 plus the number of this fork's release. Based on upstream 2.5.1 the first release is `2.5.101`, then `2.5.102`; after merging upstream 2.5.2 it is `2.5.201`. The result sorts above the upstream version it contains and stays three plain numbers, which every package format accepts. Builds outside a release are `2.5.100`.
-
 ## Release
 
-`.github/workflows/release.yml` builds every host, collects the desktop viewers (`viewer.yml`) and the Android app (`android.yml`), writes `latest.json` and `SHA256SUMS`, and publishes them.
-
-1. Run the workflow by hand with `publish` off: it builds and checks everything with the version you enter.
-2. Push the tag `vX.Y.Z`, or run the workflow again with `publish` on.
-
-Installed hosts read `releases/latest/download/latest.json`, so a draft or pre-release does not reach them.
-
-### How updates are authenticated
-
-There is no commercial code-signing certificate. Instead `latest.json` is signed with Ed25519 and names the SHA-256 of every package.
-
-- The file ends with `,"signature":"<base64>"}` and a newline. The signed bytes are everything before that suffix.
-- The public key is compiled into the hosts: `shared/update_trust.h` and `macos/Sources/TailRemote/UpdaterTypes.swift`.
-- The private key is the repository secret `UPDATE_SIGNING_KEY` (PEM). Keep an offline copy: **without it, installed hosts can no longer be updated**, and whoever has it can update every host.
-- Hosts refuse a manifest without a valid signature, downloads from outside this repository's releases, and packages whose SHA-256 differs.
-
-`scripts/generate-latest-json.mjs` makes the file; `tests/release_manifest.test.mjs` covers it.
-
-### macOS signature
-
-Without a certificate, `SIGN_IDENTITY=- ./macos/release.sh` signs ad hoc. macOS then ties the Screen Recording and Accessibility permissions to that exact build, so **they have to be granted again after each update**. Any certificate that stays the same avoids that, even a self-signed one; `tests/macos/signing_identity_check.sh` shows the difference. To use one, set `SIGN_IDENTITY` to its name in the keychain of the building machine.
-
-With an Apple `Developer ID Application` certificate the release can also be notarized:
-
-```sh
-xcrun notarytool store-credentials tailremote --apple-id <your-apple-id> --team-id <YOUR_TEAM_ID> --password <app-specific-password>
-NOTARY_PROFILE=tailremote ./macos/release.sh
-```
+See [RELEASING.md](RELEASING.md). Builds outside a release have the version `2.5.100`. `SIGN_IDENTITY=- ./macos/release.sh` packages the Mac app without our certificate; such a build cannot update itself.
 
 ---
 

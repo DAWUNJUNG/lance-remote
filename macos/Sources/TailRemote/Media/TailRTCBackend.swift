@@ -383,6 +383,10 @@ final class TailRTCSession: @unchecked Sendable {
         onDataChannelMessage?(data)
     }
 
+    /// Since the viewer last answered; 0 before it was connected.
+    @MainActor
+    var silentMs: UInt64 { rtc.map { tailrtc_silent_ms($0) } ?? 0 }
+
     @MainActor
     private func startLivenessWatchdog() {
         livenessTask?.cancel()

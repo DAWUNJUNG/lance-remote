@@ -232,7 +232,8 @@ static void test_manifest_parsing(void) {
     CHECK(!tr_update_parse_manifest("{\"version\":\"not-a-ver\"}", 23, "2.1.0", &info));
 }
 
-static void check_command(const char *platform, const char *file, const char *ext, const char *install) {
+static void check_command(const char *platform, const char *file, const char *ext, const char *install,
+                          const char *unattended) {
     static const char sha[] = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789ABCDEF";
     char url[320], quoted[336], local[96], cmd[1024];
     snprintf(url, sizeof(url), TR_UPDATE_DOWNLOAD_PREFIX "v2.6.1/%s", file);
@@ -249,6 +250,14 @@ static void check_command(const char *platform, const char *file, const char *ex
     CHECK(strstr(cmd, "systemctl --user daemon-reload") != NULL);
     CHECK(strstr(cmd, "systemctl --user reenable tailremote-host.service") != NULL);
     CHECK(strstr(cmd, "systemctl --user try-restart tailremote-host.service tailremote-headless.service") != NULL);
+
+    CHECK(tr_update_format_unattended_command("2.6.1", url, sha, platform, cmd, sizeof(cmd)));
+    CHECK(strstr(cmd, "| sha256sum -c - && ") != NULL);
+    CHECK(strstr(cmd, unattended) != NULL);
+    CHECK(strstr(cmd, "sudo") == NULL);
+    CHECK(strstr(cmd, "@.host\"; ") != NULL);
+    CHECK(!tr_update_format_unattended_command("2.6.1", "https://evil.example.com/a.deb", sha, platform, cmd, sizeof(cmd)));
+    CHECK(!tr_update_format_unattended_command("2.6.1", url, NULL, platform, cmd, sizeof(cmd)));
 
     /* Nothing runs without a digest or from anywhere but our own releases. */
     static const char *const k_bad_sha[] = { NULL, "", "bad;id", "0123" };
@@ -275,12 +284,12 @@ static void check_command(const char *platform, const char *file, const char *ex
 }
 
 static void test_command_formatting(void) {
-    check_command("linux-arch-x86_64", "tailremote-host-2.6.1-1-x86_64.pkg.tar.zst", "pkg.tar.zst", "sudo pacman -U \"$f\"");
-    check_command("linux-deb-amd64", "tailremote-host_2.6.1_amd64.deb", "deb", "sudo apt-get install -y \"$f\"");
-    check_command("linux-deb-arm64", "tailremote-host_2.6.1_arm64.deb", "deb", "sudo apt-get install -y \"$f\"");
-    check_command("linux-deb-arm64-compat", "tailremote-host_2.6.1_arm64_compat.deb", "deb", "sudo apt-get install -y \"$f\"");
-    check_command("linux-rpm-x86_64", "tailremote-host-2.6.1-1.x86_64.rpm", "rpm", "sudo dnf install -y \"$f\"");
-    check_command("linux-rpm-aarch64", "tailremote-host-2.6.1-1.aarch64.rpm", "rpm", "sudo dnf install -y \"$f\"");
+    check_command("linux-arch-x86_64", "tailremote-host-2.6.1-1-x86_64.pkg.tar.zst", "pkg.tar.zst", "sudo pacman -U \"$f\"", " pacman -U --noconfirm \"$f\"");
+    check_command("linux-deb-amd64", "tailremote-host_2.6.1_amd64.deb", "deb", "sudo apt-get install -y \"$f\"", "--force-confold install -y \"$f\"");
+    check_command("linux-deb-arm64", "tailremote-host_2.6.1_arm64.deb", "deb", "sudo apt-get install -y \"$f\"", "--force-confold install -y \"$f\"");
+    check_command("linux-deb-arm64-compat", "tailremote-host_2.6.1_arm64_compat.deb", "deb", "sudo apt-get install -y \"$f\"", "--force-confold install -y \"$f\"");
+    check_command("linux-rpm-x86_64", "tailremote-host-2.6.1-1.x86_64.rpm", "rpm", "sudo dnf install -y \"$f\"", " dnf install -y \"$f\"");
+    check_command("linux-rpm-aarch64", "tailremote-host-2.6.1-1.aarch64.rpm", "rpm", "sudo dnf install -y \"$f\"", " dnf install -y \"$f\"");
 }
 
 typedef struct {
