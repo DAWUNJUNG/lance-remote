@@ -33,5 +33,6 @@ guest "$step" "$@"
 # X11 and GNOME start with the machine, as on a real computer
 case "$step" in x11 | gnome)
     limactl stop "$vm"; limactl start --tty=false "$vm"
-    guest status ;;
+    guest status
+    [[ $step == x11 ]] || guest allow ;;
 esac

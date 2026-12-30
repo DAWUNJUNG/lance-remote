@@ -118,6 +118,15 @@ sway)
     wait_status
     ;;
 status) wait_status; tailremote status | sed -n 1,8p ;;
+allow) # GNOME asks on its own screen before it shares: connect a viewer and press Share, as a person would
+    export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+    timeout 60 bash "$vm/guest.sh" view 1 --stay 15 >"$out/allow.log" 2>&1 </dev/null &
+    sleep 12
+    for point in 512,384 512,345 512,497 512,545 720,222; do python3 "$vm/click.py" "$point"; done
+    wait || true
+    grep -h '^viewer' "$out/allow.log"
+    # Keys reach X only through a window that has the focus
+    systemd-run --user --collect -q -E "DISPLAY=$(systemctl --user show-environment | sed -n 's/^DISPLAY=//p')" xterm -maximized -e sleep infinity ;;
 view) # view [viewers] [--drop-held | --stay <seconds>]; the picture lands in ~/out/shot.png
     log=$out/xi2.log
     if pgrep -x sway >/dev/null; then log=$out/wev.log

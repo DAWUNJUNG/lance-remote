@@ -1,6 +1,6 @@
 """Test VM only, inside the tr-client container: open the viewer and send raw input frames.
 observe.py <url> [viewers] [--drop-held: close one viewer with keys down | --stay <seconds>: only stay connected]"""
-import json, sys, tempfile, time, os
+import atexit, json, sys, tempfile, time, os
 from pathlib import Path
 sys.path.insert(0, "/src/tests/e2e")
 import release_smoke as rs
@@ -8,6 +8,7 @@ from smoke.cdp import CDPClient
 from smoke.web_harness import find_chrome, launch_chrome
 url = sys.argv[1]; n = int(sys.argv[2]) if sys.argv[2:] and sys.argv[2].isdigit() else 1; hold = "--drop-held" in sys.argv
 target, restore = rs.resolve_viewer_target(url)
+atexit.register(restore) # it switched Direct mode on; put that back after a failure too
 prof = Path(tempfile.mkdtemp())
 proc, ws = launch_chrome(find_chrome(None), prof, headed=False, extra_flags=rs.RELEASE_CHROME_FLAGS, startup_timeout=20.0)
 cdp = CDPClient(ws)
@@ -31,7 +32,7 @@ let q=1000;const btn=(op,b,x,y)=>{const v=new DataView(new ArrayBuffer(11));v.se
 %s; return c.readyState})()"""
 CODES = ["KeyA","Lang1","Lang2","HangulMode","PrintScreen","MetaLeft","MetaRight","ContextMenu","IntlYen","IntlRo","Convert","NonConvert","KanaMode","AudioVolumeUp","AudioVolumeDown","AudioVolumeMute","MediaPlayPause","MediaTrackNext","MediaTrackPrevious","MediaStop","F13","Pause","ScrollLock","ControlRight","AltRight"]
 if "--stay" in sys.argv:
-    time.sleep(int(sys.argv[sys.argv.index("--stay") + 1])); restore(); proc.terminate(); sys.exit()
+    time.sleep(int(sys.argv[sys.argv.index("--stay") + 1])); proc.terminate(); sys.exit()
 if hold:
     cdp.evaluate(JS % "key(1,'ShiftLeft');key(1,'KeyB');btn(2,0,20000,20000);await S(500)", tabs[0][1])
     print("dropping viewer 0 with Shift, B and left button held", flush=True)
@@ -42,4 +43,4 @@ else:
     print("channel", cdp.evaluate(JS % ("for(const k of %s){key(1,k);await S(40);key(0,k);await S(60)} btn(2,0,32768,32768);await S(50);btn(3,0,32768,32768);await S(300)" % json.dumps(CODES)), tabs[-1][1]))
 shot = cdp.evaluate("(()=>{const v=document.querySelector('video');const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);return c.toDataURL('image/png')})()", tabs[-1][1])
 import base64; Path("/out/shot.png").write_bytes(base64.b64decode(shot.split(",",1)[1]))
-restore(); proc.terminate()
+proc.terminate()
