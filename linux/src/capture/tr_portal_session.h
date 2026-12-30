@@ -63,6 +63,7 @@ tr_portal_vdisp_caps_t tr_portal_detect_vdisp_caps(void);
 
 typedef struct {
     const atomic_bool *cancel;
+    int start_timeout_ms; /* how long to wait for the consent dialog; 0 = one minute */
     char error[128];
 } tr_portal_startup_t;
 

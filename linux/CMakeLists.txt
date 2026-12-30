@@ -151,6 +151,7 @@ set(TR_LINUX_SOURCES
   src/host/focus/tr_host_focus.c
   src/host/tr_host_media.c
   src/host/media/tr_host_startup.c
+  src/host/media/tr_host_consent.c
   src/host/tr_host_offer.c
   src/host/tr_host_sessions.c
   src/host/tr_host_transfer.c
@@ -390,6 +391,20 @@ if(BUILD_TESTING)
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
   add_test(NAME test_local_auth COMMAND test_local_auth)
+
+  add_executable(test_portal_consent
+    tests/contracts/test_portal_consent.c
+    src/host/media/tr_host_consent.c
+  )
+  target_include_directories(test_portal_consent PRIVATE
+    "${TR_SHARED_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../tailrtc/include"
+  )
+  target_compile_definitions(test_portal_consent PRIVATE _GNU_SOURCE)
+  target_compile_options(test_portal_consent PRIVATE -Wall -Wextra -Werror)
+  add_test(NAME test_portal_consent COMMAND test_portal_consent)
 
   add_executable(test_direct_token_persistence
     tests/contracts/test_direct_token_persistence.c

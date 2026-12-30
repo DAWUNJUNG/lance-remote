@@ -87,8 +87,11 @@ sudo loginctl enable-linger $USER      # start at boot, before any login
 
 Programs left open on it end when the service stops.
 
-GNOME and KDE on **Wayland** ask once, on their own screen, whether to share the screen and allow
-input. Somebody has to accept that at the machine. X11, Sway and Hyprland do not ask.
+GNOME and KDE on **Wayland** ask on their own screen whether to share it and allow input. The question
+comes up when the host first starts and stays until it is answered: select the screen, the keyboard and
+the pointer, leave "Remember" checked and press Share. Viewers wait until then. Desktops with an older
+portal (RHEL 9, Ubuntu 22.04) do not remember the answer and ask at every login; use an X11 session on a
+machine nobody sits at. X11, Sway and Hyprland do not ask.
 
 ## Settings
 

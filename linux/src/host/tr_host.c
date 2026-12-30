@@ -587,6 +587,8 @@ int tr_host_start(tr_host_t *host) {
     if (pthread_create(&host->reaper_thread, NULL, reaper_thread_main, host) == 0) {
         host->reaper_started = true;
     }
+    host->consent_started =
+        pthread_create(&host->consent_thread, NULL, tr_host_ask_portal_consent, host) == 0;
 
     char note[384];
     snprintf(note, sizeof(note), "Listening at %s", host->url);
@@ -615,6 +617,10 @@ void tr_host_stop(tr_host_t *host) {
     }
 #endif
     tr_host_peers_cancel(host);
+    if (host->consent_started) {
+        pthread_join(host->consent_thread, NULL);
+        host->consent_started = false;
+    }
     if (host->reaper_started) {
         pthread_mutex_lock(&host->reaper_mu);
         host->reaper_stop = true;
