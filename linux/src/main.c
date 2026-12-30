@@ -96,7 +96,7 @@ static void print_help(void) {
         "  --token <TOKEN>                    Custom token for --direct mode\n"
         "  --no-serve                         Do not run 'tailscale serve --bg'\n"
         "  --allow-local                      Allow WebRTC offers from 127.0.0.1 (testing)\n\n"
-        "Troubleshooting & agent guide: https://tailremote.com/SKILL.md\n",
+        "Troubleshooting & agent guide: https://github.com/DAWUNJUNG/tailremote/blob/main/SKILL.md\n",
         TAILREMOTE_VERSION);
 }
 
@@ -575,7 +575,16 @@ static int cmd_up(int argc, char **argv) {
         return 1;
     }
     if (tr_host_start(host) != 0) {
-        fprintf(stderr, "Failed to start HTTP server on port %u\n", (unsigned)cfg.port);
+        tr_jv_t *other = query_local_status(cfg.port, NULL);
+        if (other) {
+            fprintf(stderr, "Port %u is already used by a running TailRemote host. It was left alone. "
+                            "Stop it first, or start this one with --port and --https-port.\n",
+                    (unsigned)cfg.port);
+            tr_json_free(other);
+        } else {
+            fprintf(stderr, "Failed to start HTTP server on port %u. Is another program using it?\n",
+                    (unsigned)cfg.port);
+        }
         tr_host_destroy(host);
         return 1;
     }
