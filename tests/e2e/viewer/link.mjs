@@ -23,6 +23,8 @@ export async function startLink(link, ip, port) {
     };
     return (packet) => {
       if (link.down) return;
+      // As a fair router does: the small packets that keep a connection alive do not wait behind a picture.
+      if (packet.length < 300) return void setTimeout(send, link.delay || 0, packet);
       waiting.push(packet);
       if (!busy) next();
     };
