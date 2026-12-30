@@ -42,7 +42,7 @@ import org.webrtc.VideoFrame
  * A computer that is not there: https on localhost with the host API the viewer needs, a real WebRTC peer
  * that streams a drawn desktop, and a record of everything typed and clicked on it.
  */
-class FakeHost(private val name: String, private val platform: String, private val monitors: Int = 1, private val sound: Boolean = false, private val color: Int = Color.rgb(28, 78, 120)) {
+class FakeHost(private val name: String, private val platform: String, private val monitors: Int = 1, private val sound: Boolean = false, port: Int = 0, private val color: Int = Color.rgb(28, 78, 120)) {
     val keys = CopyOnWriteArrayList<String>()
     val texts = CopyOnWriteArrayList<String>()
     val messages = CopyOnWriteArrayList<String>()
@@ -75,7 +75,7 @@ class FakeHost(private val name: String, private val platform: String, private v
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = answer(request)
         }
-        server.start()
+        server.start(port)
     }
 
     fun save() {
@@ -97,11 +97,11 @@ class FakeHost(private val name: String, private val platform: String, private v
 
     /**
      * The page connected again only after a connection had really gone. A machine under heavy load can stop
-     * for longer than WebRTC waits; connecting again is then right, and any other second offer is a bug.
+     * for longer than WebRTC waits; connecting again is then right, and any other offer after [since] is a bug.
      */
-    fun expectNoNeedlessOffer() {
+    fun expectNoNeedlessOffer(since: Int = 1) {
         val mine = diary.map { it.drop(8) }.filter { it.startsWith("$name OFFER") || it.startsWith("$name ice") }
-        for (number in 2..offers.size) assertTrue("offer $number came although connection ${number - 1} was fine",
+        for (number in since + 1..offers.size) assertTrue("offer $number came although connection ${number - 1} was fine",
             mine.takeWhile { it != "$name OFFER $number" }.any { it == "$name ice ${number - 1} DISCONNECTED" || it == "$name ice ${number - 1} FAILED" })
     }
 

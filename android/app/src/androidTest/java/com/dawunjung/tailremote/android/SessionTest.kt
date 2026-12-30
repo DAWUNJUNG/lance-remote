@@ -144,7 +144,8 @@ class SessionTest {
     private fun press(selector: androidx.test.uiautomator.BySelector) {
         if (!device.wait(Until.hasObject(selector), 8_000)) { shot("failed"); throw AssertionError("not on screen: $selector") }
         SystemClock.sleep(500)
-        device.findObject(selector).click()
+        // A list that was drawn again in the meantime has a new one.
+        device.wait(Until.findObject(selector), 8_000).click()
     }
 
     private val keyboardShown get() = ui { ViewCompat.getRootWindowInsets(it.window.decorView)!!.isVisible(WindowInsetsCompat.Type.ime()) }
@@ -431,12 +432,13 @@ class SessionTest {
         }
         js(session, "__nudges.length = 0")
         until("settled") { playing(session) }
+        val connections = office.offers.size
         device.pressHome()
         SystemClock.sleep(1_500)
         comeBack()
         until("resume") { "resume" in js(session, "__nudges") }
         SystemClock.sleep(2_000)
-        office.expectNoNeedlessOffer()
+        office.expectNoNeedlessOffer(since = connections)
     }
 
     @Test fun firstRunScanConfirmConnected() {
@@ -554,38 +556,103 @@ class SessionTest {
         until({ "text at the computer: ${office.texts}" }) { office.texts.joinToString("") == "한글" }
     }
 
+    /** Keyboards and mice plugged into the phone, played by Android's own uinput tool. */
+    private inner class Plugged {
+        private val lines = ArrayList<String>()
+
+        fun device(id: Int, name: String, vararg bits: Pair<Int, List<Int>>) {
+            lines += """{"id":$id,"command":"register","name":"$name","vid":6353,"pid":${16384 + id},"bus":"usb","configuration":[""" +
+                bits.joinToString(",") { """{"type":${it.first},"data":${it.second}}""" } + "]}"
+            pause(id, 1500)
+        }
+
+        fun mouse(id: Int) = device(id, "Test mouse", 100 to listOf(1, 2), 101 to listOf(0x110, 0x111, 0x112), 102 to listOf(0, 1, 8))
+
+        fun pause(id: Int, duration: Int) { lines += """{"id":$id,"command":"delay","duration":$duration}""" }
+
+        fun event(id: Int, type: Int, code: Int, value: Int) {
+            lines += """{"id":$id,"command":"inject","events":[$type,$code,$value,0,0,0]}"""
+            pause(id, 50)
+        }
+
+        /** Returns when everything has happened; the devices are unplugged then. */
+        fun play() {
+            val script = File(shots, "input.json").apply { writeText(lines.joinToString("\n", postfix = "\n")) }
+            device.executeShellCommand("uinput ${script.path}")
+            script.delete()
+        }
+    }
+
     /** A keyboard and a mouse plugged into the phone: events pass through the system and its keyboard app. */
     @Test fun realKeyboardAndMouseReachTheComputer() {
         val session = open(office)
         until("viewer takes keys") { ui { session.takesKeys } }
-        val lines = ArrayList<String>()
-        fun device(id: Int, name: String, vararg bits: Pair<Int, List<Int>>) {
-            lines += """{"id":$id,"command":"register","name":"$name","vid":6353,"pid":${16384 + id},"bus":"usb","configuration":[""" +
-                bits.joinToString(",") { """{"type":${it.first},"data":${it.second}}""" } + "]}"
-            lines += """{"id":$id,"command":"delay","duration":1500}"""
-        }
-        fun event(id: Int, type: Int, code: Int, value: Int) {
-            lines += """{"id":$id,"command":"inject","events":[$type,$code,$value,0,0,0]}"""
-            lines += """{"id":$id,"command":"delay","duration":50}"""
-        }
         val (ctrl, a, c, hangul) = listOf(29, 30, 46, 122)
         val (left, right, middle) = listOf(0x110, 0x111, 0x112)
-        device(1, "Test keyboard", 100 to listOf(1), 101 to (1..127).toList())
-        for ((key, value) in listOf(a to 1, a to 0, ctrl to 1, c to 1, c to 0, ctrl to 0, hangul to 1, hangul to 0)) event(1, 1, key, value)
-        device(2, "Test mouse", 100 to listOf(1, 2), 101 to listOf(left, right, middle), 102 to listOf(0, 1, 8))
-        repeat(5) { event(2, 2, 1, -40) } // from the middle up to the picture
-        for (button in listOf(left, right, middle)) for (value in listOf(1, 0)) event(2, 1, button, value)
-        event(2, 2, 8, -1)
-        lines += """{"id":2,"command":"delay","duration":500}"""
-        val script = File(shots, "input.json").apply { writeText(lines.joinToString("\n", postfix = "\n")) }
-        this.device.executeShellCommand("uinput ${script.path}")
-        script.delete()
+        Plugged().run {
+            device(1, "Test keyboard", 100 to listOf(1), 101 to (1..127).toList())
+            for ((key, value) in listOf(a to 1, a to 0, ctrl to 1, c to 1, c to 0, ctrl to 0, hangul to 1, hangul to 0)) event(1, 1, key, value)
+            mouse(2)
+            repeat(5) { event(2, 2, 1, -40) } // from the middle up to the picture
+            for (button in listOf(left, right, middle)) for (value in listOf(1, 0)) event(2, 1, button, value)
+            event(2, 2, 8, -1)
+            pause(2, 500)
+            play()
+        }
 
         until({ "keys: ${office.keys}" }) { office.keys.size >= 8 }
         assertEquals(listOf("+KeyA", "-KeyA", "+ControlLeft", "+KeyC", "-KeyC", "-ControlLeft", "+Lang1", "-Lang1"), office.keys)
-        until({ "buttons: ${office.clicks} wheel ${office.wheel} pointer ${office.lastPointer}" }) { office.clicks.size >= 6 && office.wheel > 0 }
+        until({ "buttons: ${office.clicks} wheel ${office.wheel} pointer ${office.lastPointer}" }) { office.clicks.size >= 6 && office.wheel > 0 && office.lastPointer.isNotEmpty() }
         assertEquals(listOf("+0", "-0", "+2", "-2", "+1", "-1"), office.clicks)
-        assertTrue(office.lastPointer.isNotEmpty())
+    }
+
+    /** The mouse stays inside the remote screen: the app draws the pointer and passes everything on. */
+    @Test fun aCapturedMouseDrivesTheComputer() {
+        val session = open(office)
+        until("viewer takes keys") { ui { session.takesKeys } }
+        // The menu offers it only while a mouse is there, so the plug stays in during the whole visit.
+        val plugged = Plugged().apply {
+            mouse(2)
+            pause(2, 9_000)
+            repeat(8) { event(2, 2, 1, -30) } // from the middle up to the picture
+            repeat(4) { event(2, 2, 0, 20) }
+            for (button in listOf(0x110, 0x111)) for (value in listOf(1, 0)) event(2, 1, button, value)
+            event(2, 2, 8, -1)
+            pause(2, 6_000)
+        }
+        val player = Thread { plugged.play() }.apply { start() }
+        until("a mouse") { android.view.InputDevice.getDeviceIds().any { InputDevice.getDevice(it)?.supportsSource(InputDevice.SOURCE_MOUSE) == true && !InputDevice.getDevice(it)!!.isVirtual } }
+        press(By.desc("더 보기"))
+        press(By.text("마우스를 이 화면에 가두기"))
+        until("captured") { ui { it.findViewById<android.view.View>(R.id.panes).hasPointerCapture() && it.findViewById<android.view.View>(R.id.pointer).isVisible } }
+        until({ "clicks ${office.clicks} wheel ${office.wheel} pointer ${office.lastPointer}" }) { office.clicks.size >= 4 && office.wheel > 0 && office.lastPointer.isNotEmpty() }
+        shot("captured-mouse")
+        assertEquals(listOf("+0", "-0", "+2", "-2"), office.clicks)
+        device.pressBack()
+        until("free again") { ui { !it.findViewById<android.view.View>(R.id.panes).hasPointerCapture() } }
+        assertTrue("Back only let the mouse go", ui { it.findViewById<android.view.View>(R.id.sessionScreen).isVisible })
+        player.join(20_000)
+    }
+
+    /** Only with `-e qr <port>`: the emulator's camera looks at a code for https://localhost:<port>. */
+    @Test fun scanningTheCodeOnTheWall() {
+        val port = InstrumentationRegistry.getArguments().getString("qr")?.toInt()
+        org.junit.Assume.assumeNotNull(port)
+        val counter = FakeHost("계산대 PC", "windows", port = port!!)
+        try {
+            ui { Settings.hosts = emptyList(); it.recreate() }
+            device.executeShellCommand("pm grant ${instrumentation.targetContext.packageName} android.permission.CAMERA")
+            press(By.text("QR 찍기"))
+            assertTrue(device.wait(Until.hasObject(By.textContains("QR")), 8_000))
+            shot("scan")
+            if (!device.wait(Until.hasObject(By.text("이 컴퓨터가 맞나요?")), 90_000)) { shot("scan-late"); throw AssertionError("not read") }
+            shot("scan-confirm")
+            press(By.text("연결하기"))
+            until("picture", 40) { ui { it.current }?.let(::playing) == true }
+            assertEquals("계산대 PC", Settings.hosts.single().name)
+        } finally {
+            counter.close()
+        }
     }
 
     @Test fun filesGoBothWays() {
