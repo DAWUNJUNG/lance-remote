@@ -581,6 +581,9 @@ struct tailrtc_s {
     double io_rtt_ms;
     double slow_bps;              /* what a link below TAILRTC_SLOW_LINK_BPS carries, 0 on any other */
     unsigned slow_reports;
+    int link_proven;              /* has carried more than TAILRTC_SLOW_LINK_BPS */
+    uint16_t reported_seq;        /* transport-wide sequence number after the last one reported */
+    uint64_t reported_ms;
     unsigned rtx_wanted_count;
     int tx_mid_frame;
     uint32_t tx_mid_frame_ts;

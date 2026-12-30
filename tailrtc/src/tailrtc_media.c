@@ -216,6 +216,17 @@ static void update_slow_link(tailrtc_t *rtc)
     if (rtc->slow_bps > 1.5 * TAILRTC_SLOW_LINK_BPS) rtc->slow_bps = 0.0;
 }
 
+/* A link of unknown speed gets about 48 kB until reports show what it carries. A whole key frame can sit
+ * in its queue for half a minute, and with it the ICE answers: the browser then gives up. */
+static int is_waiting_for_reports(tailrtc_t *rtc, uint64_t now_us)
+{
+    uint64_t now_ms = now_us / 1000u;
+    unsigned unreported = (uint16_t)(rtc->twcc_seq - rtc->reported_seq);
+    if (unreported == 0u) rtc->reported_ms = now_ms;
+    if (rtc->link_proven || is_clean_lan_path(rtc, now_us)) return 0;
+    return unreported >= 40u + (unsigned)(rtc->bwe.acked_bps / 9600.0) && now_ms - rtc->reported_ms < 3000u;
+}
+
 static void refill_pacer_tokens(tailrtc_t *rtc,
                                 double *out_pacing_bps,
                                 double *out_max_burst_bytes,
@@ -448,6 +459,9 @@ void tailrtc_handle_rtcp_packet(tailrtc_t *rtc, uint8_t *rx_buf, size_t len)
                 &rtc->bwe, ev.twcc_pkt, ev.twcc_len,
                 (int64_t)now_us, &new_bps);
             if (notify >= 0) {
+                rtc->reported_seq = (uint16_t)(tailrtc_rd_be16(ev.twcc_pkt + 12) + tailrtc_rd_be16(ev.twcc_pkt + 14));
+                rtc->reported_ms = tailrtc_now_ms();
+                if (rtc->bwe.acked_bps > TAILRTC_SLOW_LINK_BPS) rtc->link_proven = 1;
                 update_slow_link(rtc);
                 tailrtc_mutex_lock(&rtc->stats_lock);
                 rtc->available_outgoing_bitrate_bps = rtc->bwe.target_bps;
@@ -671,6 +685,12 @@ int tailrtc_drain_tx_slab(tailrtc_t *rtc)
                 backpressure = 3;
                 break;
             }
+        }
+
+        if (is_waiting_for_reports(rtc, now_us)) {
+            rtc->pacer_next_wait_us = 5000ULL;
+            backpressure = 3;
+            break;
         }
 
         if (!rtc->has_protected_slot || rtc->protected_slot_idx != idx) {

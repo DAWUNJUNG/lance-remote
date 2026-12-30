@@ -204,7 +204,7 @@ tailrtc_t *tailrtc_create(const tailrtc_config_t *config)
     rtc->wake_pipe[1] = -1;
 #endif
     rtc->rtx_seq = 1u;
-    rtc->twcc_seq = 1u;
+    rtc->twcc_seq = rtc->reported_seq = 1u;
 
     if (config) rtc->config = *config;
     if (rtc->config.mtu == 0) rtc->config.mtu = 1200u;
