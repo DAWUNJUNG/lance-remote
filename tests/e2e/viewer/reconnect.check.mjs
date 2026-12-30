@@ -80,6 +80,38 @@ export default function ({ check, open, shot, connected, assert }) {
     await close();
   });
 
+  check('a busy host is waited for: a late answer, a late first picture', async () => {
+    for (const late of [{ answerAfter: 7000 }, { pictureAfter: 7000 }]) {
+      const { page, server, close } = await open({ wait: false, expectErrors: true, host: { statusCode: 503 } });
+      Object.assign(server, late, { statusCode: 0 });
+      await page.reload();
+      // Coming back to the page meanwhile is no reason to begin again either.
+      await until(page, () => window.__hostPeer?.connectionState === 'connected');
+      await page.waitForTimeout(500);
+      await page.evaluate(() => trViewer.nudge('resume'));
+      await connected(page);
+      assert.equal(server.offers.length, 1, `${Object.keys(late)}: another session only makes a busy host start again`);
+      await close();
+    }
+  });
+
+  check('an answer without a usable address is not waited for until the browser gives up', async () => {
+    const { page, server, close } = await open({ wait: false, expectErrors: true, host: { statusCode: 503 } });
+    Object.assign(server, { unreachable: 'none', statusCode: 0 });
+    await page.reload();
+    await offered(server, 1, 0, 0);
+    await until(page, () => document.getElementById('connectionSub').textContent === 'Connecting to host…');
+    server.unreachable = 'dead';
+    await offered(server, 2, server.offeredAt[0], 9900);
+    await page.waitForTimeout(1000);
+    server.unreachable = '';
+    // Longer each time: a computer that is only very busy must get there as well.
+    await offered(server, 3, server.offeredAt[1], 14900);
+    await connected(page);
+    assert.equal(server.offers.length, 3);
+    await close();
+  });
+
   check('a long outage is announced after five seconds', async () => {
     const { page, server, close } = await open({ native, expectErrors: true });
     server.offerStatus = 503;
