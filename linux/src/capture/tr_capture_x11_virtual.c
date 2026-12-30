@@ -35,7 +35,6 @@ static struct { Display *display; bool owned; } connections[128];
 
 typedef struct { _Atomic(Display *) display; atomic_bool failed; } x_error_trap_t;
 static x_error_trap_t error_traps[32];
-static int (*previous_x_error_handler)(Display *, XErrorEvent *);
 
 static int dispatch_x_error(Display *display, XErrorEvent *event) {
     for (size_t i = 0; i < sizeof(error_traps) / sizeof(error_traps[0]); ++i) {
@@ -44,7 +43,11 @@ static int dispatch_x_error(Display *display, XErrorEvent *event) {
             return 0;
         }
     }
-    return previous_x_error_handler ? previous_x_error_handler(display, event) : 0;
+    /* Xlib's own handler would end the host because another program closed its window. */
+    char text[128] = {0};
+    XGetErrorText(display, event->error_code, text, sizeof(text));
+    fprintf(stderr, "[x11] %s (request %d.%d)\n", text, event->request_code, event->minor_code);
+    return 0;
 }
 
 /* Xlib calls exit(1) after an I/O error when no handlers are installed.
@@ -163,7 +166,7 @@ static void cleanup(void) {
 }
 static void initialize(void) {
     XInitThreads();
-    previous_x_error_handler = XSetErrorHandler(dispatch_x_error);
+    (void)XSetErrorHandler(dispatch_x_error);
     (void)XSetIOErrorHandler(dispatch_x_io_error);
     atexit(cleanup);
 }

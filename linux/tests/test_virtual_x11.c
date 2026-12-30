@@ -203,6 +203,9 @@ int main(int argc, char **argv) {
     assert(atomic_load(&frames) >= 3);
     XDestroyWindow(d, probe);
     XSync(d, False);
+    /* An error nobody waits for: another program closed its window. */
+    XMoveWindow(d, 0x1ffffff0, 1, 1);
+    XSync(d, False);
     /* Live clients must survive an accidental delete/resize request. */
     assert(tr_capture_remove_headless(id) == -1);
     assert(tr_capture_ensure_headless(1024, 768, 30, 1, resized, sizeof(resized), NULL) == -1);
