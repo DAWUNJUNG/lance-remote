@@ -2,7 +2,6 @@ package com.dawunjung.tailremote.android
 
 import java.math.BigInteger
 import java.math.BigInteger.ONE
-import java.math.BigInteger.TWO
 import java.math.BigInteger.ZERO
 import java.security.MessageDigest
 
@@ -12,6 +11,7 @@ import java.security.MessageDigest
  * Checking only: it takes no secret, so its timing gives nothing away. Never sign with this.
  */
 object Ed25519 {
+    private val TWO = 2.toBigInteger() // BigInteger.TWO needs Android 13
     private val P = TWO.pow(255) - 19.toBigInteger()
     private val ORDER = TWO.pow(252) + BigInteger("27742317777372353535851937790883648493")
     private val D = (-121665).toBigInteger() * 121666.toBigInteger().modInverse(P) % P
