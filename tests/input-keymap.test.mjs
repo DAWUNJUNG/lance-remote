@@ -275,6 +275,48 @@ test('macOS dropping keyup under Cmd leaves nothing down, even for keys pressed 
   }
 });
 
+test('under Cmd a Mac browser reports no release: the key is let go at once and still repeats', () => {
+  for (const mode of KEYMAP_MODES) {
+    for (const hostOS of ['macos', 'windows', 'linux']) {
+      const label = `${mode} ${hostOS}`;
+      const kb = keyboard({ clientOS: 'macos', hostOS, mode });
+      const heldKeys = () => [...kb.host.down].filter((code) => !modifierBits[code]);
+      kb.down('KeyA');
+      assert.deepEqual(heldKeys(), ['KeyA']);
+      kb.down('MetaLeft');
+      assert.deepEqual(heldKeys(), [], `${label}: its release would be lost`);
+      kb.host.chords.length = 0;
+      for (let i = 0; i < 3; i++) {
+        kb.down('KeyX');
+        assert.deepEqual(heldKeys(), [], label);
+      }
+      const chord = mode === 'raw' || hostOS === 'macos' ? 'Meta+KeyX' : 'Ctrl+KeyX';
+      assert.deepEqual(kb.host.chords, [chord, chord, chord], label);
+      kb.up('KeyX'); kb.up('MetaLeft');
+      assert.equal(kb.host.down.size, 0, label);
+      kb.down('KeyB'); kb.down('KeyB');
+      assert.deepEqual([kb.host.chords.slice(3), heldKeys()], [['KeyB', 'KeyB'], ['KeyB']], `${label}: without Cmd a key stays down`);
+    }
+  }
+});
+
+test('a shell reports the release under Cmd too: the key stays down until then', () => {
+  for (const hostOS of ['macos', 'windows', 'linux']) {
+    const keymap = createKeymap({ clientOS: 'macos', hostOS });
+    const host = fakeHost(keymap);
+    host.apply(keymap.down('MetaLeft', { flags: 8, native: true }));
+    host.apply(keymap.down('KeyZ', { flags: 8, native: true }));
+    assert.ok(host.down.has('KeyZ'));
+    host.apply(keymap.down('KeyZ', { flags: 8, repeat: true, native: true }));
+    host.apply(keymap.down('KeyX', { flags: 8, native: true }));
+    assert.ok(host.down.has('KeyZ') && host.down.has('KeyX'));
+    for (const code of ['KeyZ', 'KeyX']) host.apply(keymap.up(code, { flags: 8, native: true }));
+    host.apply(keymap.up('MetaLeft', { flags: 0, native: true }));
+    assert.equal(host.down.size, 0);
+    assert.equal(host.chords.length, 3);
+  }
+});
+
 test('AltGr from a Windows browser is only AltGr on a Mac or Linux host, however long it is held', () => {
   for (const hostOS of ['macos', 'linux']) for (const mode of KEYMAP_MODES) for (const held of [0, 3]) {
     const keymap = createKeymap({ clientOS: 'windows', hostOS, mode });

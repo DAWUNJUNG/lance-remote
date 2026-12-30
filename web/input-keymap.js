@@ -120,7 +120,7 @@ export function createKeymap({ clientOS = '', hostOS = '', mode = 'smart', capsH
   const switchBit = appleClient ? META : ALT;
 
   const phys = new Map(); // held physical modifiers: code -> { used, inferred }
-  const keys = new Map(); // held physical keys: code -> wire code to release, or null
+  const keys = new Map(); // held physical keys: code -> { code on the wire, held: down there }, or null if done with
   const wire = new Set(); // modifiers this module holds down on the wire
   let chord = null;       // { key, from } while a translated chord owns the wire modifiers
   let switcher = false;
@@ -169,32 +169,33 @@ export function createKeymap({ clientOS = '', hostOS = '', mode = 'smart', capsH
   const trim = (out) => releaseExcept(wanted(), out);
 
   function releaseKey(code, out) {
-    const wireCode = keys.get(code);
+    const sent = keys.get(code);
     keys.delete(code);
-    if (wireCode) out.push({ action: 'up', code: wireCode });
+    if (sent?.held) out.push({ action: 'up', code: sent.code });
     if (!chord || chord.key === code) {
       chord = null;
       trim(out);
     }
   }
-  // macOS never reports the keyup of a key released while Cmd is down.
+  // macOS browsers never report the keyup of a key released while Cmd is down.
   function releaseLostKeys(out) {
     for (const code of [...keys.keys()]) if (code !== 'CapsLock') releaseKey(code, out);
   }
+  /** `tap`: let go at once; 'once' also ignores auto-repeat. */
   function sendKey(physCode, wireCode, tap, out) {
-    for (const [other, held] of keys) {
-      if (held !== wireCode) continue;
+    for (const [other, sent] of keys) {
+      if (!sent?.held || sent.code !== wireCode) continue;
       out.push({ action: 'up', code: wireCode });
       keys.set(other, null);
     }
     out.push({ action: 'down', code: wireCode });
     if (tap) out.push({ action: 'up', code: wireCode });
-    keys.set(physCode, tap ? null : wireCode);
+    keys.set(physCode, tap === 'once' ? null : { code: wireCode, held: !tap });
   }
   function tapHangul(physCode, out) {
     chord = null;
     apply(new Set(), out);
-    sendKey(physCode, hangulCode(hostOS), true, out);
+    sendKey(physCode, hangulCode(hostOS), 'once', out);
   }
 
   // Browsers and shells can miss a modifier's own key event (focus arrived with it held, or its
@@ -233,7 +234,7 @@ export function createKeymap({ clientOS = '', hostOS = '', mode = 'smart', capsH
     return rule && rule !== HANGUL && rule[0].endsWith('s') ? rule : null;
   }
 
-  function modifierDown(code, altGraph, repeat, out) {
+  function modifierDown(code, altGraph, repeat, native, out) {
     // Windows reports AltGr as left Ctrl and right Alt, and both again and again while it is held.
     if (repeat && code === 'ControlLeft' && phys.has('AltRight')) return;
     if (phys.has(code)) {
@@ -243,6 +244,13 @@ export function createKeymap({ clientOS = '', hostOS = '', mode = 'smart', capsH
     if (altGraph && clientOS === 'windows' && hostOS !== 'windows' && phys.delete('ControlLeft')) trim(out);
     for (const info of phys.values()) info.used = true;
     phys.set(code, { used: phys.size > 0 || keys.size > 0, inferred: false });
+    if (appleClient && !native && modifierBits[code] === META) {
+      for (const key of [...keys.keys()]) {
+        if (key === 'CapsLock') continue;
+        releaseKey(key, out);
+        keys.set(key, null);
+      }
+    }
     // In smart mode what a modifier means is only known with the key that follows, so it waits.
     if (!smart || modifierBits[code] === SHIFT) press(mapModifier(code), out);
   }
@@ -276,16 +284,19 @@ export function createKeymap({ clientOS = '', hostOS = '', mode = 'smart', capsH
     }
   }
 
-  function keyDown(code, repeat, out) {
+  function keyDown(code, repeat, native, out) {
     if (keys.has(code)) {
       if (repeat) {
-        if (keys.get(code)) out.push({ action: 'down', code: keys.get(code), repeat: true });
+        const sent = keys.get(code);
+        if (sent?.held) out.push({ action: 'down', code: sent.code, repeat: true });
+        else if (sent) out.push({ action: 'down', code: sent.code }, { action: 'up', code: sent.code });
         return;
       }
       releaseKey(code, out);
     }
     const mask = maskOf(phys.keys());
-    if (appleClient && mask & META) releaseLostKeys(out);
+    const tap = appleClient && !native && Boolean(mask & META) && code !== 'CapsLock';
+    if (tap) releaseLostKeys(out);
     for (const info of phys.values()) info.used = true;
 
     if (code === 'CapsLock' && capsHangul) return tapHangul(code, out);
@@ -294,7 +305,7 @@ export function createKeymap({ clientOS = '', hostOS = '', mode = 'smart', capsH
     if (switcher && !(rule && rule[2] === 'hold')) {
       chord = null;
       apply(wanted(), out);
-      sendKey(code, code, false, out);
+      sendKey(code, code, tap, out);
       return;
     }
     if (rule === HANGUL) return tapHangul(code, out);
@@ -303,7 +314,7 @@ export function createKeymap({ clientOS = '', hostOS = '', mode = 'smart', capsH
       apply(wanted(), out);
       // macOS reports CapsLock as down when it turns on and up when it turns off; other hosts
       // toggle on every press, so each report is one full press.
-      sendKey(code, code, cross && appleClient && code === 'CapsLock', out);
+      sendKey(code, code, cross && appleClient && code === 'CapsLock' ? 'once' : tap, out);
       return;
     }
     const [letters, wireCode, option] = rule;
@@ -313,7 +324,7 @@ export function createKeymap({ clientOS = '', hostOS = '', mode = 'smart', capsH
       out.push({ action: 'down', code: 'Home' }, { action: 'up', code: 'Home' });
     }
     apply(forBits(toBits(letters) | (letters.endsWith('s') ? mask & SHIFT : 0)), out);
-    sendKey(code, wireCode, option === 'line', out);
+    sendKey(code, wireCode, option === 'line' ? 'once' : tap, out);
     chord = option === 'hold' ? null : { key: code, from: mask };
   }
 
@@ -328,7 +339,7 @@ export function createKeymap({ clientOS = '', hostOS = '', mode = 'smart', capsH
     const pressOnUp = code === 'PrintScreen' ||
       (code === 'CapsLock' && appleClient && (capsHangul || cross));
     if (!pressOnUp) return;
-    keyDown(code, false, out);
+    keyDown(code, false, false, out);
     if (keys.has(code)) releaseKey(code, out);
   }
 
@@ -340,16 +351,16 @@ export function createKeymap({ clientOS = '', hostOS = '', mode = 'smart', capsH
     /** Modifier bits currently down on the wire because of this module. */
     get mask() { return maskOf(wire); },
     holds: (code) => wire.has(code),
-    down(code, { repeat = false, flags, altGraph = false } = {}) {
+    /** `native`: from a shell's own keyboard hook, which reports every press as a down and an up. */
+    down(code, { repeat = false, flags, altGraph = false, native = false } = {}) {
       const out = [];
-      if (modifierBits[code]) modifierDown(code, altGraph, repeat, out);
+      if (modifierBits[code]) modifierDown(code, altGraph, repeat, native, out);
       else {
         reconcile(flags, true, out);
-        keyDown(code, repeat, out);
+        keyDown(code, repeat, native, out);
       }
       return out;
     },
-    /** `native`: from a shell's own keyboard hook, which reports every press as a down and an up. */
     up(code, { flags, native = false } = {}) {
       const out = [];
       if (modifierBits[code]) modifierUp(code, out);
@@ -374,7 +385,7 @@ export function createKeymap({ clientOS = '', hostOS = '', mode = 'smart', capsH
     },
     release() {
       const out = [];
-      for (const code of keys.values()) if (code) out.push({ action: 'up', code });
+      for (const sent of keys.values()) if (sent?.held) out.push({ action: 'up', code: sent.code });
       for (const code of wire) out.push({ action: 'up', code });
       phys.clear();
       keys.clear();

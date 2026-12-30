@@ -97,7 +97,7 @@ export default function ({ check, open, wire, assert }) {
   check('losing focus releases everything', async () => {
     const { page, close } = await open({ host: { platform: 'windows' }, client: 'macos' });
     await page.locator('#stage').focus();
-    await page.keyboard.down('Meta');
+    await page.keyboard.down('Alt');
     await page.keyboard.down('Tab');
     await wire(page);
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));

@@ -526,7 +526,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       return;
     }
     if (!modifierBits[code]) endText();
-    const ops = map.down(code, { repeat: event.repeat, flags, altGraph: event.key === 'AltGraph' });
+    const ops = map.down(code, { repeat: event.repeat, flags, altGraph: event.key === 'AltGraph', native: event.fromShell });
     const pressed = ops.findLast((op) => op.action === 'down' && !modifierBits[op.code])?.code;
     const sentMods = map.mask | latchedMask();
     if (map.hostOS === 'windows' && (sentMods & 14) === 6 && (pressed === 'End' || pressed === 'Delete')) {
