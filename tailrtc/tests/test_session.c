@@ -518,6 +518,9 @@ int main(void)
     /* Scenario 8: Dual-stack candidate emission and IPv4-only socket filtering */
     run_ipv4_only_socket_candidate_filter_scenario();
 
+    /* Scenario 9: A key frame larger than what a slow link takes in a second still arrives whole */
+    run_slow_link_first_picture_scenario();
+
     printf("test_session: PASS\n");
     return 0;
 }

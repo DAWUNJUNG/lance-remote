@@ -468,6 +468,8 @@ int tailrtc_sctp_is_dc_open(const tailrtc_sctp_t *sctp);
 /* ---- Session internal state & cross-module declarations ---- */
 #define TAILRTC_STUN_TX_RING 128u
 #define TAILRTC_MAX_PENDING_PEERS 8u
+/* Below this the normal pacing floors would flood the link; see update_slow_link(). */
+#define TAILRTC_SLOW_LINK_BPS 700000.0
 #define TAILRTC_HISTORY_SLOTS 2048u
 #define TAILRTC_HISTORY_MASK  (TAILRTC_HISTORY_SLOTS - 1u)
 #define TAILRTC_AUDIO_RING_SLOTS 64u
@@ -492,6 +494,7 @@ typedef struct tailrtc_rtp_hist_entry_s {
     uint16_t payload_len;
     uint8_t valid;
     uint8_t twcc_offset;
+    uint8_t rtx_wanted;           /* slow link: waits for its turn to be sent again */
     uint64_t send_ms;
     uint64_t last_rtx_ms;
     uint8_t data[TAILRTC_SLAB_SLOT_SIZE];
@@ -576,6 +579,9 @@ struct tailrtc_s {
     uint64_t pacer_last_us;
     uint64_t pacer_next_wait_us;
     double io_rtt_ms;
+    double slow_bps;              /* what a link below TAILRTC_SLOW_LINK_BPS carries, 0 on any other */
+    unsigned slow_reports;
+    unsigned rtx_wanted_count;
     int tx_mid_frame;
     uint32_t tx_mid_frame_ts;
     uint64_t socket_stall_since_ms;
@@ -606,6 +612,8 @@ struct tailrtc_s {
     _Atomic int dtls_failed;
     _Atomic int disconnected_notified;
     _Atomic uint64_t last_kf_req_ms;
+    _Atomic uint64_t last_kf_sent_ms;
+    _Atomic uint32_t last_kf_bytes;
     _Atomic int slab_kf_pending;
     _Atomic int slab_oversized_stepdown;
 

@@ -183,9 +183,37 @@ static void compute_pacer_params(const tailrtc_t *rtc,
         max_burst_bytes = clamp_f64((pacing_bps / 8.0) * 0.012, 6144.0, 49152.0);
         max_debt_bytes = max_burst_bytes;
     }
+    if (rtc->slow_bps > 0.0) {
+        pacing_bps = rtc->slow_bps * (rtc->bwe.qdelay_ms > 200.0 ? 0.8 : 1.1);
+        max_burst_bytes = max_debt_bytes = 2500.0;
+    }
     if (out_pacing_bps) *out_pacing_bps = pacing_bps;
     if (out_max_burst_bytes) *out_max_burst_bytes = max_burst_bytes;
     if (out_max_debt_bytes) *out_max_debt_bytes = max_debt_bytes;
+}
+
+/* The encoder never goes below 300 kbit/s and the pacer never below 1.2 Mbit/s. On a slower link that
+ * loses most of a key frame, or queues it for minutes, and every request for another adds to it. So
+ * follow what the link delivers, repeat lost packets in turn and let a key frame arrive before the
+ * next one. */
+static void update_slow_link(tailrtc_t *rtc)
+{
+    double acked = rtc->bwe.acked_bps, sent = rtc->bwe.sent_bps;
+    int impaired = is_path_actively_impaired(rtc);
+    if (rtc->slow_bps <= 0.0) {
+        /* Not one lost packet of a still screen, nor a burst whose reports are still under way */
+        int flooded = impaired && acked > 0.0 && acked < TAILRTC_SLOW_LINK_BPS && sent > 300000.0 && acked < 0.5 * sent;
+        rtc->slow_reports = flooded ? rtc->slow_reports + 1u : 0u;
+        if (rtc->slow_reports < 3u) return;
+        rtc->slow_reports = 0;
+        rtc->slow_bps = acked;
+    } else if (!impaired) {
+        rtc->slow_bps *= 1.05;
+    } else if (acked > 0.0 && acked <= 0.9 * sent) {
+        rtc->slow_bps += 0.2 * (acked - rtc->slow_bps);
+    }
+    if (rtc->slow_bps < 24000.0) rtc->slow_bps = 24000.0;
+    if (rtc->slow_bps > 1.5 * TAILRTC_SLOW_LINK_BPS) rtc->slow_bps = 0.0;
 }
 
 static void refill_pacer_tokens(tailrtc_t *rtc,
@@ -209,6 +237,74 @@ static void refill_pacer_tokens(tailrtc_t *rtc,
     if (out_pacing_bps) *out_pacing_bps = pacing_bps;
     if (out_max_burst_bytes) *out_max_burst_bytes = max_burst_bytes;
     if (out_max_debt_bytes) *out_max_debt_bytes = max_debt_bytes;
+}
+
+static int send_rtx(tailrtc_t *rtc, tailrtc_srtp_t *srtp, tailrtc_rtp_hist_entry_t *entry, uint64_t now_ms)
+{
+    _Alignas(4) uint8_t rtx_buf[TAILRTC_SLAB_SLOT_SIZE];
+    int has_twcc = (entry->twcc_offset >= 16u &&
+                    (size_t)entry->twcc_offset + 2u <= entry->hdr_len);
+    uint16_t cand_twcc_seq = rtc->twcc_seq;
+
+    int pkt_len = tailrtc_rtp_build_rtx_packet(
+        entry->data,
+        entry->hdr_len,
+        entry->payload_len,
+        rtc->offer.rtx_pt,
+        rtc->rtx_ssrc,
+        rtc->rtx_seq,
+        entry->twcc_offset,
+        has_twcc ? cand_twcc_seq : 0u,
+        rtx_buf,
+        TAILRTC_SLAB_SLOT_SIZE - 32u);
+    if (pkt_len <= 0 ||
+        tailrtc_srtp_protect_rtp(srtp, rtx_buf, &pkt_len, (int)sizeof(rtx_buf)) != 0 ||
+        pkt_len <= 0) {
+        return 0;
+    }
+    rtc->rtx_seq++;
+
+    ssize_t sent = tailrtc_sendto(rtc->sock, rtx_buf, (size_t)pkt_len, 0,
+                                  (const struct sockaddr *)&rtc->remote_addr,
+                                  rtc->remote_addr_len);
+    if (sent <= 0) return 0;
+    if (has_twcc) {
+        rtc->twcc_seq = (uint16_t)(cand_twcc_seq + 1u);
+        tailrtc_bwe_on_packet_sent(&rtc->bwe, cand_twcc_seq, (int64_t)tailrtc_now_us(), (uint16_t)sent, 1);
+    }
+    rtc->pacer_tokens_bytes -= (double)sent;
+    entry->last_rtx_ms = now_ms;
+    return (int)sent;
+}
+
+static void count_rtx(tailrtc_t *rtc, uint64_t pkts, uint64_t bytes)
+{
+    tailrtc_mutex_lock(&rtc->stats_lock);
+    rtc->retransmitted_packets_sent += pkts;
+    rtc->retransmitted_bytes_sent += bytes;
+    atomic_fetch_add_explicit(&rtc->packets_sent, pkts, memory_order_relaxed);
+    atomic_fetch_add_explicit(&rtc->bytes_sent, bytes, memory_order_relaxed);
+    tailrtc_mutex_unlock(&rtc->stats_lock);
+}
+
+/* Slow link: lost packets take their turn before new ones, oldest first. */
+static void drain_wanted_rtx(tailrtc_t *rtc, tailrtc_srtp_t *srtp)
+{
+    while (rtc->rtx_wanted_count > 0u && rtc->pacer_tokens_bytes >= 0.0) {
+        tailrtc_rtp_hist_entry_t *oldest = NULL;
+        for (unsigned i = 0; i < TAILRTC_HISTORY_SLOTS; i++) { /* a few dozen times a second at most */
+            tailrtc_rtp_hist_entry_t *e = &rtc->rtp_history[i];
+            if (e->rtx_wanted && (!oldest || (int16_t)(e->seq - oldest->seq) < 0)) oldest = e;
+        }
+        if (!oldest) {
+            rtc->rtx_wanted_count = 0;
+            return;
+        }
+        oldest->rtx_wanted = 0;
+        rtc->rtx_wanted_count--;
+        int sent = send_rtx(rtc, srtp, oldest, tailrtc_now_ms());
+        if (sent > 0) count_rtx(rtc, 1u, (uint64_t)sent);
+    }
 }
 
 static void handle_nack_retransmissions(tailrtc_t *rtc,
@@ -255,10 +351,11 @@ static void handle_nack_retransmissions(tailrtc_t *rtc,
     uint64_t rtx_pkts = 0;
     uint64_t rtx_bytes = 0;
     int missing_from_history = 0;
-    _Alignas(4) uint8_t rtx_buf[TAILRTC_SLAB_SLOT_SIZE];
+    int slow = rtc->slow_bps > 0.0;
+    if (slow) rtx_cooldown_ms = (uint64_t)(rtt_est + rtc->bwe.qdelay_ms);
 
     for (size_t i = 0; i < seq_count; i++) {
-        if (rtc->pacer_tokens_bytes <= rtx_min_tokens) {
+        if (!slow && rtc->pacer_tokens_bytes <= rtx_min_tokens) {
             break;
         }
         uint16_t orig_seq = seqs[i];
@@ -267,7 +364,7 @@ static void handle_nack_retransmissions(tailrtc_t *rtc,
             missing_from_history = 1;
             continue;
         }
-        if (now_ms < entry->send_ms || (now_ms - entry->send_ms) > 2000ULL) {
+        if (now_ms < entry->send_ms || (now_ms - entry->send_ms) > (slow ? 60000ULL : 2000ULL)) {
             missing_from_history = 1;
             continue;
         }
@@ -275,47 +372,17 @@ static void handle_nack_retransmissions(tailrtc_t *rtc,
             (now_ms - entry->last_rtx_ms) < rtx_cooldown_ms) {
             continue;
         }
-
-        int has_twcc = (entry->twcc_offset >= 16u &&
-                        (size_t)entry->twcc_offset + 2u <= entry->hdr_len);
-        uint16_t cand_twcc_seq = rtc->twcc_seq;
-        uint16_t cand_rtx_seq = rtc->rtx_seq;
-
-        int pkt_len = tailrtc_rtp_build_rtx_packet(
-            entry->data,
-            entry->hdr_len,
-            entry->payload_len,
-            rtc->offer.rtx_pt,
-            rtc->rtx_ssrc,
-            cand_rtx_seq,
-            entry->twcc_offset,
-            has_twcc ? cand_twcc_seq : 0u,
-            rtx_buf,
-            TAILRTC_SLAB_SLOT_SIZE - 32u);
-
-        if (pkt_len <= 0) {
+        if (slow) {
+            rtc->rtx_wanted_count += !entry->rtx_wanted;
+            entry->rtx_wanted = 1u;
             continue;
         }
 
-        if (tailrtc_srtp_protect_rtp(srtp, rtx_buf, &pkt_len, (int)sizeof(rtx_buf)) != 0 ||
-            pkt_len <= 0) {
-            continue;
-        }
-        rtc->rtx_seq = (uint16_t)(cand_rtx_seq + 1u);
-
-        ssize_t sent = tailrtc_sendto(rtc->sock, rtx_buf, (size_t)pkt_len, 0,
-                              (const struct sockaddr *)&rtc->remote_addr,
-                              rtc->remote_addr_len);
+        int sent = send_rtx(rtc, srtp, entry, now_ms);
         if (sent > 0) {
-            if (has_twcc) {
-                rtc->twcc_seq = (uint16_t)(cand_twcc_seq + 1u);
-                tailrtc_bwe_on_packet_sent(&rtc->bwe, cand_twcc_seq, (int64_t)tailrtc_now_us(), (uint16_t)sent, 1);
-            }
-            rtc->pacer_tokens_bytes -= (double)sent;
             if (rtc->pacer_tokens_bytes < rtx_min_tokens) {
                 rtc->pacer_tokens_bytes = rtx_min_tokens;
             }
-            entry->last_rtx_ms = now_ms;
             rtx_pkts++;
             rtx_bytes += (uint64_t)sent;
             if (rtx_pkts >= rtx_max_pkts) {
@@ -326,12 +393,7 @@ static void handle_nack_retransmissions(tailrtc_t *rtc,
 
     if (rtx_pkts > 0) {
         if (rtc->last_audio_send_us) rtc->rtx_remaining -= (unsigned)rtx_pkts;
-        tailrtc_mutex_lock(&rtc->stats_lock);
-        rtc->retransmitted_packets_sent += rtx_pkts;
-        rtc->retransmitted_bytes_sent += rtx_bytes;
-        atomic_fetch_add_explicit(&rtc->packets_sent, rtx_pkts, memory_order_relaxed);
-        atomic_fetch_add_explicit(&rtc->bytes_sent, rtx_bytes, memory_order_relaxed);
-        tailrtc_mutex_unlock(&rtc->stats_lock);
+        count_rtx(rtc, rtx_pkts, rtx_bytes);
     }
     if (missing_from_history) {
         tailrtc_fire_request_keyframe(rtc);
@@ -386,6 +448,7 @@ void tailrtc_handle_rtcp_packet(tailrtc_t *rtc, uint8_t *rx_buf, size_t len)
                 &rtc->bwe, ev.twcc_pkt, ev.twcc_len,
                 (int64_t)now_us, &new_bps);
             if (notify >= 0) {
+                update_slow_link(rtc);
                 tailrtc_mutex_lock(&rtc->stats_lock);
                 rtc->available_outgoing_bitrate_bps = rtc->bwe.target_bps;
                 rtc->target_bitrate_bps = rtc->bwe.target_bps;
@@ -562,7 +625,13 @@ int tailrtc_drain_tx_slab(tailrtc_t *rtc)
     uint64_t sent_pkts = 0;
     uint64_t sent_bytes = 0;
 
-    while ((slot = tailrtc_slab_peek_slot(&rtc->tx_slab, &idx)) != NULL) {
+    drain_wanted_rtx(rtc, srtp);
+    if (rtc->rtx_wanted_count > 0u) {
+        rtc->pacer_next_wait_us = 5000ULL;
+        backpressure = 3;
+    }
+
+    while (backpressure == 0 && (slot = tailrtc_slab_peek_slot(&rtc->tx_slab, &idx)) != NULL) {
         if (rtc->pacer_tokens_bytes < 0.0) {
             if (rtc->tx_mid_frame &&
                 (slot->len < 12u || rtp_header_ts(slot->data) != rtc->tx_mid_frame_ts)) {
@@ -626,6 +695,10 @@ int tailrtc_drain_tx_slab(tailrtc_t *rtc)
             hist->send_ms = tailrtc_now_ms();
             hist->last_rtx_ms = 0;
             memcpy(hist->data, slot->data, raw_len);
+            if (hist->rtx_wanted) {
+                hist->rtx_wanted = 0;
+                rtc->rtx_wanted_count--;
+            }
             hist->valid = 1u;
 
             /* Stamp candidate wire-order TWCC sequence number before SRTP protect */
