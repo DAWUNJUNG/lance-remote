@@ -85,9 +85,10 @@ static void run_link(uint32_t link_bps, unsigned queue_pkts, int lose_every, uns
                             ufrag, pwd, fp, "slowufrg", 0x5566778899AABBDDULL, tx_id, &keys);
     tailrtc_srtp_t *srtp = tailrtc_srtp_create(&keys);
     CHECK(srtp != NULL);
-    /* The handshake ran without the delay of the link. */
+    /* The handshake ran without the delay of the link. Over a real one the first frame leaves before a
+     * round trip was measured. */
     tailrtc_bwe_init(&rtc->bwe, 300000u, 20000000u);
-    rtc->bwe.min_rtt_ms = rtc->io_rtt_ms = 2.0 * ONE_WAY_MS;
+    rtc->bwe.min_rtt_ms = rtc->io_rtt_ms = rtc->rtt_ms = 0.0;
     if (fast) rtc->slow_bps = 100000.0;
 
     static uint8_t key[KEY_BYTES], delta[300];
@@ -252,5 +253,5 @@ void run_slow_link_first_picture_scenario(void)
 {
     run_link(300000u, 60u, 0, 15000u, 0, 0);
     run_link(60000u, 1000u, 0, 7000u, 5000u, 0);
-    run_link(20000000u, 60u, 10, 15000u, 0, 1);
+    run_link(20000000u, 60u, 10, 25000u, 0, 1);
 }

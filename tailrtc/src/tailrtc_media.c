@@ -224,7 +224,8 @@ static void update_slow_link(tailrtc_t *rtc)
 static int is_waiting_for_reports(tailrtc_t *rtc)
 {
     uint64_t now_us = tailrtc_now_us(), now_ms = now_us / 1000u;
-    if (rtc->link_proven || is_clean_lan_path(rtc, now_us)) return 0;
+    int rtt_known = rtc->bwe.min_rtt_ms > 0.0 || rtc->io_rtt_ms > 0.0;
+    if (rtc->link_proven || (rtt_known && is_clean_lan_path(rtc, now_us))) return 0;
     unsigned unreported = (uint16_t)(rtc->twcc_seq - rtc->reported_seq);
     if (unreported < 40u + (unsigned)(rtc->bwe.acked_bps / 9600.0)) return 0;
     rtc->held_back = 1;
