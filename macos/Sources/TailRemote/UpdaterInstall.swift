@@ -162,7 +162,7 @@ extension AppUpdater {
     /// Our own signing certificate. macOS ties the privacy permissions to it, so an update signed
     /// with anything else would lose them.
     nonisolated static let signingRequirement =
-        "identifier \"com.dawunjung.tailremote\" and certificate leaf = H\"ca0783660efa00471d2c961cc7211a9c8dc463d7\""
+        "identifier \"com.dawunjung.tailremote\" and certificate leaf = H\"ac3dbaf8def8fe34c9059f70a5347124f3066ea1\""
 
     @inline(never)
     nonisolated static func verifyAndStageUpdate(
