@@ -171,7 +171,9 @@ struct tr_host {
     pthread_mutex_t reaper_mu;
     pthread_cond_t reaper_cv;
     bool reaper_stop;
-    atomic_bool update_stop;
+    atomic_bool update_stop; /* also ends the consent dialog */
+    pthread_t consent_thread;
+    bool consent_started;
 };
 
 /* tr_host.c */
@@ -226,6 +228,7 @@ void tr_host_on_x11_clipboard_changed(const char *mime, const uint8_t *data, siz
 bool tr_host_has_connected_x11_viewer(void *userdata);
 void tr_host_sync_session_x11_clipboard_watch(tr_session_t *s);
 void *tr_host_start_media(void *userdata);
+void *tr_host_ask_portal_consent(void *userdata);
 void tr_host_teardown_session_resources(tr_session_t *s);
 
 /* tr_host_offer.c */

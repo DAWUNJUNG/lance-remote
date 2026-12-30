@@ -7,10 +7,13 @@ fail() {
     exit 1
 }
 
+# With NOTARY_PROFILE this makes a Developer ID signed, notarized release. This project has no Apple
+# certificate, so its own builds name a signature instead: SIGN_IDENTITY=- is ad-hoc, any other
+# value is a self-signed identity from the keychain. Updates are trusted through latest.json.
 if [[ -z "${NOTARY_PROFILE:-}" ]]; then
-    fail "NOTARY_PROFILE is required for official macOS releases. Store credentials with 'xcrun notarytool store-credentials <profile> --apple-id <email> --team-id <TEAM_ID> --password <app-specific-password>' and pass NOTARY_PROFILE=<profile>."
-fi
-
+    [[ -n "${SIGN_IDENTITY:-}" ]] || fail "set NOTARY_PROFILE for a notarized release, or SIGN_IDENTITY (- for ad-hoc) for one without Apple's notarization"
+    export SIGN_IDENTITY
+else
 identities=$(security find-identity -v -p codesigning 2>&1) || fail "failed to query codesigning identities from keychain"
 
 if [[ -z "${SIGN_IDENTITY:-}" ]]; then
@@ -30,9 +33,11 @@ grep -Fq -- "\"${SIGN_IDENTITY}\"" <<<"$identities" || fail "SIGN_IDENTITY '${SI
 
 export SIGN_IDENTITY
 export HARDENED_RUNTIME=1
+fi
 
 arch=${ARCH:-$(uname -m)}
-version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Packaging/Info.plist)
+version=${VERSION:-$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Packaging/Info.plist)}
+export VERSION="$version"
 dist="$PWD/dist"
 mkdir -p "$dist"
 
@@ -86,6 +91,11 @@ if [[ "$arch" == "arm64" ]]; then
     python3 repack-dmg.py "$dmg_path" "$app/Contents/MacOS/TailRemote"
 fi
 
+if [[ -z "${NOTARY_PROFILE:-}" ]]; then
+    codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$dmg_path"
+    codesign --verify --deep --strict "$app"
+    codesign --verify --strict "$dmg_path"
+else
 codesign --force --sign "$SIGN_IDENTITY" --timestamp "$dmg_path"
 
 echo "Submitting $dmg_path for Apple notarization (profile: $NOTARY_PROFILE)..."
@@ -102,13 +112,14 @@ codesign --verify --strict "$dmg_path"
 verify_codesign_metadata "$dmg_path" 0
 xcrun stapler validate "$dmg_path"
 spctl -a -t open --context context:primary-signature -vvv "$dmg_path"
+fi
 
 ditto -c -k --norsrc --noextattr --keepParent "$app" "$zip_path"
 python3 repack-zip.py "$zip_path"
 unzip -t "$zip_path"
 package_tar_xz
 
-echo "Notarized and verified:"
+echo "Packaged and verified:"
 if [[ -f "$tar_xz_path" ]]; then
     ls -lh "$dmg_path" "$zip_path" "$tar_xz_path"
 else

@@ -19,7 +19,7 @@ enum TailRemoteCLI {
     static func activateExistingIfRunning() {
         let myPID = ProcessInfo.processInfo.processIdentifier
         let existing = NSRunningApplication
-            .runningApplications(withBundleIdentifier: "com.reddawn.tailremote")
+            .runningApplications(withBundleIdentifier: "com.dawunjung.tailremote")
             .contains { $0.processIdentifier != myPID }
         guard existing else { return }
         let status = (try? runOpen(["-a", resolveAppBundleURL().path])) ?? 0
@@ -82,7 +82,7 @@ enum TailRemoteCLI {
           tailremote wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC
           tailremote --help                  Show this help message
 
-        Troubleshooting & agent guide: https://tailremote.com/SKILL.md
+        Troubleshooting & agent guide: https://github.com/DAWUNJUNG/tailremote/blob/main/SKILL.md
         """)
     }
 
@@ -93,6 +93,8 @@ enum TailRemoteCLI {
         if let status = fetchStatus(), rawStr(status, "url") != nil {
             return emitStatus(status, includePeers: false)
         }
+
+        if portIsTakenByAnotherHost() { return fail(TSAccess.portConflict) }
 
         let appURL = resolveAppBundleURL()
         do {
@@ -122,7 +124,7 @@ enum TailRemoteCLI {
 
     @inline(never)
     private static func runStop() -> Int32 {
-        let running = NSRunningApplication.runningApplications(withBundleIdentifier: "com.reddawn.tailremote")
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: "com.dawunjung.tailremote")
         let myPID = ProcessInfo.processInfo.processIdentifier
         var stopped = 0
         for app in running where app.processIdentifier != myPID {
@@ -147,6 +149,7 @@ enum TailRemoteCLI {
     @inline(never)
     private static func runStatus() -> Int32 {
         guard let status = fetchStatus() else {
+            if portIsTakenByAnotherHost() { return fail(TSAccess.portConflict) }
             fputs("Status:   Not running\n", stderr)
             emitPeers(stream: stderr)
             fputs("\nAction required:\n  - TailRemote is not running. Run `tailremote start`.\n", stderr)
@@ -529,7 +532,7 @@ enum TailRemoteCLI {
         if !actions.isEmpty { printSectionC("\nAction required:", actions) }
         if !hints.isEmpty { printSectionC("\nHints:", hints) }
         if !actions.isEmpty || !hints.isEmpty {
-            puts("\nHelp:     https://tailremote.com/SKILL.md")
+            puts("\nHelp:     https://github.com/DAWUNJUNG/tailremote/blob/main/SKILL.md")
         }
         return 0
     }
@@ -672,6 +675,28 @@ enum TailRemoteCLI {
         return failC(fallback)
     }
 
+    /// The key file exists only while a host with this bundle identifier is listening.
+    private static var ownHostIsListening: Bool {
+        LocalKeyStore.read() != nil && !NSRunningApplication
+            .runningApplications(withBundleIdentifier: InstalledAppBundle.expectedBundleIdentifier).isEmpty
+    }
+
+    static func portIsTakenByAnotherHost() -> Bool {
+        guard !ownHostIsListening else { return false }
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = TSAccess.localPort.bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        return withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
+            }
+        }
+    }
+
     @inline(never)
     private static func fetchStatus() -> NSDictionary? {
         guard case .response(let code, let data) = localRequest(method: "GET", path: "/api/status", body: nil),
@@ -682,6 +707,9 @@ enum TailRemoteCLI {
     @inline(never)
     private static func localRequest(method: UnsafePointer<CChar>, path: String, body: Data?, timeout: TimeInterval = 5) -> LocalRequestResult {
         guard let url = URL(string: "http://127.0.0.1:17581" + path) else { return .transportError("Invalid local API URL.") }
+        guard ownHostIsListening else {
+            return portIsTakenByAnotherHost() ? .transportError(TSAccess.portConflict) : .notRunning
+        }
         let methodStr = String(cString: method)
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         req.httpMethod = methodStr

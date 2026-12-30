@@ -4,10 +4,14 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "../../../shared/update_trust.h"
 
 namespace tv::updater {
 
-inline constexpr const wchar_t* kManifestUrl = L"https://updates.tailremote.com/latest.json";
+#define TR_UPDATE_WIDE_(s) L##s
+#define TR_UPDATE_WIDE(s) TR_UPDATE_WIDE_(s)
+inline constexpr const wchar_t* kManifestUrl =
+    TR_UPDATE_WIDE(TR_UPDATE_REPO_URL) L"/releases/latest/download/latest.json";
 
 struct UpdateInfo {
     std::string version;
@@ -114,7 +118,7 @@ bool isAuthenticodeSigned(const std::wstring& filePath);
 // Extracts the Authenticode signer subject fields from a signed PE file.
 SignerIdentity queryAuthenticodeSigner(const std::wstring& filePath);
 
-// Returns true if the candidate signer matches an official release publisher or the installed binary's signer.
+// Returns true if the candidate signer matches the installed binary's signer.
 bool isTrustedUpdatePublisher(const SignerIdentity& candidate, const SignerIdentity& installedSelf);
 
 // Returns true if the path has an executable payload extension (.exe, .com, .dll).
@@ -123,7 +127,14 @@ bool isExecutablePayloadPath(const std::wstring& filePath);
 // Verifies WinVerifyTrust signature and publisher pinning for an update binary.
 bool verifyTrustedUpdateBinary(const std::wstring& filePath, const SignerIdentity& installedSelf);
 
-// Checks https://updates.tailremote.com/latest.json for an update.
+// Checks the Ed25519 signature that ends the manifest text (see shared/update_trust.h).
+bool verifyManifestSignature(const std::string& manifest,
+                             const char* publicKeyB64 = TR_UPDATE_PUBLIC_KEY_B64);
+
+// Returns true for a plain file URL below this repository's release downloads.
+bool isTrustedDownloadUrl(const std::string& url);
+
+// Checks the signed latest.json of the newest release for an update.
 CheckResult checkForUpdates(const std::string& resolvedLang, bool manual,
                             const std::string& skippedVersion,
                             const std::wstring& manifestUrlOverride = L"");

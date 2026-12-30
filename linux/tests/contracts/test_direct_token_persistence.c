@@ -52,6 +52,7 @@ tailhttp_server_t *tr_host_start_direct_listener(tr_host_t *host, uint16_t port)
 }
 bool tr_host_refresh_tailscale_state(tr_host_t *host, bool force) { (void)host; (void)force; return false; }
 void tr_host_teardown_session_resources(tr_session_t *s) { (void)s; }
+void *tr_host_ask_portal_consent(void *host) { (void)host; return NULL; }
 void tr_host_peers_cancel(tr_host_t *host) { (void)host; }
 void tr_host_peers_stop(tr_host_t *host) { (void)host; }
 

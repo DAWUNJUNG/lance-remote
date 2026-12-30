@@ -190,11 +190,9 @@ function startViewer() {
     save();
     video.muted = !enable;
     refreshSound();
-    if (!enable) {
-      restoreStageFocus($('sound'));
-      return;
-    }
     const sound = $('sound');
+    restoreStageFocus(sound);
+    if (!enable) return;
     sound.title = t('toolbar.sound');
     const playing = video.play().then(() => null, (error) => error);
     try {
@@ -220,7 +218,6 @@ function startViewer() {
       sound.title = t('toolbar.unmute');
     } finally {
       if (getCurrent() === activeSession) sound.disabled = false;
-      restoreStageFocus(sound);
     }
   };
 
@@ -260,6 +257,7 @@ function startViewer() {
   screen?.orientation?.addEventListener?.('change', onViewportChange);
   syncFullscreenButton();
   $('full').onclick = async () => {
+    stage.focus({ preventScroll: true });
     if (document.fullscreenElement) await document.exitFullscreen();
     else if (!isMacStandalone() && !isOsFullscreen()) await $('viewer').requestFullscreen();
     stage.focus({ preventScroll: true });

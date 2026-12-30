@@ -1,44 +1,18 @@
 # Security Policy
 
-This repository is the community maintained **TailRemoteX11** fork, focused on Linux X11 (Xorg / XRDP) support while retaining the upstream Wayland implementation and shared browser viewer and transport.
+This is an unofficial fork of [TailRemote](https://github.com/LewisOrton/tailremote). Report problems here, not upstream, unless they also exist in the unmodified upstream version.
 
-> **Report X11 and fork-specific issues in this repository, not in upstream TailRemote.** The upstream maintainer is not responsible for changes, packages, releases, or security fixes in this fork.
+## Reporting a vulnerability
 
-## Reporting a Vulnerability
+Do not open a public issue. Use [private vulnerability reporting](https://github.com/DAWUNJUNG/tailremote/security/advisories/new) and include the affected part (host and operating system, viewer app, packaging), the version or commit, and the steps to reproduce. Remove tokens, addresses and host names.
 
-Please do not report security vulnerabilities through public GitHub issues.
+Only the latest release and `main` receive fixes.
 
-Use **[GitHub Private Vulnerability Reporting](https://github.com/iamcheyan/tailremotex11/security/advisories/new)** to send a private report to the TailRemoteX11 maintainer.
+## Security model
 
-Include:
-
-- A clear description of the vulnerability and its impact.
-- Steps to reproduce or a minimal proof of concept.
-- The affected component (X11 host, Wayland host, Web viewer, or packaging) and version or commit.
-- Any relevant configuration details, with tokens, private addresses, and other secrets removed.
-
-Please allow time to investigate and prepare a coordinated fix before public disclosure.
-
-## Non-security bugs and support
-
-Open a regular [GitHub Issue](https://github.com/iamcheyan/tailremotex11/issues) for X11/Xorg/XRDP bugs, package issues, and other fork support requests. Include redacted diagnostics from `tailremote status` or relevant service logs. Do not post access tokens, session cookies, private keys, or `.dmp` memory dumps in public issues.
-
-Security problems in the unmodified upstream project can also be reported to upstream through [LewisOrton/tailremote Security Advisories](https://github.com/LewisOrton/tailremote/security/advisories/new).
-
-## Security Model
-
-- **Tailscale mode**: Tailscale provides the private WireGuard network. TailRemoteX11 serves the browser UI and signaling over Tailscale Serve HTTPS and uses WebRTC DTLS/SRTP for media. Local management requests use a per-run capability key rather than assuming every loopback connection is trusted; loopback Tailscale proxy requests are checked against the root-owned proxy socket before forwarded tailnet identity is trusted.
-- **Direct Network (LAN / VPN)**: HTTP signaling and authentication are not encrypted by the host. Use only on a trusted private LAN or inside an encrypted VPN. Do not expose the Direct Network port to the public internet or untrusted networks.
-- **Upstream features inherited by this fork**: macOS and Windows hosts and the Web viewer come from upstream TailRemote. Their security properties and release signing originate upstream; review the upstream project and source before relying on them.
-- **Linux packages in this fork**: Packages built by this repository's GitHub Actions workflows come from this fork's public source. Verify the workflow run and checksums before installing, especially if you obtained a package from a third party.
-
-## Supported Versions
-
-Security fixes are provided for the latest `main` branch and the latest X11 release published by this repository. Older releases are not guaranteed to receive fixes.
-
-## Scope notes
-
-- Tailnet access control is delegated to Tailscale ACLs and node sharing. This fork does not add per-session approval prompts on top of Tailscale.
-- Direct Network uses a host-generated token and rate limiting; network attackers on an untrusted LAN can intercept plain HTTP signaling and must be excluded from the threat model.
-- Telemetry is not added by the X11 implementation. This fork's Linux host does not include the inherited in-app updater and does not perform update checks; update by downloading a newer fork package.
-- Reports must include a concrete, reproducible issue against the current source or a published fork release. Unverified automated scanner output alone is not sufficient.
+- **Tailscale mode**: the page is published with Tailscale Serve over HTTPS to your tailnet; media uses WebRTC (DTLS/SRTP). Who may connect is decided by your tailnet's access rules. There is no extra password or approval per session: **everybody the tailnet lets in controls the computer**. Never enable Funnel.
+- **Direct mode (LAN / VPN)**: plain HTTP protected by a token and rate limiting. Someone who can read the network traffic can read the token. Use it only on a trusted network. On Linux it is on by default when Tailscale is not installed.
+- **Local requests** need a key stored in the user's settings folder, so other local users and web pages cannot control the host.
+- **Framing**: pages can be framed by the same origin only.
+- **Updates**: the release manifest is signed with Ed25519 and names the SHA-256 of every package; hosts accept nothing else. Packages have no commercial code signature, so check a first download against `SHA256SUMS`, or with `gh attestation verify FILE --repo DAWUNJUNG/tailremote`.
+- No telemetry. Hosts contact GitHub for updates and, when used, Tailscale.

@@ -109,6 +109,50 @@ export default function ({ check, open, shot, assert }) {
     await close();
   });
 
+  check('Backspace as a key takes from the field, which the page leaves alone', async () => {
+    const { page, compose, commit, close } = await start();
+    for (const text of ['ㄱ', ' ', '가', ' ']) await commit(text);
+    await typed(page);
+    // A keyboard keeps its own idea of the text: a page that writes the field breaks up the next word.
+    await page.evaluate(() => {
+      const field = document.getElementById('softKeyboard');
+      const { get, set } = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+      window.__writes = 0;
+      Object.defineProperty(field, 'value', { get, set(value) { window.__writes++; set.call(this, value); } });
+    });
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Backspace');
+    assert.equal(await typed(page), 'Backspace Backspace Backspace');
+    assert.equal(await page.evaluate(() => document.getElementById('softKeyboard').value), '\u200bㄱ');
+    for (const text of ['ㅇ', '아', '안', '안ㄴ', '안녀', '안녕']) await compose(text);
+    await commit('안녕');
+    assert.equal(await typed(page), "'안' '녕'");
+    assert.equal(await page.evaluate(() => window.__writes), 0);
+    // Held down past the start of the text it goes on at the host, and is let go there.
+    for (let i = 0; i < 5; i++) await page.keyboard.down('Backspace');
+    await page.keyboard.up('Backspace');
+    await page.waitForTimeout(100);
+    const wire = await page.evaluate(() => window.__wire.splice(0).map((e) => e.op));
+    assert.equal(wire.filter((op) => op !== 'up').length, 5);
+    assert.equal(wire.at(-1), 'up');
+    await close();
+  });
+
+  check('a latched modifier and a Korean letter make the shortcut of that key', async () => {
+    const { page, compose, commit, close } = await start({ host: { platform: 'windows' } });
+    const latch = (label) => page.locator('#keyBar button', { hasText: label }).first().tap();
+    for (const [letter, code] of [['ㅊ', 'KeyC'], ['ㅍ', 'KeyV'], ['ㅃ', 'KeyQ']]) {
+      await latch('Ctrl');
+      await compose(letter);
+      assert.equal(await typed(page), `2+ControlLeft 2+${code}`);
+      await commit(letter);
+      await typed(page);
+    }
+    await compose('ㅊ');
+    await commit('ㅊ');
+    assert.equal(await typed(page), "'ㅊ'");
+    await close();
+  });
+
   for (const platform of ['windows', 'macos']) {
     check(`the key row of the app sends to a ${platform} host what it says`, async () => {
       const { page, compose, commit, held, close } = await start({ host: { platform }, native: { kind: 'android', clientPlatform: 'android', ownsKeyRow: true, settings: { keymap: 'smart', capsHangul: false } } });
@@ -118,7 +162,10 @@ export default function ({ check, open, shot, assert }) {
       });
       const call = (name, arg) => page.evaluate(([n, a]) => window.trViewer[n](a), [name, arg]);
       const latched = () => page.evaluate(() => window.__latched.splice(0));
-      const ups = () => page.evaluate(() => window.__wire.filter((e) => e.op === 'up').map((e) => e.code).join(' '));
+      const ups = async () => {
+        await page.waitForTimeout(200); // the frames travel to the fake host first
+        return page.evaluate(() => window.__wire.filter((e) => e.op === 'up').map((e) => e.code).join(' '));
+      };
       const main = platform === 'macos' ? 'MetaLeft' : 'ControlLeft';
       const bit = platform === 'macos' ? 8 : 2;
 

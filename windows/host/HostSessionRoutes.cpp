@@ -565,7 +565,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
                 encoded.append(hex);
             }
         }
-        res.set_header("X-Frame-Options", "DENY");
+        res.set_header("X-Frame-Options", "SAMEORIGIN");
         res.set_header("Content-Disposition", "attachment; filename=\"" + ascii + "\"; filename*=UTF-8''" + encoded);
     });
     srv.Get("/api/sessions/{session}/stats", sessionRoute);

@@ -470,7 +470,9 @@ enum SettingsStore {
             return URL(fileURLWithPath: override)
         }
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return support.appending(path: "TailRemote/settings.json")
+        // Not upstream's "TailRemote" folder: both hosts may be installed, and turning on Direct
+        // Network here must not turn it on there.
+        return support.appending(path: "com.dawunjung.tailremote/settings.json")
     }
 
     static func isValidDeviceID(_ raw: String?) -> Bool {

@@ -55,7 +55,7 @@ struct HostResponse: Sendable {
         var headers: [String: String] = [
             "content-type": type,
             "cache-control": "no-store",
-            "x-frame-options": "DENY",
+            "x-frame-options": "SAMEORIGIN",
             "x-content-type-options": "nosniff"
         ]
         for (key, value) in extraHeaders {
@@ -441,7 +441,7 @@ actor HostHTTPServer {
             headers: [
                 "content-type": "application/octet-stream",
                 "cache-control": "no-store",
-                "x-frame-options": "DENY",
+                "x-frame-options": "SAMEORIGIN",
                 "content-disposition": "attachment; filename=\"\(asciiFallback)\"; filename*=UTF-8''\(encoded)"
             ],
             file: body

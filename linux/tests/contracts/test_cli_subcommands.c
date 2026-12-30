@@ -1,6 +1,7 @@
 #include "tr_json.h"
 #include "tr_settings.h"
 
+#include <openssl/evp.h>
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -696,6 +697,18 @@ static void test_wake_validation(const char *bin, const char *path_nosd) {
     CHECK(strstr(r.err, "198.51.100.0/24") != NULL);
 }
 
+static void sign_manifest(const char *json, EVP_PKEY *signer, char *out, size_t cap) {
+    size_t len = strlen(json) - 1, sig_len = 64;
+    unsigned char sig[64];
+    char b64[96];
+    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+    CHECK(EVP_DigestSignInit(ctx, NULL, NULL, NULL, signer) == 1);
+    CHECK(EVP_DigestSign(ctx, sig, &sig_len, (const unsigned char *)json, len) == 1);
+    EVP_MD_CTX_free(ctx);
+    EVP_EncodeBlock((unsigned char *)b64, sig, (int)sig_len);
+    snprintf(out, cap, "%.*s,\"signature\":\"%s\"}", (int)len, json, b64);
+}
+
 static void test_update_check(const char *bin, const char *path_nosd) {
     cmd_result_t r;
     const char *a_help[] = { "update", "--help", NULL };
@@ -734,26 +747,41 @@ static void test_update_check(const char *bin, const char *path_nosd) {
 
     g_clean.stub.srv_fd = srv;
     atomic_store(&g_clean.stub.stop, false);
-    g_clean.stub.body = "{\"version\":\"1.0.0\"}";
+    EVP_PKEY *signer = EVP_PKEY_Q_keygen(NULL, NULL, "ED25519");
+    unsigned char raw[32];
+    size_t raw_len = sizeof(raw);
+    CHECK(signer && EVP_PKEY_get_raw_public_key(signer, raw, &raw_len) == 1);
+    char key_env[96] = "TAILREMOTE_UPDATE_PUBKEY=";
+    EVP_EncodeBlock((unsigned char *)key_env + strlen(key_env), raw, 32);
+    static char old_body[256], new_body[512];
+    sign_manifest("{\"version\":\"1.0.0\"}", signer, old_body, sizeof(old_body));
+    sign_manifest("{\"version\":\"9.9.9\","
+                  "\"releaseUrl\":\"https://github.com/DAWUNJUNG/tailremote/releases/tag/v9.9.9\"}",
+                  signer, new_body, sizeof(new_body));
+    EVP_PKEY_free(signer);
+    g_clean.stub.body = old_body;
     CHECK(pthread_create(&g_clean.stub_th, NULL, http_stub_thread, &g_clean.stub) == 0);
     g_clean.stub_started = true;
 
     snprintf(url_env, sizeof(url_env), "TAILREMOTE_UPDATE_URL=http://127.0.0.1:%u/latest.json",
              (unsigned)srv_port);
-    const char *env_live[] = { url_env, path_env, NULL };
+    const char *env_live[] = { url_env, key_env, path_env, NULL };
 
     run_cli(bin, a_check, env_live, &r);
     CHECK(r.exit_code == 0);
     CHECK(strstr(r.out, "Up to date") != NULL);
 
-    g_clean.stub.body =
-        "{\"version\":\"9.9.9\","
-        "\"releaseUrl\":\"https://github.com/LewisOrton/tailremote/releases/tag/v9.9.9\"}";
+    g_clean.stub.body = new_body;
+    const char *env_untrusted[] = { url_env, path_env, NULL };
+    run_cli(bin, a_check, env_untrusted, &r);
+    CHECK(r.exit_code == 1);
+    CHECK(strstr(r.err, "Could not check for updates.") != NULL);
+
     run_cli(bin, a_check, env_live, &r);
     CHECK(r.exit_code == 0);
     CHECK(strstr(r.out, "Current:") != NULL);
     CHECK(strstr(r.out, "Latest:   9.9.9") != NULL);
-    CHECK(strstr(r.out, "Release:  https://github.com/LewisOrton/tailremote/releases/tag/v9.9.9") != NULL);
+    CHECK(strstr(r.out, "Release:  https://github.com/DAWUNJUNG/tailremote/releases/tag/v9.9.9") != NULL);
 }
 
 int main(int argc, char **argv) {

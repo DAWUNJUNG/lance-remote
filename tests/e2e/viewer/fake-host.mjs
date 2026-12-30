@@ -4,6 +4,7 @@
 import { createReadStream, existsSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { startLink } from './link.mjs';
 
 const MIME = {
   '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
@@ -13,10 +14,11 @@ const display = (id, name, primary) => ({
   id, name, primary, width: 1920, height: 1080, pixelWidth: 1920, pixelHeight: 1080, refreshRate: 60, isVirtual: false,
 });
 
-export async function startHost({ webDir, platform = 'windows', displays = 3, frameOptions = 'SAMEORIGIN', statusCode = 0, slots = 8 }) {
+export async function startHost({ webDir, platform = 'windows', displays = 3, frameOptions = 'SAMEORIGIN', statusCode = 0, slots = 8, link = null }) {
   const host = {
     platform,
     statusCode,
+    link,
     offers: [],
     slots,
     sessions: [],
@@ -55,8 +57,9 @@ export async function startHost({ webDir, platform = 'windows', displays = 3, fr
       host.offers.push(JSON.parse(body));
       const id = `s${host.offers.length}`;
       host.sessions = [...staying, { id, clientId }];
-      return json({ sessionID: id, picture: pictureOf(displayID) });
+      return json({ sessionID: id, picture: pictureOf(displayID), linked: Boolean(link) });
     }
+    if (url.pathname === '/fake/link') return json({ port: await startLink(link, url.searchParams.get('ip'), Number(url.searchParams.get('port'))) });
     if (/^\/api\/sessions\/[^/]+\/display$/.test(url.pathname)) return json({ picture: pictureOf(JSON.parse(body).displayId) });
     if (req.method === 'DELETE') {
       host.deleted.push(url.pathname);
@@ -86,6 +89,7 @@ export function pagePeer({ clientPlatform }) {
   const record = ({ data }) => {
     if (typeof data === 'string') {
       if (data === 'sas') window.__wire.push({ op: 'sas' });
+      if (data === 'request-keyframe') window.__sendPicture?.();
       return;
     }
     const u8 = new Uint8Array(data);
@@ -101,7 +105,7 @@ export function pagePeer({ clientPlatform }) {
     // A GPU canvas delivers its first captured frames seconds late, past the viewer's own retry.
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     let n = 0;
-    setInterval(() => {
+    const draw = () => {
       const { label, index } = picture;
       const g = ctx.createLinearGradient(0, 0, 1280, 720);
       g.addColorStop(0, '#3b6ea5');
@@ -116,9 +120,17 @@ export function pagePeer({ clientPlatform }) {
       // Body text of a 1920-pixel-wide desktop: 16 px there.
       ctx.font = '10.7px sans-serif';
       ctx.fillText('The quick brown fox jumps over the lazy dog. 다람쥐 헌 쳇바퀴에 타고파.', 480, 364);
+      // As heavy to send as a real desktop full of text.
+      if (window.__still) {
+        ctx.font = '11px monospace';
+        for (let y = 12; y < 672; y += 12) ctx.fillText(Array.from({ length: 24 }, () => Math.random().toString(36).slice(2, 10)).join(' '), 0, y);
+      }
       ctx.fillStyle = ['#e02020', '#20a020', '#2040e0', '#e0c020'][index] || '#e8e8e8';
       ctx.fillRect(0, 672, 1280, 48);
-    }, 66);
+    };
+    // Every session starts with a moving picture.
+    setInterval(() => (window.__still && n > 30) || draw(), 66);
+    return draw;
   }
   const realFetch = window.fetch;
   window.fetch = async (input, init) => {
@@ -131,9 +143,17 @@ export function pagePeer({ clientPlatform }) {
     pc.ondatachannel = ({ channel }) => { channel.binaryType = 'arraybuffer'; channel.onmessage = record; if (channel.label === 'input') window.__hostChannel = channel; };
     const canvas = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 });
     picture = answer.picture;
-    paint(canvas);
-    await pc.setRemoteDescription({ type: 'offer', sdp: offer.sdp });
-    pc.addTrack(canvas.captureStream(15).getVideoTracks()[0]);
+    const draw = paint(canvas);
+    const candidates = /^a=candidate:.*\r\n/gm;
+    await pc.setRemoteDescription({ type: 'offer', sdp: answer.linked ? offer.sdp.replace(candidates, '') : offer.sdp });
+    const sender = pc.addTrack(canvas.captureStream(15).getVideoTracks()[0]);
+    // A still desktop sends nothing until it is asked.
+    window.__sendPicture = () => {
+      if (!window.__still) return;
+      draw();
+      const parameters = sender.getParameters();
+      sender.setParameters(parameters, { encodingOptions: parameters.encodings.map(() => ({ keyFrame: true })) });
+    };
     const audio = new AudioContext();
     const tone = audio.createOscillator();
     const out = audio.createMediaStreamDestination();
@@ -147,7 +167,14 @@ export function pagePeer({ clientPlatform }) {
       else pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && resolve();
     });
     window.__hostPeer = pc;
-    return new Response(JSON.stringify({ ...answer, sdp: pc.localDescription.sdp }), {
+    let { sdp } = pc.localDescription;
+    if (answer.linked) {
+      const [, ip, port] = sdp.match(/^a=candidate:\S+ 1 udp \d+ ([\d.]+) (\d+) typ host/m);
+      const link = await (await realFetch(`/fake/link?ip=${ip}&port=${port}`)).json();
+      let first = true;
+      sdp = sdp.replace(candidates, () => (first && !(first = false) ? `a=candidate:1 1 udp 2122260223 ${ip} ${link.port} typ host\r\n` : ''));
+    }
+    return new Response(JSON.stringify({ ...answer, sdp }), {
       headers: { 'content-type': 'application/json' },
     });
   };

@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import CommonCrypto
 import Foundation
 import XCTest
@@ -92,7 +93,7 @@ final class UpdaterMenuTests: XCTestCase {
     private var updater: AppUpdater!
     private var initialWindowIDs: Set<ObjectIdentifier> = []
     var fixtureRoot: URL!
-    private var defaultExecutableURL: URL!
+    var defaultExecutableURL: URL!
 
     override func setUp() async throws {
         try await super.setUp()
@@ -113,6 +114,7 @@ final class UpdaterMenuTests: XCTestCase {
         defaultExecutableURL = defaultApp.appendingPathComponent("Contents/MacOS/TailRemote")
         let execURL = defaultExecutableURL!
         updater = AppUpdater(
+            updatePublicKey: Self.testPublicKey,
             makeSessionConfiguration: {
                 let config = URLSessionConfiguration.ephemeral
                 config.protocolClasses = [StubUpdaterURLProtocol.self]
@@ -189,6 +191,7 @@ final class UpdaterMenuTests: XCTestCase {
 
     func makeTestUpdater(executableURL: URL?) -> AppUpdater {
         AppUpdater(
+            updatePublicKey: Self.testPublicKey,
             makeSessionConfiguration: {
                 let config = URLSessionConfiguration.ephemeral
                 config.protocolClasses = [StubUpdaterURLProtocol.self]
@@ -226,20 +229,28 @@ final class UpdaterMenuTests: XCTestCase {
         XCTAssertEqual(ditto.terminationStatus, 0, "Expected ditto zip creation to succeed")
     }
 
-    func manifestJSON(version: String) -> Data {
+    func manifestJSON(
+        version: String,
+        url: String = "https://github.com/DAWUNJUNG/tailremote/releases/download/v1/TailRemote.zip"
+    ) -> Data {
         let payload: [String: Any] = [
             "version": version,
             "notes": "Test release notes",
             "platforms": [
                 "macos": [
                     "version": version,
-                    "url": "https://updates.tailremote.com/downloads/TailRemote-\(version).zip",
+                    "url": url,
                     "sha256": String(repeating: "a", count: 64),
                 ],
             ],
         ]
-        return try! JSONSerialization.data(withJSONObject: payload)
+        let unsigned = try! JSONSerialization.data(withJSONObject: payload).dropLast()
+        let signature = try! Self.testSigningKey.signature(for: unsigned).base64EncodedString()
+        return unsigned + Data("\(UpdateTrust.signatureKey)\(signature)\"}".utf8)
     }
+
+    static let testSigningKey = Curve25519.Signing.PrivateKey()
+    static let testPublicKey = testSigningKey.publicKey.rawRepresentation.base64EncodedString()
 
     private func clickMenuItem(
         file: StaticString = #filePath,
@@ -304,7 +315,7 @@ final class UpdaterMenuTests: XCTestCase {
 
     func testMenuUpdateAvailableStartsInstallAndShowsProgress() async throws {
         let version = "99.0.0"
-        let manifestURL = AppUpdater.manifestURL
+        let manifestURL = UpdateTrust.manifestURL
         let manifestData = manifestJSON(version: version)
         let downloadStarted = Locked(false)
         let releaseDownload = DispatchSemaphore(value: 0)
@@ -427,7 +438,7 @@ final class UpdaterMenuTests: XCTestCase {
 
     func testMenuClickDuringInFlightDownloadReopensWindowWithoutDuplicateDownload() async throws {
         let version = "99.2.0"
-        let manifestURL = AppUpdater.manifestURL
+        let manifestURL = UpdateTrust.manifestURL
         let manifestData = manifestJSON(version: version)
         let downloadCount = Locked(0)
         let downloadStarted = Locked(false)
@@ -479,11 +490,11 @@ final class UpdaterMenuTests: XCTestCase {
     }
 
     func testArm64XzOTASelectedOnMacOS14PlusAndFallsBackToZipOnMacOS13() throws {
-        let zipURL = "https://updates.tailremote.com/downloads/TailRemote-2.4.0-arm64.zip"
+        let zipURL = "https://github.com/DAWUNJUNG/tailremote/releases/download/v1/TailRemote-2.4.0-arm64.zip"
         let zipSha = String(repeating: "a", count: 64)
-        let xzURL = "https://updates.tailremote.com/downloads/TailRemote-2.4.0-arm64.tar.xz"
+        let xzURL = "https://github.com/DAWUNJUNG/tailremote/releases/download/v1/TailRemote-2.4.0-arm64.tar.xz"
         let xzSha = String(repeating: "b", count: 64)
-        let xzArm64URL = "https://updates.tailremote.com/downloads/TailRemote-2.4.0-arm64-bcj.tar.xz"
+        let xzArm64URL = "https://github.com/DAWUNJUNG/tailremote/releases/download/v1/TailRemote-2.4.0-arm64-bcj.tar.xz"
         let xzArm64Sha = String(repeating: "c", count: 64)
 
         let arm64OnlyPayload: [String: Any] = [

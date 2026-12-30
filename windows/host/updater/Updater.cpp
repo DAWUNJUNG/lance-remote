@@ -2,16 +2,20 @@
 #include "UpdaterInternal.h"
 #include "HttpClient.h"
 #include "WinFs.h"
+#include "../../third_party/tweetnacl/ed25519_verify.h"
 #include <windows.h>
+#include <wincrypt.h>
 #include "Json.h"
 #include <algorithm>
 #include <cctype>
 #include <condition_variable>
 #include <cstdio>
+#include <cstring>
 #include <cwchar>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -98,7 +102,16 @@ std::wstring regReadString(HKEY root, const wchar_t* subkey, const wchar_t* valu
 }
 
 std::string archKeyBase() {
+#ifdef _M_ARM64
+    return "windows-arm64";
+#else
     return "windows-x64";
+#endif
+}
+
+bool decodeBase64(const char* text, DWORD length, uint8_t* out, DWORD outSize) {
+    DWORD size = outSize;
+    return CryptStringToBinaryA(text, length, CRYPT_STRING_BASE64, out, &size, nullptr, nullptr) && size == outSize;
 }
 
 } // namespace
@@ -150,6 +163,33 @@ bool isInstalledBuild() {
     return false;
 }
 
+bool verifyManifestSignature(const std::string& manifest, const char* publicKeyB64) {
+    static constexpr std::string_view kPrefix = TR_UPDATE_SIGNATURE_KEY;
+    constexpr size_t kSuffix = kPrefix.size() + TR_UPDATE_SIGNATURE_B64_LEN + 2;
+    std::string_view text = manifest;
+    while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.remove_suffix(1);
+    if (text.size() <= kSuffix || !text.ends_with("\"}")) return false;
+    const std::string_view body = text.substr(0, text.size() - kSuffix);
+    const std::string_view suffix = text.substr(body.size());
+    if (!suffix.starts_with(kPrefix)) return false;
+
+    uint8_t key[32];
+    std::vector<uint8_t> signedMessage(64 + body.size()), scratch(64 + body.size());
+    if (!decodeBase64(publicKeyB64, static_cast<DWORD>(strlen(publicKeyB64)), key, sizeof(key)) ||
+        !decodeBase64(suffix.data() + kPrefix.size(), TR_UPDATE_SIGNATURE_B64_LEN, signedMessage.data(), 64)) {
+        return false;
+    }
+    std::copy(body.begin(), body.end(), signedMessage.begin() + 64);
+    return tr_ed25519_verify(signedMessage.data(), signedMessage.size(), scratch.data(), key) == 1;
+}
+
+bool isTrustedDownloadUrl(const std::string& url) {
+    static constexpr std::string_view kPrefix = TR_UPDATE_DOWNLOAD_PREFIX;
+    if (url.size() <= kPrefix.size() || !url.starts_with(kPrefix) || url.find("..") != std::string::npos) return false;
+    return url.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._+-/",
+                                 kPrefix.size()) == std::string::npos;
+}
+
 CheckResult checkForUpdates(const std::string& resolvedLang, bool manual,
                             const std::string& skippedVersion,
                             const std::wstring& manifestUrlOverride) {
@@ -160,6 +200,11 @@ CheckResult checkForUpdates(const std::string& resolvedLang, bool manual,
     const std::wstring url = manifestUrlOverride.empty() ? std::wstring(kManifestUrl) : manifestUrlOverride;
     if (!httpGetToString(url, body, err)) {
         res.error = err;
+        return res;
+    }
+
+    if (!verifyManifestSignature(body)) {
+        res.error = "The update list is not signed by this project";
         return res;
     }
 
@@ -226,7 +271,7 @@ CheckResult checkForUpdates(const std::string& resolvedLang, bool manual,
     plat["urls"].forEachArray([&](JsonVal u) {
         if (u.isString()) {
             auto s = u.str();
-            if (!s.empty()) urls.push_back(std::move(s));
+            if (isTrustedDownloadUrl(s)) urls.push_back(std::move(s));
         }
     });
     std::string sha = plat.str("sha256");

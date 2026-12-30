@@ -6,7 +6,6 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS ON)
 
 include(CheckCCompilerFlag)
-include(CheckLinkerFlag)
 
 set(TR_RELEASE_OPT_FLAG "-Os")
 if((CMAKE_C_COMPILER_ID STREQUAL "GNU" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 12.0)
@@ -16,7 +15,11 @@ if((CMAKE_C_COMPILER_ID STREQUAL "GNU" AND CMAKE_C_COMPILER_VERSION VERSION_GREA
     set(TR_RELEASE_OPT_FLAG "-Oz")
   endif()
 endif()
-check_linker_flag(C "-Wl,-z,pack-relative-relocs" TR_HAVE_LD_PACK_REL)
+# Ubuntu 22.04 links this for x86-64 but its glibc cannot start the result, so run it too.
+include(CheckCSourceRuns)
+set(CMAKE_REQUIRED_LINK_OPTIONS -pie -Wl,-z,pack-relative-relocs)
+check_c_source_runs("int x; int *p = &x; int main(void) { return *p; }" TR_HAVE_LD_PACK_REL)
+unset(CMAKE_REQUIRED_LINK_OPTIONS)
 
 # Reuse shared pure-C11 TailRTC with system OpenSSL 3
 set(TAILRTC_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -34,7 +37,8 @@ find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
 pkg_check_modules(PIPEWIRE QUIET IMPORTED_TARGET libpipewire-0.3)
 pkg_check_modules(SYSTEMD QUIET IMPORTED_TARGET libsystemd)
 pkg_check_modules(LIBEI QUIET IMPORTED_TARGET libei-1.0>=1.1)
-pkg_check_modules(X11 REQUIRED IMPORTED_TARGET x11 xext xfixes xrandr xtst xscrnsaver)
+pkg_check_modules(X11 REQUIRED IMPORTED_TARGET x11 xext xfixes xrandr xtst)
+pkg_check_modules(XSS QUIET IMPORTED_TARGET xscrnsaver) # tests only, the host opens it at run time
 pkg_check_modules(XDAMAGE QUIET IMPORTED_TARGET xdamage)
 
 set(TR_WL_GENERATED_HDRS "")
@@ -147,6 +151,7 @@ set(TR_LINUX_SOURCES
   src/host/focus/tr_host_focus.c
   src/host/tr_host_media.c
   src/host/media/tr_host_startup.c
+  src/host/media/tr_host_consent.c
   src/host/tr_host_offer.c
   src/host/tr_host_sessions.c
   src/host/tr_host_transfer.c
@@ -236,6 +241,10 @@ target_include_directories(tailremote PRIVATE
 if(NOT DEFINED TAILREMOTE_VERSION)
   set(TAILREMOTE_VERSION "2.0.0")
 endif()
+option(TAILREMOTE_DEB_COMPAT "Follow the Ubuntu 22.04 / Debian 12 update channel" OFF)
+if(TAILREMOTE_DEB_COMPAT)
+  add_compile_definitions(TR_DEB_COMPAT=1)
+endif()
 target_compile_definitions(tailremote PRIVATE
   TAILREMOTE_VERSION="${TAILREMOTE_VERSION}"
   TAILREMOTE_HAS_VAAPI=1
@@ -282,6 +291,7 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+  find_package(OpenSSL 3 REQUIRED)
   add_executable(test_media_clock ../tests/media/media_clock_contract.c)
   target_include_directories(test_media_clock PRIVATE "${TR_SHARED_DIR}")
   target_compile_options(test_media_clock PRIVATE -Wall -Wextra -Werror)
@@ -343,7 +353,7 @@ if(BUILD_TESTING)
     -Wall -Wextra -Werror
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
-  target_link_libraries(test_update_check PRIVATE pthread m)
+  target_link_libraries(test_update_check PRIVATE OpenSSL::Crypto pthread m)
   add_test(NAME test_update_check COMMAND test_update_check $<TARGET_FILE:tailremote>)
 
   add_executable(test_wol
@@ -382,6 +392,20 @@ if(BUILD_TESTING)
   )
   add_test(NAME test_local_auth COMMAND test_local_auth)
 
+  add_executable(test_portal_consent
+    tests/contracts/test_portal_consent.c
+    src/host/media/tr_host_consent.c
+  )
+  target_include_directories(test_portal_consent PRIVATE
+    "${TR_SHARED_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../tailrtc/include"
+  )
+  target_compile_definitions(test_portal_consent PRIVATE _GNU_SOURCE)
+  target_compile_options(test_portal_consent PRIVATE -Wall -Wextra -Werror)
+  add_test(NAME test_portal_consent COMMAND test_portal_consent)
+
   add_executable(test_direct_token_persistence
     tests/contracts/test_direct_token_persistence.c
     src/host/tr_host.c
@@ -389,6 +413,7 @@ if(BUILD_TESTING)
     src/tr_json.c
   )
   target_include_directories(test_direct_token_persistence PRIVATE
+    "${TR_SHARED_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${CMAKE_CURRENT_SOURCE_DIR}/../tailrtc/include"
@@ -418,7 +443,7 @@ if(BUILD_TESTING)
     -Wall -Wextra -Werror
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
-  target_link_libraries(test_cli_subcommands PRIVATE pthread)
+  target_link_libraries(test_cli_subcommands PRIVATE OpenSSL::Crypto pthread)
   add_test(NAME test_cli_subcommands COMMAND test_cli_subcommands $<TARGET_FILE:tailremote>)
 
   add_executable(test_vaapi_hevc_geom
@@ -800,7 +825,7 @@ if(BUILD_TESTING)
   target_include_directories(test_input_x11 PRIVATE include src)
   target_compile_definitions(test_input_x11 PRIVATE _GNU_SOURCE TAILREMOTE_HAS_X11=1)
   target_compile_options(test_input_x11 PRIVATE -Wall -Wextra -Werror -UNDEBUG)
-  target_link_libraries(test_input_x11 PRIVATE PkgConfig::X11 PkgConfig::WAYLAND_CLIENT pthread m)
+  target_link_libraries(test_input_x11 PRIVATE PkgConfig::X11 PkgConfig::WAYLAND_CLIENT pthread dl m)
   if(XVFB_RUN AND XCLIP)
     add_test(NAME test_input_x11 COMMAND ${XVFB_RUN} -a -s "-screen 0 640x480x24"
       ${CMAKE_COMMAND} -E env TAILREMOTE_TEST_X11=1 TAILREMOTE_BACKEND=x11
@@ -887,7 +912,7 @@ if(BUILD_TESTING)
   target_compile_definitions(test_idle_inhibit_x11 PRIVATE _GNU_SOURCE TAILREMOTE_HAS_X11=1)
   target_compile_options(test_idle_inhibit_x11 PRIVATE -Wall -Wextra -Werror -UNDEBUG
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>)
-  target_link_libraries(test_idle_inhibit_x11 PRIVATE PkgConfig::X11 PkgConfig::WAYLAND_CLIENT pthread dl m)
+  target_link_libraries(test_idle_inhibit_x11 PRIVATE PkgConfig::X11 PkgConfig::XSS PkgConfig::WAYLAND_CLIENT pthread dl m)
   if(PIPEWIRE_FOUND)
     target_compile_definitions(test_idle_inhibit_x11 PRIVATE TAILREMOTE_HAS_PIPEWIRE=1)
     target_link_libraries(test_idle_inhibit_x11 PRIVATE PkgConfig::PIPEWIRE)

@@ -17,6 +17,11 @@ const AUTO_RECONNECT_DELAYS = [250, 500, 1000, 2000, 3500, 5000];
 const AUTO_RECONNECT_STEADY_DELAY_MS = 5000;
 const AUTO_RECONNECT_MAX_MS = 120000;
 const CALM_RECONNECT_MS = 5000;
+// On a slow link one whole picture takes seconds, and a new session would start it again.
+const PICTURE_MAX_MS = 20000;
+/** Parts of a picture came since `before`. Whole ones that are not decoded are not the link's fault. */
+const isArriving = (before, after) => Boolean(before && after) &&
+  after.packetsReceived > before.packetsReceived && after.framesReceived === before.framesReceived;
 const HIDDEN_RELEASE_MS = 600000;
 const ALLOWED_CURSOR_SHAPES = new Set([
   'default', 'none', 'text', 'pointer', 'ew-resize', 'ns-resize', 'nwse-resize',
@@ -114,14 +119,19 @@ export function initSession({
   // A working picture that drops stays on screen while it is repaired; only an outage longer than
   // CALM_RECONNECT_MS is announced. A first connection and a refusal are always shown at once.
   function heal() {
-    if (healing || !$('connection').hidden || !video.srcObject || !video.videoWidth) return;
+    if (healing || !$('connection').hidden || !keepPicture()) return;
     healing = true;
+    startCalm();
+    onHealing?.();
+  }
+  /** The last picture stands in until the next one comes; false when there never was one. */
+  function keepPicture() {
+    if (!video.srcObject || !video.videoWidth) return Boolean(video.poster);
     const frame = Object.assign(document.createElement('canvas'), { width: video.videoWidth, height: video.videoHeight });
     frame.getContext('2d').drawImage(video, 0, 0);
     // Synchronous: the picture turns black the moment its peer closes.
     video.poster = frame.toDataURL('image/jpeg', 0.9);
-    startCalm();
-    onHealing?.();
+    return true;
   }
   function startCalm() {
     clearTimeout(connectOverlayTimer);
@@ -132,9 +142,9 @@ export function initSession({
   }
   function healed() {
     clearTimeout(connectOverlayTimer);
+    video.removeAttribute('poster');
     if (!healing) return;
     healing = false;
-    video.removeAttribute('poster');
     onHealing?.();
   }
 
@@ -407,7 +417,8 @@ export function initSession({
           }
           ensureVideoPlaying();
           const retryWaitMs = 2500 + startupRecoveryAttempts * 2000;
-          session.firstFrameTimer = setTimeout(async () => {
+          const giveUpAt = performance.now() + PICTURE_MAX_MS * (startupRecoveryAttempts + 1);
+          const look = (last, waited = false) => { session.firstFrameTimer = setTimeout(async () => {
             session.firstFrameTimer = null;
             if (current !== session || firstFrameReady || document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
             if (isStreamReady()) {
@@ -417,6 +428,9 @@ export function initSession({
             }
             const diagAfter = await readSessionVideoDiag(pc);
             if (current !== session || firstFrameReady || document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
+            if (isArriving(last, diagAfter) && performance.now() < giveUpAt) return look(diagAfter, true);
+            // It has only just come in whole: leave time to decode it.
+            if (waited && diagAfter?.framesReceived > last.framesReceived) return look(diagAfter);
             const hostCodecs = Array.isArray(getHost()?.codecs) ? getHost().codecs : [];
             const hostSupportsH264 = hostCodecs.length === 0 || hostCodecs.includes('H264');
             if (hevcTracker.record({
@@ -469,7 +483,8 @@ export function initSession({
             } else {
               ensureVideoPlaying();
             }
-          }, retryWaitMs);
+          }, retryWaitMs); };
+          look(diagBefore);
         }, 1500);
       };
       session.armFirstFrameWatchdog = scheduleFirstFrameWatchdog;
@@ -742,21 +757,34 @@ export function initSession({
     probing = session;
     session.sendRaw('request-keyframe');
     clearTimeout(foregroundWatchdog);
+    const isOver = () => {
+      if (current === session && document.visibilityState === 'visible') return false;
+      if (probing === session) probing = null;
+      return true;
+    };
     readSessionVideoDiag(session.pc).then((before) => {
       if (before?.framesDecoded == null || current !== session) {
         if (probing === session) probing = null;
         return;
       }
-      foregroundWatchdog = setTimeout(async () => {
-        probing = null;
-        if (current !== session || document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
-        const after = await readSessionVideoDiag(session.pc);
-        if (current !== session || document.visibilityState !== 'visible') return;
-        if (after?.framesDecoded != null && after.framesDecoded <= before.framesDecoded) {
+      const giveUpAt = performance.now() + PICTURE_MAX_MS;
+      const look = (last, looksLeft) => {
+        foregroundWatchdog = setTimeout(async () => {
+          if (isOver()) return;
+          const after = await readSessionVideoDiag(session.pc);
+          if (isOver()) return;
+          const stuck = after?.framesDecoded != null && after.framesDecoded <= before.framesDecoded;
+          const arriving = isArriving(last, after);
+          if (stuck && (arriving ? performance.now() < giveUpAt : looksLeft && after.packetsReceived > last.packetsReceived)) {
+            return look(after, looksLeft - !arriving);
+          }
+          probing = null;
+          if (!stuck || ov()?.hostUpdating || suppressAutoReconnect) return;
           clearAutoReconnect(true);
           connect();
-        }
-      }, 1200);
+        }, 1200);
+      };
+      look(before, 3);
     });
   }
 
@@ -784,6 +812,7 @@ export function initSession({
       if (event?.type === 'visibilitychange') {
         if (touchViewer) {
           const activeStream = video.srcObject;
+          keepPicture();
           video.srcObject = null;
           requestAnimationFrame(() => {
             if (current !== session || document.visibilityState !== 'visible') return;
