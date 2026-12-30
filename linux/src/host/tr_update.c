@@ -279,13 +279,6 @@ static bool is_supported_platform(const char *platform_key) {
     return false;
 }
 
-/* The compat .deb is built on Ubuntu 22.04 without libei; its users must keep getting that build. */
-#ifdef TR_DEB_COMPAT
-#define TR_DEB_SUFFIX "-compat"
-#else
-#define TR_DEB_SUFFIX ""
-#endif
-
 static bool root_has(const char *root_dir, const char *path) {
     char full[512];
     int n = snprintf(full, sizeof(full), "%s%s", root_dir ? root_dir : "", path);

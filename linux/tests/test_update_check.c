@@ -359,8 +359,8 @@ static void *manifest_server_thread(void *arg) {
         "\"linux-rpm-x86_64\":{\"version\":\"9.9.9\",\"urls\":[\"https://github.com/DAWUNJUNG/tailremote/releases/download/v9.9.9/a.rpm\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},"
         "\"linux-rpm-aarch64\":{\"version\":\"9.9.9\",\"urls\":[\"https://github.com/DAWUNJUNG/tailremote/releases/download/v9.9.9/a.rpm\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},"
         "\"linux-arch-x86_64\":{\"version\":\"9.9.9\",\"urls\":[\"https://github.com/DAWUNJUNG/tailremote/releases/download/v9.9.9/tailremote-9.9.9-1-x86_64.pkg.tar.zst\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},"
-        "\"linux-deb-amd64\":{\"version\":\"9.9.9\",\"urls\":[\"https://github.com/DAWUNJUNG/tailremote/releases/download/v9.9.9/tailremote_9.9.9_amd64.deb\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},"
-        "\"linux-deb-arm64\":{\"version\":\"9.9.9\",\"urls\":[\"https://github.com/DAWUNJUNG/tailremote/releases/download/v9.9.9/tailremote_9.9.9_arm64.deb\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}}}";
+        "\"linux-deb-amd64" TR_DEB_SUFFIX "\":{\"version\":\"9.9.9\",\"urls\":[\"https://github.com/DAWUNJUNG/tailremote/releases/download/v9.9.9/tailremote_9.9.9_amd64.deb\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},"
+        "\"linux-deb-arm64" TR_DEB_SUFFIX "\":{\"version\":\"9.9.9\",\"urls\":[\"https://github.com/DAWUNJUNG/tailremote/releases/download/v9.9.9/tailremote_9.9.9_arm64.deb\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}}}";
     while (!atomic_load(&ctx->stop)) {
         struct pollfd pfd = { .fd = ctx->srv_fd, .events = POLLIN, .revents = 0 };
         if (poll(&pfd, 1, 50) <= 0) continue;

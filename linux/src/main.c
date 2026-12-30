@@ -309,8 +309,7 @@ static void print_local_diagnostics(void) {
     const char *portal_state = tr_diag_probe_portal();
     printf("Subsystems: pipewire=%s, portal=%s, %s=%s\n",
            pw_state, portal_state, x11 ? "xclip" : "wl-clipboard", has_clip ? "ok" : "missing");
-    printf("Logs:       journalctl --user -u %s -n 50 --no-pager\n",
-           x11 ? "tailremote-x11.service" : "tailremote-host.service");
+    puts("Logs:       journalctl --user -u 'tailremote-h*' -n 50 --no-pager"); /* host or headless */
 }
 
 static void append_meta(char *buf, size_t cap, size_t *len, const char *part) {

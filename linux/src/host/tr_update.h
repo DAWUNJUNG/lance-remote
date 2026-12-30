@@ -7,6 +7,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* The compat .deb is built on Ubuntu 22.04 without libei; its users must keep getting that build. */
+#ifdef TR_DEB_COMPAT
+#define TR_DEB_SUFFIX "-compat"
+#else
+#define TR_DEB_SUFFIX ""
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif

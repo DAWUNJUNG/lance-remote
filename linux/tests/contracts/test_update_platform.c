@@ -60,15 +60,10 @@ static void test_platform_key_roots(void) {
     snprintf(dpkg_status, sizeof(dpkg_status), "%s/var/lib/dpkg/status", root);
     write_file_mode(dpkg_status, "Package: base-files\n", 0644);
     const char *deb_key = tr_update_platform_key_at(root);
-#ifdef TR_DEB_COMPAT
-#define DEB_CHANNEL "-compat"
-#else
-#define DEB_CHANNEL ""
-#endif
 #if defined(__aarch64__) || defined(__arm64__)
-    PCHECK(deb_key && strcmp(deb_key, "linux-deb-arm64" DEB_CHANNEL) == 0);
+    PCHECK(deb_key && strcmp(deb_key, "linux-deb-arm64" TR_DEB_SUFFIX) == 0);
 #elif defined(__x86_64__) || defined(__amd64__)
-    PCHECK(deb_key && strcmp(deb_key, "linux-deb-amd64" DEB_CHANNEL) == 0);
+    PCHECK(deb_key && strcmp(deb_key, "linux-deb-amd64" TR_DEB_SUFFIX) == 0);
 #else
     PCHECK(deb_key == NULL);
 #endif
