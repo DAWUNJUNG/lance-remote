@@ -141,10 +141,21 @@ export function installPanels({
 
   function closePanel() {
     if (!panel.open) return;
-    disposeModes();
     closedRect = panel.getBoundingClientRect();
     movedAt = performance.now();
     panel.close();
+    delete panel.dataset.kind;
+    disposeModes();
+    syncDataSaverUi = null;
+    syncOpenDisplayPanel = null;
+    disposeStream?.();
+    disposeStream = null;
+    activeTrigger?.setAttribute('aria-expanded', 'false');
+    activeTrigger = null;
+    // close() gives the focus back to the button that opened the panel, and its event comes a moment
+    // later. A key typed until then would press that button instead of reaching the remote.
+    restoreStageFocus?.(toolbar);
+    scheduleHide();
   }
 
   function openPanel(title, trigger, kind = '') {
@@ -201,23 +212,6 @@ export function installPanels({
     swallow(event);
   }, true);
 
-  panel.addEventListener('close', () => {
-    if (panel.open) return;
-    delete panel.dataset.kind;
-    disposeModes();
-    syncDataSaverUi = null;
-    syncOpenDisplayPanel = null;
-    disposeStream?.();
-    disposeStream = null;
-    const trigger = activeTrigger;
-    if (activeTrigger) {
-      activeTrigger.setAttribute('aria-expanded', 'false');
-      activeTrigger = null;
-    }
-    restoreStageFocus?.(panel);
-    if (trigger) restoreStageFocus?.(trigger);
-    scheduleHide();
-  });
   document.addEventListener('pointerdown', (e) => {
     if (!panel.open) return;
     if (panel.contains(e.target) || toolbar.contains(e.target)) return;
