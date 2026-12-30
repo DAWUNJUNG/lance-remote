@@ -588,7 +588,7 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
 }
 
 tr_hit_kind_t tr_panel_tailscale_action(const tr_panel_state_t *st) {
-    if (strcmp(st->network_error, "tailscale CLI not found") == 0) return TR_HIT_GET_TAILSCALE;
+    if (strcmp(st->network_error, TR_TS_NOT_INSTALLED) == 0) return TR_HIT_GET_TAILSCALE;
     if (st->url[0] && !st->network_error[0]) return TR_HIT_COPY_BTN;
     return TR_HIT_AI_FIX;
 }

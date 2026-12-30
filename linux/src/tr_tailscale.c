@@ -141,11 +141,6 @@ static bool resolve_trusted_tailscale_bin(char *out, size_t cap) {
     return false;
 }
 
-bool tr_tailscale_is_installed(void) {
-    char ts_bin[PATH_MAX];
-    return resolve_trusted_tailscale_bin(ts_bin, sizeof(ts_bin));
-}
-
 #ifdef TR_TAILSCALE_TEST_HOOKS
 #define TR_TS_TESTABLE
 #else
@@ -199,7 +194,7 @@ TR_TS_TESTABLE int tr_tailscale_query_with_bin(const char *ts_bin, tr_ts_status_
     tr_ts_status_free(out);
     if (https_port == 0) https_port = TR_TS_DEFAULT_HTTPS_PORT;
     if (!ts_bin || !ts_bin[0]) {
-        snprintf(out->error, sizeof(out->error), "tailscale CLI not found");
+        snprintf(out->error, sizeof(out->error), TR_TS_NOT_INSTALLED);
         return -1;
     }
 
@@ -370,7 +365,7 @@ TR_TS_TESTABLE int tr_tailscale_serve_start_with_bin(const char *ts_bin, uint16_
     if (https_port == 0) https_port = TR_TS_DEFAULT_HTTPS_PORT;
     if (!ts_bin || !ts_bin[0]) {
         if (err_out && err_cap > 0) {
-            snprintf(err_out, err_cap, "tailscale CLI not found");
+            snprintf(err_out, err_cap, TR_TS_NOT_INSTALLED);
         }
         return -1;
     }

@@ -47,6 +47,7 @@ Check ($page.StatusCode -eq 403) "a local request without the key is refused: $(
 Check ("$($page.Headers['X-Frame-Options'])" -eq 'SAMEORIGIN') 'pages may be framed by the same origin only'
 $version = (Get-Item (Join-Path $dir 'TailRemote.exe')).VersionInfo.ProductVersion
 Check ($version -eq $env:VERSION) "installed version: $version"
+Check (-not (Get-NetTCPConnection -State Listen -LocalPort 7444 -ErrorAction SilentlyContinue)) 'the Direct port stays closed'
 & (Join-Path $dir 'tailremote.com') status
 Check ($LASTEXITCODE -eq 0) 'the host answers its own command line'
 Restart-Service TailRemote

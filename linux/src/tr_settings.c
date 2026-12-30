@@ -384,13 +384,6 @@ void tr_settings_load_direct(tr_direct_settings_t *out) {
     tr_json_free(root);
 }
 
-bool tr_settings_resolve_direct_enabled(const tr_direct_settings_t *cfg, bool tailscale_installed) {
-    if (cfg && cfg->has_enabled) {
-        return cfg->enabled;
-    }
-    return !tailscale_installed;
-}
-
 bool tr_settings_save_direct(const tr_direct_settings_t *cfg) {
     if (!cfg) return false;
     char path[PATH_MAX];
