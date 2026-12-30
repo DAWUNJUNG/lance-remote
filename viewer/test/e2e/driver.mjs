@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, nativeTheme, net, shell } from 'electron';
+import { app, BrowserWindow, clipboard, nativeTheme, net, powerMonitor, shell } from 'electron';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -377,6 +377,17 @@ async function test() {
       await until('does not start at login', () => /^Hidden=true$/m.test(readFileSync(entry, 'utf8')));
     }
     await ui(`app.do('go', '${S().tabs[0].id}')`);
+  });
+
+  await step('waking from sleep checks every screen and keeps the live ones', async () => {
+    const offers = () => seen.filter((r) => r.path === '/api/offer').length;
+    const before = offers();
+    const js = (x, code) => x.wc.mainFrame.executeJavaScript(code);
+    for (const x of tilesNow()) await js(x, `{ const t = window.trViewer, real = t.nudge; window.trViewer = { ...t, nudge: (r) => { window.woke = r; real(r); } }; } 0`);
+    powerMonitor.emit('resume');
+    for (const x of tilesNow()) await until('asked', async () => (await js(x, 'window.woke')) === 'resume');
+    await new Promise((r) => setTimeout(r, 2500));
+    assert.equal(offers(), before, 'a live connection is not replaced');
   });
 
   await step('without Tailscale the list says what to do', async () => {

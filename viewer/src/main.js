@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, net, screen, session, shell } from 'electron';
+import { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, net, powerMonitor, screen, session, shell } from 'electron';
 import { spawn, execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -802,6 +802,8 @@ function start() {
   nativeTheme.on('updated', render);
   refresh();
   checkHostHere();
+  // After sleep the connections may be dead without the pages knowing it yet.
+  powerMonitor.on('resume', () => { refresh(); for (const x of tiles.values()) x.call('nudge', 'resume'); });
   setInterval(() => { if (win.isVisible() && (page === 'home' || net_.state !== 'ok')) refresh(); }, 15000).unref();
   if (app.isPackaged) { setTimeout(checkUpdate, 20000); setInterval(checkUpdate, 12 * 3600e3).unref(); }
 }
