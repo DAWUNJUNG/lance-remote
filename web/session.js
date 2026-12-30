@@ -134,6 +134,8 @@ export function initSession({
     frame.getContext('2d').drawImage(video, 0, 0);
     // Synchronous: the picture turns black the moment its peer closes.
     video.poster = frame.toDataURL('image/jpeg', 0.9);
+    // The poster goes when playing starts, a moment before the first picture is painted.
+    video.style.background = `center / contain no-repeat url(${video.poster})`;
     return true;
   }
   function startCalm() {
@@ -153,10 +155,18 @@ export function initSession({
       getTransfer?.()?.showToast(oldNote, { actionLabel: t('conn.reconnect'), onAction: () => $('reconnect').click() });
     } else if ($('transferToastText').textContent === oldNote) getTransfer?.()?.hideToast();
   }
+  function dropBackground() {
+    const { background } = video.style;
+    if (!background) return;
+    const drop = () => { if (video.style.background === background && !video.poster) video.style.background = ''; };
+    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(() => requestAnimationFrame(() => requestAnimationFrame(drop)));
+    else setTimeout(drop, 500);
+  }
   function healed() {
     markOld(false);
     clearTimeout(connectOverlayTimer);
     video.removeAttribute('poster');
+    dropBackground();
     if (!healing) return;
     healing = false;
     onHealing?.();

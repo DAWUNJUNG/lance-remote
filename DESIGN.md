@@ -41,6 +41,7 @@ interface TrNative {
   settings: { keymap: 'smart' | 'swap' | 'raw'; capsHangul: boolean; lang?: string;
               shortcuts?: { label: string; codes: string[] }[] };  // for the touch key row, host key codes, not remapped
   ownsKeyRow?: boolean;                       // shell draws the touch key row, page hides its own
+  touch?: boolean;                            // decides whether the page is in touch mode; absent: the page asks the browser
   modifiers?(codes: string[]): void;          // all held modifiers after each change; not called on page load
   settingsChanged?(s: { keymap: string; capsHangul: boolean }): void;  // user changed it in the page: shell saves it
   clipboardRead(): Promise<string>;           // text

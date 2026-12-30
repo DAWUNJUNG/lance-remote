@@ -1,5 +1,6 @@
-import { app, BrowserWindow, clipboard, nativeTheme, net, powerMonitor, shell } from 'electron';
+import { app, BrowserWindow, clipboard, nativeTheme, net, powerMonitor, screen, shell } from 'electron';
 import assert from 'node:assert/strict';
+import os from 'node:os';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -75,7 +76,7 @@ const main = await import('../../src/main.js');
 main.hooks.reveal = (w) => { w.setOpacity(0); w.setIgnoreMouseEvents(true); w.showInactive(); front(w); };
 const S = () => main.inspect();
 const ui = (js) => S().win.webContents.executeJavaScript(js);
-const click = (sel, n = 0) => ui(`(() => { const e = document.querySelectorAll(${JSON.stringify(sel)})[${n}]; if (!e) throw new Error('nothing at ' + ${JSON.stringify(sel)}); e.click(); return 1; })()`);
+const click = (sel, n = 0) => until(`something to click at ${sel}`, () => ui(`(() => { const e = document.querySelectorAll(${JSON.stringify(sel)})[${n}]; e?.click(); return Boolean(e); })()`));
 const has = (sel) => ui(`Boolean(document.querySelector(${JSON.stringify(sel)}))`);
 const act = (cmd) => `[data-do^='${JSON.stringify(cmd).slice(0, -1).replace(/'/g, '&#39;')}']`;
 const tilesNow = () => [...S().tiles.values()];
@@ -89,8 +90,21 @@ const forget = () => inPeer('() => { log.length = 0 }');
 const wire = (list) => list.map(([host, , dir, code]) => `${host}${dir === 'down' ? '+' : '-'}${code}`);
 const balanced = (list) => { const held = new Set(); for (const [h, d, dir, c] of list) { const k = h + d + c; if (dir === 'down') held.add(k); else held.delete(k); } return held.size === 0; };
 
-/** One picture of a whole window: each view is captured and put back at its place. */
-async function shot(name, w = S().win) {
+/** One picture of a whole window: each view is captured and put back at its place.
+ *  The system refuses one now and then, so there is a second try; in CI a missing picture is a failure. */
+const missing = [];
+const events = [];
+app.on('child-process-gone', (_e, d) => events.push(`${Date.now()} ${d.type} ${d.reason}`));
+app.on('browser-window-created', (_e, w) => w.on('resize', () => events.push(`${Date.now()} resize ${w.getContentSize()}`)));
+async function shot(name, w) {
+  for (const last of [false, true]) {
+    const from = Date.now();
+    try { return await picture(name, w); } catch (e) { console.log(`# picture ${name} refused: ${e.message}; asked ${from}, now ${Date.now()}, before that: ${events.slice(-4).join(' | ')}`); }
+    if (last) missing.push(name);
+    else await wait(1000);
+  }
+}
+async function picture(name, w = S().win) {
   await wait(350);
   const [width, height] = w.getContentSize();
   const views = w.contentView.children.filter((v) => v.webContents && v.getVisible() && v.webContents !== w.webContents);
@@ -154,7 +168,19 @@ async function test() {
     assert.ok(before.every((id) => S().tiles.has(id)));
     const offers = seen.filter((r) => r.path === '/api/offer').map((r) => r.screen);
     assert.deepEqual(offers.toSorted(), ['m1', 'w1', 'w2', 'x1'], JSON.stringify(seen.filter((r) => r.method !== 'GET')));
+    assert.match(S().toast, /옮겼어요: .*사무실 맥/, 'and the person is told');
     await shot('3-four-screens');
+    // Asked for again, they are shown where they are.
+    const tab = S().tabs[0].id;
+    await click(act(['go', 'home']));
+    await click(act(['openMonitors', 'counter.fake.test']));
+    await until('back at the same tab', () => S().page === tab && S().tabs.length === 1);
+    assert.match(S().toast, /이미 열려 있는/);
+    await click(act(['go', 'home']));
+    await click(act(['beside', 'office.fake.test', 'm1']));
+    await until('that screen is in use', () => S().page === tab && S().tiles.get(S().tabs[0].active).info.display === 'm1');
+    assert.equal(tilesNow().length, 4);
+    await connected(4);
   });
   const byDisplay = (id) => tilesNow().filter((x) => x.info.display === id).at(-1);
   const focus = (x) => x.wc.emit('focus');
@@ -220,9 +246,10 @@ async function test() {
     });
 
     await step('losing the focus releases every key at once and ends capture', async () => {
+      await until('nothing on its way', async () => { const n = (await received()).length; await wait(100); return n === (await received()).length; });
       await forget();
       press('ShiftLeft', 'KeyX');
-      await until('held', async () => (await received()).length === 2);
+      await until('held', async () => { const l = await received(); if (l.length !== 2) throw new Error(`${wire(l).join(' ')} armed ${S().capture.armed}`); return true; });
       S().win.emit('blur');
       await until('released', async () => balanced(await received()) && (await received()).length === 4);
       assert.equal(S().capture.armed, false);
@@ -253,6 +280,27 @@ async function test() {
       const mods = ['control', 'alt', 'shift'];
       S().target.wc.sendInputEvent({ type: 'keyDown', keyCode: 'F12', modifiers: mods });
       await until('on', () => S().settings.capture && S().capture.armed);
+    });
+
+    if (process.platform === 'darwin') await step('the permission banner stays away once dismissed; the keyboard button explains', async () => {
+      const banner = () => ui('!document.querySelector("#notice").hidden');
+      helper('trusted 0');
+      await until('banner', banner);
+      await click('#notice [data-hide]');
+      await until('gone', async () => !(await banner()));
+      const tab = S().page;
+      helper('trusted 1');
+      await wait(150);
+      helper('trusted 0');
+      await wait(300);
+      assert.equal(await banner(), false, 'also after it was allowed and lost again');
+      assert.equal(JSON.parse(readFileSync(path.join(work, 'data/settings.json'))).hideAccess, true, 'and at the next start');
+      await click('.keys');
+      await until('explained', async () => S().page === 'settings' && (await has(act(['permission']))));
+      assert.equal(S().settings.capture, true, 'nothing is switched off by asking');
+      helper('trusted 1');
+      await ui(`app.do('go', '${tab}')`);
+      await until('captured again', () => kb.said.at(-1) === 'arm');
     });
 
     await step('a crashed key helper frees the keyboard and comes back', async () => {
@@ -311,6 +359,10 @@ async function test() {
     await click(act(['go', 'settings']));
     await until('settings', async () => (await ui('document.querySelector("#page").innerText')).includes('단축키 맞추기'));
     await shot('5-settings-dark');
+    await click('#page details summary');
+    assert.match(await ui('document.querySelector("#page details").innerText'), /AGPL|Affero[^]*Electron contributors[^]*mingw-w64/);
+    await click(act(['chromium']));
+    await until('the Chromium licences', () => opened.at(-1)?.endsWith('LICENSES.chromium.html') && existsSync(opened.pop()));
     await ui(`app.do('go', '${S().tabs[0].id}')`);
     await playing(4);
     await shot('6-four-dark');
@@ -354,9 +406,9 @@ async function test() {
         const self = path.join(work, 'own.AppImage');
         writeFileSync(self, 'old version');
         process.env.APPIMAGE = self;
-        const { relaunch, quit } = app;
+        const { quit } = app;
         const asked = [];
-        app.relaunch = (o) => asked.push(o.execPath);
+        main.hooks.startAgain = (file) => asked.push(file);
         app.quit = () => asked.push('quit');
         S().update.phase = 'idle';
         await ui(`app.do('checkUpdate')`);
@@ -366,7 +418,7 @@ async function test() {
         await until('replaced', () => asked.length === 2);
         assert.deepEqual([asked, readFileSync(self, 'utf8')], [[self, 'quit'], 'new version']);
         delete process.env.APPIMAGE;
-        Object.assign(app, { relaunch, quit });
+        app.quit = quit;
       } else await until('ready to restart', () => S().update.phase === 'ready');
     } finally { net.fetch = real; }
     if (process.platform === 'linux') {
@@ -384,10 +436,72 @@ async function test() {
     const before = offers();
     const js = (x, code) => x.wc.mainFrame.executeJavaScript(code);
     for (const x of tilesNow()) await js(x, `{ const t = window.trViewer, real = t.nudge; window.trViewer = { ...t, nudge: (r) => { window.woke = r; real(r); } }; } 0`);
-    powerMonitor.emit('resume');
-    for (const x of tilesNow()) await until('asked', async () => (await js(x, 'window.woke')) === 'resume');
-    await new Promise((r) => setTimeout(r, 2500));
+    const asked = async (why, emit) => {
+      for (const x of tilesNow()) await js(x, 'window.woke = ""; 0');
+      emit();
+      for (const x of tilesNow()) await until(`asked: ${why}`, async () => (await js(x, 'window.woke')) === why);
+    };
+    await asked('resume', () => powerMonitor.emit('resume'));
+    await asked('resume', () => powerMonitor.emit('unlock-screen'));
+    const real = os.networkInterfaces;
+    await asked('network', () => { os.networkInterfaces = () => ({ en9: [{ address: '192.0.2.7', internal: false }] }); });
+    os.networkInterfaces = real;
+    await wait(2500);
     assert.equal(offers(), before, 'a live connection is not replaced');
+  });
+
+  await step('a short drop keeps the last picture and heals', async () => {
+    const x = byDisplay('w1');
+    const js = (code) => x.wc.mainFrame.executeJavaScript(code);
+    const offers = () => seen.filter((r) => r.path === '/api/offer').length;
+    const before = offers();
+    await js(`window.cards = 0; new MutationObserver(() => { if (document.querySelector('#connection').checkVisibility()) window.cards++; }).observe(document.body, { subtree: true, attributes: true, childList: true }); 0`);
+    await inPeer('() => { for (const id of [...peers.keys()]) hang(id); }');
+    await until('connected again', () => offers() > before && tilesNow().every((y) => y.phase === 'connected'));
+    assert.equal(await js('window.cards'), 0, 'no error card in between');
+    assert.ok(await js('document.querySelector("video").videoWidth > 0'));
+
+    // Out of sight a dropped screen waits; it comes back when the window is seen again.
+    S().win.hide();
+    await until('out of sight', async () => (await js('document.visibilityState')) === 'hidden');
+    const then = offers();
+    await inPeer('() => { for (const id of [...peers.keys()]) hang(id); }');
+    await until('dropped', () => tilesNow().every((y) => y.phase === 'connecting'));
+    await wait(3000);
+    assert.equal(offers(), then, 'no reconnecting while nobody looks');
+    S().win.showInactive();
+    await until('back', () => tilesNow().every((y) => y.phase === 'connected') && offers() === then + 4);
+    assert.equal(await js('window.cards'), 0, 'and no error card');
+  });
+
+  await step('only the screen in use shows the toolbar, and may change the key settings', async () => {
+    const [a, b] = [byDisplay('w1'), byDisplay('m1')];
+    const bar = (x) => x.wc.mainFrame.executeJavaScript(`['#toolbar', '#revealBar'].some((q) => getComputedStyle(document.querySelector(q)).display !== 'none')`);
+    for (const on of [a, b, a]) {
+      focus(on);
+      await until('toolbar here', () => bar(on));
+      for (const y of tilesNow()) if (y !== on) await until('no toolbar there', async () => !(await bar(y)));
+    }
+    // The click that chooses a screen also reaches the remote computer.
+    front(S().win);
+    await forget();
+    const { width, height } = b.view.getBounds();
+    const at = { x: width >> 1, y: height >> 1, button: 'left', clickCount: 1 };
+    b.wc.sendInputEvent({ type: 'mouseMove', ...at });
+    focus(b);
+    b.wc.sendInputEvent({ type: 'mouseDown', ...at });
+    b.wc.sendInputEvent({ type: 'mouseUp', ...at });
+    await until('the click', async () => { const l = (await inPeer('() => log')).filter((x) => x[1] === 'm1').map((x) => x[2]); return l.join() === 'press,release'; });
+    focus(a);
+    const set = (x, k, c) => x.wc.mainFrame.executeJavaScript(`window.trNative.settingsChanged({ keymap: ${JSON.stringify(k)}, capsHangul: ${JSON.stringify(c)} }); 0`);
+    await set(b, 'raw', true);
+    await set(a, 'nonsense', 'yes');
+    await wait(100);
+    assert.deepEqual([S().settings.keymap, S().settings.capsHangul], ['smart', false]);
+    await set(a, 'swap', true);
+    await until('saved', () => S().settings.keymap === 'swap' && S().settings.capsHangul);
+    await set(a, 'smart', false);
+    await until('back', () => S().settings.keymap === 'smart' && !S().settings.capsHangul);
   });
 
   await step('without Tailscale the list says what to do', async () => {
@@ -412,10 +526,18 @@ async function test() {
       await ui(`app.do('full')`);
       const size = () => win.getContentSize();
       await until('filled', () => win.isFullScreen() && x.view.getBounds().y === 2 && x.view.getBounds().height >= size()[1] - 4 && x.view.getBounds().width >= size()[0] - 4);
-      win.webContents.sendInputEvent({ type: 'mouseMove', x: 200, y: 1 });
+      // On a Mac the pointer's place is asked for; packaged.mjs moves the real one.
+      const real = screen.getCursorScreenPoint;
+      const point = (x, y) => { screen.getCursorScreenPoint = () => ({ x: win.getBounds().x + x, y: win.getBounds().y + y }); win.webContents.sendInputEvent({ type: 'mouseMove', x, y }); };
+      win.isFocused = () => true;
+      // One single move, unlike a person's: the page has to be ready for it.
+      await until('the page is full screen too', () => ui(`document.body.classList.contains('slim') && innerHeight === ${size()[1]}`));
+      point(200, 1);
       await until('bar shown', () => x.view.getBounds().y > 40);
-      win.webContents.sendInputEvent({ type: 'mouseMove', x: 200, y: 300 });
+      point(200, 300);
       await until('bar gone', () => x.view.getBounds().y === 2);
+      screen.getCursorScreenPoint = real;
+      delete win.isFocused;
       await ui(`app.do('full')`);
       await until('window again', () => !win.isFullScreen());
       await ui(`app.do('maximize', '${x.id}')`);
@@ -426,12 +548,14 @@ async function test() {
   await step('smaller layouts move screens to another tab, closing cleans up', async () => {
     await ui(`app.do('layout', '2h')`);
     await until('two tabs', () => S().tabs.length === 2 && tilesNow().length === 4);
+    assert.match(S().toast, /2개는 옆 탭/);
     await ui(`app.do('split', 1)`); // unknown requests are ignored
     await ui(`app.do('newTab')`);
     await until('picker', async () => (await ui('document.querySelector("#stage").innerText')).includes('여기에 화면 넣기'));
     await shot('7-picker');
     await click(act(['fill']));
     await until('moved here', () => L.leaves(S().tabs.at(-1).root)[0].tile && tilesNow().length === 4);
+    assert.match(S().toast, /이리로 옮겼어요/);
     await connected(4);
     await ui(`app.do('closeTab', '${S().page}')`);
     await until('closed', () => tilesNow().length === 3);
@@ -446,6 +570,13 @@ async function test() {
 }
 
 app.whenReady().then(test).then(
-  () => { console.log(`# ${steps.length} steps passed`); app.exit(0); },
+  () => {
+    console.log(`# ${steps.length} steps passed${missing.length ? `, without pictures of ${missing}` : ''}`);
+    // Shown only when the app does not end, by run.mjs.
+    for (const e of ['before-quit', 'window-all-closed', 'will-quit', 'quit']) app.on(e, () => writeFileSync(path.join(work, 'ending'), `${new Date().toISOString()} ${e}\n`, { flag: 'a' }));
+    process.on('exit', () => writeFileSync(path.join(work, 'ending'), `${new Date().toISOString()} exit, open: ${process.getActiveResourcesInfo()}\n`, { flag: 'a' }));
+    if (missing.length && process.env.CI) app.exit(1);
+    else app.quit(); // the way the app itself ends; exit() would leave the key helper running
+  },
   async (e) => { console.error('FAILED', e); await shot('failed').catch(() => {}); app.exit(1); },
 );

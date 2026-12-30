@@ -17,6 +17,7 @@ export class Tile {
   popout = null;
   #hostViewer = false;
   #crashes = 0;
+  #active = true;
   #timer;
 
   /** `info` = {host, name, display, displayName}; `on` = callbacks into the app. */
@@ -73,6 +74,7 @@ export class Tile {
 
   #reset() {
     this.bridge = false;
+    this.#active = true;
     this.editing = false;
     this.phase = 'connecting';
     this.on.change(this);
@@ -97,6 +99,13 @@ export class Tile {
   call(method, ...args) {
     if (!this.bridge || this.wc.isDestroyed()) return;
     this.wc.mainFrame.executeJavaScript(`window.trViewer?.${method}?.(${args.map((a) => JSON.stringify(a)).join(',')});0`).catch(() => {});
+  }
+
+  /** The page's own toolbar covers part of the picture: only the screen in use shows it. */
+  setActive(on) {
+    if (!this.bridge || on === this.#active) return;
+    this.#active = on;
+    this.call('setActive', on);
   }
 
   releaseAll() { this.call('releaseAll'); }
