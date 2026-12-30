@@ -46,6 +46,7 @@ const DEFAULTS = {
   dataSaver: false,
   audio: true,
   touch: 'mouse',
+  padHidden: false,
   view: 'fit',
   hud: false,
 };
@@ -667,12 +668,13 @@ function startViewer() {
     restoreStageFocus,
     getMoreLabel: () => t('toolbar.displayTitle'),
   });
-  const { refreshTouchMode } = installMobileUI({
+  const { refreshTouchMode, refreshKeyBar, closeKeyboard } = installMobileUI({
     touchViewer,
     zoom,
     input,
     getHost,
     getPrefs,
+    getKeySettings: keySettings.get,
     save,
     closePanel: panels.closePanel,
     restoreStageFocus,
@@ -687,6 +689,15 @@ function startViewer() {
     selectDisplay: (next) => selectDisplay(next, false),
     setSilenced: session.setSilenced,
     isHealing: () => session.healing,
+    refreshKeyBar,
+    // One of several panes: only the one in use has controls on its picture.
+    setActive(active) {
+      if (document.body.classList.toggle('idlePane', !active)) {
+        panels.closePanel();
+        closeKeyboard();
+        input.releaseAll();
+      }
+    },
     // A refusal that needs the person (sign-in, locked, direction) is left alone; repeated calls share one check.
     nudge(reason) {
       if (display) session.recoverConnection({ type: reason });
