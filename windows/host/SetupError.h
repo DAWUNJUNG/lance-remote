@@ -17,6 +17,7 @@ enum class SetupStage : uint8_t {
     ServiceLaunch = 9,
     ServiceRemove = 10,
     Uninstall = 11,
+    OtherBuild = 12,
 };
 
 constexpr uint32_t kSetupErrorMagic = 0x2C000000u;
@@ -69,6 +70,8 @@ inline std::wstring formatSetupError(uint32_t code, bool uninstall = false) {
         return L"Could not remove Remote Unlock.";
     case SetupStage::Uninstall:
         return L"Uninstall could not be completed.";
+    case SetupStage::OtherBuild:
+        return L"Another TailRemote build is on this PC. Uninstall it first; nothing was changed.";
     case SetupStage::None:
         break;
     }

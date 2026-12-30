@@ -154,6 +154,8 @@ add_library(host STATIC
   host/updater/UpdaterApply.cpp
   host/VirtualDisplay.cpp
   host/VirtualDisplayPackage.cpp
+  host/OtherBuild.cpp
+  third_party/tweetnacl/ed25519_verify.c
 )
 target_link_libraries(host PUBLIC rtc winhttp wtsapi32 wintrust version setupapi cfgmgr32 newdev windowscodecs powrprof)
 
@@ -305,7 +307,8 @@ if(TAILREMOTE_BUILD_TESTS)
 
   add_executable(test_privileged_boundaries tests/test_privileged_boundaries.cpp)
   target_link_libraries(test_privileged_boundaries PRIVATE host)
-  add_test(NAME test_privileged_boundaries COMMAND test_privileged_boundaries)
+  add_dependencies(test_privileged_boundaries TailRemote)
+  add_test(NAME test_privileged_boundaries COMMAND test_privileged_boundaries $<TARGET_FILE:TailRemote>)
 
   add_executable(test_peers_auth tests/test_peers_auth.cpp)
   target_link_libraries(test_peers_auth PRIVATE host)
