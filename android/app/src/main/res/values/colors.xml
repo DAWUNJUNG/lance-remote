@@ -9,6 +9,7 @@
     <color name="on_surface_variant">#565D68</color>
     <color name="card">#FFFFFF</color>
     <color name="outline">#D8DCE3</color>
+    <color name="control_outline">#7A8393</color>
     <color name="ready">#15803D</color>
     <color name="attention">#B45309</color>
     <color name="notice_container">#FFF1D6</color>

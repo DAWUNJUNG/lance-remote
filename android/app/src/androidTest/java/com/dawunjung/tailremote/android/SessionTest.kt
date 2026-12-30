@@ -13,7 +13,9 @@ import androidx.core.view.isVisible
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -110,7 +112,7 @@ class SessionTest {
     }
 
     @Test fun listShowsWhatEachComputerAnswers() {
-        until("both computers answered") { device.hasObject(androidx.test.uiautomator.By.textContains("모니터 2개")) }
+        until("both computers answered") { device.hasObject(By.textContains("모니터 2개")) }
         shot("list")
     }
 
@@ -142,6 +144,31 @@ class SessionTest {
         ui { it.close(first) }
         ui { assertEquals(listOf(second), it.sessions) }
         assertTrue("closing ends the connection", ui { first.parked })
+    }
+
+    @Test fun allMonitorsFourPanesKeyRowAndFullScreen() {
+        try {
+            device.executeShellCommand("settings put secure immersive_mode_confirmations confirmed")
+            device.executeShellCommand("wm density 240")
+            until("large screen") { ui { it.resources.configuration.smallestScreenWidthDp >= 600 } }
+            until("both computers answered") { device.hasObject(By.textContains("모니터 2개")) }
+            device.findObject(By.textContains("모니터 2개")).click()
+            device.wait(Until.findObject(By.text("모니터 모두 열기")), 5000).click()
+            until("both monitors") { office.offers.sorted() == listOf("1", "2") }
+            ui { it.split(4) }
+            open(shop)
+            until("three pictures") { ui { it.sessions.toList() }.all(::playing) }
+            device.findObject(By.desc("특수 키")).click()
+            shot("four-panes")
+            device.findObject(By.desc("전체 화면")).click()
+            until("bars gone") { ui { !ViewCompat.getRootWindowInsets(it.window.decorView)!!.isVisible(WindowInsetsCompat.Type.statusBars()) } }
+            shot("full-screen")
+            device.pressBack()
+            until("bars back") { ui { it.findViewById<android.view.View>(R.id.sessionBar).isVisible } }
+            assertEquals(3, ui { it.sessions.size })
+        } finally {
+            device.executeShellCommand("wm density reset")
+        }
     }
 
     @Test fun hardwareKeysReachTheActiveComputerOnly() {

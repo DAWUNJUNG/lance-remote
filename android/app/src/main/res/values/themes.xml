@@ -13,7 +13,7 @@
         <item name="colorSurfaceContainer">@color/card</item>
         <item name="colorSurfaceContainerHigh">@color/card</item>
         <item name="colorSurfaceContainerLow">@color/card</item>
-        <item name="colorOutline">@color/outline</item>
+        <item name="colorOutline">@color/control_outline</item>
         <item name="colorOutlineVariant">@color/outline</item>
         <item name="android:colorBackground">@color/surface</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>

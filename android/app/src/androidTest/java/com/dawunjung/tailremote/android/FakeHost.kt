@@ -107,7 +107,7 @@ class FakeHost(private val name: String, private val platform: String, private v
     private fun status() = JSONObject().put("name", name).put("platform", platform).put("deviceId", name).put("url", address.origin)
         .put("screenRecording", true).put("accessibility", true).put("codecs", JSONArray(listOf("H264"))).put("connections", 0)
         .put("displays", JSONArray((1..monitors).map {
-            JSONObject().put("id", it).put("name", "Display $it").put("width", WIDTH).put("height", HEIGHT)
+            JSONObject().put("id", "$it").put("name", "Display $it").put("width", WIDTH).put("height", HEIGHT)
                 .put("pixelWidth", WIDTH).put("pixelHeight", HEIGHT).put("primary", it == 1).put("refreshRate", 60)
         }))
 
