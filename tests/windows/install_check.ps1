@@ -55,7 +55,7 @@ Check ((Page).StatusCode -eq 403) 'answers again after a service restart'
 
 # A phone that keeps losing its network: each killed browser leaves a viewer behind that is gone.
 $urls = & (Join-Path $dir 'tailremote.com') direct on | Out-String
-Check ($urls -match 'http://(?!127\.)\S+token=\S+') 'Direct mode opens on request'
+Check ($urls -match 'http://(?!127\.)[\d.]+:7444/t/\w+') 'Direct mode opens on request'
 python -B "$PSScriptRoot/../linux/vm/observe.py" $Matches[0] 14 --vanish
 Check ($LASTEXITCODE -eq 0) 'fourteen lost connections in a row leave a place for the next one'
 & (Join-Path $dir 'tailremote.com') direct off | Out-Null
