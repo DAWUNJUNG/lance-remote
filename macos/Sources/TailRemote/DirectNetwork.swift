@@ -572,6 +572,14 @@ enum SettingsStore {
         }
     }
 
+    static func loadFailedUpdateVersion(from url: URL = defaultURL) -> String? {
+        readDictionary(from: url)["failedUpdateVersion"] as? String
+    }
+
+    static func saveFailedUpdateVersion(_ version: String, to url: URL = defaultURL) {
+        try? update(at: url) { $0["failedUpdateVersion"] = version }
+    }
+
     static func update(at url: URL = defaultURL, _ mutate: (inout [String: Any]) -> Void) throws {
         lock.lock()
         defer { lock.unlock() }

@@ -318,7 +318,9 @@ extension UpdaterMenuTests {
             targetAppURL: targetApp,
             stageDir: stageSuccess,
             pid: deadPID,
-            relaunchExecutable: "/usr/bin/true"
+            relaunchExecutable: try answeringRelauncher(),
+            port: relaunchPort,
+            failedUpdateFile: failedUpdateFile
         )
         okProc.waitUntilExit()
         XCTAssertEqual(okProc.terminationStatus, 0)
@@ -328,6 +330,8 @@ extension UpdaterMenuTests {
         XCTAssertFalse(fm.fileExists(atPath: stageSuccess.path))
         let remainingAfterSuccess = try fm.contentsOfDirectory(atPath: appsDir.path)
         XCTAssertFalse(remainingAfterSuccess.contains { $0.contains(".backup-") })
+
+        XCTAssertFalse(fm.fileExists(atPath: failedUpdateFile.path))
 
         // Rollback when relaunch fails (/usr/bin/false)
         let rollbackDir = fixtureRoot.appendingPathComponent("swap-rollback/Applications", isDirectory: true)
@@ -340,7 +344,9 @@ extension UpdaterMenuTests {
             targetAppURL: rollbackTarget,
             stageDir: stageFail,
             pid: deadPID,
-            relaunchExecutable: "/usr/bin/false"
+            relaunchExecutable: "/usr/bin/false",
+            port: relaunchPort,
+            failedUpdateFile: failedUpdateFile
         )
         failProc.waitUntilExit()
         XCTAssertNotEqual(failProc.terminationStatus, 0)
@@ -378,6 +384,81 @@ extension UpdaterMenuTests {
         XCTAssertFalse(fm.fileExists(atPath: stageCopyFail.path))
         let remainingAfterCopyFail = try fm.contentsOfDirectory(atPath: copyFailDir.path)
         XCTAssertFalse(remainingAfterCopyFail.contains { $0.contains(".backup-") || $0.contains(".new-") })
+    }
+
+    private var relaunchPort: UInt16 { UInt16(20000 + ProcessInfo.processInfo.processIdentifier % 20000) }
+    private var failedUpdateFile: URL { fixtureRoot.appendingPathComponent("failed-update") }
+
+    /// Stands in for `open`: starts the app's program, which is nc here, as a host that answers.
+    private func answeringRelauncher(orStartsAnd broken: String = "") throws -> String {
+        let root = fixtureRoot.path
+        addTeardownBlock {
+            let stop = try Process.run(URL(fileURLWithPath: "/usr/bin/pkill"), arguments: ["-f", root])
+            stop.waitUntilExit()
+        }
+        let script = fixtureRoot.appendingPathComponent("relaunch-\(UUID().uuidString).sh")
+        try Data("""
+        #!/bin/sh
+        exe="$1/Contents/MacOS/TailRemote"
+        version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$1/Contents/Info.plist")
+        echo "$version" >>"\(fixtureRoot.path)/relaunched"
+        /bin/cp /usr/bin/nc "\(fixtureRoot.path)/nc" # macOS kills a copy that keeps Apple's signature
+        /usr/bin/codesign --force --sign - "\(fixtureRoot.path)/nc" 2>/dev/null
+        /bin/cp "\(fixtureRoot.path)/nc" "$exe"
+        if [ "$version" = 2.1.0 ]; then \(broken.isEmpty ? ":" : broken + "; exit 0"); fi
+        (for i in $(seq 40); do printf 'HTTP/1.0 403 Forbidden\\r\\nContent-Length: 0\\r\\n\\r\\n' | "$exe" -l 127.0.0.1 \(relaunchPort); done) >/dev/null 2>&1 &
+        """.utf8).write(to: script)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        return script.path
+    }
+
+    func testSwapHelperPutsTheOldVersionBackWhenTheNewOneDoesNotAnswer() throws {
+        let fm = FileManager.default
+        let deadPID = try exitedPID()
+        for (name, broken) in [("exits", "true"), ("hangs", "\"$exe\" -l 127.0.0.1 \(relaunchPort + 1) >/dev/null 2>&1 &")] {
+            let apps = fixtureRoot.appendingPathComponent("swap-\(name)/Applications", isDirectory: true)
+            let target = try createAppBundle(at: apps.appendingPathComponent("TailRemote.app", isDirectory: true), version: "2.0.0")
+            let stage = fixtureRoot.appendingPathComponent("TailRemote-Update-\(UUID().uuidString)", isDirectory: true)
+            let next = try createAppBundle(at: stage.appendingPathComponent("TailRemote.app", isDirectory: true), version: "2.1.0")
+            try? fm.removeItem(at: failedUpdateFile)
+            try? fm.removeItem(at: fixtureRoot.appendingPathComponent("relaunched"))
+
+            let swap = try AppUpdater.launchSwapHelper(
+                newAppURL: next, targetAppURL: target, stageDir: stage, pid: deadPID,
+                relaunchExecutable: try answeringRelauncher(orStartsAnd: broken),
+                port: relaunchPort, secondsToAnswer: 4, failedUpdateFile: failedUpdateFile)
+            swap.waitUntilExit()
+            XCTAssertNotEqual(swap.terminationStatus, 0, name)
+            XCTAssertEqual(InstalledAppBundle.validate(appBundleURL: target)?.version, "2.0.0", name)
+            XCTAssertEqual(try fm.contentsOfDirectory(atPath: apps.path), ["TailRemote.app"], name)
+            XCTAssertEqual(try String(contentsOf: failedUpdateFile, encoding: .utf8), "2.1.0", name)
+            XCTAssertEqual(try String(contentsOf: fixtureRoot.appendingPathComponent("relaunched"), encoding: .utf8), "2.1.0\n2.0.0\n", name)
+            XCTAssertFalse(fm.fileExists(atPath: stage.path), name)
+        }
+    }
+
+    func testFailedUpdateIsReportedAndNotInstalledAgainByItself() async throws {
+        let manifest = manifestJSON(version: "9.0.0")
+        StubUpdaterURLProtocol.installHandler { request, proto in
+            guard request.url == UpdateTrust.manifestURL else { return }
+            proto.respond(headers: ["Content-Type": "application/json"], data: manifest)
+        }
+        let settings = fixtureRoot.appendingPathComponent("settings.json")
+        try Data("9.0.0".utf8).write(to: failedUpdateFile)
+        let clock = Locked(Date())
+        let updater = makeTestUpdater(executableURL: defaultExecutableURL, now: { clock.value })
+        updater.reportFailedUpdate(file: failedUpdateFile, settings: settings)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: failedUpdateFile.path))
+        XCTAssertEqual(SettingsStore.loadFailedUpdateVersion(from: settings), "9.0.0")
+        let message = AppLanguage.t("update.rolledBack", ["version": "9.0.0"])
+        XCTAssertEqual(updater.remoteStatusPayload()["error"] as? String, message)
+
+        await updater.checkForUpdates(manual: false, showAlerts: false)
+        XCTAssertEqual(updater.remoteStatusPayload()["available"] as? String, "9.0.0", "it can still be installed by hand")
+        updater.installIfIdle(connections: 1, autoUpdate: true)
+        clock.value += 3600
+        updater.installIfIdle(connections: 0, autoUpdate: true)
+        guard case .error = updater.state else { return XCTFail("\(updater.state)") }
     }
 
     func testVerifyAndStageUpdateAcceptsSignedNewerAppAndRejectsInvalidArchive() throws {
