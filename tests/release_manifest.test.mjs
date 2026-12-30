@@ -97,7 +97,8 @@ test('every updater uses the update key and addresses of shared/update_trust.h',
   assert.match(swift, /repoURL \+ "\/releases\/download\/"/);
   const viewer = readFileSync(new URL('../viewer/src/update.js', import.meta.url), 'utf8');
   const android = readFileSync(new URL('../android/app/src/main/java/com/dawunjung/tailremote/android/Updates.kt', import.meta.url), 'utf8');
-  assert.ok(viewer.includes(`'${trustedPublicKey()}'`) && viewer.includes(`'${repo}'`), 'viewer');
+  const { updateKey } = JSON.parse(readFileSync(new URL('../viewer/package.json', import.meta.url), 'utf8'));
+  assert.ok(updateKey === trustedPublicKey() && viewer.includes(`'${repo}'`), 'viewer');
   assert.ok(android.includes(`"${trustedPublicKey()}"`) && android.includes(`"${repo}/releases/latest/download/latest.json"`), 'android');
 });
 
