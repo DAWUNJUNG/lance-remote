@@ -22,5 +22,5 @@ vm true || { sudo tail -50 console.txt; exit 1; }
 vm 'cat /etc/rocky-release; uname -r; getenforce; sudo dnf install -y -q tar xorg-x11-server-Xvfb rpm-build libxcrypt-compat openssl procps-ng shared-mime-info'
 tar -C "$repo" --exclude=viewer/dist --exclude=viewer/shots -cf - viewer web LICENSE | vm tar -xf -
 tar -C "$HOME" -cf - .cache/electron .cache/electron-builder | vm tar -xf -
-vm 'sudo tee /usr/local/bin/node >/dev/null && sudo chmod 755 /usr/local/bin/node' < "$(command -v node)"
+tar -C "$(dirname "$(command -v node)")/.." -cf - bin/node bin/npm lib/node_modules/npm | vm sudo tar -C /usr/local --no-same-owner -xf -
 vm "cd viewer && CI=true xvfb-run -a -s '-screen 0 1600x1000x24' $*"
