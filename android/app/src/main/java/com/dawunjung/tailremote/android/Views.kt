@@ -2,6 +2,7 @@ package com.dawunjung.tailremote.android
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.util.AttributeSet
 import android.view.KeyEvent
@@ -10,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.isVisible
@@ -38,6 +40,8 @@ class ReadableColumn(context: Context, attrs: AttributeSet?) : LinearLayout(cont
  */
 class PaneLayout(context: Context, attrs: AttributeSet?) : ViewGroup(context, attrs) {
     var onPaneTouched: (Int) -> Unit = {}
+    /** Asked before the focused page: a page that holds the focus would keep the captured mouse to itself. */
+    var onCapturedPointer: (MotionEvent) -> Boolean = { false }
     private var panes: List<View> = emptyList()
     private var active = 0
     private val border = Paint().apply {
@@ -45,6 +49,8 @@ class PaneLayout(context: Context, attrs: AttributeSet?) : ViewGroup(context, at
         style = Paint.Style.STROKE
         strokeWidth = dp(2).toFloat()
     }
+
+    override fun dispatchCapturedPointerEvent(event: MotionEvent) = onCapturedPointer(event) || super.dispatchCapturedPointerEvent(event)
 
     fun show(views: List<View>, activePane: Int) {
         panes = views
@@ -90,7 +96,8 @@ class PaneLayout(context: Context, attrs: AttributeSet?) : ViewGroup(context, at
  * then pads its content for the system bars again, which would leave them white around a dark session.
  */
 fun ComponentActivity.fillWindow() {
-    enableEdgeToEdge()
+    // Without a scrim: before Android 10 it would stay light under the light icons of a session.
+    enableEdgeToEdge(navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT))
     var view = findViewById<View>(android.R.id.content)
     while (view !== window.decorView) {
         view.fitsSystemWindows = false

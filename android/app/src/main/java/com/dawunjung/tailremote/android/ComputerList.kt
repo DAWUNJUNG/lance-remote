@@ -1,31 +1,29 @@
 package com.dawunjung.tailremote.android
 
 import android.content.ClipboardManager
-import android.net.ConnectivityManager
-import android.net.LinkProperties
-import android.net.Network
+import android.os.LocaleList
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.widget.PopupMenu
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
-import com.dawunjung.tailremote.android.databinding.DialogAddBinding
 import com.dawunjung.tailremote.android.databinding.RowComputerBinding
 import com.dawunjung.tailremote.android.databinding.RowNoticeBinding
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.dawunjung.tailremote.android.databinding.RowWelcomeBinding
+import com.dawunjung.tailremote.android.databinding.SheetAddBinding
 import com.google.android.material.snackbar.Snackbar
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import java.util.Locale
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** The first screen: saved computers, others their tailnet knows, and what to do when Tailscale is off. */
-class ComputerList(private val activity: MainActivity, private val list: ViewGroup, private val open: (SavedHost, String?) -> Unit) {
+class ComputerList(private val activity: MainActivity, private val list: ViewGroup, private val updater: () -> Updater) {
     private sealed interface Answer {
         data object Checking : Answer
         data object None : Answer
@@ -35,7 +33,14 @@ class ComputerList(private val activity: MainActivity, private val list: ViewGro
     private val answers = HashMap<HostAddress, Answer>()
     private var peers = emptyList<HostInfo.Peer>()
     private var job: Job? = null
-    private var addField: EditText? = null
+    private var adding: Sheet? = null
+    private val networks = Networks(activity) {
+        ConnectionLog.add(R.string.log_network)
+        refresh()
+        activity.sessions.forEach { it.nudge("network") }
+    }
+
+    val thumbnails = Thumbnails(activity)
 
     /** How many screens are open; shown as a way back to them. */
     var openCount = 0
@@ -45,26 +50,16 @@ class ComputerList(private val activity: MainActivity, private val list: ViewGro
         }
 
     private val scanner = activity.registerForActivityResult(ScanContract()) { result ->
-        result.contents?.let { addField?.setText(it) }
-    }
-
-    private val network = object : ConnectivityManager.NetworkCallback() {
-        override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) = changed()
-        override fun onLost(network: Network) = changed()
-        private fun changed() = activity.runOnUiThread {
-            refresh()
-            activity.sessions.forEach { it.nudge("network") }
-        }
+        result.contents?.let(::showAdd)
     }
 
     fun start() {
-        // The default network, which is Tailscale's VPN whenever that is on.
-        activity.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
+        networks.start()
         refresh()
     }
 
     fun stop() {
-        activity.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
+        networks.stop()
         job?.cancel()
     }
 
@@ -81,7 +76,7 @@ class ComputerList(private val activity: MainActivity, private val list: ViewGro
     private suspend fun check(host: SavedHost) {
         val info = HostClient.status(host.address)
         answers[host.address] = if (info == null) Answer.None else Answer.Ready(info)
-        if (info?.platform != null && info.platform != host.platform) update(host.address) { it.copy(platform = info.platform) }
+        if (info?.platform != null && info.platform != host.platform) Settings.updateHost(host.address) { it.copy(platform = info.platform) }
         render()
         if (info == null) return
         val found = HostClient.peers(host.address)
@@ -91,23 +86,20 @@ class ComputerList(private val activity: MainActivity, private val list: ViewGro
         }
     }
 
-    private fun update(address: HostAddress, change: (SavedHost) -> SavedHost) {
-        Settings.hosts = Settings.hosts.map { if (it.address == address) change(it) else it }
-    }
-
-    private fun render() {
+    fun render() {
         list.removeAllViews()
+        updater().found?.let { notice(activity.getString(R.string.update_title, it.version), null, R.string.update_see, false) { updater().offer() } }
         if (openCount > 0) notice(activity.resources.getQuantityString(R.plurals.open_sessions, openCount, openCount), null, R.string.go_back_to_sessions, false) { activity.showSessions() }
+        val together = if (openCount == 0) activity.known(Settings.layout) else emptyList()
+        if (together.size > 1) notice(activity.getString(R.string.together), together.map { it.first.name }.distinct().joinToString(" · "), R.string.open_again, false) { activity.restore(Settings.layout) }
         when (Tailscale.state(activity)) {
             Tailscale.State.ON -> Unit
             Tailscale.State.OFF -> notice(R.string.tailscale_off, R.string.tailscale_off_body, R.string.open_tailscale)
             Tailscale.State.MISSING -> notice(R.string.tailscale_missing, R.string.tailscale_missing_body, R.string.get_tailscale)
         }
         val hosts = Settings.hosts
-        if (hosts.isEmpty()) {
-            text(R.string.empty_title, com.google.android.material.R.style.TextAppearance_Material3_TitleLarge, R.color.on_surface, 24)
-            text(R.string.empty_body, com.google.android.material.R.style.TextAppearance_Material3_BodyLarge, R.color.on_surface_variant, 8)
-        }
+        activity.renderAdd()
+        if (hosts.isEmpty()) welcome()
         hosts.forEach(::row)
         val found = peers.filter { peer -> hosts.none { it.address == peer.address } }
         if (found.isNotEmpty()) {
@@ -115,6 +107,16 @@ class ComputerList(private val activity: MainActivity, private val list: ViewGro
             found.forEach(::peerRow)
         }
     }
+
+    /** Nothing here yet: two ways to add the first computer, and the way there. */
+    private fun welcome() {
+        val row = RowWelcomeBinding.inflate(activity.layoutInflater, list, true)
+        row.scan.setOnClickListener { scan() }
+        row.type.setOnClickListener { showAdd() }
+    }
+
+    private fun scan() = scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setOrientationLocked(false)
+        .setPrompt(activity.getString(R.string.scan_prompt)))
 
     private fun notice(title: Int, body: Int, action: Int) =
         notice(activity.getString(title), activity.getString(body), action, true) { Tailscale.open(activity) }
@@ -147,20 +149,44 @@ class ComputerList(private val activity: MainActivity, private val list: ViewGro
             Answer.None -> R.string.state_offline
             else -> R.string.state_checking
         })
+        val waiting = answer !is Answer.Ready && answer != Answer.None
+        row.subtitle.isVisible = !waiting
+        row.waiting.isVisible = waiting
+        row.root.contentDescription = if (waiting) "${host.name}, $state" else null
         row.subtitle.text = platformName(host.platform)?.let { activity.getString(R.string.row_subtitle, it, state) } ?: state
         if (answer is Answer.Ready) row.subtitle.setTextColor(activity.getColor(R.color.ready))
-        row.root.setOnClickListener { open(host, (displays.firstOrNull { it.primary } ?: displays.firstOrNull())?.id) }
+        if (Settings.thumbnails) thumbnails.load(host.address)?.let {
+            row.picture.setImageBitmap(it)
+            row.picture.isVisible = true
+            row.icon.isVisible = false
+        }
+        row.root.setOnClickListener { openLast(host, displays) }
         if (displays.size > 1) {
             row.action.isVisible = true
             row.action.text = activity.resources.getQuantityString(R.plurals.monitors, displays.size, displays.size)
-            row.action.setOnClickListener { pickDisplay(it, host, displays) }
+            row.action.setOnClickListener { pickDisplay(host, displays) }
         }
-        row.menu.setOnClickListener { anchor ->
-            PopupMenu(activity, anchor).apply {
-                menu.add(R.string.rename).setOnMenuItemClickListener { rename(host); true }
-                menu.add(R.string.remove).setOnMenuItemClickListener { remove(host); true }
-            }.show()
+        if (activity.resources.configuration.fontScale > LARGE_TEXT) row.stack()
+        row.menu.setOnClickListener {
+            val sheet = Sheet(activity, host.name)
+            sheet.row(activity.getString(R.string.rename)) { rename(host) }
+            if (answer == Answer.None) sheet.row(activity.getString(R.string.help)) { activity.showHelp() }
+            sheet.row(activity.getString(R.string.remove)) { remove(host) }
+            sheet.show()
         }
+    }
+
+    /** With large text the button would squeeze the name; it moves below. */
+    private fun RowComputerBinding.stack() {
+        (action.parent as ViewGroup).removeView(action)
+        texts.addView(action)
+    }
+
+    /** Straight back to where this computer was left: the open screen, or the monitor looked at last. */
+    private fun openLast(host: SavedHost, displays: List<DisplayInfo>) {
+        val open = activity.sessions.any { it.address == host.address }
+        val last = host.display?.takeIf { id -> displays.isEmpty() || displays.any { it.id == id } }
+        activity.open(host, if (open) null else last ?: (displays.firstOrNull { it.primary } ?: displays.firstOrNull())?.id)
     }
 
     private fun peerRow(peer: HostInfo.Peer) {
@@ -176,14 +202,13 @@ class ComputerList(private val activity: MainActivity, private val list: ViewGro
     }
 
     /** Every monitor on its own, or all of them side by side. */
-    private fun pickDisplay(anchor: View, host: SavedHost, displays: List<DisplayInfo>) {
-        PopupMenu(activity, anchor).apply {
-            menu.add(R.string.open_all_monitors).setOnMenuItemClickListener { activity.openAll(host, displays); true }
-            displays.forEachIndexed { index, display ->
-                val name = activity.getString(R.string.monitor_number, index + 1)
-                menu.add(if (display.name.isEmpty()) name else "$name · ${display.name}").setOnMenuItemClickListener { open(host, display.id); true }
-            }
-        }.show()
+    private fun pickDisplay(host: SavedHost, displays: List<DisplayInfo>) {
+        val sheet = Sheet(activity, host.name)
+        sheet.row(activity.getString(R.string.open_all_monitors)) { activity.openAll(host, displays) }
+        displays.forEachIndexed { index, display ->
+            sheet.row(activity.getString(R.string.monitor_number, index + 1), display.name.ifEmpty { null }) { activity.open(host, display.id) }
+        }
+        sheet.show()
     }
 
     private fun save(host: SavedHost) {
@@ -194,82 +219,117 @@ class ComputerList(private val activity: MainActivity, private val list: ViewGro
     private fun remove(host: SavedHost) {
         val before = Settings.hosts
         Settings.hosts = before - host
+        thumbnails.remove(host.address)
         render()
         Snackbar.make(activity.findViewById(R.id.root), activity.getString(R.string.removed, host.name), Snackbar.LENGTH_LONG)
             .setAction(R.string.undo) { Settings.hosts = before; render() }.show()
     }
 
     private fun rename(host: SavedHost) {
-        val field = EditText(activity).apply { setText(host.name); setSelection(text.length); isSingleLine = true }
-        val frame = FrameLayout(activity).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(field) }
-        MaterialAlertDialogBuilder(activity).setTitle(R.string.rename).setView(frame)
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.save) { _, _ ->
-                HostInfo.cleanName(field.text.toString())?.let { name -> update(host.address) { it.copy(name = name) } }
-                render()
-            }.show()
+        val sheet = Sheet(activity, activity.getString(R.string.rename))
+        val field = sheet.add(EditText(activity).apply {
+            setText(host.name)
+            setSelection(text.length)
+            isSingleLine = true
+            contentDescription = activity.getString(R.string.rename)
+        }, side = 16)
+        sheet.button(R.string.save) {
+            HostInfo.cleanName(field.text.toString())?.let { name -> Settings.updateHost(host.address) { it.copy(name = name) } }
+            sheet.dismiss()
+            render()
+        }
+        sheet.show()
+        field.requestFocus()
     }
 
-    fun showAdd() {
-        val views = DialogAddBinding.inflate(activity.layoutInflater)
-        val dialog = MaterialAlertDialogBuilder(activity).setTitle(R.string.add_computer).setView(views.root)
-            .setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.add, null).show()
-        val confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-        var failed: HostAddress? = null
-        addField = views.address
-        dialog.setOnDismissListener { addField = null }
-        views.address.addTextChangedListener(object : android.text.TextWatcher {
-            override fun afterTextChanged(text: android.text.Editable?) {
-                views.field.error = null
-                failed = null
-                confirm.setText(R.string.add)
-            }
-            override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) = Unit
-        })
-        views.scan.setOnClickListener {
-            scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setOrientationLocked(false)
-                .setPrompt(activity.getString(R.string.scan_prompt)))
-        }
-        views.paste.setOnClickListener {
-            val clip = activity.getSystemService(ClipboardManager::class.java).primaryClip
-            clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(activity)?.let { views.address.setText(it.trim().take(400)) }
+    /** Type, paste or scan an address; [scanned] is checked right away. */
+    fun showAdd(scanned: String? = null) {
+        adding?.dismiss()
+        val sheet = Sheet(activity, activity.getString(R.string.add_computer))
+        val views = SheetAddBinding.inflate(activity.layoutInflater, sheet.content, true)
+        adding = sheet
+        sheet.onClosed = { if (adding === sheet) adding = null }
+        fun refuse(problem: Int) {
+            views.field.error = activity.getString(problem)
+            Buzz.FAILED.on(views.root)
         }
         val submit = submit@{
             val tailnet = Settings.hosts.firstNotNullOfOrNull { it.address.tailnet }
-            val parsed = HostAddress.parse(views.address.text.toString(), tailnet)
-            if (parsed is HostAddress.Parsed.Failed) {
-                views.field.error = activity.getString(when (parsed.problem) {
+            val address = when (val parsed = HostAddress.parse(views.address.text.toString(), tailnet)) {
+                is HostAddress.Parsed.Ok -> parsed.address
+                is HostAddress.Parsed.Failed -> return@submit refuse(when (parsed.problem) {
                     HostAddress.Problem.EMPTY -> R.string.error_empty
                     HostAddress.Problem.NOT_HTTPS -> R.string.error_not_https
                     HostAddress.Problem.IP_ADDRESS -> R.string.error_ip
                     HostAddress.Problem.INVALID -> R.string.error_invalid
                 })
-                return@submit
             }
-            val address = (parsed as HostAddress.Parsed.Ok).address
-            fun finish(info: HostInfo?) {
-                save(SavedHost(address, info?.name ?: address.host.substringBefore('.'), info?.platform))
-                dialog.dismiss()
-            }
-            if (failed == address) return@submit finish(null)
-            confirm.isEnabled = false
-            confirm.setText(R.string.state_checking)
+            views.next.isEnabled = false
+            views.next.setText(R.string.state_checking)
             activity.lifecycleScope.launch {
                 val info = HostClient.status(address)
-                if (!dialog.isShowing) return@launch
-                confirm.isEnabled = true
-                if (info != null) return@launch finish(info)
-                confirm.setText(R.string.add_anyway)
-                views.field.error = activity.getString(if ('.' in address.host) R.string.error_unreachable else R.string.error_short_name)
-                failed = address
+                if (!sheet.isShowing) return@launch
+                views.next.isEnabled = true
+                views.next.setText(R.string.next)
+                if (info != null) {
+                    sheet.dismiss()
+                    return@launch confirm(address, info)
+                }
+                refuse(if ('.' in address.host) R.string.error_unreachable else R.string.error_short_name)
+                views.anyway.isVisible = true
+                views.help.isVisible = true
+                views.anyway.setOnClickListener {
+                    sheet.dismiss()
+                    save(SavedHost(address, address.host.substringBefore('.'), null))
+                }
             }
         }
-        confirm.setOnClickListener { submit() }
+        views.address.imeHintLocales = LocaleList(Locale.ENGLISH) // addresses have no Korean letters
+        views.address.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(text: android.text.Editable?) {
+                views.field.error = null
+                views.anyway.isVisible = false
+            }
+            override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) = Unit
+        })
+        views.scan.setOnClickListener { scan() }
+        views.paste.setOnClickListener {
+            val clip = activity.getSystemService(ClipboardManager::class.java).primaryClip
+            clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(activity)?.let { views.address.setText(it.trim().take(400)) }
+        }
+        views.help.setOnClickListener { sheet.dismiss(); activity.showHelp() }
+        views.next.setOnClickListener { submit() }
         views.address.setOnEditorActionListener { _, action, _ -> (action == EditorInfo.IME_ACTION_DONE).also { if (it) submit() } }
+        sheet.show()
+        if (scanned != null) {
+            views.address.setText(scanned.trim().take(400))
+            submit()
+        } else {
+            views.address.requestFocus()
+            views.address.postDelayed({ WindowCompat.getInsetsController(sheet.window!!, views.address).show(WindowInsetsCompat.Type.ime()) }, 200)
+        }
+    }
+
+    /** A QR code can come from anyone, so the person sees which computer it is before anything opens. */
+    private fun confirm(address: HostAddress, info: HostInfo) {
+        val host = SavedHost(address, info.name ?: address.host.substringBefore('.'), info.platform)
+        val sheet = Sheet(activity, activity.getString(R.string.confirm_title))
+        sheet.note(listOfNotNull(host.name, platformName(host.platform)).joinToString(" · ") + "\n" + address.label)
+        sheet.note(activity.getString(R.string.confirm_body))
+        sheet.button(R.string.connect) {
+            Buzz.DONE.on(it)
+            sheet.dismiss()
+            save(host)
+            openLast(Settings.hosts.first { saved -> saved.address == address }, info.displays)
+        }
+        sheet.button(R.string.cancel, quiet = true) { sheet.dismiss() }
+        sheet.show()
     }
 
     companion object {
+        private const val LARGE_TEXT = 1.3f
+
         fun platformName(platform: String?) = when (platform) {
             "macos" -> "Mac"
             "windows" -> "Windows"

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The fake computer of the tests runs inside the app and plays its microphone as the computer's sound. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+</manifest>

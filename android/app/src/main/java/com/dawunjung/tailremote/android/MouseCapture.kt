@@ -9,30 +9,33 @@ import android.widget.ImageView
  * Keeps an external mouse inside one screen. Android then reports only movement, so this follows the
  * position itself, passes ordinary mouse events to the page and draws the pointer the system has hidden.
  */
-class MouseCapture(private val host: View, private val pointer: ImageView, private val target: () -> View?) {
+class MouseCapture(private val host: PaneLayout, private val pointer: ImageView, private val target: () -> View?) {
     private var x = 0f
     private var y = 0f
+    private var waiting = false
     val active: Boolean get() = host.hasPointerCapture()
 
     init {
-        host.isFocusable = true
-        host.setOnCapturedPointerListener { _, event -> forward(event) }
+        host.onCapturedPointer = ::forward
     }
 
     fun start() {
         val view = target() ?: return
         x = view.width / 2f
         y = view.height / 2f
-        // Capture belongs to the focused view.
-        host.isFocusableInTouchMode = true
-        host.requestFocus()
-        host.requestPointerCapture()
+        waiting = !host.hasWindowFocus()
+        if (!waiting) host.requestPointerCapture()
+    }
+
+    /** The menu this starts from still has the focus, and Android ignores a request made without it. */
+    fun windowFocused() {
+        if (waiting) host.requestPointerCapture()
+        waiting = false
     }
 
     fun stop() {
+        waiting = false
         host.releasePointerCapture()
-        host.isFocusableInTouchMode = false
-        target()?.requestFocus()
     }
 
     fun changed(captured: Boolean) {

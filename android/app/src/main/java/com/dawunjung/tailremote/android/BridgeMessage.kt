@@ -8,7 +8,12 @@ data class DisplayInfo(val id: String, val name: String, val primary: Boolean)
 
 data class ViewerState(
     val phase: Phase, val hostName: String?, val hostPlatform: String?, val displayId: String?, val displays: List<DisplayInfo>,
-)
+    /** A short drop is being repaired behind the last picture. */
+    val healing: Boolean = false,
+) {
+    /** Nothing to tell the person: it works, or will again in a moment. */
+    val calm: Boolean get() = phase == Phase.CONNECTED || healing
+}
 
 /** What a page may ask the app. The page runs on the computer's origin, so nothing in it is trusted. */
 sealed interface BridgeMessage {
@@ -21,6 +26,12 @@ sealed interface BridgeMessage {
 
     /** The person chose this in the viewer's own menu. */
     data class KeySettings(val keymap: String, val capsHangul: Boolean) : BridgeMessage
+
+    /** What the page still holds of the modifiers the key row switched on. */
+    data class Modifiers(val codes: List<String>) : BridgeMessage
+
+    /** Something was picked up under the finger. */
+    data object LongPress : BridgeMessage
 
     companion object {
         val KEYMAPS = setOf("smart", "swap", "raw")
@@ -37,6 +48,8 @@ sealed interface BridgeMessage {
                         .takeIf { it.text.length <= MAX_CLIPBOARD }
                     "state" -> parseState(json.getJSONObject("state"))?.let(::State)
                     "settings" -> KeySettings(json.getString("keymap"), json.getBoolean("capsHangul")).takeIf { it.keymap in KEYMAPS }
+                    "modifiers" -> json.getJSONArray("codes").let { codes -> Modifiers(RowKeys.MODIFIERS.filter { code -> (0 until codes.length()).any { codes.opt(it) == code } }) }
+                    "longPress" -> LongPress
                     "editing" -> Editing(json.getBoolean("active"))
                     else -> null
                 }
@@ -48,6 +61,7 @@ sealed interface BridgeMessage {
             return ViewerState(
                 phase, HostInfo.cleanName(json.opt("hostName")), HostInfo.cleanPlatform(json.opt("hostPlatform")),
                 HostInfo.cleanId(json.opt("displayId")), HostInfo.parseDisplays(json.optJSONArray("displays")),
+                healing = json.optBoolean("healing"),
             )
         }
     }
