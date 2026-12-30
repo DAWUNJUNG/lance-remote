@@ -44,7 +44,7 @@ cp "$broken"/*.zip "$broken/latest.json" "$release/"
 "$bin" update
 undone() {
     [[ "$(installed)" == "$before" ]] && curl -sf -H "X-TailRemote-Local: $(cat "$key")" http://127.0.0.1:17581/api/status |
-        grep -q 'Version 1\.0\.1 did not start'
+        grep 'Version 1\.0\.1 did not start' >/dev/null
 }
 WAIT=150 wait_for undone
 echo "PASS: an update that does not start is undone and reported"
