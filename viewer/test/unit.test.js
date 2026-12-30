@@ -1,0 +1,213 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as G from '../src/guard.js';
+import * as L from '../src/layout.js';
+import { KeyRouter, chord } from '../src/keyrouter.js';
+import { parseTailscale, probe } from '../src/tailnet.js';
+import * as U from '../src/update.js';
+
+test('host names: what people paste is accepted, anything else is not', () => {
+  for (const s of ['PC.tail.ts.net', 'https://pc.tail.ts.net:7443/display/1', 'pc.tail.ts.net.', ' pc.tail.ts.net:7443 ']) {
+    assert.equal(G.parseHost(s), 'pc.tail.ts.net', s);
+  }
+  assert.equal(G.parseHost('pc', 'tail.ts.net'), 'pc.tail.ts.net');
+  for (const s of ['pc', '', '100.64.0.1', 'http://pc.tail.ts.net', 'a@b.ts.net', 'pc.tail.ts.net:80', '-a.ts.net', 'a..net', 'a b.net', null, 5]) {
+    assert.equal(G.parseHost(s), null, String(s));
+  }
+});
+
+test('navigation stays on the viewer pages of the same host', () => {
+  const ok = (u) => G.mayNavigate('pc.t.net', u);
+  assert.ok(ok('https://pc.t.net:7443/display/a%2Fb'));
+  assert.ok(ok('https://pc.t.net:7443/'));
+  for (const u of ['https://pc.t.net/', 'http://pc.t.net:7443/', 'https://other.net:7443/', 'https://pc.t.net:7443@evil.net/',
+    'https://pc.t.net:7443.evil.net/', 'https://u@pc.t.net:7443/', 'https://pc.t.net:7443/api/files/download', 'file:///etc/passwd', 'javascript:1', '']) {
+    assert.ok(!ok(u), u);
+  }
+  assert.ok(G.isWebLink('https://x.y') && !G.isWebLink('file:///x') && !G.isWebLink('javascript:1') && !G.isWebLink('nope'));
+  assert.equal(G.displayUrl('pc.t.net', '\\\\.\\D/1?'), 'https://pc.t.net:7443/display/%5C%5C.%5CD%2F1%3F');
+});
+
+test('status and viewer state are reduced to known, bounded fields', () => {
+  const s = G.parseStatus({ platform: 'macos', name: 'A\u202e\n' + 'x'.repeat(500), extra: 1, displays: [
+    { id: 'd1', name: 'Main', width: 1920, height: 1080, primary: true }, { id: '' }, { id: 5 }, null, { id: 'd2', width: -3, height: 'x' }] });
+  assert.equal(s.name.length, 120);
+  assert.deepEqual(s.displays, [{ id: 'd1', name: 'Main', width: 1920, height: 1080, primary: true }, { id: 'd2', name: '', width: 0, height: 0, primary: false }]);
+  assert.ok(!('extra' in s));
+  assert.equal(G.parseStatus({ platform: 'toaster' }), null);
+  assert.equal(G.parseStatus(null), null);
+  assert.equal(G.parseStatus({ error: 'x', authRequired: true }).auth, true);
+  assert.equal(G.parseViewerState({ phase: 'evil' }), null);
+  assert.equal(G.parseViewerState({ phase: 'connected', displayId: 'd1' }).displayId, 'd1');
+});
+
+test('IPC is accepted only from the top frame of the expected origin', () => {
+  const main = { url: 'https://pc.t.net:7443/display/1' };
+  const ok = (senderFrame, o = 'https://pc.t.net:7443') => G.fromOwnPage({ senderFrame, sender: { mainFrame: main } }, o);
+  assert.ok(ok(main));
+  assert.ok(!ok(main, 'https://other.net:7443'));
+  assert.ok(!ok({ ...main }));
+  assert.ok(!ok(null));
+});
+
+const BOX = { x: 0, y: 40, w: 1206, h: 806 };
+test('presets fill the box without overlap', () => {
+  for (const [key, { n }] of Object.entries(L.PRESETS)) {
+    const { root } = L.applyPreset(L.leaf('A'), key);
+    const { slots, dividers } = L.rects(root, BOX);
+    assert.equal(slots.length, n, key);
+    assert.equal(dividers.length, n - 1);
+    const area = [...slots, ...dividers].reduce((s, r) => s + r.w * r.h, 0);
+    assert.equal(area, BOX.w * BOX.h, key);
+    assert.equal(L.leaves(root)[0].tile, 'A');
+  }
+  const nine = L.rects(L.applyPreset(L.leaf(), '9').root, BOX).slots;
+  assert.ok(Math.max(...nine.map((s) => s.w)) - Math.min(...nine.map((s) => s.w)) <= 5);
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 20].map(L.presetFor), ['1', '2h', '3', '4', '6', '6', '9', '9']);
+});
+
+test('split, swap, resize, remove, overflow', () => {
+  let r = L.leaf('A');
+  const a = r.id;
+  r = L.splitLeaf(r, a, 'row', L.leaf('B'));
+  const b = L.leaves(r)[1].id;
+  r = L.splitLeaf(r, b, 'col', L.leaf('C'));
+  assert.deepEqual(L.leaves(r).map((l) => l.tile), ['A', 'B', 'C']);
+  const swapped = L.swapLeaves(r, a, L.leaves(r)[2].id);
+  assert.deepEqual(L.leaves(swapped).map((l) => l.tile), ['C', 'B', 'A']);
+  assert.deepEqual(L.leaves(r).map((l) => l.tile), ['A', 'B', 'C'], 'input untouched');
+  const sized = L.setRatio(L.setRatio(r, 'b', 0.25), '', 5);
+  assert.equal(sized.ratio, 0.9);
+  assert.equal(sized.b.ratio, 0.25);
+  const { overflow, root } = L.applyPreset(r, '2h');
+  assert.deepEqual([L.leaves(root).map((l) => l.tile), overflow.map((l) => l.tile)], [['A', 'B'], ['C']]);
+  assert.deepEqual(L.leaves(L.removeLeaf(r, a)).map((l) => l.tile), ['B', 'C']);
+  assert.equal(L.removeLeaf(L.removeLeaf(L.removeLeaf(r, a), b), L.leaves(r)[2].id), null);
+});
+
+test('moving between tiles by direction', () => {
+  const { root } = L.applyPreset(L.leaf(), '4');
+  const { slots } = L.rects(root, BOX);
+  const [tl, tr, bl, br] = slots.map((s) => s.id);
+  assert.equal(L.neighbour(slots, tl, 'right'), tr);
+  assert.equal(L.neighbour(slots, tl, 'down'), bl);
+  assert.equal(L.neighbour(slots, br, 'left'), bl);
+  assert.equal(L.neighbour(slots, br, 'up'), tr);
+  assert.equal(L.neighbour(slots, tl, 'left'), null);
+});
+
+test('a damaged workspace file never comes back as a tree', () => {
+  const t = (x) => (x.host ? x : null);
+  assert.equal(L.revive({ dir: 'row', a: {} }, t), null);
+  assert.equal(L.revive({ dir: 'diagonal', a: {}, b: {} }, t), null);
+  assert.equal(L.revive('x', t), null);
+  const ok = L.revive({ dir: 'row', ratio: 'big', a: { tile: { host: 'h' } }, b: { tile: { bad: 1 } } }, t);
+  assert.equal(ok.ratio, 0.5);
+  assert.deepEqual(L.leaves(ok).map((l) => l.tile), [{ host: 'h' }, null]);
+});
+
+const feed = (r, s) => s.split(' ').flatMap((k) => {
+  const o = r.route({ down: k[0] === '+', code: k.slice(1) });
+  return o.act ? [`!${o.act.do}${o.act.to ? ':' + o.act.to : ''}`] : o.send ? [(o.send.type === 'keydown' ? '+' : '-') + o.send.code + (o.send.repeat ? '*' : '')] : [];
+}).join(' ');
+
+test('keys pass through in order, with modifiers and repeats', () => {
+  const r = new KeyRouter();
+  assert.equal(feed(r, '+MetaLeft +Tab +Tab -Tab -MetaLeft'), '+MetaLeft +Tab +Tab* -Tab -MetaLeft');
+  r.route({ down: true, code: 'ShiftRight' });
+  const { send } = r.route({ down: true, code: 'KeyA' });
+  assert.deepEqual([send.shiftKey, send.ctrlKey, send.altKey, send.metaKey], [true, false, false, false]);
+});
+
+test('a chord acts here and its keys stay silent until let go', () => {
+  const r = new KeyRouter();
+  assert.equal(feed(r, '+ControlLeft +AltLeft +ShiftLeft +ArrowRight +ArrowRight -ArrowRight -ShiftLeft -AltLeft -ControlLeft +KeyA -KeyA'),
+    '+ControlLeft +AltLeft +ShiftLeft !focus:right +KeyA -KeyA');
+  assert.equal(chord('Escape', { ctrlKey: true, altKey: true, shiftKey: true, metaKey: true }).do, 'toggleCapture');
+  assert.equal(chord('F12', { ctrlKey: true, altKey: true, shiftKey: false }), null);
+});
+
+test('after focus moves, keys still held never reach the next computer', () => {
+  const r = new KeyRouter();
+  assert.equal(feed(r, '+ShiftLeft +KeyA'), '+ShiftLeft +KeyA');
+  r.drop();
+  assert.equal(feed(r, '+KeyA -KeyA -ShiftLeft +ShiftLeft -ShiftLeft'), '+ShiftLeft -ShiftLeft');
+  assert.equal(feed(r, '-KeyZ'), '', 'a release whose press we never saw');
+});
+
+test('random key storms: every press the remote gets is released or dropped, never doubled', () => {
+  const codes = ['ShiftLeft', 'ControlLeft', 'AltLeft', 'MetaLeft', 'KeyA', 'F12', 'ArrowUp', 'Escape'];
+  let seed = 7;
+  const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  const r = new KeyRouter();
+  let remote = new Set();
+  for (let i = 0; i < 20000; i++) {
+    if (rnd(50) === 0) { r.drop(); remote = new Set(); continue; }
+    const { send, act } = r.route({ down: rnd(2) === 0, code: codes[rnd(codes.length)] });
+    if (act) remote = new Set();
+    if (send?.type === 'keydown') { assert.equal(send.repeat, remote.has(send.code)); remote.add(send.code); }
+    if (send?.type === 'keyup') assert.ok(remote.delete(send.code));
+    if (send) assert.equal(send.shiftKey, remote.has('ShiftLeft'));
+  }
+});
+
+test('tailscale status parsing', () => {
+  const peer = (DNSName, OS, Online = true) => ({ DNSName, OS, Online, HostName: DNSName.split('.')[0].toUpperCase() });
+  const t = parseTailscale(JSON.stringify({ BackendState: 'Running', MagicDNSSuffix: 't.ts.net', Self: peer('me.t.ts.net.', 'macOS'),
+    Peer: { a: peer('pc.t.ts.net.', 'windows'), b: peer('phone.t.ts.net.', 'iOS'), c: peer('nas.t.ts.net.', 'linux', false), d: peer('', 'linux'), e: null } }));
+  assert.equal(t.state, 'ok');
+  assert.equal(t.self.host, 'me.t.ts.net');
+  assert.deepEqual(t.peers.map((p) => [p.host, p.name, p.os, p.online]), [['pc.t.ts.net', 'PC', 'windows', true], ['nas.t.ts.net', 'NAS', 'linux', false]]);
+  assert.equal(parseTailscale('{"BackendState":"NeedsLogin"}').state, 'login');
+  assert.equal(parseTailscale('{"BackendState":"Stopped","Peer":null}').state, 'stopped');
+  assert.equal(parseTailscale('nope').state, 'error');
+});
+
+test('probing never throws and never follows redirects', async () => {
+  let opt;
+  const f = (body) => async (_u, o) => { opt = o; return new Response(body); };
+  assert.equal((await probe('a.b', f('{"platform":"linux","name":"N","displays":[]}'))).name, 'N');
+  assert.equal(opt.redirect, 'error');
+  assert.equal(await probe('a.b', f('<html>')), null);
+  assert.equal(await probe('a.b', async () => { throw new Error('cert'); }), null);
+});
+
+test('updates: only newer versions, only our release downloads, checksum enforced', async () => {
+  assert.ok(U.newer('2.10.0', '2.9.9') && !U.newer('2.5.1', '2.5.1') && !U.newer('2.5.0', '2.5.1') && !U.newer('x', '1.0.0'));
+  const sha256 = '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824'; // "hello"
+  const good = `${U.REPO}/releases/download/v3.0.0/TailRemote-Viewer-3.0.0-mac-arm64.dmg`;
+  const m = (urls, o = {}) => ({ platforms: { k: { version: '3.0.0', urls, sha256, ...o } } });
+  assert.equal(U.pick(m(['https://evil.example/x.dmg', good]), ['nope', 'k']).url, good);
+  assert.equal(U.pick(m([`${U.REPO}/releases/download/../../../../evil/x.dmg`]), ['k']), null);
+  assert.equal(U.pick(m(['https://github.com/DAWUNJUNG/tailremote.evil/releases/download/x']), ['k']), null);
+  assert.equal(U.pick(m([good], { sha256: 'zz' }), ['k']), null);
+  assert.equal(U.pick({ platforms: {} }, ['constructor']), null);
+  const pkg = U.pick(m([good]), ['k']);
+  assert.equal(String(await U.download(pkg, async () => new Response('hello'))), 'hello');
+  await assert.rejects(U.download(pkg, async () => new Response('hellp')), /checksum/);
+  assert.equal(U.viewerKey({ platform: 'linux', arch: 'x64', rpm: true }), 'viewer-linux-x64-rpm');
+});
+
+test('both languages have the same sentences', async () => {
+  const { dicts, pickLang, translator } = await import('../src/strings.js');
+  assert.deepEqual(Object.keys(dicts.ko).sort(), Object.keys(dicts.en).sort());
+  for (const k of Object.keys(dicts.ko)) {
+    const holes = (s) => (s.match(/\{\w+\}/g) ?? []).sort().join();
+    assert.equal(holes(dicts.ko[k]), holes(dicts.en[k]), k);
+  }
+  assert.deepEqual([pickLang('auto', 'ko-KR'), pickLang('auto', 'de'), pickLang('en', 'ko')], ['ko', 'en', 'en']);
+  assert.equal(translator('en')('openMonitors', { n: 2 }), 'Show all 2 monitors');
+});
+
+test('update manifest: only our signature opens it', async () => {
+  const { generateKeyPairSync, sign } = await import('node:crypto');
+  const { openManifest } = await import('../src/update.js');
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const raw = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64');
+  const body = JSON.stringify({ version: '3.0.0', notes: '한글', platforms: {} }).slice(0, -1);
+  const good = `${body},"signature":"${sign(null, Buffer.from(body), privateKey).toString('base64')}"}\n`;
+  assert.equal(openManifest(good, raw).version, '3.0.0');
+  assert.throws(() => openManifest(good), /bad signature/, 'signed by someone else');
+  assert.throws(() => openManifest(good.replace('3.0.0', '9.0.0'), raw), /bad signature/);
+  assert.throws(() => openManifest('{"version":"3.0.0"}', raw), /bad signature/);
+});

@@ -1,0 +1,66 @@
+// Everything a remote computer or a page says is untrusted: parse it here, once.
+export const PORT = 7443;
+const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+const PLATFORMS = new Set(['macos', 'windows', 'linux']);
+const PHASES = new Set(['connecting', 'connected', 'auth', 'locked', 'failed']);
+
+export const text = (v, max = 120) =>
+  typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, max) : '';
+const px = (v) => (Number.isFinite(v) && v > 0 && v < 1e5 ? Math.round(v) : 0);
+
+/** A full DNS name, or null. Accepts what people paste: a bare name, a URL, a trailing dot. */
+export function parseHost(input, suffix = '') {
+  let s = text(input, 300).toLowerCase().replace(/^https:\/\//, '').replace(/[/?#].*$/, '');
+  s = s.replace(new RegExp(`:${PORT}$`), '').replace(/\.$/, '');
+  if (s && !s.includes('.') && suffix) s += '.' + suffix.toLowerCase().replace(/^\.|\.$/g, '');
+  const labels = s.split('.');
+  // An all-numeric last label is an IP address: no certificate can match it.
+  if (s.length > 253 || labels.length < 2 || !labels.every((l) => LABEL.test(l)) || /^\d+$/.test(labels.at(-1))) return null;
+  return s;
+}
+
+export const isHost = (v) => typeof v === 'string' && parseHost(v) === v;
+export const isDisplay = (v) => typeof v === 'string' && v.length > 0 && v.length <= 200 && v === text(v, 200);
+export const originOf = (host) => `https://${host}:${PORT}`;
+export const displayUrl = (host, display) => `${originOf(host)}/display/${encodeURIComponent(display)}`;
+
+/** May a tile showing `host` go to `url` by itself? Only to viewer pages of the same host. */
+export function mayNavigate(host, url) {
+  const u = URL.parse(url);
+  return Boolean(u && u.origin === originOf(host) && !u.username && (u.pathname === '/' || u.pathname.startsWith('/display/')));
+}
+
+export const isWebLink = (url) => ['https:', 'http:'].includes(URL.parse(url)?.protocol);
+
+function parseDisplays(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, 16).filter((d) => isDisplay(d?.id)).map((d) => ({
+    id: d.id, name: text(d.name), width: px(d.width), height: px(d.height), primary: d.primary === true,
+  }));
+}
+
+/** GET /api/status, reduced to what the app shows. Null when it is not a TailRemote host. */
+export function parseStatus(s) {
+  if (!s || typeof s !== 'object') return null;
+  if (s.authRequired === true) return { name: '', platform: '', displays: [], auth: true, sameDevice: false };
+  if (!PLATFORMS.has(s.platform)) return null;
+  return {
+    name: text(s.name), platform: s.platform, displays: parseDisplays(s.displays),
+    auth: false, locked: s.sessionLocked === true, sameDevice: s.sameDevice === true,
+  };
+}
+
+/** The page's trNative.state() report. */
+export function parseViewerState(s) {
+  if (!s || typeof s !== 'object' || !PHASES.has(s.phase)) return null;
+  return {
+    phase: s.phase, hostName: text(s.hostName), message: text(s.message, 300),
+    displayId: isDisplay(s.displayId) ? s.displayId : '', displays: parseDisplays(s.displays),
+  };
+}
+
+/** Is this IPC message from the top frame of a page we loaded from `origin`? */
+export function fromOwnPage(event, origin) {
+  const f = event.senderFrame;
+  return Boolean(f && f === event.sender.mainFrame && URL.parse(f.url)?.origin === origin);
+}

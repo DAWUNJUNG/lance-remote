@@ -1,0 +1,51 @@
+<!doctype html><meta charset="utf-8"><script>
+// The other end of a fake host: streams a drawn desktop and records the input it receives.
+const peers = new Map();
+window.log = [];
+function paint(ctx, d, n) {
+  const { width: w, height: h } = ctx.canvas;
+  const g = ctx.createLinearGradient(0, 0, w, h);
+  g.addColorStop(0, `hsl(${d.hue} 45% 42%)`); g.addColorStop(1, `hsl(${d.hue + 50} 50% 22%)`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  for (const [x, y, ww, hh] of [[.08, .12, .46, .55], [.4, .3, .5, .52]]) {
+    ctx.fillStyle = '#0004'; ctx.fillRect(w * x + 10, h * y + 14, w * ww, h * hh);
+    ctx.fillStyle = '#f7f8fa'; ctx.fillRect(w * x, h * y, w * ww, h * hh);
+    ctx.fillStyle = '#dfe3ea'; ctx.fillRect(w * x, h * y, w * ww, h * .05);
+    ctx.fillStyle = '#c3cad6';
+    for (let i = 0; i < 7; i++) ctx.fillRect(w * (x + .02), h * (y + .09 + i * .055), w * ww * (.35 + ((i * 37) % 50) / 100), h * .018);
+  }
+  ctx.fillStyle = '#0009'; ctx.fillRect(0, h * .94, w, h * .06);
+  ctx.fillStyle = '#fff'; ctx.font = `600 ${h * .05}px system-ui`; ctx.fillText(`${d.host} · ${d.name}`, w * .1, h * .1);
+  ctx.font = `${h * .03}px system-ui`; ctx.fillText(String(n), w * .93, h * .98);
+}
+async function answer({ sdp, d }) {
+  const pc = new RTCPeerConnection();
+  // Frames are written by hand: canvas.captureStream() stops when the display sleeps.
+  const canvas = new OffscreenCanvas(d.width / 2, d.height / 2);
+  const track = new MediaStreamTrackGenerator({ kind: 'video' });
+  const writer = track.writable.getWriter();
+  const ctx = canvas.getContext('2d', { alpha: false });
+  let n = 0;
+  const timer = setInterval(() => {
+    paint(ctx, d, ++n);
+    writer.write(new VideoFrame(canvas, { timestamp: performance.now() * 1000 })).catch(() => {});
+  }, 100);
+  pc.ondatachannel = ({ channel }) => {
+    channel.binaryType = 'arraybuffer';
+    channel.onmessage = ({ data }) => {
+      if (typeof data === 'string') return;
+      const b = new Uint8Array(data);
+      if (b[0] === 5 || b[0] === 6) log.push([d.host, d.id, b[0] === 5 ? 'down' : 'up', new TextDecoder().decode(b.subarray(4)), b[1]]);
+      else if (b[0] === 2 || b[0] === 3) log.push([d.host, d.id, b[0] === 2 ? 'press' : 'release', 'mouse', 0]);
+    };
+  };
+  await pc.setRemoteDescription({ type: 'offer', sdp });
+  pc.addTrack(track);
+  await pc.setLocalDescription();
+  await new Promise((r) => { if (pc.iceGatheringState === 'complete') r(); pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && r(); setTimeout(r, 1500); });
+  const id = crypto.randomUUID();
+  peers.set(id, { pc, timer });
+  return { sessionID: id, sdp: pc.localDescription.sdp };
+}
+function hang(id) { const p = peers.get(id); if (p) { clearInterval(p.timer); p.pc.close(); peers.delete(id); } }
+</script>
