@@ -546,6 +546,7 @@ static bool installFiles(const std::wstring &targetDirStr, bool installService, 
     setRegDw(HKEY_LOCAL_MACHINE, kUninstKey, L"NoModify", 1);
     setRegDw(HKEY_LOCAL_MACHINE, kUninstKey, L"NoRepair", 1);
 
+    stopRunningInstances(); // the previous version, which ran from its copy meanwhile
     if (installService) {
         DWORD svcCode = 1, launchErr = 0;
         bool timedOut = false;
@@ -593,9 +594,11 @@ bool performInstall(const std::wstring &targetDir, bool installService, bool des
     {
         std::optional<fs::InstallRollback> previous;
         ok = installFiles(targetDir, installService, desktopShortcut, errOut, codeOut, previous);
-        if (!ok && previous && previous->restore() && hadService) {
+        if (!ok && hadService) {
+            const bool restored = previous && previous->restore();
+            if (restored) stopRunningInstances();
             const auto exe = fs::join(fs::stripTrailingSeparators(fs::normalize(targetDir)), L"TailRemote.exe");
-            runHidden(exe, L"\"" + exe + L"\" --install-service", 20000);
+            runHidden(exe, L"\"" + exe + (restored ? L"\" --install-service" : L"\" --start-service"), 20000);
         }
     }
     if (installing) { ReleaseMutex(installing); CloseHandle(installing); }
@@ -624,7 +627,10 @@ bool performUninstall(std::wstring &errOut, uint32_t *codeOut) {
     RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\TailRemote");
     RegDeleteTreeW(HKEY_LOCAL_MACHINE, tv::kUninstallKey);
     RegDeleteTreeW(HKEY_LOCAL_MACHINE, tv::kInstallKey);
-    RegDeleteTreeW(HKEY_LOCAL_MACHINE, L"Software\\TailRemote");
+    // An installed upstream TailRemote keeps its own entries there.
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, L"Software\\TailRemote", L"InstallLocation", RRF_RT_REG_SZ, nullptr, nullptr,
+                     nullptr) != ERROR_SUCCESS)
+        RegDeleteTreeW(HKEY_LOCAL_MACHINE, L"Software\\TailRemote");
 
     // Remove only TailRemote-installed files (manifest-driven, never recursive delete of user files)
     if (!targetDir.empty() && fs::isAbsolute(targetDir) && !fs::isRootPath(targetDir) &&

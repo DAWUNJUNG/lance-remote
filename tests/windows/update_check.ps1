@@ -29,6 +29,23 @@ try {
         if ($body) { $request += @{ Method = 'Post'; ContentType = 'application/json'; Body = ($body | ConvertTo-Json) } }
         Invoke-RestMethod @request
     }
+    # The version that runs, not only the one on disk; no copy of another version is left.
+    function RunsFromInstallation {
+        foreach ($i in 1..30) {
+            $paths = @(Get-Process TailRemote -ErrorAction SilentlyContinue | ForEach-Object Path | Sort-Object -Unique)
+            if ($paths.Count -eq 1 -and $paths[0] -eq (Join-Path $dir 'TailRemote.exe') -and
+                (ServicePath) -like "*$dir\*" -and -not (Test-Path "$dir.previous")) { return $true }
+            Start-Sleep 1
+        }
+        Write-Host "running: $paths; service: $(ServicePath); copy left: $(Test-Path "$dir.previous")"
+        $false
+    }
+    function ServicePath { (Get-CimInstance Win32_Service -Filter "Name='TailRemote'").PathName }
+    # The host may go on from its copy, but the next start uses the installation.
+    function ServiceRestored {
+        foreach ($i in 1..60) { if ((ServicePath) -notlike '*.previous\*') { return $true }; Start-Sleep 1 }
+        $false
+    }
     function WaitVersion([int]$seconds) { foreach ($i in 1..$seconds) { if ((Version) -eq $env:VERSION) { return $true }; Start-Sleep 1 }; $false }
     $newSetup = (Get-ChildItem $Release -Filter '*-setup.exe').FullName
     Check (Answers) 'the older host answers'
@@ -57,11 +74,10 @@ try {
     $ended = $p.WaitForExit(180000)
     $lock.Close()
     Check ($ended -and $p.ExitCode -ne 0 -and (Version) -eq $before) "a failed installation puts version $before back"
-    Check ((Answers) -and (Get-Service TailRemote).Status -eq 'Running') 'the previous host answers again'
+    Check ((Answers) -and (ServiceRestored)) 'the previous host answers again'
 
     # Setup is killed while it copies; then the same with the host gone too, as after a power loss.
     $whole = (Get-FileHash $page.FullName).Hash
-    function ServicePath { (Get-CimInstance Win32_Service -Filter "Name='TailRemote'").PathName }
     foreach ($powerLoss in $false, $true) {
         Restart-Service TailRemote
         $lock = [IO.File]::Open($page.FullName, 'Open', 'Read', 'Read')
@@ -77,8 +93,7 @@ try {
             Start-Sleep 2; Start-Service TailRemote # as Windows does when it starts
         }
         Check (Answers) "the previous host answers (power loss: $powerLoss)"
-        foreach ($i in 1..60) { if ((ServicePath) -notlike '*.previous\*') { break }; Start-Sleep 1 }
-        Check ((ServicePath) -notlike '*.previous\*' -and (Version) -eq $before -and (Get-FileHash $page.FullName).Hash -eq $whole) `
+        Check ((ServiceRestored) -and (Version) -eq $before -and (Get-FileHash $page.FullName).Hash -eq $whole) `
             'and has put its installation back'
     }
 
@@ -86,14 +101,14 @@ try {
     & $cli update
     Check ($LASTEXITCODE -eq 0) 'the signed update starts'
     Check (WaitVersion 120) "updated: $before -> $(Version)"
-    Check ((Answers) -and (Get-Service TailRemote).Status -eq 'Running') 'the updated host answers and its service runs'
+    Check ((RunsFromInstallation) -and (Answers) -and (Get-Service TailRemote).Status -eq 'Running') 'the updated host answers and its service runs'
     Check ((Api /api/status).autoUpdate -eq $true) 'the settings survived'
 
     $p = Start-Process $OldSetup -ArgumentList '/S' -PassThru
     $null = $p.Handle
     Check ($p.WaitForExit(180000) -and $p.ExitCode -eq 0 -and (Version) -eq $before) 'the older version is back for the next check'
     Check (WaitVersion 180) 'with nobody connected the update installs by itself'
-    Check (Answers) 'the host answers after the automatic update'
+    Check ((RunsFromInstallation) -and (Answers)) 'the host answers after the automatic update'
 } finally {
     Stop-Process $server
 }
