@@ -38,6 +38,7 @@ export default {
   "conn.diagIce": "ホストに接続中…",
   "conn.diagNoVideo": "接続済み · 映像を待機中…",
   "conn.diagDecode": "接続済み · 映像を開始中…",
+  "conn.slowPicture": "接続が遅くなっています。画面を受信しています…",
   "conn.addVirtual": "仮想ディスプレイを追加",
   "conn.sameDevice": "このデバイス自身のデスクトップです。TailRemote メニューから別のデバイスを選択してください。",
   "conn.displayGone": "このディスプレイは切断されました。",
