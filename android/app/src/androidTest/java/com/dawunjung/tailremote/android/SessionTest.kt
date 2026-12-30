@@ -1,0 +1,236 @@
+package com.dawunjung.tailremote.android
+
+import android.content.pm.ActivityInfo
+import android.graphics.Color
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.inputmethod.EditorInfo
+import androidx.core.view.isVisible
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class SessionTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val device = UiDevice.getInstance(instrumentation)
+    private val shots = File(instrumentation.targetContext.getExternalFilesDir(null), "shots").apply { mkdirs() }
+    private lateinit var office: FakeHost
+    private lateinit var shop: FakeHost
+    private lateinit var scenario: ActivityScenario<MainActivity>
+
+    @Before fun start() {
+        Settings.init(instrumentation.targetContext)
+        Settings.hosts = emptyList()
+        Settings.lastUpdateCheck = System.currentTimeMillis()
+        Settings.keymap = "raw"
+        office = FakeHost("사무실 PC", "windows", monitors = 2).apply { save() }
+        shop = FakeHost("매장 Mac", "macos", color = Color.rgb(112, 58, 78)).apply { save() }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+    }
+
+    @After fun stop() {
+        scenario.close()
+        office.close()
+        shop.close()
+        device.setOrientationNatural()
+        device.unfreezeRotation()
+    }
+
+    private fun <T> ui(block: (MainActivity) -> T): T {
+        var result: Result<T>? = null
+        scenario.onActivity { result = runCatching { block(it) } }
+        return result!!.getOrThrow()
+    }
+
+    private fun until(what: String, seconds: Int = 20, condition: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + seconds * 1000
+        while (!condition()) {
+            if (SystemClock.elapsedRealtime() > end) {
+                shot("failed")
+                throw AssertionError("timed out waiting for: $what")
+            }
+            SystemClock.sleep(100)
+        }
+    }
+
+    private fun shot(name: String) {
+        SystemClock.sleep(700)
+        device.takeScreenshot(File(shots, "$name.png"))
+    }
+
+    private fun js(session: Session, script: String): String {
+        val done = CountDownLatch(1)
+        var value = ""
+        ui { session.webView!!.evaluateJavascript(script) { value = it; done.countDown() } }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        return value
+    }
+
+    /** The picture is playing, whichever viewer runs. */
+    private fun playing(session: Session) = ui { session.webView != null } &&
+        js(session, "[...document.querySelectorAll('video')].some(v => v.videoWidth > 0 && v.currentTime > 0)") == "true"
+
+    private fun open(host: FakeHost, display: String? = "1"): Session {
+        val saved = Settings.hosts.first { it.address == host.address }
+        val session = ui { it.open(saved, display); it.current!! }
+        until("${saved.name} picture", 40) { playing(session) }
+        return session
+    }
+
+    private fun hardware(action: Int, keyCode: Int, scanCode: Int, meta: Int = 0) = ui {
+        val now = SystemClock.uptimeMillis()
+        it.dispatchKeyEvent(KeyEvent(now, now, action, keyCode, 0, meta, 7, scanCode, KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_KEYBOARD))
+    }
+
+    @Test fun listShowsWhatEachComputerAnswers() {
+        until("both computers answered") { device.hasObject(androidx.test.uiautomator.By.textContains("모니터 2개")) }
+        shot("list")
+    }
+
+    @Test fun twoSessionsSplitAndSurviveRotation() {
+        val first = open(office)
+        shot("session")
+        val second = open(shop)
+        assertEquals(2, ui { it.sessions.size })
+        ui { it.split(2) }
+        until("both panes") { ui { first.view.isShown && second.view.isShown } }
+        shot("split-portrait")
+        ui {
+            assertEquals(first.view.width, second.view.width)
+            assertTrue(first.view.top != second.view.top)
+            it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        }
+        until("side by side") { ui { first.view.left != second.view.left && first.view.top == second.view.top } }
+        shot("split-landscape")
+        assertTrue(playing(first) && playing(second))
+        // One offer each: neither rotation nor splitting connected again.
+        assertEquals(1, office.offers.size)
+        assertEquals(1, shop.offers.size)
+
+        ui { it.split(1); it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+        until("one pane") { ui { !first.view.isShown || !second.view.isShown } }
+        ui { it.onBackPressedDispatcher.onBackPressed() }
+        ui { assertEquals("Back keeps the screens open", 2, it.sessions.size) }
+        shot("list-with-sessions")
+        ui { it.close(first) }
+        ui { assertEquals(listOf(second), it.sessions) }
+    }
+
+    @Test fun hardwareKeysReachTheActiveComputerOnly() {
+        open(shop)
+        val session = open(office)
+        until("viewer takes keys") { ui { session.takesKeys } }
+        hardware(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_META_LEFT, 125, KeyEvent.META_META_ON)
+        hardware(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_E, 18, KeyEvent.META_META_ON)
+        hardware(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_E, 18, KeyEvent.META_META_ON)
+        hardware(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_META_LEFT, 125)
+        hardware(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_KANA, 122)
+        hardware(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_KANA, 122)
+        until("keys at the computer: ${office.keys}") { office.keys.size >= 6 }
+        assertEquals(listOf("+MetaLeft", "+KeyE", "-KeyE", "-MetaLeft", "+Lang1", "-Lang1"), office.keys)
+        assertEquals(emptyList<String>(), shop.keys)
+
+        office.keys.clear()
+        ui { it.findViewById<KeyRow>(R.id.keyRow).onKeys(listOf("ControlLeft", "AltLeft", "Delete")) }
+        until("key row") { office.keys.size >= 6 }
+        assertEquals(listOf("+ControlLeft", "+AltLeft", "+Delete", "-Delete", "-AltLeft", "-ControlLeft"), office.keys)
+
+        // A tile that loses the focus lets go of what is held.
+        office.keys.clear()
+        hardware(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT, 42, KeyEvent.META_SHIFT_ON)
+        ui { activity -> activity.open(Settings.hosts.first { it.address == shop.address }, "1") }
+        until("release") { "-ShiftLeft" in office.keys }
+    }
+
+    @Test fun koreanFromTheSoftKeyboardArrivesComposed() {
+        val session = open(office)
+        js(session, "document.getElementById('dockKeyboard').click()")
+        until("text field") { js(session, "document.activeElement.id") == "\"softKeyboard\"" }
+        shot("soft-keyboard")
+        ui {
+            val input = session.webView!!.onCreateInputConnection(EditorInfo())
+            assertNotNull(input)
+            for (step in listOf("ㅎ", "하", "한")) input.setComposingText(step, 1)
+            input.finishComposingText()
+            for (step in listOf("ㄱ", "그", "글")) input.setComposingText(step, 1)
+            input.commitText("글", 1)
+        }
+        until("text at the computer: ${office.texts}") { office.texts.joinToString("") == "한글" }
+    }
+
+    @Test fun mouseButtonsWheelAndHoverReachTheComputer() {
+        val session = open(office)
+        fun mouse(action: Int, buttons: Int = 0, scroll: Float = 0f) = ui {
+            val web = session.webView!!
+            val now = SystemClock.uptimeMillis()
+            val props = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE }
+            val at = MotionEvent.PointerCoords().apply { x = web.width / 2f; y = web.height / 2f; setAxisValue(MotionEvent.AXIS_VSCROLL, scroll) }
+            web.dispatchGenericMotionEvent(MotionEvent.obtain(now, now, action, 1, arrayOf(props), arrayOf(at), 0, buttons, 1f, 1f, 7, 0, InputDevice.SOURCE_MOUSE, 0))
+        }
+        mouse(MotionEvent.ACTION_HOVER_ENTER)
+        mouse(MotionEvent.ACTION_HOVER_MOVE)
+        until("hover") { office.lastPointer.isNotEmpty() }
+        mouse(MotionEvent.ACTION_SCROLL, scroll = -1f)
+        until("wheel") { office.wheel > 0 }
+    }
+
+    @Test fun filesGoBothWays() {
+        val session = open(office)
+        val file = File(instrumentation.targetContext.cacheDir, "updates/보고서.txt").apply { parentFile!!.mkdirs(); writeText("파일 내용") }
+        ui { it.send(office.address, listOf(android.net.Uri.fromFile(file))) }
+        until("upload") { office.uploads.isNotEmpty() }
+        assertEquals("보고서.txt" to "파일 내용", office.uploads.single())
+
+        js(session, "(() => { const a = document.createElement('a'); a.href = '/api/files/download?token=1'; a.download = ''; document.body.append(a); a.click(); })()")
+        val downloads = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val resolver = instrumentation.targetContext.contentResolver
+        until("download") {
+            resolver.query(downloads, arrayOf("_display_name", "_size"), "_display_name like '보고서%'", null, null)!!.use { it.moveToFirst() && it.getLong(1) == 6L }
+        }
+        resolver.delete(downloads, "_display_name like '보고서%'", null)
+    }
+
+    @Test fun pageCannotLeaveTheViewerOrReadTheClipboardUnasked() {
+        val session = open(office)
+        js(session, "location.href = 'https://example.com/'")
+        SystemClock.sleep(1500)
+        assertTrue(js(session, "location.href").startsWith("\"${office.address.origin}/"))
+        js(session, "window.__clip = 'waiting'; trNative.clipboardRead().then(t => __clip = 'read', e => __clip = e.message)")
+        SystemClock.sleep(500)
+        assertEquals("\"not allowed\"", js(session, "window.__clip"))
+        assertFalse(session.parked)
+    }
+
+    @Test fun untrustedCertificateStopsTheSession() {
+        // The debug build trusts this certificate for localhost only.
+        val other = HostAddress("127.0.0.1", office.address.port)
+        val session = ui { it.open(SavedHost(other, "가짜", null), null); it.current!! }
+        until("certificate problem") { ui { session.problem == Session.Problem.CERTIFICATE } }
+        assertEquals(0, office.offers.size)
+        shot("certificate")
+    }
+
+    @Test fun sessionsPauseInTheBackgroundLimitAndReconnect() {
+        val session = open(office)
+        ui { KeepAliveService.onExpire!!() }
+        until("reconnected") { office.offers.size == 2 || ui { it.showSessions(); false } }
+        until("picture") { playing(session) }
+        assertTrue(ui { it.findViewById<android.view.View>(R.id.sessionScreen).isVisible })
+    }
+
+}
