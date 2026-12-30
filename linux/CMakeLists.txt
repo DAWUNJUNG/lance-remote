@@ -236,6 +236,10 @@ target_include_directories(tailremote PRIVATE
 if(NOT DEFINED TAILREMOTE_VERSION)
   set(TAILREMOTE_VERSION "2.0.0")
 endif()
+option(TAILREMOTE_DEB_COMPAT "Follow the Ubuntu 22.04 / Debian 12 update channel" OFF)
+if(TAILREMOTE_DEB_COMPAT)
+  target_compile_definitions(tailremote PRIVATE TR_DEB_COMPAT=1)
+endif()
 target_compile_definitions(tailremote PRIVATE
   TAILREMOTE_VERSION="${TAILREMOTE_VERSION}"
   TAILREMOTE_HAS_VAAPI=1
@@ -282,6 +286,7 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+  find_package(OpenSSL 3 REQUIRED)
   add_executable(test_media_clock ../tests/media/media_clock_contract.c)
   target_include_directories(test_media_clock PRIVATE "${TR_SHARED_DIR}")
   target_compile_options(test_media_clock PRIVATE -Wall -Wextra -Werror)
@@ -343,7 +348,7 @@ if(BUILD_TESTING)
     -Wall -Wextra -Werror
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
-  target_link_libraries(test_update_check PRIVATE pthread m)
+  target_link_libraries(test_update_check PRIVATE OpenSSL::Crypto pthread m)
   add_test(NAME test_update_check COMMAND test_update_check $<TARGET_FILE:tailremote>)
 
   add_executable(test_wol
@@ -389,6 +394,7 @@ if(BUILD_TESTING)
     src/tr_json.c
   )
   target_include_directories(test_direct_token_persistence PRIVATE
+    "${TR_SHARED_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${CMAKE_CURRENT_SOURCE_DIR}/../tailrtc/include"
@@ -418,7 +424,7 @@ if(BUILD_TESTING)
     -Wall -Wextra -Werror
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
-  target_link_libraries(test_cli_subcommands PRIVATE pthread)
+  target_link_libraries(test_cli_subcommands PRIVATE OpenSSL::Crypto pthread)
   add_test(NAME test_cli_subcommands COMMAND test_cli_subcommands $<TARGET_FILE:tailremote>)
 
   add_executable(test_vaapi_hevc_geom
