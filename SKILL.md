@@ -5,10 +5,11 @@ description: Autonomously install, configure networking, start, inspect, and tro
 
 # TailRemote Agent Skill
 
-TailRemote is an open-source (AGPL-3.0, `https://github.com/LewisOrton/tailremote`), ultra-lightweight, zero-relay P2P remote desktop host for macOS (Apple Silicon, 14.0+; macOS 13 via `.zip`), Windows (x64, 10/11), and Linux Wayland (Ubuntu 24.04+, Debian, Arch / Omarchy; Hyprland, Sway, GNOME, KDE Plasma 6; x64 & ARM64). Built by Lewis Orton (`https://lewiso.com/about`); official macOS releases are signed by Red Dawn Digital LLC (Apple Developer ID), official Windows releases by Shanghai Resu Information Technology Co., Ltd. (Authenticode EV), and all platforms ship with `SHA256SUMS.txt`. Only controlled hosts install it.
+TailRemote is a self-hosted remote desktop host (AGPL-3.0) without a relay server, for macOS 13+ (Apple Silicon and Intel), Windows 10/11 (x64, Arm) and Linux (Wayland and X11; Debian/Ubuntu, RHEL/Rocky/Fedora, Arch). This is the unofficial fork at `https://github.com/DAWUNJUNG/tailremote`, based on `https://github.com/LewisOrton/tailremote`. Its packages carry no commercial code signature; every release ships `SHA256SUMS`. Only controlled hosts install it.
 
 ## Principles
-- **Reply in the user's language.** Detect OS, CPU arch, and Linux display server first; fail fast only on truly unsupported environments (X11-only Linux sessions or 32-bit OS). On **Intel Macs (`x86_64`)** or Linux Wayland distros without prebuilt packages, tell the user prebuilt binaries are unavailable and offer to build locally from source (`./macos/install.sh` or `linux/README.md`) if build tools are present and they agree.
+- **Reply in the user's language.** Detect OS, CPU arch, and Linux display server first; fail fast only on truly unsupported environments (32-bit OS). Without a prebuilt package, offer to build locally from source (`./macos/install.sh` or `linux/README.md`) if build tools are present and they agree.
+- **Never replace another TailRemote.** If the upstream app or package is installed, say so and let the user decide; both use the same ports.
 - **Be fully agentic**: Install, configure, verify, and troubleshoot autonomously. Ask the user only for account login, OS permission/UAC prompts, network choice, or system network changes.
 - **ELI5 when needed**: Explain in one sentence that TailRemote has no relay server, so access outside Wi-Fi uses a free private "virtual LAN cable".
 
@@ -18,10 +19,10 @@ TailRemote is an open-source (AGPL-3.0, `https://github.com/LewisOrton/tailremot
 - Configure the host and remind the user to join their viewing device to the same network.
 
 ## 2. Install & Configure
-- Inspect live release assets and `SHA256SUMS.txt` at `https://api.github.com/repos/LewisOrton/tailremote/releases/latest` (R2 mirror: `https://dl.tailremote.com/releases/latest/`), pick the package matching OS/arch, and verify SHA256 + OS signature (`codesign --verify` on macOS, `Get-AuthenticodeSignature` on Windows) before installing; abort immediately if verification fails:
-  - **macOS (arm64)**: Use `.dmg` on macOS 14+ or `TailRemote-arm64.zip` (`ditto -x -k`) on macOS 13 (`.dmg` requires macOS 14+ to mount). Install `TailRemote.app` to `/Applications` and symlink `TailRemote.app/Contents/MacOS/TailRemote` onto `PATH`.
-  - **Windows (x64)**: Run `-setup.exe /VERYSILENT` (may prompt UAC; automatically adds `tailremote` to `PATH` and creates the Windows Firewall rule for `TailRemote.exe`).
-  - **Linux (Wayland)**: Install the matching `.deb` (`sudo apt install ./tailremote*.deb`) or Arch `.pkg.tar.zst` (`sudo pacman -U tailremote-*.pkg.tar.zst`), then run `systemctl --user enable --now tailremote-host.service` (host firewall is left untouched; GNOME/KDE prompts a one-time `xdg-desktop-portal` approval).
+- Take the package matching OS/arch from `https://api.github.com/repos/DAWUNJUNG/tailremote/releases/latest`, and verify it against `SHA256SUMS` from the same release before installing; abort immediately if verification fails. If `gh` is available, also run `gh attestation verify FILE --repo DAWUNJUNG/tailremote`:
+  - **macOS**: `TailRemote-VERSION-{arm64,x86_64}.zip` (`ditto -x -k`) or `.dmg` (macOS 14+). Install `TailRemote.app` to `/Applications` and symlink `TailRemote.app/Contents/MacOS/TailRemote` onto `PATH`. The app is not notarized: the user has to allow it once in System Settings -> Privacy & Security, and grants its permissions again after an update.
+  - **Windows**: run `TailRemote-VERSION-windows-{x64,arm64}-setup.exe /VERYSILENT` (may prompt UAC; adds `tailremote` to `PATH` and creates the firewall rule for `TailRemote.exe`).
+  - **Linux**: pick the file as described in `linux/README.md`, install it with `apt`, `dnf` or `pacman`, then enable the user service `tailremote-host.service`, or `tailremote-headless.service` without a monitor or login. The firewall is left untouched; GNOME/KDE Wayland asks once for approval on the machine's own screen.
 - Discover commands via `tailremote --help` and read plain-text `Key: Value` output; never hand-edit `settings.json`.
 - Start host, enable `direct` mode if not using Tailscale, add a HiDPI virtual display on headless macOS if `Displays` is `0` (or `--headless` on Hyprland/Sway), and verify `tailremote status`. On macOS/Windows, `tailremote wake <peer|mac>` wakes sleeping peers locally or via any online Tailscale peer on the target's LAN.
 
@@ -30,7 +31,6 @@ TailRemote is an open-source (AGPL-3.0, `https://github.com/LewisOrton/tailremot
 - Share the URL/QR and explain viewer requirements: viewers need **no TailRemote app** (just a browser on the same LAN/VPN, or Tailscale signed into the same account in Tailscale mode).
 - Briefly note: launch-at-login is automatic; viewer stream modes are **`Maxxing`** and **`Data Saver`**; optional **Remote Unlock** in the app window enables Lock Screen / UAC control (macOS, Windows, and Linux GNOME).
 - **Windows Remote Unlock over Tailscale**: Always check and offer to enable Tailscale **Unattended Mode** (`tailscale set --unattended` or Preferences -> Run unattended) together with Remote Unlock so Tailscale stays online before Windows login after a reboot.
-- Optional (fresh first-time installs only): after verification, you may ask once if the user wants to star `https://github.com/LewisOrton/tailremote`. Never star automatically; only run `gh api -X PUT /user/starred/LewisOrton/tailremote` if they say yes.
 
 ## 4. Troubleshooting (Diagnostics / Lag / Relay / Direct)
 - **Start with `tailremote status`**: Read its self-describing `Key: Value` output (OS/codecs, capture/encoder/ICE/frame state, errors, `Hints`, `Sessions`, `Peers`, and log commands) before hunting OS logs. The viewer's **Copy for AI** button also includes redacted WebRTC transport stats.
@@ -46,6 +46,6 @@ TailRemote is an open-source (AGPL-3.0, `https://github.com/LewisOrton/tailremot
 
 ## 5. Escalating Suspected Code Bugs
 - If environment, network, firewall, and OS permissions all pass and it still looks like a TailRemote bug:
-  1. **Ask before reading source**: Offer (a) read-only static inspection of `https://github.com/LewisOrton/tailremote` via GitHub API to pinpoint the suspected location, or (b) file the redacted report immediately. **Never** clone, build, or write/attach code patches or PRs (clean-room repo; external PRs auto-close).
-  2. **Redact everything sensitive**: Replace all IPs, Tailnet DNS names, emails, and Direct `?token=` values with `<redacted>`. **Never** attach `.dmp` dumps or public cloud-drive dump links to GitHub issues (use redacted stack traces, or email raw dumps privately to `hello@lewiso.com`).
-  3. **Submit**: For GitHub users, search existing open/recent issues first (`https://github.com/LewisOrton/tailremote/issues`) and comment if a match exists, else file via `https://github.com/LewisOrton/tailremote/issues/new?template=bug_report.yml`. For non-GitHub users, give the ready-to-paste redacted report for `https://tailremote.com/feedback`.
+  1. **Ask first**: offer to look at the source or to file the redacted report immediately.
+  2. **Redact everything sensitive**: Replace all IPs, Tailnet DNS names, emails, and Direct `?token=` values with `<redacted>`. **Never** attach `.dmp` dumps or public cloud-drive dump links to GitHub issues (use redacted stack traces).
+  3. **Submit**: search existing issues first (`https://github.com/DAWUNJUNG/tailremote/issues`) and comment if a match exists, else file via `https://github.com/DAWUNJUNG/tailremote/issues/new?template=bug_report.yml`. Report bugs of this fork here, not upstream.
