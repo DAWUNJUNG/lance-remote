@@ -29,7 +29,7 @@ const SHELL_PAGE = pathToFileURL(path.join(HERE, 'ui/index.html'));
 const TOP = 46;
 const HEAD = 30;
 const NOTICE = 44;
-const MENU_BAR = 38; // the tallest one without a camera housing, where full screen starts below it anyway
+const MENU_BAR = 52; // menu bar (24) and the title bar macOS slides in below it (28), as measured on macOS 15
 
 app.setName('TailRemote Viewer');
 if (win32) app.setAppUserModelId('com.dawunjung.tailremote.viewer');
@@ -117,7 +117,7 @@ const visiblePlaces = (x) => {
 };
 const full = () => win.isFullScreen();
 const topInset = () => (full() && hover ? TOP + menuBar() : full() && tab() ? 2 : TOP);
-/** In full screen the menu bar of a Mac slides over the upper edge: our bar goes below it. */
+/** In full screen the menu bar and title bar of a Mac slide over the upper edge: our bar goes below them. */
 const menuBar = () => (mac ? MENU_BAR : 0);
 /** Accessibility was allowed to an older version: without an Apple certificate macOS takes the new one for another app. */
 let access = '';
