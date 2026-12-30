@@ -74,10 +74,11 @@ jobs:
       - name: App against fake hosts
         run: ${{ matrix.screen }} npm run e2e -- shots
       - name: Build packages
+        if: ${{ !cancelled() }} # one run tells everything that is wrong
         run: npm run dist -- ${{ matrix.args }} --publish never ${VERSION:+-c.extraMetadata.version=$VERSION}
-      - if: runner.os == 'Linux'
+      - if: runner.os == 'Linux' && !cancelled()
         run: sudo apt-get install -y ./dist/*.deb
-      - if: runner.os == 'Linux'
+      - if: runner.os == 'Linux' && !cancelled()
         name: Install the rpm on Rocky Linux
         run: |
           docker run --rm -v "$PWD/dist:/dist:ro" rockylinux/rockylinux:9 sh -ec '
@@ -85,9 +86,11 @@ jobs:
             ldd "/opt/TailRemote Viewer/tailremote-viewer" > /tmp/libs; cat /tmp/libs
             ! grep "not found" /tmp/libs'
       - name: The built app, with a real keyboard and mouse
+        if: ${{ !cancelled() }}
         env: { SHOTS: '${{ github.workspace }}/viewer/shots' }
         run: ${{ matrix.screen }} npx electron ${{ runner.os == 'Linux' && '--no-sandbox' || '' }} test/e2e/packaged.mjs "${{ matrix.app }}" --show
       - name: Update from one version to the next
+        if: ${{ !cancelled() }}
         run: |
           for kind in ${{ matrix.updates }}; do ${{ matrix.screen }} node test/e2e/update.mjs $kind; done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

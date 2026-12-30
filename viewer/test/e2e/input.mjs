@@ -54,7 +54,7 @@ export async function realInput(dir) {
     return api(async (code, down) => x(down ? 'keydown' : 'keyup', KEYS[code][3]), async (...at) => x('mousemove', ...at), async () => x('click', 1), () => {});
   }
   let child;
-  if (process.platform === 'win32') child = spawn('powershell', ['-NoProfile', '-Command', WINDOWS], { stdio: ['pipe', 'pipe', 'inherit'] });
+  if (process.platform === 'win32') child = spawn('powershell', ['-NoProfile', '-Command', WINDOWS], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
   else {
     const [src, bin] = [path.join(dir, 'input.swift'), path.join(dir, 'input')];
     writeFileSync(src, MAC);

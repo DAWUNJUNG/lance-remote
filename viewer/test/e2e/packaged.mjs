@@ -189,8 +189,8 @@ function picture(name) {
   try {
     if (process.platform === 'darwin') execFileSync('screencapture', ['-x', to]);
     else if (process.platform === 'linux') execFileSync('import', ['-window', 'root', to]);
-    else execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $r=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Object Drawing.Bitmap $r.Width,$r.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save('${to}')`]);
+    else execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $r=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Object Drawing.Bitmap $r.Width,$r.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save('${to}')`], { windowsHide: true });
   } catch (e) { console.log(`# no picture ${name}: ${e.message.split('\n')[0]}`); }
 }
 
-app.whenReady().then(run).then(() => app.exit(0), (e) => { console.error('FAILED', e); child?.kill('SIGKILL'); app.exit(1); });
+app.whenReady().then(run).then(() => app.exit(0), (e) => { console.error('FAILED', e); if (show) picture('full-failed'); child?.kill('SIGKILL'); app.exit(1); });

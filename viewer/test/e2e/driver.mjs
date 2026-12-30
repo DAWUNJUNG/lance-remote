@@ -76,7 +76,7 @@ const main = await import('../../src/main.js');
 main.hooks.reveal = (w) => { w.setOpacity(0); w.setIgnoreMouseEvents(true); w.showInactive(); front(w); };
 const S = () => main.inspect();
 const ui = (js) => S().win.webContents.executeJavaScript(js);
-const click = (sel, n = 0) => ui(`(() => { const e = document.querySelectorAll(${JSON.stringify(sel)})[${n}]; if (!e) throw new Error('nothing at ' + ${JSON.stringify(sel)}); e.click(); return 1; })()`);
+const click = (sel, n = 0) => until(`something to click at ${sel}`, () => ui(`(() => { const e = document.querySelectorAll(${JSON.stringify(sel)})[${n}]; e?.click(); return Boolean(e); })()`));
 const has = (sel) => ui(`Boolean(document.querySelector(${JSON.stringify(sel)}))`);
 const act = (cmd) => `[data-do^='${JSON.stringify(cmd).slice(0, -1).replace(/'/g, '&#39;')}']`;
 const tilesNow = () => [...S().tiles.values()];
