@@ -10,6 +10,10 @@ function watchDensity(getDpr, onChange) {
   );
 }
 
+// On an upright phone a whole desktop is too small to read, so typing brings the last click closer.
+// 3 makes 16 px text of a 1920-wide desktop about 10 px on a 390-wide phone and shows a third of a line.
+const TYPING_SCALE = 3;
+
 // Only the video moves. The same cached rectangle maps local input to the remote desktop.
 export function createZoom(stage, video) {
   let viewport, frame, baseWidth, baseHeight, savedZoom = null;
@@ -29,6 +33,8 @@ export function createZoom(stage, video) {
     kbAnchorNormY = null,
     kbUserPanned = false,
     kbPanTimer = null,
+    typingScale = 0,
+    typingAt = null,
     cachedTopSlack = null,
     cachedBottomSlack = null;
 
@@ -396,6 +402,7 @@ export function createZoom(stage, video) {
       const mid = center(next);
       place(nextScale, u, v, mid.x, mid.y);
     }
+    if (typingScale && keyboardInset && !kbUserPanned) placeTyping();
   }
 
   function zoomAt(requested, anchor, target = anchor, elastic = false) {
@@ -413,7 +420,37 @@ export function createZoom(stage, video) {
     );
   }
 
-  function setKeyboardInset(px, anchorClientY, marginPx) {
+  /** Puts the last click in the middle of what the toolbar and the keyboard leave free. */
+  function placeTyping() {
+    const top = viewport.top + getTopSlack();
+    const bottom = viewport.top + viewport.height - keyboardInset;
+    startKbPan();
+    place(typingScale, typingAt.u, typingAt.v, viewport.left + viewport.width / 2, (top + bottom) / 2);
+  }
+
+  /** @returns {boolean} whether the keyboard's coming, moving or going was handled here */
+  function followTyping(prev, anchor) {
+    if (!typingScale) {
+      const free = viewport.height - keyboardInset - getTopSlack();
+      if (prev || !keyboardInset || !anchor || scale > 1 || !isTouchMode() || viewport.width > viewport.height || baseHeight >= free) return false;
+      typingAt = anchor;
+      typingScale = Math.min(maxScale, Math.max(TYPING_SCALE, free / baseHeight));
+      kbUserPanned = false;
+    }
+    if (!keyboardInset) {
+      // Someone who pinched meanwhile keeps that view.
+      const untouched = Math.abs(scale - typingScale) < 0.01;
+      typingScale = 0;
+      kbUserPanned = false;
+      if (untouched) {
+        startKbPan();
+        place(1, 0.5, 0.5, center(viewport).x, center(viewport).y);
+      }
+    } else if (!kbUserPanned) placeTyping();
+    return true;
+  }
+
+  function setKeyboardInset(px, anchorClientY, marginPx, anchor) {
     const next = Math.max(0, Number(px) || 0);
     const defaultMargin = Number.isFinite(anchorClientY) ? 36 : 0;
     const margin = Math.max(0, marginPx === undefined ? defaultMargin : Number(marginPx) || 0);
@@ -423,6 +460,7 @@ export function createZoom(stage, video) {
     keyboardInset = next;
     keyboardMargin = next > 0 ? margin : 0;
     if (!frame || !viewport) return;
+    if (followTyping(prev, anchor)) return;
 
     const curY = frame.top - viewport.top;
     let targetTop = frame.top;

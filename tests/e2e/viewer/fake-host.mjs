@@ -13,15 +13,21 @@ const display = (id, name, primary) => ({
   id, name, primary, width: 1920, height: 1080, pixelWidth: 1920, pixelHeight: 1080, refreshRate: 60, isVirtual: false,
 });
 
-export async function startHost({ webDir, platform = 'windows', displays = 3, frameOptions = 'SAMEORIGIN', statusCode = 0 }) {
+export async function startHost({ webDir, platform = 'windows', displays = 3, frameOptions = 'SAMEORIGIN', statusCode = 0, slots = 8 }) {
   const host = {
     platform,
     statusCode,
     offers: [],
+    slots,
+    sessions: [],
     statusCalls: 0,
     deleted: [],
     status: {},
     displays: ['Left', 'Center', 'Right', 'Side'].slice(0, displays).map((name, i) => display(`d${i + 1}`, name, i === 0)),
+  };
+  const pictureOf = (displayId) => {
+    const index = host.displays.findIndex((d) => d.id === displayId);
+    return { label: host.displays[index]?.name, index };
   };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://host');
@@ -42,10 +48,20 @@ export async function startHost({ webDir, platform = 'windows', displays = 3, fr
     }
     if (url.pathname === '/api/offer') {
       if (host.offerStatus) return json({ error: host.offerError || 'unreachable' }, host.offerStatus);
+      const { clientId = '', displayID } = JSON.parse(body);
+      // As the real hosts do: 8 places, and a clientId ends every session of another one.
+      const staying = clientId ? host.sessions.filter((s) => s.clientId === clientId) : host.sessions;
+      if (staying.length >= host.slots) return json({ error: 'Host session limit reached' }, 429);
       host.offers.push(JSON.parse(body));
-      return json({ sessionID: `s${host.offers.length}` });
+      const id = `s${host.offers.length}`;
+      host.sessions = [...staying, { id, clientId }];
+      return json({ sessionID: id, picture: pictureOf(displayID) });
     }
-    if (req.method === 'DELETE') host.deleted.push(url.pathname);
+    if (/^\/api\/sessions\/[^/]+\/display$/.test(url.pathname)) return json({ picture: pictureOf(JSON.parse(body).displayId) });
+    if (req.method === 'DELETE') {
+      host.deleted.push(url.pathname);
+      host.sessions = host.sessions.filter((s) => !url.pathname.endsWith(`/${s.id}`));
+    }
     if (url.pathname.startsWith('/api/')) return json({ ok: true });
     const file = url.pathname === '/' || url.pathname.startsWith('/display/') ? 'index.html' : url.pathname.slice(1);
     const type = file === 'index.html' ? 'text/html; charset=utf-8' : MIME[path.extname(file)];
@@ -79,11 +95,14 @@ export function pagePeer({ clientPlatform }) {
       });
     } else window.__wire.push({ op: 'raw', bytes: [...u8] });
   };
-  function paint(canvas, label) {
+  // The bar at the bottom has a colour of its own per display.
+  let picture;
+  function paint(canvas) {
     // A GPU canvas delivers its first captured frames seconds late, past the viewer's own retry.
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     let n = 0;
     setInterval(() => {
+      const { label, index } = picture;
       const g = ctx.createLinearGradient(0, 0, 1280, 720);
       g.addColorStop(0, '#3b6ea5');
       g.addColorStop(1, '#9cc3e6');
@@ -94,20 +113,25 @@ export function pagePeer({ clientPlatform }) {
       ctx.fillStyle = '#222';
       ctx.font = '600 44px sans-serif';
       ctx.fillText(`${label}  ${n++ % 100}`, 200, 190);
-      ctx.fillStyle = '#e8e8e8';
+      // Body text of a 1920-pixel-wide desktop: 16 px there.
+      ctx.font = '10.7px sans-serif';
+      ctx.fillText('The quick brown fox jumps over the lazy dog. 다람쥐 헌 쳇바퀴에 타고파.', 480, 364);
+      ctx.fillStyle = ['#e02020', '#20a020', '#2040e0', '#e0c020'][index] || '#e8e8e8';
       ctx.fillRect(0, 672, 1280, 48);
     }, 66);
   }
   const realFetch = window.fetch;
   window.fetch = async (input, init) => {
     const response = await realFetch(input, init);
+    if (/\/api\/sessions\/[^/]+\/display$/.test(input)) picture = (await response.clone().json()).picture;
     if (!String(input).endsWith('/api/offer') || !response.ok) return response;
     const offer = JSON.parse(init.body);
     const answer = await response.json();
     const pc = new RTCPeerConnection();
-    pc.ondatachannel = ({ channel }) => { channel.binaryType = 'arraybuffer'; channel.onmessage = record; };
+    pc.ondatachannel = ({ channel }) => { channel.binaryType = 'arraybuffer'; channel.onmessage = record; if (channel.label === 'input') window.__hostChannel = channel; };
     const canvas = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 });
-    paint(canvas, offer.displayId || offer.display || 'screen');
+    picture = answer.picture;
+    paint(canvas);
     await pc.setRemoteDescription({ type: 'offer', sdp: offer.sdp });
     pc.addTrack(canvas.captureStream(15).getVideoTracks()[0]);
     const audio = new AudioContext();
@@ -115,6 +139,7 @@ export function pagePeer({ clientPlatform }) {
     const out = audio.createMediaStreamDestination();
     tone.connect(out);
     tone.start();
+    window.__hostTone = tone;
     pc.addTrack(out.stream.getAudioTracks()[0]);
     await pc.setLocalDescription();
     await new Promise((resolve) => {

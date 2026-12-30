@@ -109,4 +109,70 @@ export default function ({ check, open, shot, connected, assert }) {
     assert.equal(server.statusCalls, 1);
     await close();
   });
+
+  check('a full host says so and offers a way in; the device that lost its place is told', async () => {
+    const first = await open({ native, host: { slots: 1 }, locale: 'ko-KR' });
+    await flowing(first.page);
+    const second = await open({ server: first.server, native, locale: 'ko-KR', wait: false, expectErrors: true });
+    await until(second.page, () => window.trViewer?.state().phase === 'failed');
+    assert.match(await card(second.page), /자리가 다 찼어요/);
+    await shot(second.page, 'host-full');
+    await second.page.locator('#reconnect').click();
+    await second.page.waitForTimeout(500);
+    assert.equal(first.server.sessions.length, 1, 'a plain retry must not push anyone out');
+    await until(second.page, () => !document.getElementById('takeOver').hidden);
+    await second.page.locator('#takeOver').click();
+    await connected(second.page);
+    await first.page.evaluate(() => window.__hostChannel.send('session-replaced'));
+    await until(first.page, () => window.trViewer.state().phase === 'failed');
+    assert.match(await card(first.page), /다른 기기가 연결하면서/);
+    await first.page.waitForTimeout(1500);
+    assert.equal(first.server.offers.length, 2, 'the two must not fight over the place');
+    await second.close();
+    await first.close();
+  });
+
+  check('a forgotten tab gives its place back, one that is being listened to does not', async () => {
+    const { page, server, context, close } = await open({ wait: false });
+    await context.addInitScript(() => {
+      const later = window.setTimeout;
+      window.setTimeout = (fn, ms, ...rest) => later(fn, ms === 600000 ? 700 : ms, ...rest);
+      let state = 'visible';
+      Object.defineProperty(Document.prototype, 'visibilityState', { get: () => state });
+      window.__show = (next) => { state = next; document.dispatchEvent(new Event('visibilitychange')); };
+    });
+    await page.reload();
+    await connected(page);
+    await flowing(page);
+    const before = server.offers.length;
+    const kept = server.sessions.length;
+    await page.evaluate(() => { document.getElementById('screen').muted = false; window.__show('hidden'); });
+    await page.waitForTimeout(2500);
+    assert.equal(server.sessions.length, kept, 'someone is listening');
+    await page.evaluate(() => window.__hostTone.stop());
+    await page.waitForTimeout(2500);
+    assert.equal(server.sessions.length, kept - 1);
+    assert.equal(server.offers.length, before);
+    await watch(page);
+    await page.evaluate(() => window.__show('visible'));
+    await until(page, () => window.trViewer.state().phase === 'connected');
+    assert.equal(server.offers.length, before + 1);
+    assert.deepEqual(await page.evaluate(() => window.__seen), { card: false, blank: false });
+    await close();
+  });
+
+  check('coming back online replaces a session that only looks alive', async () => {
+    const { page, server, close } = await open({});
+    await flowing(page);
+    const before = server.offers.length;
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.waitForTimeout(1600);
+    assert.equal(server.offers.length, before);
+    await page.evaluate(() => window.__hostPeer.getSenders().find((s) => s.track.kind === 'video').replaceTrack(null));
+    await page.waitForTimeout(300);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.waitForTimeout(3000);
+    assert.equal(server.offers.length, before + 1);
+    await close();
+  });
 }

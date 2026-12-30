@@ -87,17 +87,19 @@ export default function ({ check, open, wire, shot, connected, assert }) {
       assert.deepEqual(await touchTargets(page, '#toolbar button, #dockKeyboard'), []);
       await shot(page, `phone-${name}`);
       await page.locator('#keysButton').tap();
-      await page.waitForTimeout(250);
+      await page.waitForTimeout(450);
       await shot(page, `phone-${name}-keys`);
       assert.deepEqual((await touchTargets(page, '.keyCombo')).filter((t) => / \d+x([0-3]\d|4[0-2])$/.test(t)), []);
       await page.locator('[data-combo=win]').tap();
       assert.equal(await wire(page), '+MetaLeft:8 -MetaLeft:0');
+      await page.waitForTimeout(400); // a tap where the panel was counts as its second half until then
       await page.locator('#dockKeyboard').tap();
       await page.waitForTimeout(400);
+      assert.deepEqual(await page.locator('#keyBar button').evaluateAll((all) => all.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent)), []);
       assert.deepEqual(await touchTargets(page, '#keyBar button'), []);
       await shot(page, `phone-${name}-keyboard`);
       await wire(page);
-      await page.locator('#keyBar button', { hasText: 'Ctrl' }).tap();
+      await page.locator('#keyBar button', { hasText: /^Ctrl$/ }).tap();
       await page.locator('#keyBar button', { hasText: 'Esc' }).tap();
       assert.equal(await wire(page), '+ControlLeft:2 +Escape:2 -Escape:2 -ControlLeft:0');
       await close();
@@ -105,6 +107,14 @@ export default function ({ check, open, wire, shot, connected, assert }) {
   }
 
   const paneFrames = (page) => page.frames().filter((f) => f !== page.mainFrame());
+  /** Which display's picture is really on the video, by the colour of its bottom bar. */
+  const pictureOf = (frame) => frame.evaluate(() => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 64, height: 36 });
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(document.getElementById('screen'), 0, 0, 64, 36);
+    const [r, g, b] = ctx.getImageData(32, 35, 1, 1).data;
+    return r > 150 && g > 150 ? 'Side' : r > 150 ? 'Left' : g > 110 ? 'Center' : b > 150 ? 'Right' : `${r},${g},${b}`;
+  });
   for (const count of [2, 3, 4]) {
     check(`split view of ${count}: keyboard and sound follow the focused pane`, async () => {
       const { page, server, close } = await open({ host: { displays: 4 }, client: 'macos', at: `/?split=${count}&d=d2`, wait: false, size: { width: 1440, height: 900 }, scheme: 'light' });
@@ -114,6 +124,13 @@ export default function ({ check, open, wire, shot, connected, assert }) {
       await Promise.all(frames.map(connected));
       const ids = await Promise.all(frames.map((f) => f.evaluate(() => window.trViewer.state().displayId)));
       assert.deepEqual(ids, ['d2', 'd1', 'd3', 'd4'].slice(0, count));
+      const names = ['Center', 'Left', 'Right', 'Side'].slice(0, count);
+      assert.deepEqual(await Promise.all(frames.map((f) => f.locator('#displayButton').textContent()))
+        .then((all) => all.map((s) => s.trim())), names);
+      assert.deepEqual(await Promise.all(frames.map(pictureOf)), names, 'a pane shows another display than it names');
+      const controls = () => Promise.all(frames.map((f) => f.locator('#toolbar').isVisible()));
+      assert.deepEqual(await controls(), frames.map((_, i) => i === 0));
+      await shot(page, `split-${count}-start`);
       const audible = () => Promise.all(frames.map((f) => f.evaluate(() => document.getElementById('screen').srcObject.getAudioTracks().some((t) => t.enabled))));
       assert.deepEqual(await audible(), frames.map((_, i) => i === 0));
       await page.keyboard.press('Meta+a');
@@ -124,6 +141,7 @@ export default function ({ check, open, wire, shot, connected, assert }) {
       assert.equal(await wire(frames[1]), '+KeyB:0 -KeyB:0');
       assert.equal(await wire(frames[0]), '');
       assert.deepEqual(await audible(), frames.map((_, i) => i === 1));
+      assert.deepEqual(await controls(), frames.map((_, i) => i === 1));
       assert.deepEqual([server.deleted, server.offers.length], [[], count]);
       await shot(page, `split-${count}`);
       await close();
@@ -140,6 +158,9 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     await connected(first);
     await first.evaluate(() => window.trViewer.selectDisplay('d3'));
     await page.waitForFunction(() => location.search.includes('d=d3,'));
+    await first.waitForTimeout(1000);
+    assert.equal(await pictureOf(first), 'Right');
+    assert.equal(await first.evaluate(() => document.body.dataset.name), 'Right');
     await first.evaluate(() => document.getElementById('displayButton').click());
     await first.getByRole('button', { name: 'One display' }).click();
     await page.waitForURL(/\/display\/d3$/);

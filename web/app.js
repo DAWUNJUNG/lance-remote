@@ -541,6 +541,7 @@ function startViewer() {
     if (e?.detail > 0) restoreStageFocus($('revealBar'));
   };
   $('switchDirection').onclick = () => session.connect(true);
+  $('takeOver').onclick = () => session.connect(false, true);
   $('keepDirection').onclick = () => overlay.showConnection(t('conn.kept'), true);
   $('reconnect').onclick = load;
   $('dataSaverButton').onclick = () => {

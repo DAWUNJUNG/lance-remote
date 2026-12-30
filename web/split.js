@@ -41,11 +41,13 @@ export async function startSplit() {
     focused = index;
     panes.forEach((frame, i) => {
       frame.classList.toggle('focused', i === index);
+      frame.contentDocument?.body?.classList.toggle('idlePane', i !== index);
       frame.contentWindow?.trViewer?.setMuted(i !== index);
     });
   }
   const labels = () => panes.forEach((frame, i) => {
     frame.title = host.displays.find((d) => d.id === shown[i])?.name || t('stage.aria');
+    if (frame.contentDocument?.body) frame.contentDocument.body.dataset.name = frame.title;
   });
   shown.forEach((id, index) => {
     const frame = document.createElement('iframe');
@@ -64,6 +66,7 @@ export async function startSplit() {
         labels();
         history.replaceState(null, '', splitUrl(count, shown));
       });
+      labels();
       focusPane(focused);
       if (index === focused) {
         win.focus();

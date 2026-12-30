@@ -753,6 +753,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     isSoftKeyboardOpen,
     isAndroidProxy,
     setOnSoftKeyboardStateChange,
+    getAnchor: () => (lastClick.button >= 0 ? { u: lastClick.x, v: lastClick.y } : { u: state.pos.x, v: state.pos.y }),
     getAnchorClientY() {
       const { frame } = zoom;
       if (!frame) return null;

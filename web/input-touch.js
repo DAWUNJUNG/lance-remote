@@ -206,7 +206,7 @@ export function installTouchInput({
       const sx = frame.left + frame.width * state.pos.x;
       const sy = frame.top + frame.height * state.pos.y;
       const margin = Math.min(32, viewport.width * 0.12, viewport.height * 0.12);
-      let bottom = viewport.bottom - margin;
+      let bottom = viewport.bottom - (zoom.keyboardInset || 0) - margin;
       if (mouseDock && !mouseDock.hidden && !mouseDock.classList.contains('dock-hidden')) {
         if (!dockRect) dockRect = mouseDock.getBoundingClientRect();
         if (dockRect.height > 0) bottom = Math.max(viewport.top + margin, Math.min(bottom, dockRect.top - 28));

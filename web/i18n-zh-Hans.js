@@ -88,7 +88,7 @@ export default {
   "panel.addingVirtualDriver": "正在配置虚拟显示器… 如弹出 Windows 驱动安装窗口请点击安装",
   "panel.addVirtualTitle": "创建与当前屏幕 1:1 匹配的虚拟显示器",
   "panel.streamMode": "模式",
-  "panel.auto": "拉满",
+  "panel.auto": "自动",
   "panel.dataSaver": "省流",
   "panel.streamModeDesc": "优先保证画面清晰流畅；省流模式可减少流量消耗。",
   "panel.statsHud": "性能浮窗",
@@ -180,5 +180,8 @@ export default {
   "split.title": "分屏显示",
   "split.panes": "同时显示 {count} 个屏幕",
   "split.single": "单个屏幕",
-  "split.refused": "这台电脑上的 TailRemote 不允许在浏览器中分屏。请更新该电脑上的 TailRemote，或使用 TailRemote 桌面应用同时查看多个屏幕。"
+  "split.refused": "这台电脑上的 TailRemote 不允许在浏览器中分屏。请更新该电脑上的 TailRemote，或使用 TailRemote 桌面应用同时查看多个屏幕。",
+  "conn.full": "这台电脑的连接数已满。请稍后再试，或断开其他连接。",
+  "conn.takeOver": "断开其他连接并连接",
+  "conn.takenOver": "另一台设备已连接，并断开了此连接。"
 };

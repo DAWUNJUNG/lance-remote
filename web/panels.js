@@ -68,6 +68,9 @@ export function installPanels({
 }) {
   const content = $('panelContent');
   let activeTrigger = null;
+  let movedAt = -Infinity;
+  let closedRect = null;
+  let closingTap = false;
   let disposeStream = null;
   let streamUpdates = Promise.resolve();
   let disposeModes = () => {};
@@ -138,6 +141,8 @@ export function installPanels({
   function closePanel() {
     if (!panel.open) return;
     disposeModes();
+    closedRect = panel.getBoundingClientRect();
+    movedAt = performance.now();
     panel.close();
   }
 
@@ -160,10 +165,40 @@ export function installPanels({
     panel.setAttribute('aria-label', title);
     activeTrigger = trigger || null;
     if (activeTrigger) activeTrigger.setAttribute('aria-expanded', 'true');
-    if (!panel.open) panel.show();
+    if (!panel.open) {
+      panel.show();
+      movedAt = performance.now();
+    }
     clearHideTimer();
     return true;
   }
+
+  // The second half of a double tap must not pick a row that just appeared under the finger, nor
+  // reach the remote through a panel that just closed.
+  const SECOND_TAP_MS = 400;
+  let secondTap = false;
+  const settling = () => performance.now() - movedAt < SECOND_TAP_MS;
+  const onPanel = ({ target, clientX: x, clientY: y }) => (panel.open
+    ? panel.contains(target) || activeTrigger?.contains(target)
+    : x >= closedRect.left && x <= closedRect.right && y >= closedRect.top && y <= closedRect.bottom);
+  const swallow = (event) => {
+    event.stopImmediatePropagation();
+    if (event.cancelable) event.preventDefault();
+  };
+  window.addEventListener('pointerdown', (event) => {
+    secondTap = event.pointerType === 'touch' && settling() && onPanel(event);
+    if (secondTap) swallow(event);
+  }, true);
+  window.addEventListener('touchstart', (event) => {
+    // Also the very tap outside that closed the panel: it was not meant for the remote.
+    if (secondTap || closingTap) swallow(event);
+    closingTap = false;
+  }, { capture: true, passive: false });
+  window.addEventListener('click', (event) => {
+    if (!secondTap) return;
+    secondTap = false;
+    swallow(event);
+  }, true);
 
   panel.addEventListener('close', () => {
     if (panel.open) return;
@@ -187,6 +222,7 @@ export function installPanels({
     if (panel.contains(e.target) || toolbar.contains(e.target)) return;
     if (panel.querySelector('details[open]')) return;
     closePanel();
+    closingTap = e.pointerType === 'touch' && $('stage').contains(e.target);
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && panel.open) {

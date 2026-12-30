@@ -88,7 +88,7 @@ export default {
   "panel.addingVirtualDriver": "Configurando pantalla virtual… acepta el aviso del controlador de Windows si aparece",
   "panel.addVirtualTitle": "Crear una pantalla virtual 1:1 ajustada a este monitor",
   "panel.streamMode": "Modo",
-  "panel.auto": "Maxxing",
+  "panel.auto": "Automático",
   "panel.dataSaver": "Ahorro de datos",
   "panel.streamModeDesc": "Imagen nítida y máxima fluidez siempre que sea posible. Ahorro de datos usa menos ancho de banda.",
   "panel.statsHud": "Estadísticas",
@@ -180,5 +180,8 @@ export default {
   "split.title": "Vista dividida",
   "split.panes": "{count} pantallas a la vez",
   "split.single": "Una pantalla",
-  "split.refused": "TailRemote en este equipo no permite la vista dividida en un navegador. Actualiza TailRemote allí o usa la app de escritorio TailRemote para ver varias pantallas a la vez."
+  "split.refused": "TailRemote en este equipo no permite la vista dividida en un navegador. Actualiza TailRemote allí o usa la app de escritorio TailRemote para ver varias pantallas a la vez.",
+  "conn.full": "Este equipo no admite más conexiones. Inténtalo de nuevo en un momento o desconecta las demás.",
+  "conn.takeOver": "Desconectar las demás y conectar",
+  "conn.takenOver": "Otro dispositivo se conectó y cerró esta conexión."
 };
