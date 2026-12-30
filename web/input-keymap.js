@@ -29,16 +29,20 @@ const KNOWN_CODE = new RegExp('^(?:' + [
   'NumLock|Pause|Period|PrintScreen|Quote|ScrollLock|Semicolon|Slash|Space|Tab',
 ].join('|') + ')$');
 
-/** The usable part of a shell's own shortcuts, in its order. Codes are keys of the host's keyboard. */
+/** Keys of the host's keyboard to press together, or null. A modifier pressed after its key would do nothing. */
+export function validChord(list) {
+  const codes = Array.isArray(list) ? [...new Set(list)] : [];
+  if (!codes.length || codes.length > 5 || !codes.every((code) => typeof code === 'string' && KNOWN_CODE.test(code))) return null;
+  return [...codes.filter((c) => modifierBits[c]), ...codes.filter((c) => !modifierBits[c])];
+}
+
+/** The usable part of a shell's own shortcuts, in its order. */
 export function validShortcuts(list) {
   if (!Array.isArray(list)) return [];
   return list.flatMap((entry) => {
     const label = typeof entry?.label === 'string' ? entry.label.trim() : '';
-    const codes = Array.isArray(entry?.codes) ? [...new Set(entry.codes)] : [];
-    if (!label || label.length > 20 || !codes.length || codes.length > 5) return [];
-    if (!codes.every((code) => typeof code === 'string' && KNOWN_CODE.test(code))) return [];
-    // A modifier pressed after its key would do nothing.
-    return [{ label, codes: [...codes.filter((c) => modifierBits[c]), ...codes.filter((c) => !modifierBits[c])] }];
+    const codes = validChord(entry?.codes);
+    return label && label.length <= 20 && codes ? [{ label, codes }] : [];
   }).slice(0, 24);
 }
 

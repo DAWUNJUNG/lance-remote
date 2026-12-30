@@ -41,6 +41,7 @@ interface TrNative {
   settings: { keymap: 'smart' | 'swap' | 'raw'; capsHangul: boolean; lang?: string;
               shortcuts?: { label: string; codes: string[] }[] };  // for the touch key row, host key codes, not remapped
   ownsKeyRow?: boolean;                       // shell draws the touch key row, page hides its own
+  modifiers?(codes: string[]): void;          // all held modifiers after each change; not called on page load
   settingsChanged?(s: { keymap: string; capsHangul: boolean }): void;  // user changed it in the page: shell saves it
   clipboardRead(): Promise<string>;           // text
   clipboardWrite(text: string): Promise<void>;
@@ -62,6 +63,8 @@ interface TrViewer {
   nativeKey(e: { type: 'keydown'|'keyup'; code: string; key?: string; repeat?: boolean;
                  shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean; capsLock?: boolean }): void;
   combo(id: string): void;       // id from the special-key list below
+  chord(codes: string[]): void;  // host keys together, not remapped; 1-5 known codes; C/X/V with Ctrl/⌘ syncs the clipboard
+  toggleModifier(code: string): void;  // hold or release a modifier for the next key or text
   releaseAll(): void;            // shell calls it when a tile loses focus
   selectDisplay(id: string): void;
   setSettings(s: Partial<TrNative['settings']>): void;
@@ -72,7 +75,7 @@ interface TrViewer {
 }
 ```
 
-Members marked `?`, `nudge` and `setActive` may be missing on older hosts' own pages: guard for that.
+Members marked `?`, `nudge`, `setActive`, `chord` and `toggleModifier` may be missing on older hosts' own pages: guard for that.
 Absent `trNative` = plain browser; everything still works.
 
 Mobile UX benchmark: Orca Mobile (MIT). Short drops heal silently with the last frame kept;

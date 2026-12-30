@@ -74,4 +74,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Mbed TLS (macOS and Windows hosts)
 Apache-2.0 OR GPL-2.0-or-later
-https://github.com/Mbed-TLS/mbedtls`;
+https://github.com/Mbed-TLS/mbedtls
+
+TweetNaCl (Ed25519 verification, Windows host)
+Public domain
+https://tweetnacl.cr.yp.to/`;

@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { modifierBits } from './input-keymap.js';
 import { nativeShell } from './native-bridge.js';
 
 const $ = (id) => document.getElementById(id);
@@ -404,6 +405,7 @@ export function installMobileUI({
     for (const [code, b] of modButtons) {
       b.setAttribute('aria-pressed', String(input.hasModifier(code)));
     }
+    try { nativeShell()?.modifiers?.(Object.keys(modifierBits).filter(input.hasModifier)); } catch {}
   };
 
   function buildKeyBar() {
@@ -550,8 +552,7 @@ export function installMobileUI({
       const b = el('button', label);
       b.type = 'button';
       preventBlur(b);
-      // Two keys take the way of Ctrl+C and Ctrl+V above, which carries the clipboard along.
-      b.onclick = () => (codes.length === 2 ? input.keyCombo(...codes) : input.chord(codes));
+      b.onclick = () => input.chord(codes);
       ownRow.append(b);
     }
     keyBar.prepend(ownRow);
