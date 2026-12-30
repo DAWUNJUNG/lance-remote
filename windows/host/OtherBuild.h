@@ -13,6 +13,12 @@ inline constexpr wchar_t kInstallKey[] = L"Software\\TailRemote DAWUNJUNG";
 inline constexpr wchar_t kUninstallKey[] =
     L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\TailRemote DAWUNJUNG";
 
+// Program of the registered TailRemote service; empty when there is none.
+std::wstring serviceExecutable();
+
+// Held while a setup or a repair changes the installation; see fs::lockInstallation().
+std::wstring installLockPath();
+
 // True when the file exists and carries another company name, such as the upstream TailRemote.
 bool isOtherBuild(const std::wstring& exe);
 

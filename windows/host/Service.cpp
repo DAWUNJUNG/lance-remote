@@ -212,8 +212,8 @@ DWORD WINAPI finishInterruptedInstall(void*) {
     const std::wstring_view suffix = fs::kPreviousSuffix;
     if (!copy.ends_with(suffix)) return 0;
     const auto dir = copy.substr(0, copy.size() - suffix.size());
-    WinHandle installing{CreateMutexW(nullptr, FALSE, fs::kInstallMutex)};
-    if (installing) WaitForSingleObject(installing, INFINITE); // the setup is still at work
+    // The setup may still be at work; one that hangs must not keep the installation broken.
+    HANDLE installing = fs::lockInstallation(installLockPath(), 10 * 60 * 1000);
     bool ok = false;
     for (int i = 0; i < 60 && !ok; ++i) {
         if (i) Sleep(1000);
@@ -226,7 +226,7 @@ DWORD WINAPI finishInterruptedInstall(void*) {
         if (svc) ChangeServiceConfigW(svc, SERVICE_NO_CHANGE, SERVICE_NO_CHANGE, SERVICE_NO_CHANGE, command.c_str(),
                                       nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
     }
-    if (installing) ReleaseMutex(installing);
+    if (installing != INVALID_HANDLE_VALUE) CloseHandle(installing);
     return 0;
 }
 

@@ -106,6 +106,29 @@ try {
             'and has put its installation back'
     }
 
+    # Power fails while it copies, and the next setup fails too before anything was repaired: only the
+    # copy is still whole, and it must survive.
+    Restart-Service TailRemote
+    $lock = [IO.File]::Open($page.FullName, 'Open', 'Read', 'Read')
+    $p = Start-Process $newSetup -ArgumentList '/S' -PassThru
+    foreach ($i in 1..600) { if ((ServicePath) -like '*.previous\*') { break }; Start-Sleep -Milliseconds 100 }
+    Start-Sleep 1
+    $copying = (ServicePath) -like '*.previous\*' -and -not $p.HasExited
+    & taskkill /F /T /PID $p.Id *> $null
+    Get-Process TailRemote* | Stop-Process -Force
+    Check $copying 'setup was killed while it copied, and the host with it'
+    $other = Get-ChildItem $dir -Recurse -Filter app.js | Select-Object -First 1
+    $otherHash = (Get-FileHash $other.FullName).Hash
+    Remove-Item $other.FullName
+    $p = Start-Process $newSetup -ArgumentList '/S' -PassThru
+    $null = $p.Handle
+    $ended = $p.WaitForExit(240000)
+    $lock.Close()
+    Check ($ended -and $p.ExitCode -ne 0) 'the second setup fails as well'
+    Check (Answers) 'the previous host answers after two broken updates'
+    Check ((ServiceRestored) -and (Version) -eq $before -and (Get-FileHash $page.FullName).Hash -eq $whole -and
+        (Test-Path $other.FullName) -and (Get-FileHash $other.FullName).Hash -eq $otherHash) 'and has put its installation back whole'
+
     $null = Api /api/settings @{ autoUpdate = $true }
     & $cli update
     Check ($LASTEXITCODE -eq 0) 'the signed update starts'

@@ -148,6 +148,23 @@ int testInstallRollback() {
     CHECK(writeText(exe, "newer"));
     { fs::InstallRollback previous(dir, false); CHECK(writeText(exe, "bad")); }
     CHECK(readText(exe) == "newer" && !fs::exists(dir + fs::kPreviousSuffix));
+    // Killed again before anything was repaired: the installation is a mix now, only the copy is whole.
+    auto* killedFirst = new fs::InstallRollback(dir, false);
+    CHECK(killedFirst->ready() && writeText(exe, "half") && DeleteFileW(page.c_str()));
+    {
+        fs::InstallRollback second(dir, false, true);
+        CHECK(second.ready() && !second.executable().empty() && writeText(exe, "bad"));
+    }
+    CHECK(readText(exe) == "newer" && readText(page) == "page" && !fs::exists(dir + fs::kPreviousSuffix));
+
+    const auto lockPath = dir + L".installing";
+    HANDLE lock = fs::lockInstallation(lockPath, 0);
+    CHECK(lock != INVALID_HANDLE_VALUE && fs::lockInstallation(lockPath, 300) == INVALID_HANDLE_VALUE);
+    CloseHandle(lock);
+    CHECK(!fs::exists(lockPath));
+    lock = fs::lockInstallation(lockPath, 0);
+    CHECK(lock != INVALID_HANDLE_VALUE);
+    CloseHandle(lock);
     fs::removeAll(dir);
     return 0;
 }

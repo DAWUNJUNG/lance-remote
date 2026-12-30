@@ -385,7 +385,9 @@ static bool installFiles(const std::wstring &targetDirStr, bool installService, 
         return failStage(tv::SetupStage::HardenPermissions, aclErr);
     }
 
-    previous.emplace(targetDir, true);
+    previous.emplace(targetDir, true,
+                     _wcsicmp(tv::serviceExecutable().c_str(),
+                              fs::join(targetDir + fs::kPreviousSuffix, L"TailRemote.exe").c_str()) == 0);
     if (!previous->ready()) {
         cleanupOwned();
         errOut = L"Could not prepare the install folder.";
@@ -589,7 +591,12 @@ static bool installFiles(const std::wstring &targetDirStr, bool installService, 
 bool performInstall(const std::wstring &targetDir, bool installService, bool desktopShortcut,
                     std::wstring &errOut, uint32_t *codeOut) {
     const bool hadService = isServiceInstalled();
-    HANDLE installing = CreateMutexW(nullptr, TRUE, fs::kInstallMutex);
+    HANDLE installing = fs::lockInstallation(tv::installLockPath(), 2 * 60 * 1000); // a repair takes about one
+    if (installing == INVALID_HANDLE_VALUE) {
+        errOut = L"Another TailRemote setup is still running. Try again in a few minutes.";
+        if (codeOut) *codeOut = tv::packSetupError(tv::SetupStage::PrepareInstallDir, ERROR_INSTALL_ALREADY_RUNNING);
+        return false;
+    }
     bool ok;
     {
         std::optional<fs::InstallRollback> previous;
@@ -597,11 +604,12 @@ bool performInstall(const std::wstring &targetDir, bool installService, bool des
         if (!ok && hadService) {
             const bool restored = previous && previous->restore();
             if (restored) stopRunningInstances();
-            const auto exe = fs::join(fs::stripTrailingSeparators(fs::normalize(targetDir)), L"TailRemote.exe");
+            const auto exe = restored ? fs::join(fs::stripTrailingSeparators(fs::normalize(targetDir)), L"TailRemote.exe")
+                                      : tv::serviceExecutable();
             runHidden(exe, L"\"" + exe + (restored ? L"\" --install-service" : L"\" --start-service"), 20000);
         }
     }
-    if (installing) { ReleaseMutex(installing); CloseHandle(installing); }
+    CloseHandle(installing);
     return ok;
 }
 

@@ -255,7 +255,6 @@ inline std::wstring createProtectedStagingDir(const std::wstring& prefix,
     return created;
 }
 
-// Copies every file of `src` over `dst`; keeps going after a failure and returns false then.
 inline bool ensureProtectedDirectory(const std::wstring& dirPath,
                                      const wchar_t* sddl,
                                      DWORD* winErrOut = nullptr) {
@@ -638,6 +637,7 @@ inline bool sameContent(const std::wstring& a, const std::wstring& b) {
     return same;
 }
 
+// Copies every file of `src` over `dst`; keeps going after a failure and returns false then.
 // Leaves equal files alone: a program that runs, such as the tray, cannot be replaced.
 inline bool copyTree(const std::wstring& src, const std::wstring& dst, bool harden) {
     bool ok = createDirectories(dst) && (!harden || applyProtectedInstallSecurity(dst, true));
@@ -659,13 +659,32 @@ inline bool copyTree(const std::wstring& src, const std::wstring& dst, bool hard
 // service run from that copy meanwhile, so that it also survives a killed setup or a power loss;
 // see finishInterruptedInstall(). Does nothing for a new install.
 inline constexpr wchar_t kPreviousSuffix[] = L".previous";
-inline constexpr wchar_t kInstallMutex[] = L"Global\\TailRemote.Install";
+
+// One setup or repair at a time. An open file instead of a named mutex: any user can create and keep a
+// mutex, but only administrators can create this file. It goes away with the process that holds it.
+inline HANDLE lockInstallation(const std::wstring& path, DWORD waitMs) {
+    const ULONGLONG end = GetTickCount64() + waitMs;
+    for (;;) {
+        HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE | DELETE, 0, nullptr, OPEN_ALWAYS,
+                                  FILE_ATTRIBUTE_HIDDEN | FILE_FLAG_DELETE_ON_CLOSE | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        if (file != INVALID_HANDLE_VALUE || GetTickCount64() >= end) return file;
+        Sleep(250);
+    }
+}
 
 class InstallRollback {
 public:
-    InstallRollback(std::wstring installDir, bool harden) : dir_(std::move(installDir)), harden_(harden) {
+    // interrupted: the service runs from the copy that an earlier, unfinished update left. That copy is
+    // then the last whole version, and the installation may be a mix of two.
+    InstallRollback(std::wstring installDir, bool harden, bool interrupted = false)
+        : dir_(std::move(installDir)), harden_(harden) {
+        const auto copy = dir_ + kPreviousSuffix;
+        if (interrupted && isRegularFile(join(copy, L"TailRemote.exe"))) {
+            copy_ = copy;
+            return;
+        }
         if (!isRegularFile(join(dir_, L"TailRemote.exe"))) return;
-        copy_ = dir_ + kPreviousSuffix;
+        copy_ = copy;
         removeAll(copy_);
         ready_ = !exists(copy_) && copyTree(dir_, copy_, harden_);
         done_ = !ready_; // a partial copy must not be put back
