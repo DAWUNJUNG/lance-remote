@@ -20,6 +20,7 @@ const run = (again) => new Promise((done) => {
     '--disable-backgrounding-occluded-windows',
     `--test=${work}/`, // for leaveNothing()
     ...(process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : []), path.join(here, 'driver.mjs'),
+    '-ApplePersistenceIgnoreState', 'YES', // or macOS asks about reopening windows after a run that was killed
   ], { stdio: 'inherit', env: { ...process.env, E2E_WORK: work, E2E_OUT: out, ...(again && { E2E_AGAIN: '1' }), ELECTRON_DISABLE_SECURITY_WARNINGS: '1' } });
   const timer = setTimeout(() => {
     console.error('e2e timed out');

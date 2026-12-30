@@ -98,7 +98,6 @@ const playing = (n) => until(`${n} moving pictures`, async () => {
 /** Every connection of every screen, with its times: why a picture came late, or not at all. */
 const trace = async () => {
   console.log(`# connections, in ms after their offer:\n${(await inPeer('tellAll')).join('\n')}`);
-  for (const x of tilesNow()) { const l = await x.wc.mainFrame.executeJavaScript('window.tale').catch(() => null); if (l) console.log(`# ${x.info.host}/${x.info.display}: ${l.join('; ')}`); }
   for (const x of tilesNow()) console.log(`# ${x.info.host}/${x.info.display}: ${x.phase}, ${x.view.getVisible() ? 'in view' : 'behind'}, page: ${loads.find((l) => l.wc === x.wc).events.join(', ')}`);
   console.log(`# asked, in ms since the start: ${seen.slice(-40).map((r) => `${r.at - began} ${r.host} ${r.path}${r.screen ? ` ${r.screen}` : ''}`).join(', ')}`);
 };
@@ -150,9 +149,21 @@ async function test() {
       await until('key helper', () => kb.socket);
       helper('trusted 0');
       await ui(`app.do('go', '${S().tabs[0].id}')`);
-      await connected(3);
-      await trace();
+      // As a person sees it: first the screens in view, then the one behind once its tab is chosen. Until then the
+      // system gives a page behind hardly any time on a busy computer; it took 42 s to connect that way.
+      const inView = () => { const all = tilesNow().filter((x) => x.view.getVisible()); return all.length && all.every((x) => x.phase === 'connected') && all.length; };
+      const from = Date.now();
+      assert.equal(await until('the screens in view', inView), 2);
+      const first = Date.now();
       await wait(1000);
+      const behind = S().tabs[1];
+      const before = tilesNow().find((x) => !x.view.getVisible()).phase;
+      await ui(`app.do('go', '${behind.id}')`);
+      const chosen = Date.now();
+      assert.equal(await until('the screen behind, once in view', inView), 1);
+      await playing(1);
+      console.log(`# in view after ${first - from} ms; the one behind was ${before}, its picture moved ${Date.now() - chosen} ms after its tab was chosen`);
+      await trace();
       assert.equal(S().capture.trusted, false);
       assert.equal(await banner(), false);
       assert.ok(await has('.keys'), 'the keyboard button is the way back');
