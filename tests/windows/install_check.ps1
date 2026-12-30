@@ -7,7 +7,13 @@ if (-not $env:CI) { throw 'CI only: this installs a service' }
 $Setup = (Resolve-Path $Setup).Path
 $key = 'HKLM:\Software\TailRemote'
 function Check([bool]$ok, [string]$what) { if (-not $ok) { throw "FAIL: $what" }; Write-Host "PASS: $what" }
-function RunSetup([string[]]$options) { (Start-Process $Setup -ArgumentList $options -Wait -PassThru).ExitCode }
+function RunSetup([string[]]$options) {
+    # Not -Wait: that also waits for the tray app which setup leaves running.
+    $p = Start-Process $Setup -ArgumentList $options -PassThru
+    $null = $p.Handle # keeps the exit code readable
+    if (-not $p.WaitForExit(180000)) { throw "setup $options did not finish" }
+    $p.ExitCode
+}
 function Page([string]$path = '/') {
     foreach ($i in 1..60) {
         $r = try { Invoke-WebRequest "http://127.0.0.1:17581$path" -SkipHttpErrorCheck -TimeoutSec 5 } catch { $null }

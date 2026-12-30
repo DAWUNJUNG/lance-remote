@@ -85,7 +85,7 @@ jobs:
           dnf config-manager --set-enabled crb
           dnf install -y --setopt=install_weak_deps=False --allowerasing \
             gcc cmake ninja-build pkgconf-pkg-config rpm-build binutils python3 curl procps-ng \
-            openssl openssl-devel pam-devel systemd-devel libei-devel \
+            openssl openssl-devel pam-devel systemd-devel \
             wayland-devel wayland-protocols-devel pipewire-devel \
             libX11-devel libXext-devel libXfixes-devel libXdamage-devel libXrandr-devel libXtst-devel libXScrnSaver-devel \
             libva-devel libdrm-devel mesa-libgbm-devel libxkbcommon \
