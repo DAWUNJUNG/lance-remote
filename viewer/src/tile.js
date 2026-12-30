@@ -3,6 +3,7 @@ import path from 'node:path';
 import { serveBundle } from './assets.js';
 import { displayUrl, isWebLink, mayNavigate, originOf } from './guard.js';
 
+const NO_BAR = '#toolbar, #revealBar { display: none !important }';
 const PRELOAD = path.join(import.meta.dirname, 'preload-tile.cjs');
 
 /** One remote screen: a web view on the host's own origin, plus what the page reports. */
@@ -17,6 +18,8 @@ export class Tile {
   popout = null;
   #hostViewer = false;
   #crashes = 0;
+  #bar = true;
+  #css;
   #timer;
 
   /** `info` = {host, name, display, displayName}; `on` = callbacks into the app. */
@@ -73,6 +76,7 @@ export class Tile {
 
   #reset() {
     this.bridge = false;
+    this.#bar = true;
     this.editing = false;
     this.phase = 'connecting';
     this.on.change(this);
@@ -97,6 +101,16 @@ export class Tile {
   call(method, ...args) {
     if (!this.bridge || this.wc.isDestroyed()) return;
     this.wc.mainFrame.executeJavaScript(`window.trViewer?.${method}?.(${args.map((a) => JSON.stringify(a)).join(',')});0`).catch(() => {});
+  }
+
+  /** The page's own toolbar covers part of the picture: only the screen in use shows it. */
+  async showBar(on) {
+    if (!this.bridge || on === this.#bar) return;
+    this.#bar = on;
+    try {
+      if (on) await this.wc.removeInsertedCSS(await this.#css);
+      else await (this.#css = this.wc.insertCSS(NO_BAR));
+    } catch { /* the page is gone */ }
   }
 
   releaseAll() { this.call('releaseAll'); }

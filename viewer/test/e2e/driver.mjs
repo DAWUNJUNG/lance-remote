@@ -1,5 +1,6 @@
 import { app, BrowserWindow, clipboard, nativeTheme, net, powerMonitor, shell } from 'electron';
 import assert from 'node:assert/strict';
+import os from 'node:os';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -90,7 +91,11 @@ const wire = (list) => list.map(([host, , dir, code]) => `${host}${dir === 'down
 const balanced = (list) => { const held = new Set(); for (const [h, d, dir, c] of list) { const k = h + d + c; if (dir === 'down') held.add(k); else held.delete(k); } return held.size === 0; };
 
 /** One picture of a whole window: each view is captured and put back at its place. */
-async function shot(name, w = S().win) {
+async function shot(name, w) {
+  // The system refuses pictures of a window now and then; that says nothing about the app.
+  try { await picture(name, w); } catch (e) { console.log(`# no picture ${name}: ${e.message}`); }
+}
+async function picture(name, w = S().win) {
   await wait(350);
   const [width, height] = w.getContentSize();
   const views = w.contentView.children.filter((v) => v.webContents && v.getVisible() && v.webContents !== w.webContents);
@@ -222,7 +227,7 @@ async function test() {
     await step('losing the focus releases every key at once and ends capture', async () => {
       await forget();
       press('ShiftLeft', 'KeyX');
-      await until('held', async () => (await received()).length === 2);
+      await until('held', async () => { const l = await received(); if (l.length !== 2) throw new Error(`${wire(l).join(' ')} armed ${S().capture.armed}`); return true; });
       S().win.emit('blur');
       await until('released', async () => balanced(await received()) && (await received()).length === 4);
       assert.equal(S().capture.armed, false);
@@ -384,10 +389,64 @@ async function test() {
     const before = offers();
     const js = (x, code) => x.wc.mainFrame.executeJavaScript(code);
     for (const x of tilesNow()) await js(x, `{ const t = window.trViewer, real = t.nudge; window.trViewer = { ...t, nudge: (r) => { window.woke = r; real(r); } }; } 0`);
-    powerMonitor.emit('resume');
-    for (const x of tilesNow()) await until('asked', async () => (await js(x, 'window.woke')) === 'resume');
-    await new Promise((r) => setTimeout(r, 2500));
+    const asked = async (why, emit) => {
+      for (const x of tilesNow()) await js(x, 'window.woke = ""; 0');
+      emit();
+      for (const x of tilesNow()) await until(`asked: ${why}`, async () => (await js(x, 'window.woke')) === why);
+    };
+    await asked('resume', () => powerMonitor.emit('resume'));
+    await asked('resume', () => powerMonitor.emit('unlock-screen'));
+    const real = os.networkInterfaces;
+    await asked('network', () => { os.networkInterfaces = () => ({ en9: [{ address: '192.0.2.7', internal: false }] }); });
+    os.networkInterfaces = real;
+    await wait(2500);
     assert.equal(offers(), before, 'a live connection is not replaced');
+  });
+
+  await step('a short drop keeps the last picture and heals', async () => {
+    const x = byDisplay('w1');
+    const js = (code) => x.wc.mainFrame.executeJavaScript(code);
+    const offers = () => seen.filter((r) => r.path === '/api/offer').length;
+    const before = offers();
+    await js(`window.cards = 0; new MutationObserver(() => { if (document.querySelector('#connection').checkVisibility()) window.cards++; }).observe(document.body, { subtree: true, attributes: true, childList: true }); 0`);
+    await inPeer('() => { for (const id of [...peers.keys()]) hang(id); }');
+    await until('connected again', () => offers() > before && tilesNow().every((y) => y.phase === 'connected'));
+    assert.equal(await js('window.cards'), 0, 'no error card in between');
+    assert.ok(await js('document.querySelector("video").videoWidth > 0'));
+
+    // Out of sight a dropped screen waits; it comes back when the window is seen again.
+    S().win.hide();
+    await until('out of sight', async () => (await js('document.visibilityState')) === 'hidden');
+    const then = offers();
+    await inPeer('() => { for (const id of [...peers.keys()]) hang(id); }');
+    await until('dropped', () => tilesNow().every((y) => y.phase === 'connecting'));
+    await wait(3000);
+    assert.equal(offers(), then, 'no reconnecting while nobody looks');
+    S().win.showInactive();
+    await until('back', () => tilesNow().every((y) => y.phase === 'connected') && offers() === then + 4);
+    assert.equal(await js('window.cards'), 0, 'and no error card');
+  });
+
+  await step('only the screen in use shows the toolbar, and may change the key settings', async () => {
+    const [a, b] = [byDisplay('w1'), byDisplay('m1')];
+    const bar = (x) => x.wc.mainFrame.executeJavaScript(`['#toolbar', '#revealBar'].some((q) => getComputedStyle(document.querySelector(q)).display !== 'none')`);
+    for (const [on, off] of [[a, b], [b, a], [a, b]]) {
+      focus(on);
+      await until('toolbar here', () => bar(on));
+      for (const y of tilesNow()) if (y !== on) await until('no toolbar there', async () => !(await bar(y)));
+      assert.ok(off);
+    }
+    front(S().win);
+    focus(a);
+    const set = (x, k, c) => x.wc.mainFrame.executeJavaScript(`window.trNative.settingsChanged({ keymap: ${JSON.stringify(k)}, capsHangul: ${JSON.stringify(c)} }); 0`);
+    await set(b, 'raw', true);
+    await set(a, 'nonsense', 'yes');
+    await wait(100);
+    assert.deepEqual([S().settings.keymap, S().settings.capsHangul], ['smart', false]);
+    await set(a, 'swap', true);
+    await until('saved', () => S().settings.keymap === 'swap' && S().settings.capsHangul);
+    await set(a, 'smart', false);
+    await until('back', () => S().settings.keymap === 'smart' && !S().settings.capsHangul);
   });
 
   await step('without Tailscale the list says what to do', async () => {

@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('trNative', {
   settings: ipcRenderer.sendSync('tile:settings'),
   clipboardRead: () => ipcRenderer.invoke('tile:clipboard-read'),
   clipboardWrite: (text) => ipcRenderer.invoke('tile:clipboard-write', String(text)),
+  settingsChanged: (s) => ipcRenderer.send('tile:settings-changed', s?.keymap, s?.capsHangul),
   state: (s) => ipcRenderer.send('tile:state', JSON.stringify(s)),
 });
 

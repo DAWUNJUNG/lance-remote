@@ -86,9 +86,9 @@ function home() {
 }
 
 function updateBanner() {
-  const { phase, version } = s.update;
+  const { phase, version, notes } = s.update;
   const act = { found: ['upFound', 'getUpdate', 'upGet'], ready: ['upReady', 'applyUpdate', 'upRestart'] }[phase];
-  return act ? `<div class="set"><div><p class="grow">${esc(t(act[0], { v: version }))}</p>${btn([act[1]], t(act[2]), 'soft')}</div></div>` : '';
+  return act ? `<div class="set"><div><div class="grow">${esc(t(act[0], { v: version }))}${notes ? `<p class="notes">${esc(notes)}</p>` : ''}</div>${btn([act[1]], t(act[2]), 'soft')}</div></div>` : '';
 }
 
 const select = (key, options) => `<select data-set="${key}" aria-label="${key}">${options.map(([v, l]) => `<option value="${v}" ${s.settings[key] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
@@ -104,7 +104,7 @@ function settings() {
     <div><div class="grow">${esc(t('sKeymap'))}<p>${esc(t('sSmartHelp'))}</p></div>${select('keymap', [['smart', t('kSmart')], ['swap', t('kSwap')], ['raw', t('kRaw')]])}</div>
     ${toggle('capsHangul', t('sCaps'))}
     ${toggle('capture', t('sCapture'), s.wayland ? t('waylandHelp') : t('sCaptureHelp'))}
-    ${s.mac && !s.keys.able ? `<div><p class="grow">${esc(t('axTitle'))}<br>${esc(t('axHelp'))}</p>${btn(['permission'], t('axOpen'), 'soft')}</div>` : ''}
+    ${s.mac && !s.keys.able ? `<div><p class="grow">${esc(t(s.accessLost ? 'axLost' : 'axTitle'))}<br>${esc(t(s.accessLost ? 'axAgain' : 'axHelp'))}</p>${btn(['permission'], t('axOpen'), 'soft')}</div>` : ''}
   </div>
   <h2>${esc(t('sHost'))}</h2><div class="set"><div><p class="grow">${esc(t({ running: 'hostRunning', installed: 'hostInstalled', none: 'hostNone' }[s.hostHere]))}</p>${s.hostHere === 'none' ? btn(['hostInstall'], t('hostGet'), 'soft') : btn(['hostOpen'], t('hostOpen'), 'soft')}</div></div>
   <h2>${esc(t('sGeneral'))}</h2><div class="set">
@@ -150,7 +150,7 @@ function draw(state) {
   if (pages[s.page]) put($('page'), pages[s.page]());
   if (!dragging) put($('stage'), stage());
   $('notice').hidden = !s.notice;
-  if (s.notice) { $('notice').style.top = `${s.top}px`; put($('notice'), `<span class="grow cut">${esc(t('axTitle'))}</span>${btn(['permission'], t('axOpen'), 'soft')}<button class="quiet" data-hide>${esc(t('later'))}</button>`); }
+  if (s.notice) { $('notice').style.top = `${s.top}px`; put($('notice'), `<span class="grow cut">${esc(t(s.accessLost ? 'axLost' : 'axTitle'))}</span>${btn(['permission'], t('axOpen'), 'soft')}<button class="quiet" data-hide>${esc(t('later'))}</button>`); }
   $('toast').hidden = !s.toast;
   $('toast').textContent = s.toast ?? '';
   for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);

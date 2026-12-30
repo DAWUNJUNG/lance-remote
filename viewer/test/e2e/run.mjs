@@ -13,6 +13,8 @@ const here = import.meta.dirname;
 const child = spawn(electron, [
   // The fake hosts encode in software: a Mac's hardware encoder stalls when others use it too.
   '--allow-loopback-in-peer-connection', '--disable-accelerated-video-encode',
+  // Windows of the person at this computer may cover ours, which would then count as hidden.
+  '--disable-backgrounding-occluded-windows',
   ...(process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : []), path.join(here, 'driver.mjs'),
 ], { stdio: 'inherit', env: { ...process.env, E2E_WORK: work, E2E_OUT: out, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' } });
 const timer = setTimeout(() => { console.error('e2e timed out'); child.kill('SIGKILL'); }, 110000);

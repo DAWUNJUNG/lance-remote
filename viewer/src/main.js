@@ -1,8 +1,11 @@
 import { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, net, powerMonitor, screen, session, shell } from 'electron';
 import { spawn, execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
+import { rmSync } from 'original-fs'; // Electron's own fs takes the app.asar inside a bundle for a folder
 import { loadBundle } from './assets.js';
 import { Capture } from './capture.js';
 import * as G from './guard.js';
@@ -60,7 +63,7 @@ let page = 'home'; // 'home' | 'settings' | tab id
 const tiles = new Map(); // place id -> Tile
 let net_ = { state: 'searching', suffix: '', self: null, computers: [] };
 let hostHere = 'none'; // none | installed | running
-let update = { phase: 'idle', version: '' };
+let update = { phase: 'idle', version: '', notes: '' };
 let toast = null;
 let win;
 let hover = false;
@@ -69,6 +72,7 @@ const router = new KeyRouter();
 let menusOpen = 0;
 let quitting = false;
 let t = translator('ko');
+const lang = () => pickLang(settings.lang, app.getLocale());
 
 const tabOf = (id) => tabs.find((x) => L.leaves(x.root).some((l) => l.id === id));
 const tab = () => tabs.find((x) => x.id === page);
@@ -112,6 +116,9 @@ const visiblePlaces = (x) => {
 };
 const full = () => win.isFullScreen();
 const topInset = () => (full() && !hover && tab() ? 2 : TOP);
+/** Accessibility was allowed to an older version: without an Apple certificate macOS takes the new one for another app. */
+let access = '';
+const accessLost = () => Boolean(access && access !== app.getVersion());
 const noticeOn = () => Boolean(tab() && mac && capture && !capture.trusted && settings.capture && !settings.hideAccess && !full());
 
 function geometry() {
@@ -137,17 +144,18 @@ function render() {
     if (place.tile && !tiles.has(s.id)) openTile(s.id, place.tile);
   }
   for (const [id, tile] of tiles) {
-    if (tile.popout) { layoutPopout(tile); continue; }
+    if (tile.popout) { layoutPopout(tile); tile.showBar(true); continue; }
     const s = slots.find((r) => r.id === id);
     if (s) tile.view.setBounds({ x: s.x + 1, y: s.y + head, width: Math.max(0, s.w - 2), height: Math.max(0, s.h - head - 1) });
     tile.view.setBorderRadius(bare ? 0 : 8);
     tile.view.setVisible(Boolean(s));
+    tile.showBar(id === tab()?.active);
   }
   mixSound(slots);
   const active = tab()?.active;
   win.webContents.send('shell:state', {
-    lang: pickLang(settings.lang, app.getLocale()), platform: process.platform, mac, full: full(), page, settings,
-    login: opensAtLogin(), version: app.getVersion(), wayland, notice: noticeOn(), bare, top: topInset(),
+    lang: lang(), platform: process.platform, mac, full: full(), page, settings,
+    login: opensAtLogin(), version: app.getVersion(), wayland, notice: noticeOn(), accessLost: accessLost(), bare, top: topInset(),
     keys: { capture: settings.capture, able: capture?.trusted ?? false, armed: capture?.armed ?? false },
     net: net_, hostHere, update, toast,
     tabs: tabs.map((x) => ({ id: x.id, name: tabName(x), n: L.leaves(x.root).filter((l) => l.tile).length })),
@@ -375,7 +383,7 @@ function layoutPopout(tile) {
   tile.view.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
   w.setTitle([tile.info.name, tile.info.displayName, t('app')].filter(Boolean).join(' · '));
   w.webContents.send('shell:state', {
-    popout: tile.id, lang: pickLang(settings.lang, app.getLocale()), full: w.isFullScreen(), mac, top,
+    popout: tile.id, lang: lang(), full: w.isFullScreen(), mac, top,
     keys: { capture: settings.capture, able: capture?.trusted ?? false, armed: capture?.armed ?? false }, tile: describe(tile.id),
   });
 }
@@ -496,7 +504,7 @@ async function fetchPackage(pkg) {
 
 async function installHost() {
   try {
-    const pkg = U.pick(await U.readManifest(fetcher, hooks.updateKey), U.hostKeys(me()));
+    const pkg = U.pick(await U.readManifest(fetcher, hooks.updateKey), U.hostKeys(me()), lang());
     if (!pkg) return void shell.openExternal(`${U.REPO}/releases/latest`);
     say(t('upLoading'));
     await shell.openPath(await fetchPackage(pkg));
@@ -506,22 +514,50 @@ async function installHost() {
 // --- Updates of this app -----------------------------------------------------------------
 
 let package_ = null;
-const setUpdate = (phase, version = update.version) => { update = { phase, version }; render(); };
-const selfInstalls = () => win32 || Boolean(process.env.APPIMAGE);
+const setUpdate = (phase, pkg = update) => { update = { phase, version: pkg.version, notes: pkg.notes }; render(); };
+
+/** This app's bundle on a Mac, if it may replace itself there (not from a disk image or a shared folder). */
+const bundle = () => {
+  if (!mac || !app.isPackaged) return null;
+  const dir = path.resolve(process.execPath, '../../..');
+  try { accessSync(path.dirname(dir), constants.W_OK); return dir; } catch { return null; }
+};
+const beside = (name) => path.join(path.dirname(bundle()), `.tailremote-viewer-${name}.app`);
+const selfInstalls = () => win32 || Boolean(process.env.APPIMAGE || bundle());
+const run = promisify(execFile);
+
+/** Copy the app out of a disk image to a place next to the running one. */
+async function unpack(dmg, dest) {
+  rmSync(dest, { recursive: true, force: true });
+  const mount = mkdtempSync(path.join(os.tmpdir(), 'tailremote-'));
+  await run('/usr/bin/hdiutil', ['attach', dmg, '-nobrowse', '-noautoopen', '-readonly', '-mountpoint', mount]);
+  try { await run('/usr/bin/ditto', [path.join(mount, 'TailRemote Viewer.app'), dest]); } finally {
+    await run('/usr/bin/hdiutil', ['detach', mount, '-force']).catch(() => {});
+    rmSync(mount, { recursive: true, force: true });
+  }
+}
+
+function clearOldUpdate() {
+  for (const p of [file('update'), ...(bundle() ? [beside('old'), beside('new')] : [])]) {
+    try { rmSync(p, { recursive: true, force: true }); } catch { /* the Windows installer may still be closing */ }
+  }
+}
 
 async function checkUpdate(asked) {
   if (['loading', 'ready', 'opened'].includes(update.phase)) return;
   if (asked) setUpdate('checking');
   try {
-    const pkg = U.pick(await U.readManifest(fetcher, hooks.updateKey), [U.viewerKey(me())]);
-    if (!pkg || !U.newer(pkg.version, app.getVersion())) return setUpdate(asked ? 'latest' : 'idle');
+    const pkg = U.pick(await U.readManifest(fetcher, hooks.updateKey), [U.viewerKey(me())], lang());
+    if (!pkg) throw new Error('nothing for this computer');
+    if (!U.newer(pkg.version, app.getVersion())) return setUpdate(asked ? 'latest' : 'idle');
     package_ = pkg;
-    setUpdate('found', pkg.version);
+    setUpdate('found', pkg);
     if (selfInstalls()) await getUpdate();
   } catch { setUpdate(asked ? 'error' : 'idle'); }
 }
 
 let ready = null;
+let installer = null;
 async function getUpdate() {
   if (!package_ || update.phase === 'loading') return;
   setUpdate('loading');
@@ -531,8 +567,10 @@ async function getUpdate() {
       mkdirSync(dir, { recursive: true });
       const data = await U.download(package_, fetcher);
       // The new AppImage is written next to the old one so that the swap is a single rename.
-      ready = win32 ? path.join(dir, package_.file) : `${process.env.APPIMAGE}.new`;
-      writeFileSync(ready, data, { mode: 0o755 });
+      installer = process.env.APPIMAGE ? `${process.env.APPIMAGE}.new` : path.join(dir, package_.file);
+      writeFileSync(installer, data, { mode: 0o755 });
+      ready = bundle() ? beside('new') : installer;
+      if (bundle()) await unpack(installer, ready);
       setUpdate('ready');
     } else {
       await shell.openPath(await fetchPackage(package_));
@@ -541,10 +579,24 @@ async function getUpdate() {
   } catch { setUpdate('failed'); }
 }
 
+function swapBundle() {
+  const [now, old] = [bundle(), beside('old')];
+  rmSync(old, { recursive: true, force: true });
+  renameSync(now, old);
+  try { renameSync(ready, now); } catch (e) { renameSync(old, now); throw e; }
+}
+
 function applyUpdate() {
   if (!ready) return;
   if (win32) spawn(ready, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
-  else {
+  else if (bundle()) {
+    try { swapBundle(); } catch {
+      // macOS may forbid an app to change what is in Applications: then the person does it.
+      shell.openPath(installer);
+      return setUpdate('opened');
+    }
+    app.relaunch();
+  } else {
     renameSync(ready, process.env.APPIMAGE);
     app.relaunch({ execPath: process.env.APPIMAGE });
   }
@@ -603,7 +655,7 @@ function tileMenu(id) {
 function appMenu() {
   if (!mac) return Menu.setApplicationMenu(null);
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: app.name, submenu: [{ role: 'about', label: t('about') }, { label: t('settings'), accelerator: 'Cmd+,', click: () => go('settings') }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { type: 'separator' }, { role: 'quit', label: `${t('app')} ${t('quit')}` }] },
+    { label: app.name, submenu: [{ role: 'about', label: t('about') }, { label: t('check'), click: () => { go('settings'); checkUpdate(true); } }, { label: t('settings'), accelerator: 'Cmd+,', click: () => go('settings') }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { type: 'separator' }, { role: 'quit', label: `${t('app')} ${t('quit')}` }] },
     { label: t('edit'), submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
     // No "Close" here: ⌘W is typed for the remote computer, and here it would end every connection.
     { label: t('window'), role: 'window', submenu: [{ role: 'minimize' }, { role: 'togglefullscreen', label: t('fullscreen') }] },
@@ -615,12 +667,12 @@ function change(key, value) {
   settings[key] = value;
   writeJson('settings.json', settings);
   if (key === 'theme') nativeTheme.themeSource = value;
-  if (key === 'lang') { t = translator(pickLang(value, app.getLocale())); appMenu(); }
+  if (key === 'lang') { t = translator(lang()); appMenu(); }
   if (['keymap', 'capsHangul', 'lang'].includes(key)) for (const x of tiles.values()) x.call('setSettings', bridgeSettings());
   if (key === 'capture') updateCapture();
   render();
 }
-const bridgeSettings = () => ({ keymap: settings.keymap, capsHangul: settings.capsHangul, lang: pickLang(settings.lang, app.getLocale()) });
+const bridgeSettings = () => ({ keymap: settings.keymap, capsHangul: settings.capsHangul, lang: lang() });
 
 // --- What the shell page may ask for -----------------------------------------------------
 
@@ -735,6 +787,11 @@ function listen() {
     try { s = G.parseViewerState(JSON.parse(json)); } catch { return; }
     if (s) x.report(s);
   });
+  // Changed in the menu of a page. Only the screen in use may do that.
+  ipcMain.on('tile:settings-changed', (e, keymap, capsHangul) => {
+    if (!target || tileFrom(e) !== target) return;
+    for (const [k, v] of Object.entries({ keymap, capsHangul })) if (v !== settings[k]) change(k, v);
+  });
   ipcMain.on('tile:editing', (e, on) => { const x = tileFrom(e); if (x) { x.editing = on === true; updateCapture(); } });
   // The clipboard is open only to the screen in use.
   ipcMain.handle('tile:clipboard-read', (e) => { if (tileFrom(e) !== target || !target) throw new Error('not focused'); return clipboard.readText(); });
@@ -769,20 +826,29 @@ function secureSession() {
 // --- Start -------------------------------------------------------------------------------
 
 /** Tests replace `reveal`, so that no window comes to the front, and the key that signs updates. */
-export const hooks = { updateKey: undefined, reveal: (w) => { if (!app.commandLine.hasSwitch('background')) w.show(); } };
+export const hooks = {
+  updateKey: JSON.parse(readFileSync(path.join(HERE, '../package.json'), 'utf8')).updateKey,
+  reveal: (w) => { if (!app.commandLine.hasSwitch('background')) w.show(); },
+};
 const reveal = (w) => hooks.reveal(w);
 export const inspect = () => ({ win, tabs, tiles, page, capture, target, settings, update, net: net_, keyboards });
 
 function start() {
   const bounds = restore();
-  t = translator(pickLang(settings.lang, app.getLocale()));
+  t = translator(lang());
   nativeTheme.themeSource = settings.theme;
   secureSession();
   listen();
   appMenu();
   capture = new Capture(HELPER);
   capture.on('key', onKey);
-  capture.on('trusted', () => { updateCapture(); render(); });
+  access = String(readJson('state.json').access ?? '');
+  capture.on('trusted', (on) => {
+    if (on && access !== app.getVersion()) writeJson('state.json', { access: (access = app.getVersion()) });
+    if (on && settings.hideAccess) change('hideAccess', false); // so that losing it later is said again
+    updateCapture();
+    render();
+  });
   capture.on('lost', () => { target?.releaseAll(); router.drop(); render(); });
   capture.on('escape', () => { target?.releaseAll(); router.drop(); change('capture', false); });
 
@@ -802,9 +868,14 @@ function start() {
   nativeTheme.on('updated', render);
   refresh();
   checkHostHere();
-  // After sleep the connections may be dead without the pages knowing it yet.
-  powerMonitor.on('resume', () => { refresh(); for (const x of tiles.values()) x.call('nudge', 'resume'); });
+  // After sleep or on another network the connections may be dead without the pages knowing it yet.
+  const nudge = (why) => { refresh(); for (const x of tiles.values()) x.call('nudge', why); };
+  for (const e of ['resume', 'unlock-screen']) powerMonitor.on(e, () => nudge('resume'));
+  const network = () => JSON.stringify(Object.values(os.networkInterfaces()).flat().filter((a) => !a.internal && !a.address.startsWith('fe80')).map((a) => a.address).sort());
+  let was = network();
+  setInterval(() => { const now = network(); if (now !== was) { was = now; nudge('network'); } }, 3000).unref();
   setInterval(() => { if (win.isVisible() && (page === 'home' || net_.state !== 'ok')) refresh(); }, 15000).unref();
+  clearOldUpdate();
   if (app.isPackaged) { setTimeout(checkUpdate, 20000); setInterval(checkUpdate, 12 * 3600e3).unref(); }
 }
 
