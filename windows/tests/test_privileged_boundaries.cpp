@@ -177,6 +177,17 @@ int testInstallRollback() {
     CHECK(writeText(exe, "newer"));
     { fs::InstallRollback previous(dir, false); CHECK(writeText(exe, "bad")); }
     CHECK(readText(exe) == "newer" && !fs::exists(dir + fs::kPreviousSuffix));
+    { // a virus scanner reads the new program just when it has to go
+        fs::InstallRollback previous(dir, false);
+        CHECK(previous.ready() && writeText(exe, "bad"));
+        HANDLE scanned = CreateFileW(exe.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        CHECK(scanned != INVALID_HANDLE_VALUE);
+        HANDLE scanner = CreateThread(nullptr, 0, [](void* file) -> DWORD { Sleep(700); CloseHandle(file); return 0; },
+                                      scanned, 0, nullptr);
+        CHECK(scanner && previous.restore());
+        CloseHandle(scanner);
+    }
+    CHECK(readText(exe) == "newer" && !fs::exists(dir + fs::kPreviousSuffix));
     // Killed again before anything was repaired: the installation is a mix now, only the copy is whole.
     auto* killedFirst = new fs::InstallRollback(dir, false);
     CHECK(killedFirst->ready() && writeText(exe, "half") && DeleteFileW(page.c_str()));

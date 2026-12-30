@@ -76,6 +76,8 @@ try {
             Start-Sleep 1
         }
         Write-Host "update: $($update | ConvertTo-Json -Compress)"
+        Get-ChildItem "$env:ProgramData\*TailRemote*", "$env:LOCALAPPDATA\*TailRemote*" -Recurse -Filter settings.json |
+            ForEach-Object { Write-Host "$_ $((Get-Content -Raw $_ | ConvertFrom-Json).attemptedUpdateVersion)" }
         (& $cli status | Out-String) -match "Update: .*$([regex]::Escape($env:VERSION))"
     }
     $newSetup = (Get-ChildItem $Release -Filter '*-setup.exe').FullName
@@ -188,6 +190,7 @@ try {
     Check ((RunsFromInstallation) -and (Answers) -and (Get-Service TailRemote).Status -eq 'Running') 'the updated host answers and its service runs'
     Check ((Api /api/status).autoUpdate -eq $true) 'the settings survived'
 
+    Start-Sleep 12 # a version that keeps running counts as installed
     $p = Start-Process $OldSetup -ArgumentList '/S' -PassThru
     $null = $p.Handle
     Check ($p.WaitForExit(180000) -and $p.ExitCode -eq 0 -and (Version) -eq $before) 'the older version is back for the next check'

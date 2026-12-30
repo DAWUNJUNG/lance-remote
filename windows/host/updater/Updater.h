@@ -103,7 +103,7 @@ bool isInstalledBuild();
 // The version that an update last tried to install. While another one runs, that update did not work out,
 // and it is neither tried again by itself nor announced as new.
 std::string attemptedUpdate();
-// Called by a host that starts: forgets the attempt if it is this version.
+// Called by a host that has run for some seconds: forgets the attempt if it is this version.
 void settleAttemptedUpdate();
 
 // Process id of the host that answers on this computer's own port, 0 when none does. With a program path

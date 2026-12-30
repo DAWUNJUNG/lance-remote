@@ -114,8 +114,6 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     }
     state.restorePending = state.physicalModes;
 
-    if (!test) updater::settleAttemptedUpdate();
-
     http::Server server;
     if (!server.wsaOk()) {
         if (errOut) *errOut = "Winsock initialization failed";
@@ -582,6 +580,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                 rtc.ensureHevcSupported();
                 if (SUCCEEDED(hrCom)) CoUninitialize();
             }
+            if (!test && ticks == 50) updater::settleAttemptedUpdate(); // not a version that ends right away
             if (!test && (ticks == 50 || ticks % 108000 == 0)) {
                 updaterMgr.checkAsync(resolvedLanguage(), skippedUpdateVersion());
             }
