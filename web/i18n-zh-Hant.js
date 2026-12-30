@@ -38,6 +38,7 @@ export default {
   "conn.diagIce": "正在連線至主機…",
   "conn.diagNoVideo": "已連線 · 等待畫面…",
   "conn.diagDecode": "已連線 · 正在啟動畫面…",
+  "conn.slowPicture": "連線速度較慢，正在接收畫面…",
   "conn.addVirtual": "新增虛擬顯示器",
   "conn.sameDevice": "這是你目前的本機桌面，請從 TailRemote 選單選擇其他裝置。",
   "conn.displayGone": "此顯示器已中斷連線。",
