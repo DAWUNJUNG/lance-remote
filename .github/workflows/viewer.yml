@@ -25,12 +25,19 @@ env:
 
 jobs:
   helpers:
-    name: Key helpers for all systems
-    runs-on: macos-15
+    name: Key helpers for Windows and Linux
+    runs-on: ubuntu-latest
+    env: { ZIG: zig-x86_64-linux-0.17.1, ZIG_SHA256: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - run: brew install zig
-      - run: node native/build.mjs mac win linux
+      - name: Install zig
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o zig.tar.xz "https://ziglang.org/download/0.17.1/$ZIG.tar.xz"
+          echo "$ZIG_SHA256  zig.tar.xz" > zig.sum
+          sha256sum -c zig.sum
+          tar -xf zig.tar.xz
+      - run: ZIG="$RUNNER_TEMP/$ZIG/zig" node native/build.mjs win linux
       - run: tar -cf helpers.tar native/out # keeps the executable bits
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: helpers-viewer, path: viewer/helpers.tar, retention-days: 3 }
@@ -44,15 +51,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: macOS, runner: macos-15, args: --mac --arm64 --x64, app: dist/mac-arm64/TailRemote Viewer.app/Contents/MacOS/TailRemote Viewer }
+          - { name: macOS arm64, runner: macos-15, args: --mac --arm64, app: dist/mac-arm64/TailRemote Viewer.app/Contents/MacOS/TailRemote Viewer }
+          - { name: macOS x64, runner: macos-15-intel, args: --mac --x64, app: dist/mac/TailRemote Viewer.app/Contents/MacOS/TailRemote Viewer }
           - { name: Windows, runner: windows-latest, args: --win --x64 --arm64, app: dist/win-unpacked/TailRemote Viewer.exe }
           - { name: Linux x64, runner: ubuntu-latest, args: --linux --x64, app: /opt/TailRemote Viewer/tailremote-viewer, screen: 'xvfb-run -a -s "-screen 0 1600x1000x24" sh -c ''openbox & sleep 1; exec "$@"'' x' }
           - { name: Linux arm64, runner: ubuntu-24.04-arm, args: --linux --arm64, app: /opt/TailRemote Viewer/tailremote-viewer, screen: 'xvfb-run -a -s "-screen 0 1600x1000x24" sh -c ''openbox & sleep 1; exec "$@"'' x' }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      # Built here, so that Windows and Linux never wait for a macOS runner.
+      - if: runner.os == 'macOS'
+        run: node native/build.mjs mac
+      - if: runner.os != 'macOS'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with: { name: helpers-viewer, path: viewer }
-      - run: tar -xf helpers.tar
+      - if: runner.os != 'macOS'
+        run: tar -xf helpers.tar
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y xvfb xdotool openbox rpm fonts-noto-cjk
       - run: npm ci
@@ -64,6 +77,13 @@ jobs:
         run: npm run dist -- ${{ matrix.args }} --publish never ${VERSION:+-c.extraMetadata.version=$VERSION}
       - if: runner.os == 'Linux'
         run: sudo apt-get install -y ./dist/*.deb
+      - if: runner.os == 'Linux'
+        name: Install the rpm on Rocky Linux
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" rockylinux/rockylinux:9 sh -ec '
+            dnf install -y -q /dist/*.rpm
+            ldd "/opt/TailRemote Viewer/tailremote-viewer" > /tmp/libs; cat /tmp/libs
+            ! grep "not found" /tmp/libs'
       - name: Smoke test of the built app
         run: ${{ matrix.screen }} npx electron ${{ runner.os == 'Linux' && '--no-sandbox' || '' }} test/e2e/packaged.mjs "${{ matrix.app }}" --show
       - if: runner.os == 'macOS'
@@ -79,17 +99,3 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: 'screenshots-${{ matrix.name }}', path: viewer/shots, retention-days: 7 }
 
-  rpm:
-    needs: package
-    name: Install on Rocky Linux
-    runs-on: ubuntu-latest
-    container: rockylinux/rockylinux:9
-    defaults:
-      run: { working-directory: / }
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with: { name: viewer-Linux x64, path: rpm }
-      - run: dnf install -y "$GITHUB_WORKSPACE"/rpm/*.rpm
-      - run: |
-          ldd "/opt/TailRemote Viewer/tailremote-viewer" | tee /tmp/libs
-          ! grep "not found" /tmp/libs
