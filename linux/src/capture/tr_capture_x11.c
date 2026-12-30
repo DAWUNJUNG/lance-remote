@@ -150,11 +150,11 @@ static int list_displays(Display *dpy, tr_display_t *out, int max_out) {
 int tr_capture_x11_list_displays(tr_display_t *out, int max_out) {
     if (!out || max_out <= 0) return -1;
     Display *dpy = open_display();
-    if (!dpy) return -1;
-    int n = list_displays(dpy, out, max_out);
-    tr_x11_close_display(dpy);
+    int n = dpy ? list_displays(dpy, out, max_out) : 0;
+    if (dpy) tr_x11_close_display(dpy);
     if (n >= 0 && n < max_out) n += tr_x11_virtual_list(out + n, max_out - n);
-    return n;
+    /* Without a real X server only the virtual desktops exist; none at all is still a failure. */
+    return n > 0 ? n : -1;
 }
 
 static bool select_output(tr_capture_t *cap, x11_capture_t *x) {
