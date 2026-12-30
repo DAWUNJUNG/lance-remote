@@ -1,5 +1,5 @@
 import { codecName, createHevcFallbackTracker, createJitterBufferController, hasMain10HEVC, shouldPreferHdr, setViewerOffer, sortVideoCodecs, supportsEfficientHEVC } from './codec.js';
-import { api } from './api.js';
+import { ANSWER_MS, api } from './api.js';
 import { resolveOfferMaxSize } from './display-mode.js';
 import { t } from './i18n.js';
 import { inputSender } from './input.js';
@@ -27,6 +27,10 @@ const FIRST_PACKET_MS = 15000;
 // give one up. Every further attempt gets more time, so that a very busy computer gets there too.
 const REACH_MS = 10000;
 const REACH_MORE_MS = 5000;
+// A device that dropped finds a full host still counting its own old session: for 6 s after its last
+// sign of life (TAILRTC_VANISHED_MS), with 2.5.x for about 8 s (on Linux longer than anyone waits).
+const FULL_TRIES = 6;
+const FULL_WAIT_MS = 2000;
 /** Parts of a picture came since `before`: bytes, as packets that only probe the link are empty.
     Whole ones that are not decoded are not the link's fault. */
 const isArriving = (before, after) => Boolean(before && after) &&
@@ -69,6 +73,7 @@ export function initSession({
   let autoReconnectAttempts = 0;
   let autoReconnectStartedAt = 0;
   let unreached = 0;
+  let fullTriesLeft = 0;
   let pendingReconnect = false;
   let suppressAutoReconnect = false;
   let startupRecoveryAttempts = 0;
@@ -180,22 +185,23 @@ export function initSession({
     onHealing?.();
   }
 
-  function scheduleAutoReconnect(fallbackMessage) {
+  function scheduleAutoReconnect(fallbackMessage, fullWaitMs = 0) {
     if (ov()?.hostUpdating || suppressAutoReconnect || !getDisplay()) return false;
     clearTimeout(autoReconnectTimer);
     autoReconnectTimer = null;
     clearTimeout(disconnectTimer);
     disconnectTimer = null;
     heal();
+    if (!fullWaitMs) fullTriesLeft = FULL_TRIES;
     if (document.visibilityState !== 'visible') {
       pendingReconnect = true;
       return true;
     }
     const now = Date.now();
     if (!autoReconnectStartedAt) autoReconnectStartedAt = now;
-    const delay = autoReconnectAttempts < AUTO_RECONNECT_DELAYS.length
+    const delay = fullWaitMs || (autoReconnectAttempts < AUTO_RECONNECT_DELAYS.length
       ? AUTO_RECONNECT_DELAYS[autoReconnectAttempts]
-      : AUTO_RECONNECT_STEADY_DELAY_MS;
+      : AUTO_RECONNECT_STEADY_DELAY_MS);
     if (autoReconnectAttempts > 0 && (now - autoReconnectStartedAt) + delay > AUTO_RECONNECT_MAX_MS) {
       clearAutoReconnect(true);
       ov()?.showConnection(t('conn.lost'), true, {
@@ -253,6 +259,7 @@ export function initSession({
   function stopSession({ deleteRemote = true } = {}) {
     ov()?.clearSlowConnect();
     clearAutoReconnect(true);
+    fullTriesLeft = 0;
     clearFirstFrameWatchdog(current, true);
     clearTimeout(foregroundWatchdog);
     foregroundWatchdog = null;
@@ -616,6 +623,7 @@ export function initSession({
         if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') ov()?.resetHud();
         if (pc.connectionState === 'connected') {
           clearAutoReconnect(true);
+          fullTriesLeft = FULL_TRIES;
           if (session.shown) healed();
           if (!video.srcObject && stream.getVideoTracks().length > 0) video.srcObject = stream;
           ensureVideoPlaying();
@@ -698,7 +706,7 @@ export function initSession({
       }
       session.offerMaxSize = maxSize ? { maxWidth: maxSize.maxWidth, maxHeight: maxSize.maxHeight } : null;
       session.fps = request.fps;
-      const answer = await api('/api/offer', 'POST', request);
+      const answer = await api('/api/offer', 'POST', request, { signal: AbortSignal.timeout(ANSWER_MS) });
       session.id = answer.sessionID;
       if (generation !== version) {
         retire(session);
@@ -735,6 +743,10 @@ export function initSession({
         $('reconnect').hidden = $('addVirtualButton').hidden = true;
         $('switchDirection').hidden = $('keepDirection').hidden = false;
       } else if (error.status === 429) {
+        if (fullTriesLeft > 0 && scheduleAutoReconnect(error.message, FULL_WAIT_MS)) {
+          fullTriesLeft--;
+          return;
+        }
         suppressAutoReconnect = true;
         clearAutoReconnect(true);
         ov()?.showConnection(t('conn.full'), true);

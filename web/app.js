@@ -1,4 +1,4 @@
-import { api, readStorage, writeStorage } from './api.js';
+import { ANSWER_MS, api, readStorage, writeStorage } from './api.js';
 import { setAudioOffer } from './codec.js';
 import { resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
@@ -327,7 +327,7 @@ function startViewer() {
     prefs = null;
     session.setSuppressAutoReconnect(true);
     try {
-      const status = await api('/api/status');
+      const status = await api('/api/status', 'GET', undefined, { signal: AbortSignal.timeout(ANSWER_MS) });
       if (!isSelectionCurrent(generation)) return;
       host = status;
       if (overlay.completedUpdateVersion && status.update?.current !== overlay.completedUpdateVersion) {
