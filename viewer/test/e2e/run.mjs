@@ -5,9 +5,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import electron from 'electron';
+import { leaveNothing } from './hosts.mjs';
 
 const work = mkdtempSync(path.join(tmpdir(), 'trv-'));
-const out = path.resolve(process.argv[2] ?? path.join(work, 'shots'));
+leaveNothing(work);
+const out = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, '../../shots'));
 mkdirSync(out, { recursive: true });
 const here = import.meta.dirname;
 const run = (again) => new Promise((done) => {
@@ -16,6 +18,7 @@ const run = (again) => new Promise((done) => {
     '--allow-loopback-in-peer-connection', '--disable-accelerated-video-encode',
     // Windows of the person at this computer may cover ours, which would then count as hidden.
     '--disable-backgrounding-occluded-windows',
+    `--test=${work}/`, // for leaveNothing()
     ...(process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : []), path.join(here, 'driver.mjs'),
   ], { stdio: 'inherit', env: { ...process.env, E2E_WORK: work, E2E_OUT: out, ...(again && { E2E_AGAIN: '1' }), ELECTRON_DISABLE_SECURITY_WARNINGS: '1' } });
   const timer = setTimeout(() => {

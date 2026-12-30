@@ -9,9 +9,10 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, 
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
-import { certificate, fakeTailscale, serve } from './hosts.mjs';
+import { certificate, fakeTailscale, leaveNothing, serve } from './hosts.mjs';
 
 const work = mkdtempSync(path.join(os.tmpdir(), 'viewer-update-'));
+leaveNothing(work);
 const said = path.join(work, 'stderr.txt');
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 const raw = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64');
