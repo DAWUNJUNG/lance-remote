@@ -389,24 +389,46 @@ extension UpdaterMenuTests {
     private var relaunchPort: UInt16 { UInt16(20000 + ProcessInfo.processInfo.processIdentifier % 20000) }
     private var failedUpdateFile: URL { fixtureRoot.appendingPathComponent("failed-update") }
 
-    /// Stands in for `open`: starts the app's program, which is nc here, as a host that answers.
+    /// Stands in for `open`: starts the app's program, a tiny server here, as a host that answers.
     private func answeringRelauncher(orStartsAnd broken: String = "") throws -> String {
         let root = fixtureRoot.path
         addTeardownBlock {
             let stop = try Process.run(URL(fileURLWithPath: "/usr/bin/pkill"), arguments: ["-f", root])
             stop.waitUntilExit()
         }
+        let source = fixtureRoot.appendingPathComponent("host.c"), host = fixtureRoot.appendingPathComponent("host").path
+        try Data(#"""
+        #include <arpa/inet.h>
+        #include <stdlib.h>
+        #include <unistd.h>
+        int main(int argc, char **argv) {
+            struct sockaddr_in at = {.sin_family = AF_INET, .sin_port = htons(atoi(argv[1])), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+            int s = socket(AF_INET, SOCK_STREAM, 0), one = 1;
+            setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+            if (bind(s, (void *)&at, sizeof(at)) || listen(s, 8)) return 1;
+            for (alarm(120);;) {
+                char request[4096];
+                int c = accept(s, 0, 0);
+                read(c, request, sizeof(request));
+                write(c, "HTTP/1.0 403 Forbidden\r\nContent-Length: 0\r\n\r\n", 45);
+                close(c);
+            }
+        }
+        """#.utf8).write(to: source)
+        let compile = try Process.run(URL(fileURLWithPath: "/usr/bin/cc"), arguments: ["-w", "-o", host, source.path])
+        compile.waitUntilExit()
+        XCTAssertEqual(compile.terminationStatus, 0)
         let script = fixtureRoot.appendingPathComponent("relaunch-\(UUID().uuidString).sh")
         try Data("""
         #!/bin/sh
         exe="$1/Contents/MacOS/TailRemote"
         version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$1/Contents/Info.plist")
         echo "$version" >>"\(fixtureRoot.path)/relaunched"
-        /bin/cp /usr/bin/nc "\(fixtureRoot.path)/nc" # macOS kills a copy that keeps Apple's signature
-        /usr/bin/codesign --force --sign - "\(fixtureRoot.path)/nc" 2>/dev/null
-        /bin/cp "\(fixtureRoot.path)/nc" "$exe"
-        if [ "$version" = 2.1.0 ]; then \(broken.isEmpty ? ":" : broken + "; exit 0"); fi
-        (for i in $(seq 40); do printf 'HTTP/1.0 403 Forbidden\\r\\nContent-Length: 0\\r\\n\\r\\n' | "$exe" -l 127.0.0.1 \(relaunchPort); done) >/dev/null 2>&1 &
+        /bin/cp "\(host)" "$exe"
+        if [ "$version" = 2.1.0 ]; then
+        \(broken.isEmpty ? ":" : broken + "\nexit 0")
+        fi
+        "$exe" \(relaunchPort) >/dev/null 2>&1 &
         """.utf8).write(to: script)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
         return script.path
@@ -415,7 +437,7 @@ extension UpdaterMenuTests {
     func testSwapHelperPutsTheOldVersionBackWhenTheNewOneDoesNotAnswer() throws {
         let fm = FileManager.default
         let deadPID = try exitedPID()
-        for (name, broken) in [("exits", "true"), ("hangs", "\"$exe\" -l 127.0.0.1 \(relaunchPort + 1) >/dev/null 2>&1 &")] {
+        for (name, broken) in [("exits", "true"), ("hangs", "\"$exe\" \(relaunchPort + 1) >/dev/null 2>&1 &")] {
             let apps = fixtureRoot.appendingPathComponent("swap-\(name)/Applications", isDirectory: true)
             let target = try createAppBundle(at: apps.appendingPathComponent("TailRemote.app", isDirectory: true), version: "2.0.0")
             let stage = fixtureRoot.appendingPathComponent("TailRemote-Update-\(UUID().uuidString)", isDirectory: true)
