@@ -328,7 +328,7 @@ async function test() {
     const { privateKey, publicKey } = generateKeyPairSync('ed25519');
     main.hooks.updateKey = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64');
     const signed = (m) => { const body = JSON.stringify(m).slice(0, -1); return `${body},"signature":"${sign(null, Buffer.from(body), privateKey).toString('base64')}"}\n`; };
-    const keys = ['macos-arm64', 'macos-x64', 'windows-x64', 'windows-arm64', ...['x64', 'arm64'].flatMap((c) => ['deb', 'rpm'].map((k) => `linux-${c}-${k}`))];
+    const keys = ['macos-arm64', 'macos-x64', 'windows-x64', 'windows-arm64', ...['x64', 'arm64'].flatMap((c) => ['deb', 'rpm', 'appimage'].map((k) => `linux-${c}-${k}`))];
     net.fetch = async (u) => new Response(String(u).endsWith('latest.json') ? signed({ version: '99.0.0', platforms: Object.fromEntries(keys.map((k) => [`viewer-${k}`, pkg])) }) : file);
     const page = (text) => until(text, async () => (await ui('document.querySelector("#page").innerText')).includes(text) || Promise.reject(new Error(JSON.stringify(S().update))));
     try {
@@ -350,6 +350,23 @@ async function test() {
         await until('opened', () => S().update.phase === 'opened');
         assert.equal(opened.at(-1), path.join(work, 'viewer.bin'));
         assert.deepEqual(readFileSync(path.join(work, 'viewer.bin')), file);
+        // An AppImage replaces its own file and starts again.
+        const self = path.join(work, 'own.AppImage');
+        writeFileSync(self, 'old version');
+        process.env.APPIMAGE = self;
+        const { relaunch, quit } = app;
+        const asked = [];
+        app.relaunch = (o) => asked.push(o.execPath);
+        app.quit = () => asked.push('quit');
+        S().update.phase = 'idle';
+        await ui(`app.do('checkUpdate')`);
+        await until('downloaded by itself', () => S().update.phase === 'ready');
+        assert.equal(readFileSync(self, 'utf8'), 'old version', 'nothing changes before the person agrees');
+        await ui(`app.do('applyUpdate')`);
+        await until('replaced', () => asked.length === 2);
+        assert.deepEqual([asked, readFileSync(self, 'utf8')], [[self, 'quit'], 'new version']);
+        delete process.env.APPIMAGE;
+        Object.assign(app, { relaunch, quit });
       } else await until('ready to restart', () => S().update.phase === 'ready');
     } finally { net.fetch = real; }
     if (process.platform === 'linux') {
@@ -359,6 +376,19 @@ async function test() {
       await ui(`app.do('login', false)`);
       await until('does not start at login', () => /^Hidden=true$/m.test(readFileSync(entry, 'utf8')));
     }
+    await ui(`app.do('go', '${S().tabs[0].id}')`);
+  });
+
+  await step('without Tailscale the list says what to do', async () => {
+    const saved = process.env.TAILREMOTE_VIEWER_TAILSCALE;
+    process.env.TAILREMOTE_VIEWER_TAILSCALE = path.join(work, 'nowhere');
+    await ui(`app.do('go', 'home')`);
+    await until('advice', () => has(act(['tailscale'])));
+    await shot('8-no-tailscale');
+    process.env.TAILREMOTE_VIEWER_TAILSCALE = saved;
+    await ui(`app.do('refresh')`);
+    await until('computers again', async () => (await ui('document.querySelectorAll(".card").length')) === 3);
+    await shot('9-list-light');
     await ui(`app.do('go', '${S().tabs[0].id}')`);
   });
 
