@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import CTailRTC
 import Foundation
 
 struct MediaTransportOfferOptions {
@@ -41,6 +42,7 @@ final class MediaEngine {
     private var captureRestartTask: Task<Void, Never>?
     var onAllSessionsClosed: (() -> Void)?
     var onSessionCountChanged: ((Int) -> Void)?
+    var silentMs: (TailRTCSession) -> UInt64 = { $0.silentMs } // replaced by the tests
 
     deinit {
         if let observer = screenWakeObserver {
@@ -219,6 +221,7 @@ final class MediaEngine {
 
     func answer(sdp: String, displayID: CGDirectDisplayID, fps: Int, maxBitrateMbps: Int? = nil, showCursor: Bool = false, codec: String?,
                 preferredCodec: String? = nil, hdr: Bool = false, hevcLevel: Int? = nil, maxCaptureSize: (width: Int, height: Int)? = nil, audio: Bool, hostIPs: [String], viewer: TSAccess.Node?, direct: Bool = false, ownerClientIP: String? = nil, switchDirection: Bool, clientID: String? = nil, trace: Bool = false) async throws -> (sessionID: String, sdp: String) {
+        if !Self.hasFreeSlot(among: sessions.values.map(\.clientID), for: clientID) { closeVanishedViewer() }
         guard Self.hasFreeSlot(among: sessions.values.map(\.clientID), for: clientID) else {
             throw PlatformError("Host session limit reached", status: 429)
         }
@@ -387,6 +390,15 @@ final class MediaEngine {
     nonisolated static func hasFreeSlot(among clientIDs: [String?], for clientID: String?) -> Bool {
         guard let clientID, !clientID.isEmpty else { return clientIDs.count < 8 }
         return clientIDs.filter { $0 == clientID }.count < 8
+    }
+
+    /// One device that keeps losing its connection must not fill every place with viewers that are gone.
+    /// Those that never connected end after the handshake timeout.
+    private func closeVanishedViewer() {
+        let silent = sessions.mapValues { silentMs($0.transport) }
+        if let gone = silent.max(by: { $0.value < $1.value }), gone.value >= UInt64(TAILRTC_VANISHED_MS) {
+            close(sessionID: gone.key)
+        }
     }
 
     private func closeOtherClients(keeping clientID: String, excluding currentID: String) {

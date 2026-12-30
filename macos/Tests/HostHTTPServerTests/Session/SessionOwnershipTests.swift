@@ -68,6 +68,51 @@ final class SessionOwnershipTests: XCTestCase {
         XCTAssertFalse(MediaEngine.hasFreeSlot(among: seven + ["a", "a"], for: "a"))
     }
 
+    /// One device that keeps losing its connection must not fill every place with viewers that are gone.
+    @MainActor
+    func testVanishedViewerGivesUpItsPlaceWhenAllAreTaken() async throws {
+        let host = HostController()
+        let token = "A3K9M7"
+        host.directConfig = DirectNetworkConfig(enabled: true, port: 7444, token: token)
+        defer { host.media.endDirectViewers() }
+        guard let displayID = host.displays.list().first?["id"] as? String else {
+            throw XCTSkip("No display available for offer test")
+        }
+        func offer() async throws -> String {
+            try await createDirectSession(host: host, token: token, displayID: displayID, clientIP: "203.0.113.5", clientID: nil)
+        }
+        func assertFull() async {
+            do {
+                _ = try await host.media.answer(sdp: sampleSDP, displayID: CGMainDisplayID(), fps: 60, codec: nil, audio: false,
+                                                hostIPs: ["127.0.0.1"], viewer: nil, switchDirection: false)
+                XCTFail("all eight viewers are there")
+            } catch {
+                XCTAssertEqual((error as? PlatformError)?.status, 429)
+            }
+        }
+        var asked: [TailRTCSession] = [], gone: [TailRTCSession] = []
+        host.media.silentMs = { session in
+            asked.append(session)
+            return gone.firstIndex { $0 === session }.map { 7_000 + 1_000 * UInt64($0) } ?? 2_500
+        }
+        for _ in 0..<8 { _ = try await offer() }
+        XCTAssertEqual(asked.count, 0, "nobody has to go while a place is free")
+
+        await assertFull()
+        XCTAssertEqual(asked.count, 8)
+        guard asked.count == 8 else { return }
+
+        gone = [asked[2], asked[5]]
+        asked = []
+        _ = try await offer()
+        XCTAssertNil(gone[1].rtc, "the one that is gone longest made room")
+        XCTAssertNotNil(gone[0].rtc)
+        _ = try await offer()
+        XCTAssertNil(gone[0].rtc)
+        XCTAssertEqual(host.media.sessionCount, 8)
+        await assertFull()
+    }
+
     @MainActor
     func testRemotePeerCannotAccessOrDeleteAnotherPeersSession() async throws {
         let host = HostController()
