@@ -451,6 +451,9 @@ enum TailRemoteCLI {
         let directReady = directEnabled && boolVal(direct, "listening") && !directURLs.isEmpty && direct?["error"] == nil
         if !tailscaleReady && !directReady {
             actions.append(rawStr(direct, "error") ?? networkError ?? "Connect Tailscale and enable HTTPS on your tailnet, or enable Direct Network (`tailremote direct on`).")
+            if networkError == TSAccess.AccessError.notInstalled.errorDescription {
+                actions.append("Viewers connect over Tailscale. Install it: https://tailscale.com/download/mac")
+            }
         }
         if displays.isEmpty {
             actions.append("No display detected. Run `tailremote display add --width 1920 --height 1080 --hidpi` to create a virtual display.")

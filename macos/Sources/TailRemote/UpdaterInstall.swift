@@ -159,16 +159,22 @@ extension AppUpdater {
         return task
     }
 
+    /// Our own signing certificate. macOS ties the privacy permissions to it, so an update signed
+    /// with anything else would lose them.
+    nonisolated static let signingRequirement =
+        "identifier \"com.dawunjung.tailremote\" and certificate leaf = H\"ac3dbaf8def8fe34c9059f70a5347124f3066ea1\""
+
     @inline(never)
     nonisolated static func verifyAndStageUpdate(
-        zipURL: URL, expectedHex: String, installedApp: InstalledAppBundle
+        zipURL: URL, expectedHex: String, installedApp: InstalledAppBundle, requirement: String = signingRequirement
     ) throws -> (stageDir: URL, extractedApp: URL) {
         try verifySHA256(fileURL: zipURL, expectedHex: expectedHex)
         let stageDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("TailRemote-Update-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: stageDir, withIntermediateDirectories: true)
         do {
-            let extractedApp = try extractAndVerifyApp(zipURL: zipURL, into: stageDir, installedApp: installedApp)
+            let extractedApp = try extractAndVerifyApp(
+                zipURL: zipURL, into: stageDir, installedApp: installedApp, requirement: requirement)
             return (stageDir, extractedApp)
         } catch {
             try? FileManager.default.removeItem(at: stageDir)
@@ -202,7 +208,7 @@ extension AppUpdater {
     }
 
     private nonisolated static func extractAndVerifyApp(
-        zipURL: URL, into stageDir: URL, installedApp: InstalledAppBundle
+        zipURL: URL, into stageDir: URL, installedApp: InstalledAppBundle, requirement: String
     ) throws -> URL {
         let unzip = Process()
         if zipURL.lastPathComponent.hasSuffix(".tar.xz") {
@@ -248,6 +254,18 @@ extension AppUpdater {
             ])
         }
 
+        let check = Process()
+        check.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        check.arguments = ["--verify", "-R=\(requirement)", newApp.path]
+        check.standardError = Pipe()
+        try check.run()
+        check.waitUntilExit()
+        guard check.terminationStatus == 0 else {
+            throw NSError(domain: "TailRemoteUpdater", code: 8, userInfo: [
+                NSLocalizedDescriptionKey: "The update is not signed with the TailRemote certificate."
+            ])
+        }
+
         // If the running app has a real Apple Team ID, require the downloaded update to match it.
         if let currentTeam = codeSigningTeamID(for: installedApp.bundleURL), !currentTeam.isEmpty {
             let nextTeam = codeSigningTeamID(for: newApp)
@@ -261,24 +279,30 @@ extension AppUpdater {
     }
 
     private nonisolated static func codeSigningTeamID(for appURL: URL) -> String? {
+        let value = codesignOutput(["-dv", "--verbose=2", appURL.path], after: "TeamIdentifier=")
+        return value == "not set" ? nil : value
+    }
+
+    /// The rule by which macOS recognizes the app again when it checks a granted permission.
+    nonisolated static func designatedRequirement(of appURL: URL) -> String? {
+        codesignOutput(["-d", "-r-", appURL.path], after: "designated => ")
+    }
+
+    private nonisolated static func codesignOutput(_ arguments: [String], after marker: String) -> String? {
         let proc = Process()
         let pipe = Pipe()
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
-        proc.arguments = ["-dv", "--verbose=2", appURL.path]
+        proc.arguments = arguments
+        proc.standardOutput = pipe
         proc.standardError = pipe
-        proc.standardOutput = Pipe()
-        do {
-            try proc.run()
-            proc.waitUntilExit()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let output = String(data: data, encoding: .utf8) ?? ""
-            for line in output.split(separator: "\n") {
-                if line.hasPrefix("TeamIdentifier=") {
-                    let value = line.dropFirst("TeamIdentifier=".count).trimmingCharacters(in: .whitespaces)
-                    return value == "not set" ? nil : value
-                }
+        guard (try? proc.run()) != nil else { return nil }
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        proc.waitUntilExit()
+        for line in output.split(separator: "\n") {
+            if let range = line.range(of: marker) {
+                return line[range.upperBound...].trimmingCharacters(in: .whitespaces)
             }
-        } catch {}
+        }
         return nil
     }
 

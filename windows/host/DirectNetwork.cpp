@@ -153,11 +153,10 @@ bool constantTimeEqual(std::string_view a, std::string_view b) {
     return diff == 0;
 }
 
-DirectConfig parseDirectConfig(JsonVal root, bool tailscaleInstalled) {
+DirectConfig parseDirectConfig(JsonVal root) {
     DirectConfig cfg;
     auto sub = root["directNetwork"];
     if (!sub.isObject() || !sub["enabled"].isBool()) {
-        cfg.enabled = !tailscaleInstalled;
         return cfg;
     }
     cfg.enabled = sub.boolean("enabled", false);
@@ -169,7 +168,7 @@ DirectConfig parseDirectConfig(JsonVal root, bool tailscaleInstalled) {
 
 DirectConfig loadDirectConfig() {
     auto doc = settings::read();
-    return parseDirectConfig(doc.root(), isTailscaleInstalled());
+    return parseDirectConfig(doc.root());
 }
 
 bool saveDirectConfig(const DirectConfig& cfg, std::string* err) {

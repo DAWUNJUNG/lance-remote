@@ -197,6 +197,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.mainWindow?.model.refreshLocal()
                 }
                 self.updater.startAutomaticChecks()
+                Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        self.updater.installIfIdle(connections: self.host.media.sessionCount)
+                    }
+                }
                 self.startTailnetObservers()
                 await self.connectTailnet()
             } catch {
@@ -398,8 +404,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let updateTitle {
             menu.addItem(withTitle: updateTitle, action: #selector(checkForUpdates), keyEquivalent: "").target = self
         }
+        let autoItem = menu.addItem(withTitle: AppLanguage.t("update.auto"),
+                                    action: updater.updateLosesPermissions ? nil : #selector(toggleAutoUpdate), keyEquivalent: "")
+        autoItem.target = self
+        autoItem.state = !updater.updateLosesPermissions && SettingsStore.loadAutoUpdate() ? .on : .off
         menu.addItem(.separator())
         menu.addItem(withTitle: AppLanguage.t("menu.trayQuit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    }
+
+    @objc private func toggleAutoUpdate() {
+        SettingsStore.saveAutoUpdate(!SettingsStore.loadAutoUpdate())
     }
 
     @objc private func checkForUpdates() {

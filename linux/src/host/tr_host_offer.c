@@ -186,6 +186,7 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
 
     /* Check capacity and reserve pending offer before reverse-control probe and display enumeration */
     tr_host_reap_stale_sessions(host);
+    tr_host_free_vanished_session(host);
 
     bool has_slot = false;
     bool is_stopping = false;

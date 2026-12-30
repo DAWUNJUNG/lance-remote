@@ -527,10 +527,7 @@ enum SettingsStore {
         return finalID
     }
 
-    static func loadDirectNetwork(
-        from url: URL = defaultURL,
-        tailscaleInstalled: () -> Bool = { TSAccess.isInstalled() }
-    ) -> DirectNetworkConfig {
+    static func loadDirectNetwork(from url: URL = defaultURL) -> DirectNetworkConfig {
         let root = readDictionary(from: url)
         if let sub = root["directNetwork"] as? [String: Any] {
             if var decoded = DirectNetworkConfig(dictionary: sub) {
@@ -544,13 +541,21 @@ enum SettingsStore {
                 return DirectNetworkConfig(enabled: enabled, port: port, token: token)
             }
         }
-        return DirectNetworkConfig(enabled: !tailscaleInstalled())
+        return DirectNetworkConfig()
     }
 
     static func saveDirectNetwork(_ config: DirectNetworkConfig, to url: URL = defaultURL) throws {
         try update(at: url) { root in
             root["directNetwork"] = config.dictionary
         }
+    }
+
+    static func loadAutoUpdate(from url: URL = defaultURL) -> Bool {
+        readDictionary(from: url)["autoUpdate"] as? Bool ?? false
+    }
+
+    static func saveAutoUpdate(_ enabled: Bool, to url: URL = defaultURL) {
+        try? update(at: url) { $0["autoUpdate"] = enabled }
     }
 
     static func loadSkippedUpdateVersion(from url: URL = defaultURL) -> String? {

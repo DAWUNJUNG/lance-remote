@@ -344,11 +344,14 @@ void run_m3_audio_renegotiation_and_dc_scenario(void)
     frame.is_keyframe = 1;
     uint64_t start_us = tailrtc_now_us();
     uint32_t audio_sent = 7u;
+    uint64_t sent_before = atomic_load(&rtc->packets_sent), queued_at = 0;
     CHECK(tailrtc_send_audio_packet(rtc, opus_frame, sizeof(opus_frame), audio_sent * 960u) == 0);
     int fragments = tailrtc_send_video_frame_ex(rtc, &frame);
     CHECK(fragments > 450);
     int video_received = 0, audio_at = -1;
-    int last_audio_at = 0, peak_burst = 0, pending = 1;
+    /* Video sent while audio waited. Counted from the sender's own number at the moment the audio was
+     * queued: packets that this test had not read yet by then are not the sender's delay. */
+    int peak_burst = 0, pending = 1;
     deadline = tailrtc_now_ms() + 2000u;
     while (tailrtc_now_ms() < deadline) {
         if (!test_poll_read(peer_sock, 10)) continue;
@@ -360,20 +363,20 @@ void run_m3_audio_renegotiation_and_dc_scenario(void)
         if ((rx[1] & 127u) == 111u) {
             CHECK(pending && tailrtc_rd_be32(rx + 4) == audio_sent * 960u);
             if (audio_at < 0) audio_at = video_received;
-            last_audio_at = video_received;
+            int burst = video_received - (int)queued_at;
+            if (burst > peak_burst) peak_burst = burst;
             pending = 0;
             if (video_received == fragments) break;
             continue;
         }
         CHECK((rx[1] & 127u) == 104u);
         video_received++;
-        int burst = video_received - last_audio_at;
-        if (burst > peak_burst) peak_burst = burst;
         if (rx[1] & 128u) {
             CHECK(video_received == fragments);
             if (!pending) break;
         } else if (!pending) {
             audio_sent++;
+            queued_at = atomic_load(&rtc->packets_sent) - sent_before;
             CHECK(tailrtc_send_audio_packet(rtc, opus_frame, sizeof(opus_frame), audio_sent * 960u) == 0);
             pending = 1;
         }

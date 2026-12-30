@@ -1,5 +1,6 @@
 #include "I18n.h"
 #include "InstallerInternal.h"
+#include "OtherBuild.h"
 #include "SetupError.h"
 #include "updater/Updater.h"
 #include "WinFs.h"
@@ -368,8 +369,8 @@ void pickInstallFolder() {
             if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
                 std::wstring chosen(path);
                 CoTaskMemFree(path);
-                if (_wcsicmp(tv::fs::filename(chosen).c_str(), L"TailRemote") != 0)
-                    chosen = tv::fs::join(chosen, L"TailRemote");
+                if (_wcsicmp(tv::fs::filename(chosen).c_str(), tv::kInstallName) != 0)
+                    chosen = tv::fs::join(chosen, tv::kInstallName);
                 std::wstring err;
                 if (!isSafeInstallDir(chosen, err)) {
                     MessageBoxW(gWnd, err.c_str(), L"TailRemote Setup", MB_OK | MB_ICONWARNING);
