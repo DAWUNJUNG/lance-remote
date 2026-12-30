@@ -379,6 +379,7 @@ class Session(private val host: SessionHost, private val context: android.conten
     kind: 'android',
     clientPlatform: 'android',
     ownsKeyRow: true,
+    touch: true,
     settings: SETTINGS,
     clipboardRead: () => ask('clipboardRead'),
     clipboardWrite: (text) => ask('clipboardWrite', { text: String(text) }).then(() => {}),
