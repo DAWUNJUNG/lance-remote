@@ -628,7 +628,9 @@ class SessionTest {
             device(1, "Test keyboard", 100 to listOf(1), 101 to (1..127).toList())
             for ((key, value) in listOf(a to 1, a to 0, ctrl to 1, c to 1, c to 0, ctrl to 0, hangul to 1, hangul to 0)) event(1, 1, key, value)
             mouse(2)
-            repeat(20) { event(2, 2, 1, -10) } // from the middle up to the picture; big steps overshoot on Android 17
+            // The pointer may start anywhere: up to the edge first, then down to the picture.
+            repeat(30) { event(2, 2, 1, -100) }
+            repeat(29) { event(2, 2, 1, 10) }
             for (button in listOf(left, right, middle)) for (value in listOf(1, 0)) event(2, 1, button, value)
             event(2, 2, 8, -1)
             pause(2, 500)
