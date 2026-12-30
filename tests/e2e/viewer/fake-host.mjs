@@ -30,6 +30,7 @@ export async function startHost({ webDir, platform = 'windows', displays = 3, fr
     let body = '';
     for await (const chunk of req) body += chunk;
     if (url.pathname === '/api/status') {
+      if (host.locked) return json({ error: 'auth', authRequired: true }, 401);
       return json({
         name: 'Studio PC', platform: host.platform, displays: host.displays, codecs: ['H264'],
         virtualDisplays: true, screenRecording: true, accessibility: true, ...host.status,
@@ -74,7 +75,8 @@ export function pagePeer({ clientPlatform }) {
     } else window.__wire.push({ op: 'raw', bytes: [...u8] });
   };
   function paint(canvas, label) {
-    const ctx = canvas.getContext('2d');
+    // A GPU canvas delivers its first captured frames seconds late, past the viewer's own retry.
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
     let n = 0;
     setInterval(() => {
       const g = ctx.createLinearGradient(0, 0, 1280, 720);

@@ -203,7 +203,7 @@ export default function ({ check, open, wire, assert }) {
   });
 
   check('shell bridge: auth, locked and failed phases', async () => {
-    const { page, server, close } = await open({ native, host: { platform: 'macos' } });
+    const { page, server, close } = await open({ native, host: { platform: 'macos' }, expectErrors: true });
     const phaseAfter = async (status) => {
       server.status = status;
       await page.evaluate(() => { window.__states.length = 0; document.getElementById('reconnect').click(); });
@@ -212,6 +212,8 @@ export default function ({ check, open, wire, assert }) {
     };
     assert.equal(await phaseAfter({ sessionLocked: true }), 'locked');
     assert.equal(await phaseAfter({ displays: [] }), 'failed');
+    server.locked = true;
+    assert.equal(await phaseAfter({}), 'auth');
     await close();
   });
 }
