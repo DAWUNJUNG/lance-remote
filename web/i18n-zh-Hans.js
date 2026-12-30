@@ -38,6 +38,7 @@ export default {
   "conn.diagIce": "正在连接主机…",
   "conn.diagNoVideo": "已连接 · 等待画面…",
   "conn.diagDecode": "已连接 · 正在加载画面…",
+  "conn.slowPicture": "连接速度较慢，正在接收画面…",
   "conn.addVirtual": "添加虚拟显示器",
   "conn.sameDevice": "这是本机桌面，请在 TailRemote 菜单中选择其他设备。",
   "conn.displayGone": "该显示器已断开连接。",

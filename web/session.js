@@ -17,8 +17,10 @@ const AUTO_RECONNECT_DELAYS = [250, 500, 1000, 2000, 3500, 5000];
 const AUTO_RECONNECT_STEADY_DELAY_MS = 5000;
 const AUTO_RECONNECT_MAX_MS = 120000;
 const CALM_RECONNECT_MS = 5000;
-// On a slow link one whole picture takes seconds, and a new session would start it again.
-const PICTURE_MAX_MS = 20000;
+// A new session starts the picture again, so one that is arriving gets time. A screen full of text is
+// about 500 kB at 1080p, 800 kB at 1440p and 1.5 MB at 4K: at 60 kbit/s, 70 s, 110 s and 200 s.
+const PICTURE_MAX_MS = 180000;
+const SLOW_NOTICE_MS = 4000;
 /** Parts of a picture came since `before`. Whole ones that are not decoded are not the link's fault. */
 const isArriving = (before, after) => Boolean(before && after) &&
   after.packetsReceived > before.packetsReceived && after.framesReceived === before.framesReceived;
@@ -406,19 +408,21 @@ export function initSession({
             ensureVideoPlaying();
             return;
           }
-          const diagBefore = await readSessionVideoDiag(pc);
+          let diagBefore = await readSessionVideoDiag(pc);
           if (current !== session || firstFrameReady || document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
-          const keyframeRequested = (!diagBefore || !diagBefore.framesDecoded) &&
+          // The first picture is on its way: another one behind it would only double the wait.
+          let waited = Boolean(diagBefore?.packetsReceived && !diagBefore.framesReceived);
+          let keyframeRequested = !waited && (!diagBefore || !diagBefore.framesDecoded) &&
             Boolean(session.sendRaw('request-keyframe'));
-          if (!keyframeRequested && (!diagBefore || !diagBefore.framesDecoded) && channel.readyState !== 'open') {
+          if (!waited && !keyframeRequested && (!diagBefore || !diagBefore.framesDecoded) && channel.readyState !== 'open') {
             channel.addEventListener('open', () => {
               if (current === session && !firstFrameReady) session.sendRaw('request-keyframe');
             }, { once: true });
           }
           ensureVideoPlaying();
           const retryWaitMs = 2500 + startupRecoveryAttempts * 2000;
-          const giveUpAt = performance.now() + PICTURE_MAX_MS * (startupRecoveryAttempts + 1);
-          const look = (last, waited = false) => { session.firstFrameTimer = setTimeout(async () => {
+          const giveUpAt = performance.now() + PICTURE_MAX_MS;
+          const look = (last) => { session.firstFrameTimer = setTimeout(async () => {
             session.firstFrameTimer = null;
             if (current !== session || firstFrameReady || document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
             if (isStreamReady()) {
@@ -428,9 +432,22 @@ export function initSession({
             }
             const diagAfter = await readSessionVideoDiag(pc);
             if (current !== session || firstFrameReady || document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
-            if (isArriving(last, diagAfter) && performance.now() < giveUpAt) return look(diagAfter, true);
-            // It has only just come in whole: leave time to decode it.
-            if (waited && diagAfter?.framesReceived > last.framesReceived) return look(diagAfter);
+            session.slowPicture = isArriving(last, diagAfter);
+            if (session.slowPicture) {
+              waited = true;
+              if (performance.now() < giveUpAt) return look(diagAfter);
+              // Not one of the failed attempts below, which end in "Connection lost".
+              clearAutoReconnect(false);
+              connect();
+              return;
+            }
+            if (waited && diagAfter?.framesReceived > (last?.framesReceived || 0)) {
+              // It has only just come in whole: from here on it counts as one that cannot be decoded.
+              waited = false;
+              diagBefore = diagAfter;
+              keyframeRequested ||= Boolean(session.sendRaw('request-keyframe'));
+              return look(diagAfter);
+            }
             const hostCodecs = Array.isArray(getHost()?.codecs) ? getHost().codecs : [];
             const hostSupportsH264 = hostCodecs.length === 0 || hostCodecs.includes('H264');
             if (hevcTracker.record({
@@ -755,6 +772,7 @@ export function initSession({
   function probe(session) {
     if (probing === session) return;
     probing = session;
+    session.slowPicture = false;
     session.sendRaw('request-keyframe');
     clearTimeout(foregroundWatchdog);
     const isOver = () => {
@@ -767,15 +785,25 @@ export function initSession({
         if (probing === session) probing = null;
         return;
       }
-      const giveUpAt = performance.now() + PICTURE_MAX_MS;
+      const start = performance.now();
       const look = (last, looksLeft) => {
         foregroundWatchdog = setTimeout(async () => {
           if (isOver()) return;
           const after = await readSessionVideoDiag(session.pc);
           if (isOver()) return;
           const stuck = after?.framesDecoded != null && after.framesDecoded <= before.framesDecoded;
-          const arriving = isArriving(last, after);
-          if (stuck && (arriving ? performance.now() < giveUpAt : looksLeft && after.packetsReceived > last.packetsReceived)) {
+          const arriving = stuck && isArriving(last, after);
+          const waited = performance.now() - start;
+          if (arriving && waited > SLOW_NOTICE_MS && !session.slowPicture) {
+            session.slowPicture = true;
+            ov()?.showConnection(t('conn.connectingTo', { name: getHost()?.name || '' }));
+            ov()?.startSlowConnectDiag(session, 0);
+          } else if (!arriving && session.slowPicture) {
+            session.slowPicture = false;
+            // A video that never stopped playing does not say so again.
+            if (!stuck) video.onplaying();
+          }
+          if (stuck && (arriving ? waited < PICTURE_MAX_MS : looksLeft && after.packetsReceived > last.packetsReceived)) {
             return look(after, looksLeft - !arriving);
           }
           probing = null;
