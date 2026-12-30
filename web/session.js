@@ -21,6 +21,12 @@ const CALM_RECONNECT_MS = 5000;
 // about 500 kB at 1080p, 800 kB at 1440p and 1.5 MB at 4K: at 60 kbit/s, 70 s, 110 s and 200 s.
 const PICTURE_MAX_MS = 180000;
 const SLOW_NOTICE_MS = 4000;
+// A busy host may need many seconds to start its encoder; a new session would only make it start another.
+const FIRST_PACKET_MS = 15000;
+// An address that works answers within a second or two, but browsers take half a minute or longer to
+// give one up. Every further attempt gets more time, so that a very busy computer gets there too.
+const REACH_MS = 10000;
+const REACH_MORE_MS = 5000;
 /** Parts of a picture came since `before`: bytes, as packets that only probe the link are empty.
     Whole ones that are not decoded are not the link's fault. */
 const isArriving = (before, after) => Boolean(before && after) &&
@@ -62,6 +68,7 @@ export function initSession({
   let disconnectTimer = null;
   let autoReconnectAttempts = 0;
   let autoReconnectStartedAt = 0;
+  let unreached = 0;
   let pendingReconnect = false;
   let suppressAutoReconnect = false;
   let startupRecoveryAttempts = 0;
@@ -114,6 +121,7 @@ export function initSession({
     disconnectTimer = null;
     pendingReconnect = false;
     if (resetAttempts) {
+      unreached = 0;
       autoReconnectAttempts = 0;
       autoReconnectStartedAt = 0;
     }
@@ -221,6 +229,7 @@ export function initSession({
     if (!session) return;
     const id = session.id;
     session.id = null;
+    clearTimeout(session.reachTimer);
     session.stopInputRecovery?.();
     session.stopJb?.();
     session.stopPresentationWatchdog?.();
@@ -444,6 +453,7 @@ export function initSession({
           ensureVideoPlaying();
           const retryWaitMs = 2500 + startupRecoveryAttempts * 2000;
           const giveUpAt = performance.now() + PICTURE_MAX_MS;
+          const packetsBy = performance.now() + FIRST_PACKET_MS;
           const look = (last) => { session.firstFrameTimer = setTimeout(async () => {
             session.firstFrameTimer = null;
             if (current !== session || firstFrameReady || document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
@@ -454,6 +464,7 @@ export function initSession({
             }
             const diagAfter = await readSessionVideoDiag(pc);
             if (current !== session || firstFrameReady || document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
+            if (!diagAfter?.bytesReceived && performance.now() < packetsBy) return look(diagAfter);
             session.slowPicture = isArriving(last, diagAfter);
             if (session.slowPicture) {
               waited = true;
@@ -695,6 +706,12 @@ export function initSession({
       }
       await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
       if (generation !== version) return;
+      session.reachTimer = setTimeout(() => {
+        if (current !== session || !['new', 'connecting'].includes(pc.connectionState) ||
+            ['connected', 'completed'].includes(pc.iceConnectionState)) return;
+        unreached++;
+        scheduleAutoReconnect(t('conn.lost'));
+      }, REACH_MS + unreached * REACH_MORE_MS);
       onSessionReady?.();
       $('sound').disabled = false;
       ensureVideoPlaying();
@@ -865,7 +882,7 @@ export function initSession({
       } else if (video.paused) {
         playVideo();
       }
-      probe(session);
+      if (session.shown) probe(session);
     }
   };
   document.addEventListener('visibilitychange', recoverConnection);
