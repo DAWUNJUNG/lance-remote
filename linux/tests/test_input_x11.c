@@ -1,6 +1,8 @@
 /* Run only against a disposable X server (e.g. Xvfb), never the user's desktop. */
 #include "tr_input_x11.h"
+#define XK_KOREAN
 #include <X11/Xlib.h>
+#include <X11/keysym.h>
 #include <assert.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -70,6 +72,47 @@ int main(void) {
         if (e.type == ButtonPress && e.xbutton.button == 4) wheel = true;
     }
     assert(key_press && key_release && wheel);
+
+    /* Two viewers: each session releases what it holds itself, and only that. */
+    tr_input_x11_t *other = tr_input_x11_create(NULL);
+    assert(other);
+    tr_input_x11_key(in, 30, true, 0);
+    tr_input_x11_button(in, 0, true);
+    tr_input_x11_key(other, 48, true, 0); /* KeyB */
+    tr_input_x11_button(other, 2, true);
+    tr_input_x11_release_all(in);
+    usleep(30000);
+    XQueryKeymap(d, keys);
+    assert(!(keys[38 / 8] & (1 << (38 % 8))));
+    assert(keys[56 / 8] & (1 << (56 % 8)));
+    assert(XQueryPointer(d, root, &rr, &child, &rx, &ry, &wx, &wy, &mask));
+    assert(!(mask & Button1Mask) && (mask & (Button2Mask | Button3Mask)));
+    tr_input_x11_destroy(other); /* the viewer vanished */
+    usleep(30000);
+    XQueryKeymap(d, keys);
+    for (unsigned i = 0; i < sizeof(keys); ++i) assert(keys[i] == 0);
+    assert(XQueryPointer(d, root, &rr, &child, &rx, &ry, &wx, &wy, &mask));
+    assert(!(mask & (Button1Mask | Button2Mask | Button3Mask)));
+
+    /* Korean/English and Hanja keys carry their keysym on a layout that does not bind them. */
+    KeySym none = NoSymbol;
+    XChangeKeyboardMapping(d, 130, 1, &none, 1);
+    XChangeKeyboardMapping(d, 131, 1, &none, 1);
+    XSync(d, True);
+    tr_input_x11_key(in, 122, true, 0);
+    tr_input_x11_key(in, 122, false, 0);
+    tr_input_x11_key(in, 123, true, 0);
+    tr_input_x11_key(in, 123, false, 0);
+    usleep(50000);
+    bool hangul = false, hanja = false;
+    while (XPending(d)) {
+        XEvent e;
+        XNextEvent(d, &e);
+        if (e.type == MappingNotify) XRefreshKeyboardMapping(&e.xmapping);
+        if (e.type == KeyPress && XLookupKeysym(&e.xkey, 0) == XK_Hangul) hangul = true;
+        if (e.type == KeyPress && XLookupKeysym(&e.xkey, 0) == XK_Hangul_Hanja) hanja = true;
+    }
+    assert(hangul && hanja);
 
     tr_input_x11_text(in, "A b!\n日本");
     usleep(50000);

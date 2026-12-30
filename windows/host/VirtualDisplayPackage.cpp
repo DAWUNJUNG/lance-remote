@@ -72,8 +72,7 @@ DriverSpec pinnedDriverSpec() {
     return {
         "26.12.3",
         {
-            "https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/download/26.12.3/VirtualDisplayDriver-x64.Driver.Only.zip",
-            "https://dl.tailremote.com/drivers/vdd/26.12.3/VirtualDisplayDriver-x64.Driver.Only.zip"
+            "https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/download/26.12.3/VirtualDisplayDriver-x64.Driver.Only.zip"
         },
         "9238068c6288e05445381e7bfb111d71e1a554d44f5f9293d5156d181c83c066"
     };
@@ -111,7 +110,6 @@ bool isApprovedVddMirrorUrl(std::string_view url) {
         "github.com",
         "objects.githubusercontent.com",
         "release-assets.githubusercontent.com",
-        "dl.tailremote.com",
     };
     for (const auto allowed : kAllowedHosts) {
         if (host == allowed) return true;
@@ -279,6 +277,9 @@ PreparedDriver prepareVerifiedDriverPackage(const std::wstring& stagePrefix,
 } // namespace
 
 InstallResult downloadAndInstallDriverSilent(int initialWidth, int initialHeight, bool createDisplay) {
+#ifdef _M_ARM64
+    if (!isDriverInstalled()) return {false, false, "The virtual display driver is not available for Windows on Arm.", {}};
+#endif
     InstallResult res;
     if (!isProcessElevated()) {
         res.error = "Administrator privileges required.";
@@ -315,6 +316,9 @@ InstallResult downloadAndInstallDriver(HWND parentHwnd,
                                        int initialHeight,
                                        bool createDisplay,
                                        const std::function<void(const std::string&)>& onStage) {
+#ifdef _M_ARM64
+    if (!isDriverInstalled()) return {false, false, "The virtual display driver is not available for Windows on Arm.", {}};
+#endif
     InstallResult res;
     auto prep = prepareVerifiedDriverPackage(L"uac", onStage);
     if (!prep.ok) {

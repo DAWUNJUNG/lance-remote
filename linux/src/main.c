@@ -96,7 +96,7 @@ static void print_help(void) {
         "  --token <TOKEN>                    Custom token for --direct mode\n"
         "  --no-serve                         Do not run 'tailscale serve --bg'\n"
         "  --allow-local                      Allow WebRTC offers from 127.0.0.1 (testing)\n\n"
-        "Troubleshooting & agent guide: https://tailremote.com/SKILL.md\n",
+        "Troubleshooting & agent guide: https://github.com/DAWUNJUNG/tailremote/blob/main/SKILL.md\n",
         TAILREMOTE_VERSION);
 }
 
@@ -309,8 +309,7 @@ static void print_local_diagnostics(void) {
     const char *portal_state = tr_diag_probe_portal();
     printf("Subsystems: pipewire=%s, portal=%s, %s=%s\n",
            pw_state, portal_state, x11 ? "xclip" : "wl-clipboard", has_clip ? "ok" : "missing");
-    printf("Logs:       journalctl --user -u %s -n 50 --no-pager\n",
-           x11 ? "tailremote-x11.service" : "tailremote-host.service");
+    puts("Logs:       journalctl --user -u 'tailremote-h*' -n 50 --no-pager"); /* host or headless */
 }
 
 static void append_meta(char *buf, size_t cap, size_t *len, const char *part) {
@@ -337,7 +336,7 @@ static const char *detect_platform_tag(const tr_jv_t *status_root) {
     if (tr_hypr_detect()) {
         return "linux/hyprland";
     }
-    return "linux/wayland";
+    return getenv("WAYLAND_DISPLAY") ? "linux/wayland" : "linux";
 }
 
 static int cmd_status(int argc, char **argv) {
@@ -575,7 +574,16 @@ static int cmd_up(int argc, char **argv) {
         return 1;
     }
     if (tr_host_start(host) != 0) {
-        fprintf(stderr, "Failed to start HTTP server on port %u\n", (unsigned)cfg.port);
+        tr_jv_t *other = query_local_status(cfg.port, NULL);
+        if (other) {
+            fprintf(stderr, "Port %u is already used by a running TailRemote host. It was left alone. "
+                            "Stop it first, or start this one with --port and --https-port.\n",
+                    (unsigned)cfg.port);
+            tr_json_free(other);
+        } else {
+            fprintf(stderr, "Failed to start HTTP server on port %u. Is another program using it?\n",
+                    (unsigned)cfg.port);
+        }
         tr_host_destroy(host);
         return 1;
     }

@@ -10,6 +10,8 @@ struct TSAccess: Sendable {
     static let localAuthority = "127.0.0.1:\(localPort)"
     static let localURL = URL(string: "http://\(localAuthority)")!
     static let remotePort = 7443
+    static let upstreamBundleIdentifier = "com.reddawn.tailremote"
+    static let portConflict = "Another TailRemote host (or another program) is already using \(localAuthority). It was left running. Quit it first if you want to use this one."
 
     let url: URL
     let addresses: [String]

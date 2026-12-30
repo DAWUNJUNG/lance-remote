@@ -369,7 +369,8 @@ static bool portal_step_start(sd_bus *bus, const char *session_handle, portal_re
         return false;
     }
 
-    bool ok = portal_call_and_wait(bus, m, req_path, resp_out, TR_PORTAL_START_TIMEOUT_MS, startup);
+    int timeout_ms = startup && startup->start_timeout_ms ? startup->start_timeout_ms : TR_PORTAL_START_TIMEOUT_MS;
+    bool ok = portal_call_and_wait(bus, m, req_path, resp_out, timeout_ms, startup);
     sd_bus_message_unref(m);
     if (!ok || !resp_out->stream_count) {
         free(resp_out->streams);

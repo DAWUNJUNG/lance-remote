@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('x64')][string]$Architecture = 'x64',
+    [ValidateSet('x64','arm64')][string]$Architecture = 'x64',
     [string]$InstallDir = $(if ($env:TAILRTC_MBEDTLS_PREFIX) { $env:TAILRTC_MBEDTLS_PREFIX } else { Join-Path (Split-Path $PSScriptRoot -Parent) '.deps\mbedtls-min' }),
     [string]$CacheDir = $(Join-Path (Split-Path $PSScriptRoot -Parent) '.deps\cache')
 )

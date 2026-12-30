@@ -6,7 +6,6 @@ final class AppUpdater {
     static let shared = AppUpdater()
     static let didChangeNotification = Notification.Name("TailRemoteAppUpdaterDidChange")
 
-    nonisolated static let manifestURL = URL(string: "https://updates.tailremote.com/latest.json")!
     private static let appBundleRequiredMessage = "Automatic updates are only available when running from TailRemote.app."
 
     enum State: Equatable {
@@ -28,6 +27,8 @@ final class AppUpdater {
     var onStateChanged: (([String: Any]) -> Void)?
     private(set) var lastAvailableRelease: UpdateRelease?
     let manifestEndpoint: URL
+    let updatePublicKey: String
+    let downloadPrefix: String
     let now: () -> Date
     private var manifestCheckInFlight = false
     private var pendingManualAlert = false
@@ -37,12 +38,16 @@ final class AppUpdater {
     private let cachedInitialVersion: String?
 
     init(
-        manifestURL: URL = AppUpdater.manifestURL,
+        manifestURL: URL = UpdateTrust.manifestURL,
+        updatePublicKey: String = UpdateTrust.publicKey,
+        downloadPrefix: String = UpdateTrust.downloadPrefix,
         now: @escaping () -> Date = Date.init,
         makeSessionConfiguration: @escaping () -> URLSessionConfiguration = { .ephemeral },
         executableURLProvider: @escaping @Sendable () -> URL? = { InstalledAppBundle.currentProcessExecutableURL() }
     ) {
         self.manifestEndpoint = manifestURL
+        self.updatePublicKey = updatePublicKey
+        self.downloadPrefix = downloadPrefix
         self.now = now
         self.makeSessionConfiguration = makeSessionConfiguration
         self.executableURLProvider = executableURLProvider
@@ -448,7 +453,7 @@ final class AppUpdater {
             summary: summary,
             context: context,
             rawError: rawError,
-            status: "currentVersion=\(currentVersion), manifestURL=\(Self.manifestURL.absoluteString)"
+            status: "currentVersion=\(currentVersion), manifestURL=\(manifestEndpoint.absoluteString)"
         )
     }
 }

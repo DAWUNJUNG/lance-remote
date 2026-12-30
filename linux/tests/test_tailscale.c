@@ -1,8 +1,10 @@
 #include "tr_tailscale.h"
 
+#include <netinet/in.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -202,6 +204,34 @@ int main(void) {
     CHECK(write_script(tmpdir, "ts_serve_ok.sh", serve_ok_script, path, sizeof(path)) == 0);
     err[0] = '\0';
     CHECK(tr_tailscale_serve_start_with_bin(path, 7442, 7443, err, sizeof(err)) == 0);
+    unlink(path);
+
+    /* 6. A live endpoint of another program is never replaced; ours and a dead one are. */
+    int srv = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in sa = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    socklen_t sa_len = sizeof(sa);
+    CHECK(srv >= 0 && bind(srv, (struct sockaddr *)&sa, sizeof(sa)) == 0 && listen(srv, 4) == 0);
+    CHECK(getsockname(srv, (struct sockaddr *)&sa, &sa_len) == 0);
+    unsigned live = ntohs(sa.sin_port);
+    char marker[512], taken_script[1024];
+    snprintf(marker, sizeof(marker), "%s/served", tmpdir);
+    snprintf(taken_script, sizeof(taken_script),
+             "#!/bin/sh\n"
+             "if [ \"$2\" = status ]; then\n"
+             "  echo '{\"Web\":{\"box.example.ts.net:7443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:%u\"}}}}}'\n"
+             "else : > '%s'; fi\n", live, marker);
+    CHECK(write_script(tmpdir, "ts_taken.sh", taken_script, path, sizeof(path)) == 0);
+    err[0] = '\0';
+    CHECK(tr_tailscale_serve_start_with_bin(path, 7442, 7443, err, sizeof(err)) == -1);
+    CHECK(strstr(err, "left alone") != NULL);
+    CHECK(access(marker, F_OK) != 0);
+    CHECK(tr_tailscale_serve_start_with_bin(path, 7442, 7543, err, sizeof(err)) == 0);
+    CHECK(unlink(marker) == 0);
+    CHECK(tr_tailscale_serve_start_with_bin(path, (uint16_t)live, 7443, err, sizeof(err)) == 0);
+    CHECK(unlink(marker) == 0);
+    close(srv);
+    CHECK(tr_tailscale_serve_start_with_bin(path, 7442, 7443, err, sizeof(err)) == 0);
+    CHECK(unlink(marker) == 0);
     unlink(path);
 
     tr_ts_status_free(&st);

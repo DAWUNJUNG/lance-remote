@@ -40,19 +40,30 @@ static void test_platform_key_roots(void) {
     char root[] = "/tmp/tr-plat-root-XXXXXX";
     PCHECK(mkdtemp(root) != NULL);
 
-    /* Empty root (Fedora / Alpine / openSUSE): unsupported -> NULL */
+    /* Empty root (Alpine, NixOS): unsupported -> NULL */
     PCHECK(tr_update_platform_key_at(root) == NULL);
 
-    /* Debian/Ubuntu dpkg status only */
+    /* RHEL / Rocky / Fedora */
+    mkdir_p_two(root, "rpm");
+    const char *rpm_key = tr_update_platform_key_at(root);
+#if defined(__aarch64__) || defined(__arm64__)
+    PCHECK(rpm_key && strcmp(rpm_key, "linux-rpm-aarch64") == 0);
+#elif defined(__x86_64__) || defined(__amd64__)
+    PCHECK(rpm_key && strcmp(rpm_key, "linux-rpm-x86_64") == 0);
+#else
+    PCHECK(rpm_key == NULL);
+#endif
+
+    /* dpkg wins over a stray rpm database: Debian ships the rpm tool as a package */
     mkdir_p_two(root, "dpkg");
     char dpkg_status[512];
     snprintf(dpkg_status, sizeof(dpkg_status), "%s/var/lib/dpkg/status", root);
     write_file_mode(dpkg_status, "Package: base-files\n", 0644);
     const char *deb_key = tr_update_platform_key_at(root);
 #if defined(__aarch64__) || defined(__arm64__)
-    PCHECK(deb_key && strcmp(deb_key, "linux-deb-arm64") == 0);
+    PCHECK(deb_key && strcmp(deb_key, "linux-deb-arm64" TR_DEB_SUFFIX) == 0);
 #elif defined(__x86_64__) || defined(__amd64__)
-    PCHECK(deb_key && strcmp(deb_key, "linux-deb-amd64") == 0);
+    PCHECK(deb_key && strcmp(deb_key, "linux-deb-amd64" TR_DEB_SUFFIX) == 0);
 #else
     PCHECK(deb_key == NULL);
 #endif
@@ -83,6 +94,8 @@ static void test_platform_key_roots(void) {
     (void)rmdir(pacman_local);
     snprintf(p, sizeof(p), "%s/var/lib/pacman", root);
     (void)rmdir(p);
+    snprintf(p, sizeof(p), "%s/var/lib/rpm", root);
+    (void)rmdir(p);
     snprintf(p, sizeof(p), "%s/var/lib/dpkg", root);
     (void)rmdir(p);
     snprintf(p, sizeof(p), "%s/var/lib", root);
@@ -94,20 +107,20 @@ static void test_platform_key_roots(void) {
 
 static void test_unsupported_manifest_and_commands(void) {
     static const char *const k_unsupported[] = {
-        NULL, "", "linux-rpm-x86_64", "linux-apk-x86_64", "linux-arch-aarch64", "linux-unknown"
+        NULL, "", "linux-zypp-x86_64", "linux-apk-x86_64", "linux-arch-aarch64", "linux-unknown"
     };
     const char *manifest =
         "{"
         "  \"version\": \"2.5.0\","
         "  \"notes\": \"Release notes preserved\","
-        "  \"releaseUrl\": \"https://github.com/LewisOrton/tailremote/releases/tag/v2.5.0\","
+        "  \"releaseUrl\": \"https://github.com/DAWUNJUNG/tailremote/releases/tag/v2.5.0\","
         "  \"platforms\": {"
-        "    \"linux-arch-x86_64\": {\"version\": \"2.5.0\", \"urls\": [\"https://dl.tailremote.com/releases/v2.5.0/tailremote-2.5.0-1-x86_64.pkg.tar.zst\"], \"sha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},"
-        "    \"linux-rpm-x86_64\": {\"version\": \"2.5.9\", \"urls\": [\"https://dl.tailremote.com/releases/v2.5.9/tailremote.rpm\"], \"sha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}"
+        "    \"linux-arch-x86_64\": {\"version\": \"2.5.0\", \"urls\": [\"https://github.com/DAWUNJUNG/tailremote/releases/download/v2.5.0/tailremote-2.5.0-1-x86_64.pkg.tar.zst\"], \"sha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},"
+        "    \"linux-zypp-x86_64\": {\"version\": \"2.5.9\", \"urls\": [\"https://github.com/DAWUNJUNG/tailremote/releases/download/v2.5.9/tailremote.rpm\"], \"sha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}"
         "  }"
         "}";
     const char *trusted_arch_url =
-        "https://github.com/LewisOrton/tailremote/releases/download/v2.5.0/tailremote-2.5.0-1-x86_64.pkg.tar.zst";
+        "https://github.com/DAWUNJUNG/tailremote/releases/download/v2.5.0/tailremote-2.5.0-1-x86_64.pkg.tar.zst";
     const char *good_sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
     for (size_t i = 0; i < sizeof(k_unsupported) / sizeof(k_unsupported[0]); ++i) {
@@ -118,7 +131,7 @@ static void test_unsupported_manifest_and_commands(void) {
         PCHECK(strcmp(info.latest, "2.5.0") == 0);
         PCHECK(strcmp(info.notes, "Release notes preserved") == 0);
         PCHECK(strcmp(info.release_url,
-                      "https://github.com/LewisOrton/tailremote/releases/tag/v2.5.0") == 0);
+                      "https://github.com/DAWUNJUNG/tailremote/releases/tag/v2.5.0") == 0);
         PCHECK(info.pkg_url[0] == '\0');
         PCHECK(info.sha256[0] == '\0');
 
@@ -148,10 +161,10 @@ static void test_unsupported_terminal_launch_refused(void) {
     PCHECK(setenv("PATH", tmpdir, 1) == 0);
 
     const char *trusted_url =
-        "https://github.com/LewisOrton/tailremote/releases/download/v2.5.0/tailremote-2.5.0-1-x86_64.pkg.tar.zst";
+        "https://github.com/DAWUNJUNG/tailremote/releases/download/v2.5.0/tailremote-2.5.0-1-x86_64.pkg.tar.zst";
     PCHECK(!tr_update_launch_terminal_for_platform("2.5.0", trusted_url, NULL, NULL));
     PCHECK(!tr_update_launch_terminal_for_platform("2.5.0", trusted_url, NULL, ""));
-    PCHECK(!tr_update_launch_terminal_for_platform("2.5.0", trusted_url, NULL, "linux-rpm-x86_64"));
+    PCHECK(!tr_update_launch_terminal_for_platform("2.5.0", trusted_url, NULL, "linux-zypp-x86_64"));
     PCHECK(!tr_update_launch_terminal_for_platform("2.5.0", trusted_url, NULL, "linux-apk-x86_64"));
     PCHECK(access(marker_path, F_OK) != 0);
 
@@ -167,6 +180,9 @@ static void test_unsupported_terminal_launch_refused(void) {
 }
 
 static void test_terminal_launch_fallthrough(void) {
+    const char *trusted_url =
+        "https://github.com/DAWUNJUNG/tailremote/releases/download/v2.2.0/tailremote-host-2.2.0-1-x86_64.pkg.tar.zst";
+    const char *good_sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     char tmpdir[] = "/tmp/tr-update-term-XXXXXX";
     PCHECK(mkdtemp(tmpdir) != NULL);
 
@@ -183,12 +199,12 @@ static void test_terminal_launch_fallthrough(void) {
     char *saved_path = orig_path ? strdup(orig_path) : NULL;
     PCHECK(setenv("PATH", tmpdir, 1) == 0);
 
-    PCHECK(!tr_update_launch_terminal_for_platform("2.2.0", NULL, NULL, "linux-arch-x86_64"));
+    PCHECK(!tr_update_launch_terminal_for_platform("2.2.0", trusted_url, good_sha, "linux-arch-x86_64"));
 
     char foot_script[384];
     snprintf(foot_script, sizeof(foot_script), "#!/bin/sh\n: > '%s'\nexit 0\n", marker_path);
     write_file_mode(foot_path, foot_script, 0755);
-    PCHECK(tr_update_launch_terminal_for_platform("2.2.0", NULL, NULL, "linux-arch-x86_64"));
+    PCHECK(tr_update_launch_terminal_for_platform("2.2.0", trusted_url, good_sha, "linux-arch-x86_64"));
     bool launched = false;
     struct timespec nap = { 0, 10 * 1000 * 1000L };
     for (int i = 0; i < 100; ++i) {

@@ -376,8 +376,8 @@ void tr_host_handle_index_html(tr_host_t *host, tailhttp_conn_t *conn, const tai
                                bool is_direct_req, bool inline_status, const char *extra_headers) {
     request_update_refresh(host);
     static const char kFrameHeaders[] =
-        "X-Frame-Options: DENY\r\n"
-        "Content-Security-Policy: frame-ancestors 'none'\r\n";
+        "X-Frame-Options: SAMEORIGIN\r\n"
+        "Content-Security-Policy: frame-ancestors 'self'\r\n";
     char hdr_buf[512];
     const char *base_hdrs = extra_headers ? extra_headers : "Cache-Control: no-store\r\n";
     snprintf(hdr_buf, sizeof(hdr_buf), "%s%s", base_hdrs, kFrameHeaders);

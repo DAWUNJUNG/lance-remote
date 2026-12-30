@@ -1,12 +1,12 @@
 name: Bug Report
-description: Report an X11, Linux, streaming, input, packaging, or website bug in TailRemoteX11
+description: Report a bug in a host, a viewer app or a package
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        This is the **TailRemoteX11 fork** issue tracker. Report X11/Xorg/XRDP and fork package issues **here**, not in upstream TailRemote. Upstream is not responsible for this fork's builds or behavior.
+        This is an unofficial fork. Report its problems here, not in upstream TailRemote.
 
         Clear reproduction steps, minimal test cases, redacted diagnostics, and the exact version or commit are welcome. Do not include access tokens, cookies, private keys, or memory dumps.
 
@@ -16,21 +16,20 @@ body:
     attributes:
       label: Host OS / desktop
       options:
-        - Debian / Ubuntu X11 (Xorg)
-        - Debian / Ubuntu XRDP
-        - Debian / Ubuntu Wayland
-        - Arch / Omarchy Wayland or X11
-        - Other Linux X11 (describe below)
-        - macOS (upstream host)
-        - Windows (upstream host)
-        - Web viewer / website
+        - macOS
+        - Windows
+        - Debian / Ubuntu, X11
+        - Debian / Ubuntu, Wayland
+        - RHEL / Rocky / Alma / Fedora, X11
+        - RHEL / Rocky / Alma / Fedora, Wayland
+        - Other Linux (describe below)
     validations:
       required: true
   - type: input
     id: version
     attributes:
       label: TailRemote Version
-      placeholder: "e.g. v2.1.0-x11.6 or commit SHA"
+      placeholder: "e.g. 2.5.101 or commit SHA"
     validations:
       required: true
   - type: dropdown
@@ -45,9 +44,9 @@ body:
   - type: input
     id: viewer
     attributes:
-      label: Viewer Device & Browser
+      label: Viewer device and app or browser
       description: "Chromium-based browsers (Chrome, Edge, Brave, Vivaldi) are recommended for WebRTC performance. If using Firefox, please confirm whether the issue also reproduces in a Chromium browser."
-      placeholder: "e.g. macOS Chrome 131, iPhone Safari, iPadOS Chrome"
+      placeholder: "e.g. TailRemote Viewer on Windows, Android app, macOS Chrome 131"
     validations:
       required: true
   - type: textarea
@@ -61,5 +60,5 @@ body:
     id: status
     attributes:
       label: "Diagnostic output (optional)"
-      description: "Paste the output of `tailremote status`, relevant `journalctl --user -u tailremote-x11.service` lines, or a plain-text crash stack trace. Redact hostnames, IPs, tokens, and cookies. Do not attach `.dmp` memory dumps or cloud-drive links."
+      description: "Paste the output of `tailremote status`, relevant `journalctl --user -u tailremote-host.service` lines, or a plain-text crash stack trace. Redact hostnames, IPs, tokens, and cookies. Do not attach `.dmp` memory dumps or cloud-drive links."
       render: text

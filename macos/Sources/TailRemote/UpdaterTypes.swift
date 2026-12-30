@@ -1,5 +1,38 @@
+import CryptoKit
 import Foundation
 import MachO
+
+/// Trust anchor for in-app updates. The Linux and Windows hosts keep the same values in
+/// shared/update_trust.h; tests/release_manifest.test.mjs fails when they drift apart.
+enum UpdateTrust {
+    static let publicKey = "fRN5QJKO9UKBT0Q3J4rcqFbVE7h3aYNYtYhpv+EQLGA="
+    static let repoURL = "https://github.com/DAWUNJUNG/tailremote"
+    static let manifestURL = URL(string: repoURL + "/releases/latest/download/latest.json")!
+    static let downloadPrefix = repoURL + "/releases/download/"
+    static let signatureKey = #","signature":""#
+    static let signatureLength = 88
+
+    /// latest.json ends with exactly `,"signature":"<base64>"}`; the signature covers every byte
+    /// before that suffix.
+    static func isSigned(_ manifest: Data, publicKey: String) -> Bool {
+        var data = manifest
+        if data.last == 0x0A { data.removeLast() }
+        let suffixLength = signatureKey.utf8.count + signatureLength + 2
+        guard data.count > suffixLength else { return false }
+        let payload = data.prefix(data.count - suffixLength)
+        let suffix = String(decoding: data.suffix(suffixLength), as: UTF8.self)
+        guard suffix.hasPrefix(signatureKey), suffix.hasSuffix("\"}"),
+              let signature = Data(base64Encoded: String(suffix.dropFirst(signatureKey.count).dropLast(2))),
+              let rawKey = Data(base64Encoded: publicKey),
+              let key = try? Curve25519.Signing.PublicKey(rawRepresentation: rawKey) else { return false }
+        return key.isValidSignature(signature, for: payload)
+    }
+
+    static func isTrustedDownload(_ url: String, prefix: String = downloadPrefix) -> Bool {
+        url.hasPrefix(prefix) && !url.contains("..")
+            && url.unicodeScalars.allSatisfy { !"%?#\\".unicodeScalars.contains($0) }
+    }
+}
 
 struct UpdateManifest: Sendable {
     struct PlatformAsset: Sendable {
@@ -13,8 +46,10 @@ struct UpdateManifest: Sendable {
         let xzArm64Urls: [String]?
         let xzArm64Url: String?
         let xzArm64Sha256: String?
+        private let downloadPrefix: String
 
-        init?(dictionary dict: [String: Any]) {
+        init?(dictionary dict: [String: Any], downloadPrefix: String) {
+            self.downloadPrefix = downloadPrefix
             guard let sha256 = dict["sha256"] as? String else { return nil }
             let rawVersion = (dict["version"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
             self.version = rawVersion?.isEmpty == false ? rawVersion : nil
@@ -33,17 +68,21 @@ struct UpdateManifest: Sendable {
 
         var resolvedURLs: [URL] {
             let raw = (urls?.isEmpty == false ? urls! : (url.map { [$0] } ?? []))
-            return raw.compactMap { URL(string: $0) }
+            return trusted(raw)
         }
 
         var resolvedXzURLs: [URL] {
             let raw = (xzUrls?.isEmpty == false ? xzUrls! : (xzUrl.flatMap { $0.isEmpty ? nil : [$0] } ?? []))
-            return raw.compactMap { URL(string: $0) }
+            return trusted(raw)
         }
 
         var resolvedXzArm64URLs: [URL] {
             let raw = (xzArm64Urls?.isEmpty == false ? xzArm64Urls! : (xzArm64Url.flatMap { $0.isEmpty ? nil : [$0] } ?? []))
-            return raw.compactMap { URL(string: $0) }
+            return trusted(raw)
+        }
+
+        private func trusted(_ raw: [String]) -> [URL] {
+            raw.filter { UpdateTrust.isTrustedDownload($0, prefix: downloadPrefix) }.compactMap { URL(string: $0) }
         }
 
         func preferredDownload(supportsArm64Xz: Bool) -> (urls: [URL], sha256: String)? {
@@ -63,7 +102,7 @@ struct UpdateManifest: Sendable {
     let notesI18n: [String: String]?
     let platforms: [String: PlatformAsset]
 
-    init(data: Data) throws {
+    init(data: Data, downloadPrefix: String = UpdateTrust.downloadPrefix) throws {
         let dict = try JSONObject.decode(data)
         let rawVersion = (dict["version"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let topVersion = rawVersion?.isEmpty == false ? rawVersion : nil
@@ -74,7 +113,7 @@ struct UpdateManifest: Sendable {
         }
         var parsedPlatforms: [String: PlatformAsset] = [:]
         for (k, v) in rawPlatforms {
-            if let obj = v as? [String: Any], let asset = PlatformAsset(dictionary: obj) { parsedPlatforms[k] = asset }
+            if let obj = v as? [String: Any], let asset = PlatformAsset(dictionary: obj, downloadPrefix: downloadPrefix) { parsedPlatforms[k] = asset }
         }
         guard topVersion != nil || parsedPlatforms.values.contains(where: { $0.version != nil }) else {
             throw NSError(domain: "TailRemoteUpdater", code: 1, userInfo: [
@@ -148,7 +187,7 @@ enum SemVer {
 }
 
 struct InstalledAppBundle: Equatable, Sendable {
-    static let expectedBundleIdentifier = "com.reddawn.tailremote"
+    static let expectedBundleIdentifier = "com.dawunjung.tailremote"
     static let expectedPackageType = "APPL"
 
     let bundleURL: URL

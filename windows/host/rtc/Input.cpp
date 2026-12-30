@@ -70,7 +70,7 @@ uint8_t scanCode(std::string_view code) {
         {"NumpadSubtract", 0x4A}, {"NumpadAdd", 0x4E}, {"NumpadDecimal", 0x53},
         {"IntlBackslash", 0x56}, {"NumpadEqual", 0x59}, {"KanaMode", 0x70}, {"IntlRo", 0x73},
         {"Convert", 0x79}, {"NonConvert", 0x7B}, {"IntlYen", 0x7D}, {"NumpadComma", 0x7E},
-        {"Lang1", kHangulSlot}, {"Lang2", kHanjaSlot},
+        {"Lang1", kHangulSlot}, {"HangulMode", kHangulSlot}, {"Lang2", kHanjaSlot},
         // Extended (E0-prefixed) keys: bit 7 set
         {"MediaTrackPrevious", 0x90}, {"MediaTrackNext", 0x99}, {"NumpadEnter", 0x9C},
         {"ControlRight", 0x9D}, {"AudioVolumeMute", 0xA0}, {"MediaPlayPause", 0xA2},

@@ -10,6 +10,8 @@ extension AppUpdater {
     ) {
         let config = makeSessionConfiguration()
         let endpoint = manifestEndpoint
+        let publicKey = updatePublicKey
+        let prefix = downloadPrefix
         DispatchQueue.global(qos: .utility).async {
             config.timeoutIntervalForRequest = 10
             config.timeoutIntervalForResource = 15
@@ -21,7 +23,14 @@ extension AppUpdater {
                 if let error {
                     result = .failure(error)
                 } else if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode), let data {
-                    result = Result { try UpdateManifest(data: data) }
+                    result = Result {
+                        guard UpdateTrust.isSigned(data, publicKey: publicKey) else {
+                            throw NSError(domain: "TailRemoteUpdater", code: 1, userInfo: [
+                                NSLocalizedDescriptionKey: "Update information is not signed by this project."
+                            ])
+                        }
+                        return try UpdateManifest(data: data, downloadPrefix: prefix)
+                    }
                 } else {
                     result = .failure(NSError(domain: "TailRemoteUpdater", code: 1, userInfo: [
                         NSLocalizedDescriptionKey: "Update server returned an unexpected response."
@@ -312,7 +321,7 @@ extension AppUpdater {
         plist="$app/Contents/Info.plist"
         [ -f "$plist" ] && [ ! -L "$plist" ] || return 1
         bid=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$plist" 2>/dev/null) || return 1
-        [ "$bid" = "com.reddawn.tailremote" ] || return 1
+        [ "$bid" = "com.dawunjung.tailremote" ] || return 1
         ptype=$(/usr/libexec/PlistBuddy -c "Print :CFBundlePackageType" "$plist" 2>/dev/null) || return 1
         [ "$ptype" = "APPL" ] || return 1
         exec_name=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$plist" 2>/dev/null) || return 1

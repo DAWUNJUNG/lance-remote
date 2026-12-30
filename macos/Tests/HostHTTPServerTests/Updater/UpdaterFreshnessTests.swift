@@ -30,14 +30,11 @@ extension UpdaterMenuTests {
         let clock = Locked(Date())
         let updater = AppUpdater(
             manifestURL: URL(string: "http://127.0.0.1:\(port)/latest.json")!,
+            updatePublicKey: Self.testPublicKey, downloadPrefix: "http://127.0.0.1:\(port)/",
             now: { clock.value }, executableURLProvider: { executable }
         )
         func publish(_ version: String) throws {
-            let asset: [String: Any] = [
-                "version": version, "url": "http://127.0.0.1:\(port)/api/\(version).zip",
-                "sha256": String(repeating: "a", count: 64)
-            ]
-            try JSONSerialization.data(withJSONObject: ["version": version, "platforms": ["macos": asset]])
+            try manifestJSON(version: version, url: "http://127.0.0.1:\(port)/api/\(version).zip")
                 .write(to: manifest, options: .atomic)
         }
         do {
@@ -137,7 +134,7 @@ extension UpdaterMenuTests {
 
     func testManualCheckDuringBackgroundRefreshShowsUpToDateAlert() async throws {
         try await withAdvancingManifest { updater, manifest, clock, _ in
-            try Data(#"{"version":"2.3.0","platforms":{}}"#.utf8).write(to: manifest)
+            try self.manifestJSON(version: "2.3.0").write(to: manifest)
             clock.value = clock.value.addingTimeInterval(301)
             updater.checkIfStale()
             updater.checkForUpdates(manual: true, showAlerts: true, completion: nil)

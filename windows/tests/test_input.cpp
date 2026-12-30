@@ -180,7 +180,7 @@ void testScanCodeMapping() {
 
     // Lang1 (VK_HANGUL) and Lang2 (VK_HANJA) dispatch by VK without KEYEVENTF_SCANCODE
     struct VkCase { std::string_view code; WORD vk; };
-    for (const VkCase c : {VkCase{"Lang1", VK_HANGUL}, VkCase{"Lang2", VK_HANJA}}) {
+    for (const VkCase c : {VkCase{"Lang1", VK_HANGUL}, VkCase{"HangulMode", VK_HANGUL}, VkCase{"Lang2", VK_HANJA}}) {
         sink.clear();
         sendBinKey(input, true, c.code);
         sendBinKey(input, false, c.code);

@@ -1,0 +1,84 @@
+#include "OtherBuild.h"
+#include "WinFs.h"
+#include <windows.h>
+#include <shellapi.h>
+#include <cwchar>
+#include <vector>
+
+namespace tv {
+namespace {
+
+std::wstring serviceExecutable() {
+    std::wstring exe;
+    SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+    if (!scm) return exe;
+    if (SC_HANDLE svc = OpenServiceW(scm, L"TailRemote", SERVICE_QUERY_CONFIG)) {
+        DWORD size = 0;
+        QueryServiceConfigW(svc, nullptr, 0, &size);
+        std::vector<BYTE> buffer(size);
+        auto* config = reinterpret_cast<QUERY_SERVICE_CONFIGW*>(buffer.data());
+        if (size && QueryServiceConfigW(svc, config, size, &size) && config->lpBinaryPathName) {
+            int argc = 0;
+            if (LPWSTR* argv = CommandLineToArgvW(config->lpBinaryPathName, &argc)) {
+                if (argc > 0) exe = argv[0];
+                LocalFree(argv);
+            }
+        }
+        CloseServiceHandle(svc);
+    }
+    CloseServiceHandle(scm);
+    return exe;
+}
+
+std::wstring installedExecutable(HKEY root) {
+    wchar_t dir[MAX_PATH]{};
+    DWORD size = sizeof(dir);
+    if (RegGetValueW(root, L"Software\\TailRemote", L"InstallLocation", RRF_RT_REG_SZ, nullptr, dir, &size) !=
+            ERROR_SUCCESS || !dir[0]) {
+        return {};
+    }
+    return fs::join(dir, L"TailRemote.exe");
+}
+
+std::wstring trayExecutable() {
+    DWORD pid = 0;
+    HWND window = FindWindowW(L"TailRemoteHost", nullptr);
+    if (!window || !GetWindowThreadProcessId(window, &pid)) return {};
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return {};
+    wchar_t path[1024]{};
+    DWORD length = ARRAYSIZE(path);
+    const BOOL ok = QueryFullProcessImageNameW(process, 0, path, &length);
+    CloseHandle(process);
+    return ok ? std::wstring(path, length) : std::wstring();
+}
+
+} // namespace
+
+bool isOtherBuild(const std::wstring& exe) {
+    if (exe.empty() || !fs::exists(exe)) return false;
+    DWORD ignored = 0;
+    std::vector<BYTE> info(GetFileVersionInfoSizeW(exe.c_str(), &ignored));
+    wchar_t* company = nullptr;
+    UINT length = 0;
+    return info.empty() || !GetFileVersionInfoW(exe.c_str(), 0, static_cast<DWORD>(info.size()), info.data()) ||
+           !VerQueryValueW(info.data(), L"\\StringFileInfo\\040904b0\\CompanyName",
+                           reinterpret_cast<void**>(&company), &length) ||
+           !company || wcscmp(company, kBuildCompany) != 0;
+}
+
+std::wstring otherBuildPath() {
+    for (const auto& exe : {serviceExecutable(), installedExecutable(HKEY_LOCAL_MACHINE),
+                            installedExecutable(HKEY_CURRENT_USER), trayExecutable()}) {
+        if (isOtherBuild(exe)) return exe;
+    }
+    return {};
+}
+
+std::wstring otherBuildMessage(const std::wstring& path) {
+    return L"Another TailRemote build is on this PC:\r\n" + path +
+           L"\r\n\r\nBoth use the same service, settings and port, so only one can be used. "
+           L"Close or uninstall it first. Nothing was changed.";
+}
+
+} // namespace tv

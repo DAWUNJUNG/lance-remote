@@ -1,15 +1,24 @@
 #pragma once
 
+#include "update_trust.h"
+
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
+/* The compat .deb is built on Ubuntu 22.04 without libei; its users must keep getting that build. */
+#ifdef TR_DEB_COMPAT
+#define TR_DEB_SUFFIX "-compat"
+#else
+#define TR_DEB_SUFFIX ""
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define TR_UPDATE_DEFAULT_URL "https://updates.tailremote.com/latest.json"
+#define TR_UPDATE_DEFAULT_URL TR_UPDATE_MANIFEST_URL
 
 typedef struct {
     bool available;
@@ -33,6 +42,9 @@ const char *tr_update_platform_key(void);
 /* Same as tr_update_platform_key(), inspecting package databases under root_dir (NULL/"" for "/"). */
 const char *tr_update_platform_key_at(const char *root_dir);
 
+/* True only when json carries a valid Ed25519 signature made with public_key_b64. */
+bool tr_update_verify_manifest(const char *json, size_t json_len, const char *public_key_b64);
+
 /*
  * Parse a latest.json manifest and compare against current_version.
  * Returns true if JSON is a valid manifest with a valid semver version (setting out->available
@@ -47,7 +59,8 @@ bool tr_update_parse_manifest_for_platform(const char *json, size_t json_len,
                                            const char *platform_key,
                                            tr_update_info_t *out);
 
-/* Format the package upgrade command for an available update. */
+/* Format the package upgrade command. Fails unless pkg_url is one of our release
+ * downloads and sha256 is present: there is no unverified fallback. */
 bool tr_update_format_command(const char *latest_version, const char *pkg_url,
                               const char *sha256, char *out, size_t cap);
 
@@ -66,7 +79,8 @@ bool tr_update_launch_terminal(const char *latest_version, const char *pkg_url,
 bool tr_update_launch_terminal_for_platform(const char *latest_version, const char *pkg_url,
                                             const char *sha256, const char *platform_key);
 
-/* Fetch and parse the update manifest (respecting TAILREMOTE_UPDATE_URL and optional stop_flag). */
+/* Fetch, authenticate and parse the update manifest. TAILREMOTE_UPDATE_URL points at another
+ * manifest, and only then TAILREMOTE_UPDATE_PUBKEY replaces the built-in key. */
 bool tr_update_fetch(const char *current_version, const atomic_bool *stop_flag,
                      tr_update_info_t *out);
 /* Worker-thread manifest refresh with cached release retention on fetch failure. */

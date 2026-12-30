@@ -1,6 +1,7 @@
 #include "InstallerInternal.h"
 #include "Firewall.h"
 #include "I18n.h"
+#include "OtherBuild.h"
 #include "ProtectedFs.h"
 #include "SetupError.h"
 #include "SmallContainers.h"
@@ -328,6 +329,10 @@ bool performInstall(const std::wstring &targetDirStr, bool installService, bool 
         return failCode(tv::packSetupError(stage, winErr));
     };
 
+    if (const auto other = tv::otherBuildPath(); !other.empty()) {
+        errOut = tv::otherBuildMessage(other);
+        return failStage(tv::SetupStage::OtherBuild);
+    }
     std::wstring targetDir = fs::stripTrailingSeparators(fs::normalize(targetDirStr));
     if (!isSafeInstallDir(targetDir, errOut)) {
         return failStage(tv::SetupStage::InvalidInstallDir);
@@ -521,7 +526,7 @@ bool performInstall(const std::wstring &targetDirStr, bool installService, bool 
     setRegSz(HKEY_LOCAL_MACHINE, kAppKey, L"Version", gVersion);
     setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"DisplayName", L"TailRemote");
     setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"DisplayVersion", gVersion);
-    setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"Publisher", L"TailRemote");
+    setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"Publisher", tv::kBuildCompany);
     setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"DisplayIcon", hostExe);
     setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"InstallLocation", targetDir);
     setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"UninstallString",
@@ -571,6 +576,11 @@ bool performInstall(const std::wstring &targetDirStr, bool installService, bool 
 
 bool performUninstall(std::wstring &errOut, uint32_t *codeOut) {
     if (codeOut) *codeOut = 0;
+    if (const auto other = tv::otherBuildPath(); !other.empty()) {
+        errOut = tv::otherBuildMessage(other);
+        if (codeOut) *codeOut = tv::packSetupError(tv::SetupStage::OtherBuild);
+        return false;
+    }
     std::wstring targetDir = fs::stripTrailingSeparators(fs::normalize(defaultInstallDir()));
     auto hostExe = fs::join(targetDir, L"TailRemote.exe");
     if (fs::exists(hostExe)) {

@@ -85,7 +85,7 @@ enum BinaryInputFrame: Equatable {
 final class PlatformInputSession: NSObject, @unchecked Sendable {
     private static let queueKey = DispatchSpecificKey<Bool>()
     private static let queue: DispatchQueue = {
-        let queue = DispatchQueue(label: "com.reddawn.tailremote.input", qos: .userInteractive)
+        let queue = DispatchQueue(label: "com.dawunjung.tailremote.input", qos: .userInteractive)
         queue.setSpecific(key: queueKey, value: true)
         return queue
     }()
@@ -109,6 +109,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     private var bounds: CGRect
     private var keysDown: [CGKeyCode] = []
     private var buttonsDown: [Int64] = []
+    private var systemKeysDown: [Int] = []
     private var pinchLocation: CGPoint?
     private var forwardedToDaemon = false
     private var lastPointerSeq: UInt32 = 0
@@ -192,6 +193,8 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
             if let event { postEvent(event) }
         }
         keysDown.removeAll()
+        for key in systemKeysDown { postSystemKey(key, down: false, isRepeat: false) }
+        systemKeysDown.removeAll()
         if !buttonsDown.isEmpty, let point = CGEvent(source: nil)?.location ?? lastPointerLocation {
             for buttonNumber in buttonsDown {
                 let up: CGEventType = buttonNumber == 0 ? .leftMouseUp : buttonNumber == 1 ? .rightMouseUp : .otherMouseUp
@@ -518,11 +521,27 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
         return event
     }
 
+    private func postSystemKey(_ key: Int, down: Bool, isRepeat: Bool) {
+        let state = down ? 0xA : 0xB
+        guard let event = NSEvent.otherEvent(
+            with: .systemDefined, location: .zero, modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(state << 8)),
+            timestamp: 0, windowNumber: 0, context: nil, subtype: 8,
+            data1: key << 16 | state << 8 | (isRepeat ? 1 : 0), data2: -1
+        )?.cgEvent else { return }
+        postEvent(event)
+    }
+
     private func postKey(code: String, down: Bool, modifiers: Int, isRepeat: Bool) {
         if code == "HangulMode" {
             if down && !isRepeat {
                 toggleKoreanInputSource()
             }
+            return
+        }
+        if let key = Self.systemKeys[code] {
+            systemKeysDown.removeAll { $0 == key }
+            if down { systemKeysDown.append(key) }
+            postSystemKey(key, down: down, isRepeat: isRepeat)
             return
         }
         guard let key = Self.keyCodes[code],

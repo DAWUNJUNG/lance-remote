@@ -568,6 +568,11 @@ final class BinaryInputTests: XCTestCase {
             ("KanaMode", Int64(0x68)),
             ("Convert", Int64(0x68)),
             ("NonConvert", Int64(0x66)),
+            ("PrintScreen", Int64(0x69)),
+            ("ScrollLock", Int64(0x6B)),
+            ("Pause", Int64(0x71)),
+            ("IntlYen", Int64(0x5D)),
+            ("IntlRo", Int64(0x5E)),
         ] {
             posted.removeAll()
             session.handleDirect(Self.makeKeyFrame(down: true, code: code))
@@ -578,6 +583,33 @@ final class BinaryInputTests: XCTestCase {
             XCTAssertEqual(posted[0].getIntegerValueField(.keyboardEventKeycode), expected)
             XCTAssertEqual(posted[1].getIntegerValueField(.keyboardEventKeycode), expected)
         }
+    }
+
+    @MainActor
+    func testMediaKeysAreSystemEventsAndReleasedPerSession() throws {
+        var posted: [CGEvent] = [], other: [CGEvent] = []
+        let bounds = CGRect(x: 0, y: 0, width: 1001, height: 1001)
+        let session = PlatformInputSession(bounds: bounds) { posted.append($0) }
+        let secondViewer = PlatformInputSession(bounds: bounds) { other.append($0) }
+        for (code, key) in [("AudioVolumeUp", 0), ("AudioVolumeMute", 7), ("MediaPlayPause", 16),
+                            ("MediaTrackNext", 17), ("MediaTrackPrevious", 18)] {
+            posted.removeAll()
+            session.handleDirect(Self.makeKeyFrame(down: true, code: code))
+            session.handleDirect(Self.makeKeyFrame(down: false, code: code))
+            let data = try posted.map { try XCTUnwrap(NSEvent(cgEvent: $0)) }
+            XCTAssertEqual(data.map(\.type), [.systemDefined, .systemDefined], code)
+            XCTAssertEqual(data.map(\.data1), [key << 16 | 0xA00, key << 16 | 0xB00], code)
+        }
+        posted.removeAll()
+        session.handleDirect(Self.makeKeyFrame(down: true, code: "AudioVolumeUp"))
+        session.handleDirect(Self.makeKeyFrame(down: true, code: "ShiftLeft"))
+        secondViewer.releaseHeld()
+        XCTAssertTrue(other.isEmpty)
+        XCTAssertEqual(posted.count, 2)
+        session.releaseHeld()
+        XCTAssertEqual(posted.count, 4)
+        session.releaseHeld()
+        XCTAssertEqual(posted.count, 4)
     }
 
     @MainActor

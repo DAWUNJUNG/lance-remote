@@ -1,4 +1,6 @@
 #include "CliInternal.h"
+#include "OtherBuild.h"
+#include "I18n.h"
 #include "Service.h"
 #include "Tailnet.h"
 #include "WinFs.h"
@@ -113,6 +115,7 @@ bool stopWindowsServiceIfRunning(bool& attempted, std::string& errOut) {
 } // namespace
 
 int runStart() {
+    if (const auto other = otherBuildPath(); !other.empty()) return fail(i18n::toUtf8(otherBuildMessage(other)));
     if (auto status = fetchStatus(); status && !status->root().str("url").empty()) {
         ensureTrayRunning();
         return emitStatus(*status, false);
@@ -146,6 +149,7 @@ int runStart() {
 }
 
 int runStop() {
+    if (const auto other = otherBuildPath(); !other.empty()) return fail(i18n::toUtf8(otherBuildMessage(other)));
     int stopped = 0;
     bool serviceAttempted = false;
     std::string serviceErr;

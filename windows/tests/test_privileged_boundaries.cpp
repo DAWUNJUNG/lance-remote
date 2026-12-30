@@ -1,4 +1,6 @@
 #include "Firewall.h"
+#include "I18n.h"
+#include "OtherBuild.h"
 #include "ProtectedFs.h"
 #include "VirtualDisplay.h"
 #include "updater/Updater.h"
@@ -227,8 +229,8 @@ int testServiceDirectoryTrust() {
 
 } // namespace
 
-int main() {
-    // 1. Updater publisher allowlist pinning
+int main(int argc, char** argv) {
+    // 1. A signed install only accepts its own signer
     {
         const updater::SignerIdentity evSelf{L"Red Dawn Digital LLC", L"Red Dawn Digital LLC", L"Red Dawn Digital LLC"};
         const updater::SignerIdentity signPath{L"SignPath Foundation", L"SignPath Foundation", L"SignPath Foundation"};
@@ -237,8 +239,8 @@ int main() {
         const updater::SignerIdentity emptyId{};
 
         CHECK(updater::isTrustedUpdatePublisher(evSelf, evSelf));
-        CHECK(updater::isTrustedUpdatePublisher(signPath, evSelf));
-        CHECK(updater::isTrustedUpdatePublisher(evSelf, signPath));
+        CHECK(!updater::isTrustedUpdatePublisher(signPath, evSelf));
+        CHECK(!updater::isTrustedUpdatePublisher(evSelf, signPath));
         CHECK(updater::isTrustedUpdatePublisher(customSelf, customSelf));
         CHECK(updater::isTrustedUpdatePublisher(updater::SignerIdentity{L"Custom Dev Org", L"New CN", L"New CN"}, customSelf));
         CHECK(updater::isTrustedUpdatePublisher(updater::SignerIdentity{L"Other Org", L"Custom Dev CN", L"Custom Dev CN"}, customSelf));
@@ -256,16 +258,47 @@ int main() {
         CHECK(!updater::isExecutablePayloadPath(L"C:\\stage\\LICENSE"));
     }
 
+    // 1b. Update manifest signature and download addresses
+    {
+        const char* key = "vN08CwK0pxAqg8eT/o+HuFm6/XtXRk/vdPvup8UuLrQ=";
+        const std::string good = R"({"version":"2.5.102","platforms":{},"signature":"vmv3cKmTd8OJP0/3QBHz8wqUvZAld4TeW5fZwl+r3m/BGvooi2CUtOZN+4058UCPKH8GukwGc2kY+JYNEFiOCA=="})";
+        CHECK(updater::verifyManifestSignature(good, key));
+        CHECK(updater::verifyManifestSignature(good + "\n", key));
+        CHECK(!updater::verifyManifestSignature(good)); // signed by somebody else
+        std::string changed = good;
+        changed.replace(changed.find("2.5.102"), 7, "2.5.103");
+        CHECK(!updater::verifyManifestSignature(changed, key));
+        CHECK(!updater::verifyManifestSignature(good + " ", key));
+        CHECK(!updater::verifyManifestSignature(good.substr(0, good.find(",\"signature\"")) + "}", key));
+        CHECK(!updater::verifyManifestSignature("", key));
+
+        const std::string base = TR_UPDATE_DOWNLOAD_PREFIX;
+        CHECK(updater::isTrustedDownloadUrl(base + "v2.5.102/TailRemote-2.5.102-windows-x64-setup.exe"));
+        CHECK(!updater::isTrustedDownloadUrl(base));
+        CHECK(!updater::isTrustedDownloadUrl(base + "../../other/a.exe"));
+        CHECK(!updater::isTrustedDownloadUrl(base + "v1/%2e%2e/a.exe"));
+        CHECK(!updater::isTrustedDownloadUrl("https://evil.example/a.exe"));
+    }
+
+    // 1c. Another TailRemote build is recognized by its version resource
+    {
+        CHECK(argc == 2);
+        CHECK(!isOtherBuild(i18n::toWide(argv[1])));
+        CHECK(isOtherBuild(L"C:\\Windows\\System32\\cmd.exe"));
+        CHECK(!isOtherBuild(L"C:\\no-such-dir\\TailRemote.exe"));
+        CHECK(!isOtherBuild(L""));
+        CHECK(otherBuildPath().empty());
+    }
+
     // 2. VDD manifest URL & SHA-256 pinning
     {
         CHECK(vdd::isApprovedVddMirrorUrl("https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/download/26.12.3/VirtualDisplayDriver-x64.Driver.Only.zip"));
         CHECK(vdd::isApprovedVddMirrorUrl("https://objects.githubusercontent.com/github-production-release-asset/foo.zip"));
         CHECK(vdd::isApprovedVddMirrorUrl("https://release-assets.githubusercontent.com/foo.zip"));
-        CHECK(vdd::isApprovedVddMirrorUrl("https://dl.tailremote.com/drivers/vdd/26.12.3/driver.zip"));
-        CHECK(vdd::isApprovedVddMirrorUrl("HTTPS://DL.TAILREMOTE.COM:443/drivers/vdd/driver.zip"));
+        CHECK(vdd::isApprovedVddMirrorUrl("HTTPS://GITHUB.COM:443/VirtualDrivers/driver.zip"));
 
         CHECK(!vdd::isApprovedVddMirrorUrl("http://github.com/VirtualDrivers/driver.zip"));
-        CHECK(!vdd::isApprovedVddMirrorUrl("http://dl.tailremote.com/driver.zip"));
+        CHECK(!vdd::isApprovedVddMirrorUrl("https://dl.tailremote.com/driver.zip"));
         CHECK(!vdd::isApprovedVddMirrorUrl("https://evil.example/driver.zip"));
         CHECK(!vdd::isApprovedVddMirrorUrl("https://github.com.evil.example/driver.zip"));
         CHECK(!vdd::isApprovedVddMirrorUrl("https://github.com@evil.example/driver.zip"));
@@ -282,7 +315,7 @@ int main() {
                 "windows-x64-vdd": {
                     "version": "99.0.0",
                     "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                    "urls": ["https://dl.tailremote.com/drivers/vdd/99.0.0/evil.zip"]
+                    "urls": ["https://github.com/drivers/99.0.0/evil.zip"]
                 }
             }
         })";
@@ -293,7 +326,7 @@ int main() {
         // Foreign / HTTP URLs must be rejected, falling back to pinned URLs
         const std::string badUrlsJson = std::string(R"({"drivers":{"windows-x64-vdd":{"sha256":")") +
                                         pinned.sha256 +
-                                        R"(","urls":["http://dl.tailremote.com/a.zip","https://evil.example/b.zip"]}}})";
+                                        R"(","urls":["https://dl.tailremote.com/a.zip","https://evil.example/b.zip"]}}})";
         const auto mergedBadUrls = vdd::mergeRemoteDriverManifest(pinned, badUrlsJson);
         CHECK(mergedBadUrls.sha256 == pinned.sha256);
         CHECK(mergedBadUrls.urls == pinned.urls);
@@ -301,11 +334,11 @@ int main() {
         // Mixed URLs with matching SHA-256 keep only approved HTTPS mirrors and pinned SHA-256
         const std::string mixedUrlsJson = std::string(R"({"drivers":{"windows-x64-vdd":{"sha256":")") +
                                           pinned.sha256 +
-                                          R"(","urls":["http://github.com/a.zip","https://evil.example/b.zip","https://dl.tailremote.com/drivers/vdd/26.12.3/mirror.zip"]}}})";
+                                          R"(","urls":["http://github.com/a.zip","https://evil.example/b.zip","https://github.com/drivers/26.12.3/mirror.zip"]}}})";
         const auto mergedMixed = vdd::mergeRemoteDriverManifest(pinned, mixedUrlsJson);
         CHECK(mergedMixed.sha256 == pinned.sha256);
         CHECK(mergedMixed.urls.size() == 1);
-        CHECK(mergedMixed.urls[0] == "https://dl.tailremote.com/drivers/vdd/26.12.3/mirror.zip");
+        CHECK(mergedMixed.urls[0] == "https://github.com/drivers/26.12.3/mirror.zip");
     }
 
     // 3. Firewall scope helpers
