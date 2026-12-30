@@ -26,8 +26,9 @@ function build(version, target) {
   const out = path.join(work, version);
   const root = path.join(import.meta.dirname, '../..');
   const os_ = { darwin: '--mac', win32: '--win', linux: '--linux' }[process.platform];
-  execFileSync(process.execPath, [path.join(root, 'node_modules/electron-builder/cli.js'), '--config', 'electron-builder.yml', os_, target, `--${cpu}`, '--publish', 'never',
-    `-c.extraMetadata.version=${version}`, `-c.extraMetadata.updateKey=${raw}`, `-c.directories.output=${out}`, '-c.compression=store'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
+  // electron-builder tells what went wrong on stdout.
+  try { execFileSync(process.execPath, [path.join(root, 'node_modules/electron-builder/cli.js'), '--config', 'electron-builder.yml', os_, target, `--${cpu}`, '--publish', 'never',
+    `-c.extraMetadata.version=${version}`, `-c.extraMetadata.updateKey=${raw}`, `-c.directories.output=${out}`, '-c.compression=store'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', maxBuffer: 1e8 }); } catch (e) { console.error(e.stdout); throw e; }
   return out;
 }
 

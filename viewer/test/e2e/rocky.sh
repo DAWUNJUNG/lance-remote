@@ -19,7 +19,7 @@ sudo qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 8G -display none -daemon
 vm() { ssh -q -i key -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 rocky@127.0.0.1 "$@"; }
 for ((n = 0; n < 60; n++)); do vm true && break; sleep 3; done
 vm true || { sudo tail -50 console.txt; exit 1; }
-vm 'cat /etc/rocky-release; uname -r; getenforce; sudo dnf install -y -q tar xorg-x11-server-Xvfb rpm-build openssl procps-ng shared-mime-info'
+vm 'cat /etc/rocky-release; uname -r; getenforce; sudo dnf install -y -q tar xorg-x11-server-Xvfb rpm-build libxcrypt-compat openssl procps-ng shared-mime-info'
 tar -C "$repo" --exclude=viewer/dist --exclude=viewer/shots -cf - viewer web LICENSE | vm tar -xf -
 tar -C "$HOME" -cf - .cache/electron .cache/electron-builder | vm tar -xf -
 vm 'sudo tee /usr/local/bin/node >/dev/null && sudo chmod 755 /usr/local/bin/node' < "$(command -v node)"
