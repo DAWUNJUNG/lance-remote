@@ -744,6 +744,7 @@ def main() -> int:
                 """(() => {
                   const overlay = document.getElementById('connection');
                   overlay.hidden = false;
+                  overlay.classList.add('failed'); // the only card with "Copy for AI"
                   const results = [];
                   for (const primary of ['reconnect', 'dataSaverButton', 'fallbackH264Button']) {
                     for (const button of overlay.querySelectorAll('.connectionActions button'))

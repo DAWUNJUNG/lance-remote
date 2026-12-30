@@ -64,6 +64,62 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     }
   });
 
+  check('buttons of the connection card can be read, and only a harmless one stands out', async () => {
+    for (const scheme of ['dark', 'light']) {
+      const { page, server, close } = await open({ scheme, expectErrors: true });
+      server.status = { displays: [] };
+      await page.evaluate(() => document.getElementById('reconnect').click());
+      await page.waitForFunction(() => document.getElementById('connection').classList.contains('failed'));
+      const shown = (ids, failed = true) => page.evaluate(([ids, failed]) => {
+        document.getElementById('connection').classList.toggle('failed', failed);
+        for (const b of document.querySelectorAll('.connectionActions button')) b.hidden = !ids.includes(b.id) && ids !== 'all';
+      }, [ids, failed]);
+      /** Of the label on what is behind it, layer by layer. */
+      const contrast = (id) => page.evaluate((id) => {
+        const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+        const layers = [];
+        for (let el = document.getElementById(id); el; el = el.parentElement) layers.unshift(getComputedStyle(el));
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, 1, 1);
+        const read = () => [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+          .map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+          .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const paint = (color, opacity) => { ctx.globalAlpha = Number(opacity); ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1); };
+        for (const s of layers) paint(s.backgroundColor, s.opacity);
+        const behind = read();
+        paint(layers.at(-1).color, layers.at(-1).opacity);
+        const [low, high] = [behind, read()].sort((a, b) => a - b);
+        return (high + 0.05) / (low + 0.05);
+      }, id);
+      await shown('all');
+      await page.waitForTimeout(300);
+      await shot(page, `card-buttons-${scheme}`);
+      for (const id of await page.evaluate(() => [...document.querySelectorAll('.connectionActions button')].map((b) => b.id))) {
+        for (const hover of [false, true]) {
+          await (hover ? page.locator(`#${id}`).hover() : page.mouse.move(5, 5));
+          await page.waitForTimeout(250);
+          const ratio = await contrast(id);
+          assert.ok(ratio >= 4.5, `${id}, ${scheme}${hover ? ', hover' : ''}: ${ratio.toFixed(1)}`);
+        }
+      }
+      await page.mouse.move(5, 5);
+      const loud = () => page.evaluate(() => [...document.querySelectorAll('.connectionActions button')]
+        .filter((b) => b.checkVisibility() && getComputedStyle(b).backgroundColor === 'rgb(37, 99, 235)').map((b) => b.id).join());
+      for (const [ids, failed, expected] of [
+        [['reconnect'], true, 'reconnect'],
+        [['takeOver', 'reconnect'], true, 'reconnect'],
+        [['reconnect', 'dataSaverButton'], true, 'dataSaverButton'],
+        [['reconnect', 'dataSaverButton'], false, 'dataSaverButton'],
+        [['reconnect'], false, ''],
+      ]) {
+        await shown(ids, failed);
+        await page.waitForTimeout(250);
+        assert.equal(await loud(), expected, `${ids}${failed ? ', failed' : ''}`);
+      }
+      await close();
+    }
+  });
+
   check('a shell with its own key row gets no second one', async () => {
     const native = { kind: 'android', clientPlatform: 'android', settings: { keymap: 'smart', capsHangul: false }, ownsKeyRow: true };
     const { page, close } = await open({ native, size: phone, touch: true });

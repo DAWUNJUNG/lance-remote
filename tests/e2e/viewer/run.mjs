@@ -1,7 +1,8 @@
 // Drives the viewer in a headless Chromium against fake-host.mjs.
 //   npm ci --prefix tests/e2e/viewer
 //   node tests/e2e/viewer/run.mjs [web-dir] [shots-dir]
-// Uses the installed Google Chrome. SHARD=1/3 runs a third of the checks, ONLY=<text> those whose name has it.
+// Uses the installed Google Chrome. SHARD=1/3 runs a third of the checks, ONLY=<text> those whose name or file has it,
+// SLOW=6 gives the pages a sixth of the processor.
 import assert from 'node:assert/strict';
 import { mkdirSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -53,6 +54,7 @@ async function open({ server: shared, host = {}, client = 'macos', native, at = 
     return route.abort();
   });
   const page = await context.newPage();
+  if (process.env.SLOW) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.SLOW) });
   page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && !expectErrors) problems.push(`console: ${m.text()} ${m.location().url}`); });
   await page.goto(server.url + at);
@@ -60,7 +62,7 @@ async function open({ server: shared, host = {}, client = 'macos', native, at = 
   const close = async () => { await context.close(); if (!shared) await server.close(); };
   return { page, server, context, close };
 }
-const connected = (frame) => frame.waitForFunction(() => document.getElementById('connection')?.hidden && document.getElementById('screen')?.videoWidth > 0, null, { timeout: 15000 })
+const connected = (frame) => frame.waitForFunction(() => document.getElementById('connection')?.hidden && document.getElementById('screen')?.videoWidth > 0, null, { timeout: 25000 })
   .catch(async () => {
     throw new Error(`not connected: ${await frame.evaluate(() => JSON.stringify({
       title: document.getElementById('connectionTitle')?.textContent, host: window.__hostPeer?.connectionState,
@@ -76,15 +78,16 @@ const wire = async (frame) => {
 const shot = (page, name) => shots && page.screenshot({ path: path.join(shots, `${name}.png`) });
 
 const checks = [];
-const check = (name, fn) => checks.push([name, fn]);
+let file;
+const check = (name, fn) => checks.push([name, fn, file]);
 
-for (const file of readdirSync(here).filter((f) => f.endsWith('.check.mjs')).sort()) {
+for (file of readdirSync(here).filter((f) => f.endsWith('.check.mjs')).sort()) {
   (await import(path.join(here, file))).default({ check, open, wire, shot, connected, assert });
 }
 let failed = 0;
 const only = process.env.ONLY;
 const [shard, shards] = (process.env.SHARD || '1/1').split('/').map(Number);
-const queue = checks.filter(([name], i) => (!only || name.includes(only)) && i % shards === shard - 1);
+const queue = checks.filter(([name, , from], i) => (!only || name.includes(only) || from.includes(only)) && i % shards === shard - 1);
 if (!queue.length) throw new Error('no check matches SHARD and ONLY');
 async function worker() {
   for (let next; (next = queue.shift());) {
