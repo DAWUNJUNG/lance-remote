@@ -583,7 +583,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
 
     // --- What a session asks for -------------------------------------------------------------------------
 
-    override val viewerLanguage: String get() = resources.configuration.locales[0].language
+    override val viewerLanguage: String get() = resources.configuration.locales[0].toLanguageTag()
 
     override fun onStateChanged(session: Session) {
         if (session === current && session.state?.phase != Phase.CONNECTED) binding.keyRow.clear()
