@@ -47,6 +47,11 @@ object Settings {
             }).toString())
         }
 
+    /** The screens last seen together: how many panes and which was active, then each as "origin, line break, monitor". */
+    var layout: List<String>
+        get() = prefs.getString("layout", null)?.split('\t').orEmpty()
+        set(value) = prefs.edit { putString("layout", value.joinToString("\t")) }
+
     fun updateHost(address: HostAddress, change: (SavedHost) -> SavedHost) {
         hosts = hosts.map { if (it.address == address) change(it) else it }
     }

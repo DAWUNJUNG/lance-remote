@@ -90,6 +90,8 @@ class ComputerList(private val activity: MainActivity, private val list: ViewGro
         list.removeAllViews()
         updater().found?.let { notice(activity.getString(R.string.update_title, it.version), null, R.string.update_see, false) { updater().offer() } }
         if (openCount > 0) notice(activity.resources.getQuantityString(R.plurals.open_sessions, openCount, openCount), null, R.string.go_back_to_sessions, false) { activity.showSessions() }
+        val together = if (openCount == 0) activity.known(Settings.layout) else emptyList()
+        if (together.size > 1) notice(activity.getString(R.string.together), together.map { it.first.name }.distinct().joinToString(" · "), R.string.open_again, false) { activity.restore(Settings.layout) }
         when (Tailscale.state(activity)) {
             Tailscale.State.ON -> Unit
             Tailscale.State.OFF -> notice(R.string.tailscale_off, R.string.tailscale_off_body, R.string.open_tailscale)

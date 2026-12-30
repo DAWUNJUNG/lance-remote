@@ -127,7 +127,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
         binding.root.onKey = ::onHardwareKey
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets -> applyInsets(insets) }
 
-        KeepAliveService.onExpire = { sessions.forEach(Session::park) }
+        KeepAliveService.onExpire = ::closeIdle
         savedInstanceState?.getStringArrayList(OPEN)?.let(::restore)
         updater.check()
     }
@@ -149,6 +149,18 @@ class MainActivity : AppCompatActivity(), SessionHost {
         sessions.forEach { it.applySettings(); it.nudge("resume") }
     }
 
+    /** Too long away: only screens in the middle of a file stay. */
+    private fun closeIdle(done: (busy: Boolean) -> Unit) {
+        val live = sessions.filter { !it.parked }
+        var waiting = live.size
+        var busy = false
+        if (live.isEmpty()) done(false)
+        for (session in live) session.transferring {
+            if (it) busy = true else if (!running) session.park()
+            if (--waiting == 0) done(busy)
+        }
+    }
+
     override fun onPause() {
         super.onPause()
         rememberScreens()
@@ -167,16 +179,24 @@ class MainActivity : AppCompatActivity(), SessionHost {
     // Android closes apps in the background to free memory; tabs come back and reconnect.
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putStringArrayList(OPEN, ArrayList(sessions.map { "${it.address.origin}\n${it.displayId.orEmpty()}" }))
+        outState.putStringArrayList(OPEN, ArrayList(layout()))
     }
 
-    private fun restore(open: List<String>) {
-        for (entry in open) {
-            val (origin, display) = entry.split('\n', limit = 2)
-            val host = Settings.hosts.firstOrNull { it.address.origin == origin } ?: continue
-            space.add(Session(this, this, host.address, display.ifEmpty { null }, host.name, host.platform))
-        }
-        if (sessions.isNotEmpty()) showSessions()
+    private fun layout() = listOf("${space.panes.size} ${sessions.indexOf(current)}") + sessions.map { "${it.address.origin}\n${it.displayId.orEmpty()}" }
+
+    /** The computers of a [layout] that are still in the list, with their monitors. */
+    fun known(layout: List<String>) = layout.drop(1).mapNotNull { entry ->
+        val (origin, display) = entry.split('\n', limit = 2)
+        Settings.hosts.firstOrNull { it.address.origin == origin }?.let { it to display.ifEmpty { null } }
+    }
+
+    fun restore(layout: List<String>) {
+        val (panes, active) = layout.firstOrNull()?.split(' ')?.mapNotNull(String::toIntOrNull)?.takeIf { it.size == 2 } ?: return
+        space.split(if (panes == 4 && !largeEnough()) 2 else panes.coerceIn(1, 4))
+        for ((host, display) in known(layout)) space.add(Session(this, this, host.address, display, host.name, host.platform))
+        if (sessions.isEmpty()) return space.split(1)
+        sessions.getOrNull(active)?.let(space::show)
+        showSessions()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -202,6 +222,8 @@ class MainActivity : AppCompatActivity(), SessionHost {
     // --- Screens ---------------------------------------------------------------------------------------
 
     fun open(host: SavedHost, displayId: String?) {
+        // The list starts with the computer used last.
+        Settings.hosts = Settings.hosts.sortedByDescending { it.address == host.address }
         val existing = sessions.firstOrNull { it.address == host.address && (displayId == null || it.displayId == displayId) }
         if (existing != null) space.show(existing) else space.add(Session(this, this, host.address, displayId, host.name, host.platform))
         showSessions()
@@ -215,6 +237,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
     /** The list shows each computer as it was left. */
     private fun rememberScreens() {
         if (!binding.sessionScreen.isVisible) return
+        if (sessions.size > 1) Settings.layout = layout()
         for (session in space.panes.filterNotNull()) {
             Settings.updateHost(session.address) { it.copy(display = session.displayId ?: it.display) }
             if (Settings.thumbnails) session.picture { computers.thumbnails.save(session.address, it); computers.render() }
@@ -319,9 +342,16 @@ class MainActivity : AppCompatActivity(), SessionHost {
         }
     }
 
+    /** On an upright phone the names of the computers need the bar; its buttons are under "more". */
+    private val roomy get() = resources.configuration.screenWidthDp >= 600
+
     private fun renderTabs() {
         binding.tabs.removeAllViews()
+        for (button in listOf(binding.keysButton, binding.splitButton, binding.fullscreenButton)) button.isVisible = roomy
         val size = binding.root.dp(38)
+        val closable = roomy || sessions.size == 1
+        val room = resources.configuration.screenWidthDp - if (roomy) 240 else 96
+        val nameWidth = (room / sessions.size.coerceAtLeast(1) - if (closable) 62 else 24).coerceIn(90, 220)
         for (session in sessions) {
             val selected = session === current
             val status = getString(when {
@@ -348,11 +378,11 @@ class MainActivity : AppCompatActivity(), SessionHost {
                     text = session.title
                     setTextColor(getColor(R.color.on_stage))
                     maxLines = 1
-                    maxWidth = dp(160)
+                    maxWidth = dp(nameWidth)
                     ellipsize = android.text.TextUtils.TruncateAt.END
-                    setPadding(dp(8), 0, if (selected) 0 else dp(14), 0)
+                    setPadding(dp(8), 0, if (selected && closable) 0 else dp(14), 0)
                 })
-                if (selected) addView(ImageButton(context).apply {
+                if (selected && closable) addView(ImageButton(context).apply {
                     setImageResource(R.drawable.ic_close)
                     setColorFilter(getColor(R.color.on_stage))
                     setBackgroundResource(android.R.color.transparent)
@@ -378,6 +408,11 @@ class MainActivity : AppCompatActivity(), SessionHost {
         val session = current ?: return
         val sheet = Sheet(this, session.title)
         fun item(title: Int, action: () -> Unit) = sheet.row(getString(title), action = action)
+        if (!roomy) {
+            item(if (keyRowWanted) R.string.hide_keys else R.string.show_keys) { keyRowWanted = !keyRowWanted; renderKeyRow() }
+            item(R.string.split) { showSplit() }
+            item(R.string.fullscreen) { setFullscreen(true) }
+        }
         item(R.string.send_files) { sendTarget = session; filesToSend.launch(arrayOf("*/*")) }
         val displays = session.state?.displays.orEmpty()
         if (displays.size > 1) item(R.string.open_all_monitors) {
@@ -395,6 +430,11 @@ class MainActivity : AppCompatActivity(), SessionHost {
     }
 
     override fun showHelp() = Help(this).show()
+
+    /** The button of the help pages. */
+    fun tryAgain() {
+        if (binding.sessionScreen.isVisible) current?.restart() else computers.refresh()
+    }
 
     /** A line that comes and goes by itself and is in nobody's way. */
     private fun tell(text: CharSequence, length: Int = Snackbar.LENGTH_LONG) =

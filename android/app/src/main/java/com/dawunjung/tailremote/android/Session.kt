@@ -220,6 +220,13 @@ class Session(private val host: SessionHost, private val context: android.conten
         }
     }
 
+    /** A file is on its way, sent by the app or by the page itself. */
+    fun transferring(answer: (Boolean) -> Unit) {
+        if (address in Transfers.running) return answer(true)
+        val web = webView ?: return answer(false)
+        web.evaluateJavascript("!!window.trSending&&trSending()") { answer(it == "true") }
+    }
+
     /** The network or the app came back: check the connection now. Older viewers have no such call. */
     fun nudge(reason: String) = js("window.trViewer&&trViewer.nudge&&trViewer.nudge('$reason')")
 
@@ -250,6 +257,7 @@ class Session(private val host: SessionHost, private val context: android.conten
                 if (editing) keys.releaseAll()
             }
             is BridgeMessage.KeySettings -> host.onKeySettings(this, message)
+            BridgeMessage.LongPress -> webView?.let(Buzz.PICK::on)
             is BridgeMessage.Modifiers -> host.onModifiers(this, message.codes)
             is BridgeMessage.State -> {
                 log(message.state)
@@ -382,6 +390,20 @@ class Session(private val host: SessionHost, private val context: android.conten
     },
     settingsChanged: (s) => post('settings', { keymap: s.keymap, capsHangul: s.capsHangul }),
   };
+  // The page asks for it when a drag begins. The phone's own feedback follows its settings; a raw buzz does not.
+  navigator.vibrate = () => { post('longPress'); return true; };
+  // Files the page is sending, and a moment more for the next one. Its own list stands still while hidden.
+  const { send } = XMLHttpRequest.prototype;
+  let sending = 0;
+  let sent = -Infinity;
+  XMLHttpRequest.prototype.send = function (body) {
+    if (body instanceof Blob) {
+      sending++;
+      this.addEventListener('loadend', () => { sending--; sent = performance.now(); }, { once: true });
+    }
+    return send.call(this, body);
+  };
+  window.trSending = () => sending > 0 || performance.now() - sent < 3000;
   let editing = false;
   const report = () => {
     const field = document.activeElement;

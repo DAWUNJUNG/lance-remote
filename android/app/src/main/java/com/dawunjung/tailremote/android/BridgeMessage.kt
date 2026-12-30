@@ -30,6 +30,9 @@ sealed interface BridgeMessage {
     /** What the page still holds of the modifiers the key row switched on. */
     data class Modifiers(val codes: List<String>) : BridgeMessage
 
+    /** Something was picked up under the finger. */
+    data object LongPress : BridgeMessage
+
     companion object {
         val KEYMAPS = setOf("smart", "swap", "raw")
         const val MAX_CLIPBOARD = 1_000_000
@@ -46,6 +49,7 @@ sealed interface BridgeMessage {
                     "state" -> parseState(json.getJSONObject("state"))?.let(::State)
                     "settings" -> KeySettings(json.getString("keymap"), json.getBoolean("capsHangul")).takeIf { it.keymap in KEYMAPS }
                     "modifiers" -> json.getJSONArray("codes").let { codes -> Modifiers(RowKeys.MODIFIERS.filter { code -> (0 until codes.length()).any { codes.opt(it) == code } }) }
+                    "longPress" -> LongPress
                     "editing" -> Editing(json.getBoolean("active"))
                     else -> null
                 }

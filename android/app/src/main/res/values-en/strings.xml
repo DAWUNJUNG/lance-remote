@@ -219,4 +219,20 @@
     <string name="update_see">See what’s new</string>
     <string name="allow_and_update">Allow and update</string>
     <string name="update_refused">This isn’t a genuine update of this app, so we deleted it. You can keep using this version</string>
+
+    <!-- Second round -->
+    <string name="show_keys">Show special keys</string>
+    <string name="hide_keys">Hide special keys</string>
+    <string name="together">You had these screens open together</string>
+    <string name="open_again">Open again</string>
+    <string name="try_again">Try again</string>
+    <string name="send_link">Send the install link</string>
+    <string name="open_wifi">Open Wi-Fi settings</string>
+    <string name="open_date">Open date and time settings</string>
+    <string name="help_not_installed">TailRemote is not on the computer yet</string>
+    <string-array name="help_not_installed_steps">
+        <item>Send the install link to the computer with the button below, for example by e-mail to yourself.</item>
+        <item>Open the link on the computer, then download and install TailRemote.</item>
+        <item>When it is installed, scan the QR code on the computer’s screen.</item>
+    </string-array>
 </resources>
