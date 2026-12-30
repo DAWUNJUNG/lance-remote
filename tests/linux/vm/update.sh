@@ -106,6 +106,13 @@ stand_in '{"connections":0,"restartAsksConsent":true}'
 sudo systemctl start "$unit" && fail "updated a host that would ask for consent afterwards"
 kill $fake; [[ $(version) == 2.5.101 ]] || fail "updated a host that would ask for consent afterwards"
 echo "PASS consent would be lost: $(said 'asks on its own screen')"
+stand_in "$free" "$busy"
+sudo systemctl start "$unit"; kill $fake; [[ $(version) == 2.5.101 ]] || fail "installed under somebody who connected during the download"
+echo "PASS connected during the download: $(said 'connected meanwhile')"
+stand_in "$free" "$free" "$busy" "$busy" "$free"
+sudo systemctl start "$unit"; kill $fake; [[ $(version) == 2.5.102 && $(grep -c GET "$out/stand-in.log") == 5 ]] ||
+    fail "did not wait for somebody who connected during the installation: $(version), $(grep -c GET "$out/stand-in.log")"
+echo "PASS waited for somebody who connected during the installation"
 install_package "$old"; systemctl --user start "$service"; wait_status
 
 bash "$vm/guest.sh" view 1 --stay 15 >"$out/view.log" 2>&1 & viewer=$!

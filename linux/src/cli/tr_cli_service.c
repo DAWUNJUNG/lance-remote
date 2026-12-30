@@ -472,12 +472,18 @@ static int install_update(const tr_update_info_t *next, bool unattended) {
         tr_cli_fail("The download failed.");
         goto done;
     }
+    if (unattended && find_host(&owner) != host) {
+        printf("Somebody connected meanwhile. Trying again later.\n");
+        rc = 0;
+        goto done;
+    }
     if (!tr_update_format_install(next->latest, platform, dir, false, install, sizeof(install)) ||
         run_shell_command_sync(install) != 0) {
         tr_cli_fail("The installation failed.");
         if (back[0]) run_shell_command_sync(back);
         goto done;
     }
+    while (unattended && ask_host(owner, NULL) == HOST_BUSY) sleep_ms(5000);
     if (service) restart_hosts(dir);
     if (!service || host > HOST_ASKS || host_answers(owner, next->latest)) {
         printf("Updated to %s.\n", next->latest);
