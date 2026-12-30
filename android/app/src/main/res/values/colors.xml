@@ -11,7 +11,6 @@
     <color name="outline">#D8DCE3</color>
     <color name="control_outline">#7A8393</color>
     <color name="ready">#15803D</color>
-    <color name="attention">#B45309</color>
     <color name="notice_container">#FFF1D6</color>
     <color name="on_notice_container">#4A3000</color>
     <!-- Around the remote picture, the same in both themes. -->

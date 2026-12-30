@@ -24,7 +24,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
@@ -93,11 +92,11 @@ class MainActivity : AppCompatActivity(), SessionHost {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         lastConfig = Configuration(resources.configuration)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        fillWindow()
         onBackPressedDispatcher.addCallback(this, back)
         computers = ComputerList(this, binding.list) { host, display -> open(host, display) }
         mouse = MouseCapture(binding.panes, binding.pointer) { current?.webView }

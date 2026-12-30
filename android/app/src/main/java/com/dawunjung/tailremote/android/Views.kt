@@ -8,6 +8,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.core.view.isVisible
 
 fun View.dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -71,5 +73,18 @@ class PaneLayout(context: Context, attrs: AttributeSet?) : ViewGroup(context, at
             if (pane >= 0 && pane != active) onPaneTouched(pane)
         }
         return super.dispatchTouchEvent(event)
+    }
+}
+
+/**
+ * Edge to edge, also after a theme or language change: Android 15 keeps the window across `recreate()` and
+ * then pads its content for the system bars again, which would leave them white around a dark session.
+ */
+fun ComponentActivity.fillWindow() {
+    enableEdgeToEdge()
+    var view = findViewById<View>(android.R.id.content)
+    while (view !== window.decorView) {
+        view.fitsSystemWindows = false
+        view = view.parent as View
     }
 }

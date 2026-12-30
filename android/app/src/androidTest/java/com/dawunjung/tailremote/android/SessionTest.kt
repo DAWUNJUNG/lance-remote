@@ -114,6 +114,15 @@ class SessionTest {
     @Test fun listShowsWhatEachComputerAnswers() {
         until("both computers answered") { device.hasObject(By.textContains("모니터 2개")) }
         shot("list")
+        try {
+            device.executeShellCommand("cmd uimode night yes")
+            until("dark") { ui { it.resources.configuration.isNightModeActive } }
+            until("list again") { device.hasObject(By.textContains("모니터 2개")) }
+            shot("list-dark")
+            ui { assertEquals("fills the window after a theme change", it.window.decorView.height, it.findViewById<android.view.View>(R.id.root).height) }
+        } finally {
+            device.executeShellCommand("cmd uimode night no")
+        }
     }
 
     @Test fun twoSessionsSplitAndSurviveRotation() {
