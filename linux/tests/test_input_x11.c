@@ -4,9 +4,15 @@
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
 #include <assert.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <unistd.h>
 #include <sys/wait.h>
+
+static void *type_korean(void *in) {
+    tr_input_x11_text(in, "가나다라 가나다라 마바사아 가나 라마");
+    return NULL;
+}
 
 /* An owner that offers only a MIME text target, not UTF8_STRING. */
 static void set_mime_only_text(void) {
@@ -147,6 +153,40 @@ int main(void) {
     assert(scratch_map != NULL && scratch_per > 0);
     for (int i = 0; i < scratch_per; ++i) assert(scratch_map[i] == NoSymbol);
     XFree(scratch_map);
+
+    /* Fewer free keycodes than different characters: each is used again, and nothing is lost. */
+    int min_kc, max_kc, map_per, free_kc = 0;
+    XDisplayKeycodes(d, &min_kc, &max_kc);
+    KeySym *full = XGetKeyboardMapping(d, (KeyCode)min_kc, max_kc - min_kc + 1, &map_per), filler = XK_F35;
+    for (int kc = min_kc; kc <= max_kc; ++kc) {
+        bool empty = true;
+        for (int i = 0; i < map_per; ++i) empty = empty && full[(kc - min_kc) * map_per + i] == NoSymbol;
+        if (empty && ++free_kc > 5) XChangeKeyboardMapping(d, kc, 1, &filler, 1);
+    }
+    XFree(full);
+    XSync(d, True);
+    assert(free_kc > 5);
+    pthread_t typist;
+    assert(pthread_create(&typist, NULL, type_korean, in) == 0);
+    static const char typed_want[] = "가나다라 가나다라 마바사아 가나 라마";
+    char typed[128] = {0};
+    for (int i = 0; i < 1000 && strlen(typed) < strlen(typed_want); ++i) {
+        while (XPending(d)) {
+            XEvent e;
+            XNextEvent(d, &e);
+            if (e.type == MappingNotify) XRefreshKeyboardMapping(&e.xmapping);
+            if (e.type != KeyPress) continue;
+            KeySym sym = XLookupKeysym(&e.xkey, 0);
+            unsigned cp = (unsigned)(sym & 0xffffff);
+            size_t at = strlen(typed);
+            if (sym == XK_space) typed[at] = ' ';
+            else snprintf(typed + at, sizeof(typed) - at, "%c%c%c", 0xe0 | cp >> 12, 0x80 | (cp >> 6 & 63), 0x80 | (cp & 63));
+        }
+        usleep(1000);
+    }
+    assert(pthread_join(typist, NULL) == 0);
+    printf("typed: %s\n", typed);
+    assert(strcmp(typed, typed_want) == 0);
 
     char mime[128] = {0};
     uint8_t *data = NULL;
