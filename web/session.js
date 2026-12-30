@@ -328,6 +328,8 @@ export function initSession({
     suppressAutoReconnect = false;
     clearAutoReconnect(false);
     const generation = ++version;
+    // Someone was told that it failed: they must see that it is being tried again.
+    if ($('connection').classList.contains('failed')) healed();
     heal();
     retire(current);
     current = null;

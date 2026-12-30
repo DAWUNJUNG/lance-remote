@@ -246,6 +246,23 @@ export default function ({ check, open, shot, connected, assert }) {
     await close();
   });
 
+  check('a new attempt after giving up is shown as one', async () => {
+    const { page, server, close } = await open({ native, expectErrors: true });
+    await flowing(page);
+    server.offerStatus = 503;
+    await page.evaluate(() => window.__hostPeer.close());
+    await until(page, () => window.trViewer.state().healing);
+    // Two minutes later.
+    await page.evaluate(() => { const { now } = Date; Date.now = () => now() + 130000; });
+    await until(page, () => window.trViewer.state().phase === 'failed');
+    Object.assign(server, { offerStatus: 0, answerAfter: 8000 });
+    await page.evaluate(() => window.trViewer.nudge('network'));
+    await until(page, () => window.trViewer.state().phase !== 'failed', 6000);
+    assert.match(await card(page), /Connecting to Studio PC/);
+    await connected(page);
+    await close();
+  });
+
   check('back after a drop, a host whose places are all taken is asked again until the own old one is free', async () => {
     const { page, server, close } = await open({ native, expectErrors: true });
     await flowing(page);
