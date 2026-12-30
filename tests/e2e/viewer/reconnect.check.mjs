@@ -112,6 +112,30 @@ export default function ({ check, open, shot, connected, assert }) {
     await close();
   });
 
+  check('a host that takes a request and never answers is asked again, and leaves a way forward', async () => {
+    const { page, server, context, close } = await open({ expectErrors: true });
+    // The half minute it has to answer, ten times as fast.
+    await context.addInitScript(() => {
+      const { timeout } = AbortSignal;
+      AbortSignal.timeout = (ms) => timeout.call(AbortSignal, ms === 30000 ? 3000 : ms);
+    });
+    server.silent = '/api/offer';
+    const before = server.offers.length;
+    await page.reload();
+    await offered(server, before + 2, 0, 0);
+    assert.ok(server.offeredAt[before + 1] - server.offeredAt[before] > 2900);
+    assert.match(await card(page), /Connecting to Studio PC/);
+    server.silent = '';
+    await connected(page);
+    server.silent = '/api/status';
+    await page.evaluate(() => document.getElementById('reconnect').click());
+    await page.locator('#connection.failed #reconnect').waitFor();
+    server.silent = '';
+    await page.locator('#reconnect').click();
+    await connected(page);
+    await close();
+  });
+
   check('a long outage is announced after five seconds', async () => {
     const { page, server, close } = await open({ native, expectErrors: true });
     server.offerStatus = 503;

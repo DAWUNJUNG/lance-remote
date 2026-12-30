@@ -27,6 +27,8 @@ export async function startHost({ webDir, platform = 'windows', displays = 3, fr
     // A busy host: how many ms its answer and the first packets of its picture take.
     answerAfter: 0,
     pictureAfter: 0,
+    // Takes the request and never answers it, as a computer that falls asleep.
+    silent: '',
     // What stands for the addresses in its answer: nothing at all, or one where nobody is.
     unreachable: '',
     slots,
@@ -48,8 +50,10 @@ export async function startHost({ webDir, platform = 'windows', displays = 3, fr
     };
     let body = '';
     for await (const chunk of req) body += chunk;
+    const silent = host.silent && url.pathname === host.silent;
     if (url.pathname === '/api/status') {
       host.statusCalls++;
+      if (silent) return;
       if (host.statusCode) return json({ error: 'down' }, host.statusCode);
       if (host.locked) return json({ error: 'auth', authRequired: true }, 401);
       return json({
@@ -67,6 +71,7 @@ export async function startHost({ webDir, platform = 'windows', displays = 3, fr
       host.offeredAt.push(Date.now());
       const id = `s${host.offers.length}`;
       host.sessions = [...staying, { id, clientId }];
+      if (silent) return;
       if (host.answerAfter) await new Promise((resolve) => setTimeout(resolve, host.answerAfter));
       return json({ sessionID: id, picture: pictureOf(displayID), linked: Boolean(link), shrink: host.shrink, lines: host.lines, pictureAfter: host.pictureAfter, unreachable: host.unreachable });
     }

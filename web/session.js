@@ -1,5 +1,5 @@
 import { codecName, createHevcFallbackTracker, createJitterBufferController, hasMain10HEVC, shouldPreferHdr, setViewerOffer, sortVideoCodecs, supportsEfficientHEVC } from './codec.js';
-import { api } from './api.js';
+import { ANSWER_MS, api } from './api.js';
 import { resolveOfferMaxSize } from './display-mode.js';
 import { t } from './i18n.js';
 import { inputSender } from './input.js';
@@ -698,7 +698,7 @@ export function initSession({
       }
       session.offerMaxSize = maxSize ? { maxWidth: maxSize.maxWidth, maxHeight: maxSize.maxHeight } : null;
       session.fps = request.fps;
-      const answer = await api('/api/offer', 'POST', request);
+      const answer = await api('/api/offer', 'POST', request, { signal: AbortSignal.timeout(ANSWER_MS) });
       session.id = answer.sessionID;
       if (generation !== version) {
         retire(session);
