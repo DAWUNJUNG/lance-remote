@@ -75,12 +75,12 @@ jobs:
           profile: medium_phone
           cores: 4
           ram-size: 4096M
-          # 37.3.10 ends by itself, without a message or a core dump, while two remote screens play.
-          emulator-build: 13701740
           working-directory: android
           script: |
             adb logcat -v time > "$RUNNER_TEMP/logcat.txt" 2>&1 &
             adb shell settings put global hide_error_dialogs 1 # a slow launcher's "isn't responding" box covers the app
+            # The emulator often ends without a word while its own decoder plays two remote screens, so WebView decodes them.
+            adb shell "echo '_ --disable-accelerated-video-decode' > /data/local/tmp/webview-command-line"
             ./gradlew connectedDebugAndroidTest
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
