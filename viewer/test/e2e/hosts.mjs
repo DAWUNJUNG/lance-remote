@@ -1,7 +1,7 @@
-// Fake TailRemote hosts behind one TLS port, plus a fake `tailscale` command.
+// Fake TailRemote hosts behind one TLS port, plus what `tailscale status` says about them.
 import { execFileSync } from 'node:child_process';
 import { createHash, X509Certificate } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import https from 'node:https';
 import path from 'node:path';
 
@@ -59,12 +59,5 @@ export function fakeTailscale(dir) {
   const status = { BackendState: 'Running', MagicDNSSuffix: SUFFIX, Self: peer('this-computer', 'macOS'), Peer: {
     a: peer('counter', 'windows'), b: peer('office', 'macOS'), c: peer('storage', 'linux'), d: peer('old-laptop', 'windows', false), e: peer('phone', 'iOS'), f: peer('nas', 'linux') } };
   writeFileSync(path.join(dir, 'status.json'), JSON.stringify(status));
-  if (process.platform === 'win32') {
-    writeFileSync(path.join(dir, 'tailscale.cmd'), `@type "%~dp0status.json"\r\n`);
-    return path.join(dir, 'tailscale.cmd');
-  }
-  const f = path.join(dir, 'tailscale');
-  writeFileSync(f, `#!/bin/sh\ncat "$(dirname "$0")/status.json"\n`);
-  chmodSync(f, 0o755);
-  return f;
+  return path.join(dir, 'status.json');
 }

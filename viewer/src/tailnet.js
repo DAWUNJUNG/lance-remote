@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseHost, parseStatus, originOf, text } from './guard.js';
 
@@ -40,6 +40,7 @@ export function parseTailscale(json) {
 export async function readTailscale() {
   const bin = candidates().find(existsSync);
   if (!bin) return { state: 'missing', suffix: '', self: null, peers: [] };
+  if (bin.endsWith('.json')) return parseTailscale(readFileSync(bin, 'utf8')); // tests: a saved answer
   return new Promise((resolve) => {
     // TAILSCALE_BE_CLI: the Mac app's own binary acts as the command line tool with it.
     execFile(bin, ['status', '--json'], {

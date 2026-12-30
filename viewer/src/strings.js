@@ -35,7 +35,7 @@ const ko = {
   saved: '다운로드 폴더에 저장했어요: {f}', saveFailed: '파일을 저장하지 못했어요: {f}', quit: '끝내기', about: '정보', edit: '편집', window: '창', source: '소스 코드 보기 (AGPL-3.0)',
 };
 const en = {
-  app: 'TailRemote', home: 'My computers', settings: 'Settings', close: 'Close', cancel: 'Cancel', ok: 'OK', later: 'Later',
+  app: 'TailRemote Viewer', home: 'My computers', settings: 'Settings', close: 'Close', cancel: 'Cancel', ok: 'OK', later: 'Later',
   homeSub: 'Click a computer to see its screen.', refresh: 'Refresh', add: 'Add computer', addTitle: 'Add a computer by its address',
   addHelp: 'If a computer is not in the list, type its Tailscale name. Example: office-pc', addButton: 'Add', remove: 'Remove from list',
   addBad: 'Please check the address. It must be a name shown in Tailscale; an IP number does not work.',

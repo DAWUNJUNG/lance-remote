@@ -11,7 +11,7 @@ const out = path.resolve(process.argv[2] ?? path.join(work, 'shots'));
 mkdirSync(out, { recursive: true });
 const here = import.meta.dirname;
 const child = spawn(electron, [
-  '--disable-features=WebRtcHideLocalIpsWithMdns', '--allow-loopback-in-peer-connection',
+  '--allow-loopback-in-peer-connection',
   ...(process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : []), path.join(here, 'driver.mjs'),
 ], { stdio: 'inherit', env: { ...process.env, E2E_WORK: work, E2E_OUT: out, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' } });
 const timer = setTimeout(() => { console.error('e2e timed out'); child.kill('SIGKILL'); }, 110000);

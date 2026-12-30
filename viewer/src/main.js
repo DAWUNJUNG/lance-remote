@@ -29,6 +29,9 @@ const NOTICE = 44;
 
 app.setName('TailRemote Viewer');
 if (win32) app.setAppUserModelId('com.dawunjung.tailremote.viewer');
+// Without this every connection announces throw-away .local names on the network, for which macOS
+// asks a permission. Our hosts are reached over the tailnet, where such names do not resolve.
+app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 if (!app.requestSingleInstanceLock()) app.exit(0);
 
 // --- Saved settings and workspace -------------------------------------------------------
@@ -765,7 +768,7 @@ function secureSession() {
 // --- Start -------------------------------------------------------------------------------
 
 /** Tests replace this so that no window comes to the front of the owner's screen. */
-export const hooks = { reveal: (w) => w.show() };
+export const hooks = { reveal: (w) => { if (!app.commandLine.hasSwitch('background')) w.show(); } };
 const reveal = (w) => hooks.reveal(w);
 export const inspect = () => ({ win, tabs, tiles, page, capture, target, settings, update, net: net_, keyboards });
 
@@ -802,7 +805,9 @@ function start() {
   if (app.isPackaged) { setTimeout(checkUpdate, 20000); setInterval(checkUpdate, 12 * 3600e3).unref(); }
 }
 
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
+const comeForward = () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } };
+app.on('second-instance', comeForward);
+app.on('activate', comeForward);
 app.on('before-quit', () => { quitting = true; });
 app.on('will-quit', () => capture?.stop());
 app.on('window-all-closed', () => app.quit());
