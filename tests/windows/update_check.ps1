@@ -22,7 +22,16 @@ try {
     $dir = (Get-ItemProperty 'HKLM:\Software\TailRemote').InstallLocation
     $cli = Join-Path $dir 'tailremote.com'
     function Version { (Get-Item (Join-Path $dir 'TailRemote.exe') -ErrorAction SilentlyContinue).VersionInfo.ProductVersion }
-    foreach ($i in 1..60) { & $cli status *> $null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep -Milliseconds 500 }
+    function Answers { foreach ($i in 1..60) { & $cli status *> $null; if ($LASTEXITCODE -eq 0) { return $true }; Start-Sleep 1 }; $false }
+    function Api([string]$path, [hashtable]$body) {
+        $key = Get-ChildItem "$env:ProgramData\*TailRemote*" -Recurse -Filter local.key | Select-Object -First 1 | Get-Content -Raw
+        $request = @{ Uri = "http://127.0.0.1:17581$path"; Headers = @{ 'X-TailRemote-Local' = $key.Trim() } }
+        if ($body) { $request += @{ Method = 'Post'; ContentType = 'application/json'; Body = ($body | ConvertTo-Json) } }
+        Invoke-RestMethod @request
+    }
+    function WaitVersion([int]$seconds) { foreach ($i in 1..$seconds) { if ((Version) -eq $env:VERSION) { return $true }; Start-Sleep 1 }; $false }
+    $newSetup = (Get-ChildItem $Release -Filter '*-setup.exe').FullName
+    Check (Answers) 'the older host answers'
     $before = Version
     Write-Host "installed: $before"
 
@@ -33,16 +42,35 @@ try {
     Check ($LASTEXITCODE -ne 0 -and $out -match 'not signed') "a changed manifest is refused: $($out.Trim())"
     [IO.File]::WriteAllText($manifest, $signed)
 
+    $package = [IO.File]::ReadAllBytes($newSetup)
+    [IO.File]::WriteAllBytes($newSetup, $package[0..($package.Length / 2)])
+    & $cli update *> $null
+    foreach ($i in 1..60) { $update = (Api /api/status).update; if ($update.state -eq 'error') { break }; Start-Sleep 1 }
+    Check ($update.error -match 'SHA-256' -and (Version) -eq $before) "a truncated package is refused: $($update.error)"
+    [IO.File]::WriteAllBytes($newSetup, $package)
+
+    # A file that cannot be replaced stops the installer half way.
+    $page = Get-ChildItem $dir -Recurse -Filter index.html | Select-Object -First 1
+    $lock = [IO.File]::Open($page.FullName, 'Open', 'Read', 'Read')
+    $p = Start-Process $newSetup -ArgumentList '/S' -PassThru
+    $null = $p.Handle
+    $ended = $p.WaitForExit(180000)
+    $lock.Close()
+    Check ($ended -and $p.ExitCode -ne 0 -and (Version) -eq $before) "a failed installation puts version $before back"
+    Check ((Answers) -and (Get-Service TailRemote).Status -eq 'Running') 'the previous host answers again'
+
+    $null = Api /api/settings @{ autoUpdate = $true }
     & $cli update
     Check ($LASTEXITCODE -eq 0) 'the signed update starts'
-    foreach ($i in 1..120) {
-        $now = Version
-        if ($now -eq $env:VERSION) { break }
-        Start-Sleep 1
-    }
-    Check ($now -eq $env:VERSION) "updated: $before -> $now"
-    foreach ($i in 1..60) { & $cli status *> $null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 1 }
-    Check ($LASTEXITCODE -eq 0 -and (Get-Service TailRemote).Status -eq 'Running') 'the updated host answers and its service runs'
+    Check (WaitVersion 120) "updated: $before -> $(Version)"
+    Check ((Answers) -and (Get-Service TailRemote).Status -eq 'Running') 'the updated host answers and its service runs'
+    Check ((Api /api/status).autoUpdate -eq $true) 'the settings survived'
+
+    $p = Start-Process $OldSetup -ArgumentList '/S' -PassThru
+    $null = $p.Handle
+    Check ($p.WaitForExit(180000) -and $p.ExitCode -eq 0 -and (Version) -eq $before) 'the older version is back for the next check'
+    Check (WaitVersion 180) 'with nobody connected the update installs by itself'
+    Check (Answers) 'the host answers after the automatic update'
 } finally {
     Stop-Process $server
 }

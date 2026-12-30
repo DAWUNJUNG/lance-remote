@@ -397,6 +397,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         }
         if (hostLocal) {
             payload.set("skippedUpdateVersion", skippedVer);
+            payload.set("autoUpdate", autoUpdate());
         }
         return doc;
     };

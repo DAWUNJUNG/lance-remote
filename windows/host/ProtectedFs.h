@@ -255,6 +255,46 @@ inline std::wstring createProtectedStagingDir(const std::wstring& prefix,
     return created;
 }
 
+// Copies every file of `src` over `dst`; keeps going after a failure and returns false then.
+inline bool copyTree(const std::wstring& src, const std::wstring& dst) {
+    bool ok = true;
+    const bool enumOk = forEachRecursive(src, [&](const DirEntry& entry) {
+        const auto target = join(dst, entry.relPath);
+        if (entry.isReparsePoint() || !(entry.isDirectory() ? createDirectories(target)
+                                                            : CopyFileW(entry.path.c_str(), target.c_str(), FALSE) != FALSE)) {
+            ok = false;
+        }
+        return true;
+    });
+    return enumOk && ok;
+}
+
+// Holds a copy of an installed version while an update replaces it, and puts it back unless keep()
+// was called: the host may be the only way into a remote computer. Does nothing for a new install.
+class InstallRollback {
+public:
+    explicit InstallRollback(std::wstring installDir) : dir_(std::move(installDir)) {
+        if (!isRegularFile(join(dir_, L"TailRemote.exe"))) return;
+        backup_ = createProtectedStagingDir(L"TailRemotePrevious", false);
+        ready_ = !backup_.empty() && copyTree(dir_, backup_);
+        keep_ = !ready_; // a partial copy must not be put back
+    }
+    ~InstallRollback() {
+        if (backup_.empty()) return;
+        if (!keep_) copyTree(backup_, dir_);
+        removeAll(backup_);
+    }
+    InstallRollback(const InstallRollback&) = delete;
+    InstallRollback& operator=(const InstallRollback&) = delete;
+
+    bool ready() const { return ready_; }
+    void keep() { keep_ = true; }
+
+private:
+    std::wstring dir_, backup_;
+    bool ready_ = true, keep_ = false;
+};
+
 inline bool ensureProtectedDirectory(const std::wstring& dirPath,
                                      const wchar_t* sddl,
                                      DWORD* winErrOut = nullptr) {

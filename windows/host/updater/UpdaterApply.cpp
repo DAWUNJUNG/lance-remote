@@ -625,7 +625,9 @@ int runApplyUpdate(const std::vector<std::wstring>& args) {
         ok = fs::applyProtectedInstallSecurity(targetDir, true);
     }
     if (ok) {
-        ok = copyDirectoryWithRetry(sourceDir, targetDir, hardenForService);
+        fs::InstallRollback previous(targetDir);
+        ok = previous.ready() && copyDirectoryWithRetry(sourceDir, targetDir, hardenForService);
+        if (ok) previous.keep();
     }
     if (ok) ensureFirewallRules(fs::join(targetDir, L"TailRemote.exe"));
 

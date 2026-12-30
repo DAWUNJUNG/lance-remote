@@ -94,6 +94,48 @@ bool setUntrustedOwner(const std::wstring& path) {
     return err == ERROR_SUCCESS;
 }
 
+std::string readText(const std::wstring& path) {
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, path.c_str(), L"rb") != 0 || !f) return "(missing)";
+    char buf[64]{};
+    const size_t n = std::fread(buf, 1, sizeof(buf), f);
+    std::fclose(f);
+    return {buf, n};
+}
+
+bool writeText(const std::wstring& path, const char* text) {
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, path.c_str(), L"wb") != 0 || !f) return false;
+    std::fputs(text, f);
+    return std::fclose(f) == 0;
+}
+
+int testInstallRollback() {
+    const auto dir = fs::join(fs::tempDirectory(), L"TailRemoteRollback-" + fs::randomHexNonce(8));
+    const auto exe = fs::join(dir, L"TailRemote.exe"), page = fs::join(fs::join(dir, L"web"), L"index.html");
+    CHECK(fs::createDirectories(fs::parentPath(page)));
+    {
+        fs::InstallRollback firstInstall(dir);
+        CHECK(firstInstall.ready());
+        CHECK(writeText(exe, "old") && writeText(page, "old page"));
+    }
+    CHECK(readText(exe) == "old");
+    {
+        fs::InstallRollback previous(dir);
+        CHECK(previous.ready());
+        CHECK(writeText(exe, "new") && DeleteFileW(page.c_str()));
+    }
+    CHECK(readText(exe) == "old" && readText(page) == "old page");
+    {
+        fs::InstallRollback previous(dir);
+        CHECK(writeText(exe, "new") && DeleteFileW(page.c_str()));
+        previous.keep();
+    }
+    CHECK(readText(exe) == "new" && readText(page) == "(missing)");
+    fs::removeAll(dir);
+    return 0;
+}
+
 int testServiceDirectoryTrust() {
     CHECK(!fs::isTrustedServiceDirectory(L""));
     CHECK(!fs::isTrustedServiceExecutable(L""));
@@ -494,6 +536,7 @@ int main(int argc, char** argv) {
 
     // 6. Service install path & executable trust
     if (int rc = testServiceDirectoryTrust(); rc != 0) return rc;
+    if (int rc = testInstallRollback(); rc != 0) return rc;
 
     std::printf("PASS: test_privileged_boundaries\n");
     return 0;

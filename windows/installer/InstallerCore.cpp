@@ -318,8 +318,8 @@ static bool hasReparsePoint(const std::wstring &p) {
     return fs::isReparsePoint(p);
 }
 
-bool performInstall(const std::wstring &targetDirStr, bool installService, bool desktopShortcut,
-                    std::wstring &errOut, uint32_t *codeOut) {
+static bool installFiles(const std::wstring &targetDirStr, bool installService, bool desktopShortcut,
+                         std::wstring &errOut, uint32_t *codeOut) {
     if (codeOut) *codeOut = 0;
     auto failCode = [&](uint32_t code) {
         if (codeOut) *codeOut = code;
@@ -382,6 +382,13 @@ bool performInstall(const std::wstring &targetDirStr, bool installService, bool 
     if (!hardenInstallDirAcl(targetDir, errOut, &aclErr)) {
         cleanupOwned();
         return failStage(tv::SetupStage::HardenPermissions, aclErr);
+    }
+
+    fs::InstallRollback previous(targetDir);
+    if (!previous.ready()) {
+        cleanupOwned();
+        errOut = L"Could not prepare the install folder.";
+        return failStage(tv::SetupStage::PrepareInstallDir, ERROR_CANNOT_MAKE);
     }
 
     // Read previous install manifest (if upgrading) so retired files can be cleaned up after copy
@@ -571,7 +578,21 @@ bool performInstall(const std::wstring &targetDirStr, bool installService, bool 
             return failCode(packed);
         }
     }
+    previous.keep();
     return true;
+}
+
+bool performInstall(const std::wstring &targetDir, bool installService, bool desktopShortcut,
+                    std::wstring &errOut, uint32_t *codeOut) {
+    const bool hadService = isServiceInstalled();
+    const bool ok = installFiles(targetDir, installService, desktopShortcut, errOut, codeOut);
+    if (!ok && hadService && tv::otherBuildPath().empty()) {
+        // The previous files are back; so must be their service.
+        const auto exe = fs::join(fs::stripTrailingSeparators(fs::normalize(targetDir)), L"TailRemote.exe");
+        DWORD code = 0;
+        runHidden(exe, L"\"" + exe + L"\" --install-service", 20000, &code);
+    }
+    return ok;
 }
 
 bool performUninstall(std::wstring &errOut, uint32_t *codeOut) {

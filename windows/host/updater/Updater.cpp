@@ -1,6 +1,7 @@
 #include "Updater.h"
 #include "UpdaterInternal.h"
 #include "HttpClient.h"
+#include "ProtectedFs.h"
 #include "WinFs.h"
 #include "../../third_party/tweetnacl/ed25519_verify.h"
 #include <windows.h>
@@ -161,6 +162,10 @@ bool isInstalledBuild() {
         if (!uninst.empty() && detail::pathsEquivalent(uninst, dir)) return true;
     }
     return false;
+}
+
+bool canInstallUnattended() {
+    return fs::isCurrentProcessElevated() || !isInstalledBuild();
 }
 
 bool verifyManifestSignature(const std::string& manifest, const char* publicKeyB64) {

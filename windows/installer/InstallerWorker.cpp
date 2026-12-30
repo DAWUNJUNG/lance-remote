@@ -172,10 +172,11 @@ std::optional<int> runInstallerWorkerOrSilent(const InstallerLaunchArgs &args, c
         std::wstring err;
         uint32_t code = 0;
         bool installSvc = args.silentRemoteUnlock.value_or(isServiceInstalled());
+        auto app = tv::fs::join(installDir, L"TailRemote.exe");
+        const bool isUpdate = tv::fs::exists(app);
         bool ok = args.uninstall ? performUninstall(err, &code)
                                  : performInstall(installDir, installSvc, false, err, &code);
-        if (ok && !args.uninstall) {
-            auto app = tv::fs::join(installDir, L"TailRemote.exe");
+        if ((ok || isUpdate) && !args.uninstall) { // after a failed update the previous version is back
             if (tv::fs::exists(app)) {
                 if (isRunningAsSystem()) {
                     launchTrayInActiveUserSession(app, installDir, args.openPanelAfterSilent);
