@@ -50,6 +50,10 @@ def run_auth_checks(ws_url, url, handler):
     cdp.on_event(diag.handle_event)
     cdp.call('Runtime.enable', session_id=session)
     cdp.call('Network.enable', session_id=session)
+    # The same start on every computer, whatever its own theme is.
+    cdp.call('Emulation.setEmulatedMedia', {'features': [
+        {'name': 'prefers-color-scheme', 'value': 'light'},
+    ]}, session_id=session)
 
     def js(expression):
         return cdp.evaluate(expression, session)
@@ -75,18 +79,25 @@ def run_auth_checks(ws_url, url, handler):
            "); document.activeElement.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true})); })()")
 
     def auth_design():
-        assert js("""(() => {
+        found = js("""(() => {
           const title = document.getElementById('connectionTitle');
           const card = document.querySelector('.connectionCard');
           const form = document.getElementById('authForm');
-          return title.textContent === 'Access code' &&
-            [...card.querySelectorAll('*')].filter(e => e.checkVisibility() && e.textContent.trim() === 'Access code').length === 1 &&
-            !document.querySelector('.connectionBadge').checkVisibility() &&
-            !document.querySelector('.alertIcon').checkVisibility() &&
-            getComputedStyle(card).borderColor === 'rgba(255, 255, 255, 0.16)' &&
-            form.querySelector('.authCode').getAttribute('aria-labelledby') === title.id &&
-            [...form.querySelectorAll('input')].every(c => c.getAttribute('aria-describedby') === 'connectionTitle authError');
-        })()"""), 'Access code title, badge, card, or accessible label'
+          return {
+            title: title.textContent,
+            titles: [...card.querySelectorAll('*')].filter(e => e.checkVisibility() && e.textContent.trim() === 'Access code').length,
+            badge: document.querySelector('.connectionBadge').checkVisibility(),
+            alert: document.querySelector('.alertIcon').checkVisibility(),
+            border: getComputedStyle(card).borderColor,
+            label: form.querySelector('.authCode').getAttribute('aria-labelledby'),
+            descriptions: [...new Set([...form.querySelectorAll('input')].map(c => c.getAttribute('aria-describedby')))],
+          };
+        })()""")
+        expected = {
+            'title': 'Access code', 'titles': 1, 'badge': False, 'alert': False, 'border': 'rgba(255, 255, 255, 0.16)',
+            'label': 'connectionTitle', 'descriptions': ['connectionTitle authError'],
+        }
+        assert found == expected, {k: v for k, v in found.items() if v != expected[k]}
 
     def screen(name, width=1280, height=800):
         cdp.call('Emulation.setDeviceMetricsOverride', {
@@ -97,6 +108,8 @@ def run_auth_checks(ws_url, url, handler):
             {'name': 'prefers-reduced-motion', 'value': 'reduce'},
         ]}, session_id=session)
         js('document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))')
+        # With reduced motion every property changes through a 0.01 ms transition, which still takes some frames.
+        wait('!document.getAnimations().some(a => a instanceof CSSTransition)')
         assert js("""(() => {
           const card = document.querySelector('.connectionCard').getBoundingClientRect();
           const cells = [...document.querySelectorAll('.authCode input')].map(c => c.getBoundingClientRect());
