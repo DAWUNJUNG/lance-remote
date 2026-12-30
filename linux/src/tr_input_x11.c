@@ -6,7 +6,7 @@
 #include <X11/keysym.h>
 #include <X11/extensions/XTest.h>
 #include <X11/extensions/Xrandr.h>
-#include <X11/extensions/scrnsaver.h>
+#include <dlfcn.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -14,6 +14,32 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+/* Opened at run time: RHEL 10 and its rebuilds no longer ship libXss. */
+static struct {
+    Bool (*query_extension)(Display *, int *, int *);
+    Status (*query_version)(Display *, int *, int *);
+    void (*suspend)(Display *, Bool);
+} xss;
+
+static void load_xss(void) {
+    void *so = dlopen("libXss.so.1", RTLD_LAZY | RTLD_LOCAL);
+    if (!so) return;
+    *(void **)&xss.query_extension = dlsym(so, "XScreenSaverQueryExtension");
+    *(void **)&xss.query_version = dlsym(so, "XScreenSaverQueryVersion");
+    *(void **)&xss.suspend = dlsym(so, "XScreenSaverSuspend");
+}
+
+/* Suspend is client-scoped (and released by XCloseDisplay), since 1.1. */
+static bool can_suspend_screensaver(Display *display) {
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    int event, error, major, minor;
+    pthread_once(&once, load_xss);
+    return xss.query_extension && xss.query_version && xss.suspend &&
+           xss.query_extension(display, &event, &error) &&
+           xss.query_version(display, &major, &minor) &&
+           (major > 1 || (major == 1 && minor >= 1));
+}
 
 struct tr_input_x11 {
     Display *display;
@@ -128,11 +154,7 @@ tr_input_x11_t *tr_input_x11_create(const char *output) {
         free(in);
         return NULL;
     }
-    /* Suspend is client-scoped (and released by XCloseDisplay), since 1.1. */
-    in->idle_inhibit_supported =
-        XScreenSaverQueryExtension(in->display, &event, &error) &&
-        XScreenSaverQueryVersion(in->display, &major, &minor) &&
-        (major > 1 || (major == 1 && minor >= 1));
+    in->idle_inhibit_supported = can_suspend_screensaver(in->display);
     in->screen = DefaultScreen(in->display);
     in->root = RootWindow(in->display, in->screen);
     snprintf(in->output, sizeof(in->output), "%s", output ? output : "");
@@ -179,7 +201,7 @@ void tr_input_x11_set_output(tr_input_x11_t *in, const char *output) {
         bool inhibit = in->idle_inhibited;
         release_locked(in);
         if (in->display) {
-            if (inhibit) XScreenSaverSuspend(in->display, False);
+            if (inhibit) xss.suspend(in->display, False);
             tr_x11_close_display(in->display);
         }
         in->display = NULL;
@@ -190,12 +212,9 @@ void tr_input_x11_set_output(tr_input_x11_t *in, const char *output) {
             in->display = next;
             in->screen = DefaultScreen(next);
             in->root = RootWindow(next, in->screen);
-            in->idle_inhibit_supported =
-                XScreenSaverQueryExtension(next, &event, &error) &&
-                XScreenSaverQueryVersion(next, &major, &minor) &&
-                (major > 1 || (major == 1 && minor >= 1));
+            in->idle_inhibit_supported = can_suspend_screensaver(next);
             in->idle_inhibited = inhibit && in->idle_inhibit_supported;
-            if (in->idle_inhibited) XScreenSaverSuspend(next, True);
+            if (in->idle_inhibited) xss.suspend(next, True);
             refresh_geometry_locked(in);
             XFlush(next);
         } else if (next) {
@@ -209,7 +228,7 @@ void tr_input_x11_set_idle_inhibit(tr_input_x11_t *in, bool active) {
     if (!in) return;
     pthread_mutex_lock(&in->lock);
     if (in->display && in->idle_inhibit_supported && in->idle_inhibited != active) {
-        XScreenSaverSuspend(in->display, active ? True : False);
+        xss.suspend(in->display, active ? True : False);
         XFlush(in->display);
         in->idle_inhibited = active;
     }

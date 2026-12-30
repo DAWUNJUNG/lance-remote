@@ -37,7 +37,8 @@ find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
 pkg_check_modules(PIPEWIRE QUIET IMPORTED_TARGET libpipewire-0.3)
 pkg_check_modules(SYSTEMD QUIET IMPORTED_TARGET libsystemd)
 pkg_check_modules(LIBEI QUIET IMPORTED_TARGET libei-1.0>=1.1)
-pkg_check_modules(X11 REQUIRED IMPORTED_TARGET x11 xext xfixes xrandr xtst xscrnsaver)
+pkg_check_modules(X11 REQUIRED IMPORTED_TARGET x11 xext xfixes xrandr xtst)
+pkg_check_modules(XSS QUIET IMPORTED_TARGET xscrnsaver) # tests only, the host opens it at run time
 pkg_check_modules(XDAMAGE QUIET IMPORTED_TARGET xdamage)
 
 set(TR_WL_GENERATED_HDRS "")
@@ -809,7 +810,7 @@ if(BUILD_TESTING)
   target_include_directories(test_input_x11 PRIVATE include src)
   target_compile_definitions(test_input_x11 PRIVATE _GNU_SOURCE TAILREMOTE_HAS_X11=1)
   target_compile_options(test_input_x11 PRIVATE -Wall -Wextra -Werror -UNDEBUG)
-  target_link_libraries(test_input_x11 PRIVATE PkgConfig::X11 PkgConfig::WAYLAND_CLIENT pthread m)
+  target_link_libraries(test_input_x11 PRIVATE PkgConfig::X11 PkgConfig::WAYLAND_CLIENT pthread dl m)
   if(XVFB_RUN AND XCLIP)
     add_test(NAME test_input_x11 COMMAND ${XVFB_RUN} -a -s "-screen 0 640x480x24"
       ${CMAKE_COMMAND} -E env TAILREMOTE_TEST_X11=1 TAILREMOTE_BACKEND=x11
@@ -896,7 +897,7 @@ if(BUILD_TESTING)
   target_compile_definitions(test_idle_inhibit_x11 PRIVATE _GNU_SOURCE TAILREMOTE_HAS_X11=1)
   target_compile_options(test_idle_inhibit_x11 PRIVATE -Wall -Wextra -Werror -UNDEBUG
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>)
-  target_link_libraries(test_idle_inhibit_x11 PRIVATE PkgConfig::X11 PkgConfig::WAYLAND_CLIENT pthread dl m)
+  target_link_libraries(test_idle_inhibit_x11 PRIVATE PkgConfig::X11 PkgConfig::XSS PkgConfig::WAYLAND_CLIENT pthread dl m)
   if(PIPEWIRE_FOUND)
     target_compile_definitions(test_idle_inhibit_x11 PRIVATE TAILREMOTE_HAS_PIPEWIRE=1)
     target_link_libraries(test_idle_inhibit_x11 PRIVATE PkgConfig::PIPEWIRE)

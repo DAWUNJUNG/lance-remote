@@ -155,7 +155,7 @@ chmod 0644 "${STAGE_DIR}/usr/share/doc/tailremote-host/copyright"
 
 INSTALLED_SIZE="$(du -sk "${STAGE_DIR}" | awk '{print $1}')"
 
-DLOPEN_DEPENDS="curl, libcurl4t64 | libcurl4, libwayland-cursor0, libxkbcommon0, libcairo2, libpango-1.0-0, libpangocairo-1.0-0"
+DLOPEN_DEPENDS="curl, libxss1, libcurl4t64 | libcurl4, libwayland-cursor0, libxkbcommon0, libcairo2, libpango-1.0-0, libpangocairo-1.0-0"
 LIBEI_DEPENDS=""
 if command -v ldd >/dev/null 2>&1 && ldd "${STAGE_DIR}/usr/bin/tailremote" 2>/dev/null | grep -q 'libei\.so'; then
     LIBEI_DEPENDS=", libei1"

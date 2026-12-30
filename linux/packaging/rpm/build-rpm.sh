@@ -98,6 +98,7 @@ Requires:       libpango-1.0.so.0${LIB_SUFFIX}
 Requires:       libpangocairo-1.0.so.0${LIB_SUFFIX}
 # H.264 in software comes from EPEL (RHEL family) or the Cisco repository (Fedora).
 Recommends:     openh264
+Recommends:     libXss.so.1${LIB_SUFFIX}
 Recommends:     libva
 Recommends:     xclip
 Recommends:     wl-clipboard
