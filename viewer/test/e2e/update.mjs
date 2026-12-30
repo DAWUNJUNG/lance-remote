@@ -22,13 +22,17 @@ const kind = process.argv[2] ?? { darwin: 'mac', win32: 'nsis', linux: 'appimage
 const cpu = process.arch;
 const run = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 
+// Without our certificate the builds are signed ad-hoc and must not ask for it.
+const certified = /^[0-9a-f]{40}$/.test(process.env.SIGN_IDENTITY ?? '');
+const designated = () => execFileSync('codesign', ['-d', '-r-', path.join(apps, NAME)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+
 function build(version, target) {
   const out = path.join(work, version);
   const root = path.join(import.meta.dirname, '../..');
   const os_ = { darwin: '--mac', win32: '--win', linux: '--linux' }[process.platform];
   // electron-builder tells what went wrong on stdout.
   try { execFileSync(process.execPath, [path.join(root, 'node_modules/electron-builder/cli.js'), '--config', 'electron-builder.yml', os_, target, `--${cpu}`, '--publish', 'never',
-    `-c.extraMetadata.version=${version}`, `-c.extraMetadata.updateKey=${raw}`, `-c.directories.output=${out}`, '-c.compression=store'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', maxBuffer: 1e8 }); } catch (e) { console.error(e.stdout); process.exit(1); }
+    `-c.extraMetadata.version=${version}`, `-c.extraMetadata.updateKey=${raw}`, `-c.directories.output=${out}`, ...(certified ? [] : ['-c.extraMetadata.macCertificate=']), '-c.compression=store'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', maxBuffer: 1e8 }); } catch (e) { console.error(e.stdout); process.exit(1); }
   return out;
 }
 
@@ -91,6 +95,7 @@ const pkg = readFileSync(path.join(build(NEW, it.target), file));
 const sha256 = createHash('sha256').update(pkg).digest('hex');
 it.install();
 assert.equal(it.version(), OLD);
+const signer = kind === 'mac' && designated();
 const beside = readdirSync(apps);
 
 // --- A stand-in for GitHub: `manifest` and `send` are what the next request gets --------------
@@ -196,6 +201,15 @@ const cases = [
   ['a download that breaks off', FAILED, () => { send = (r) => { r.writeHead(200, { 'content-length': pkg.length }); r.write(pkg.subarray(0, 1e6), () => r.destroy()); }; }],
   ['a short download', FAILED, () => { send = (r) => r.end(pkg.subarray(0, 1e6)); }],
 ];
+if (certified) {
+  // Our manifest, a newer version, but an app signed by nobody.
+  const other = path.join(work, 'other');
+  run('ditto', path.join(work, NEW, cpu === 'arm64' ? 'mac-arm64' : 'mac', NAME), path.join(other, NAME));
+  run('codesign', '--force', '--deep', '--sign', '-', path.join(other, NAME));
+  run('hdiutil', 'create', '-quiet', '-srcfolder', other, path.join(work, 'other.dmg'));
+  const dmg = readFileSync(path.join(work, 'other.dmg'));
+  cases.push(['an app without our certificate', FAILED, () => { latest = signed(manifest({ sha256: createHash('sha256').update(dmg).digest('hex') })); send = (r) => r.end(dmg); }]);
+}
 for (const [what, message, set] of cases) {
   latest = signed(manifest());
   send = (r) => r.end(pkg);
@@ -257,7 +271,15 @@ if (kind === 'nsis') {
 if (!selfInstalls || kind === 'nsis') child = start();
 await until('the new version', async () => (await ui('app.do("go", "settings"), document.querySelector("#page").innerText')).includes(NEW));
 assert.equal(it.version(), NEW);
-if (kind === 'mac') run('codesign', '--verify', '--deep', '--strict', path.join(apps, NAME));
+if (kind === 'mac') {
+  run('codesign', '--verify', '--deep', '--strict', path.join(apps, NAME));
+  console.log(`# before: ${signer}\n# after:  ${designated()}`);
+  if (certified) {
+    assert.match(signer, /certificate leaf = H"[0-9a-f]{40}"/);
+    assert.equal(designated(), signer);
+    console.log('ok - macOS sees the same app as before and keeps its permissions');
+  }
+}
 await workspace();
 assert.deepEqual(await until('the same screens', async () => { const l = await screens(); return l.length === before.length && l; }), before);
 if (dismissed) {
