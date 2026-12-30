@@ -387,6 +387,25 @@ async function test() {
     assert.equal(await x.wc.executeJavaScript('fetch("https://counter.fake.test:7443/api/status").then(() => "reached", () => "blocked")'), 'blocked');
   });
 
+  await step("a slow page is waited for; only a broken one gives way to the host's own", async () => {
+    const { Tile } = await import('../../src/tile.js');
+    const { loadBundle } = await import('../../src/assets.js');
+    const open = (id, script) => {
+      const files = loadBundle(path.join(import.meta.dirname, '../../../web'));
+      const { type, body } = files.get('/app.js');
+      files.set('/app.js', { type, body: Buffer.from(script + Buffer.from(body, 'base64')).toString('base64') });
+      const x = new Tile(id, { host: 'storage.fake.test', display: id }, files, { change() {}, focus() {}, input() {}, full() {} });
+      S().tiles.set(id, x);
+      return x;
+    };
+    const own = (id) => seen.some((r) => r.path === `/display/${id}`);
+    const all = [open('broken', 'throw new Error("broken on purpose");'), open('slow', '{ const end = Date.now() + 13000; while (Date.now() < end); }')];
+    await until("the host's own page for the broken one", () => own('broken'));
+    await until('the slow one speaks', () => all[1].bridge, 30000);
+    assert.equal(own('slow'), false);
+    for (const x of all) { S().tiles.delete(x.id); x.destroy(); }
+  });
+
   await step('own window for one screen, and back', async () => {
     const x = byDisplay('w2');
     await ui(`app.do('popout', '${x.id}')`);
