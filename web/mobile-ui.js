@@ -294,7 +294,8 @@ export function installMobileUI({
   function syncKeyBarPosition() {
     if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
     const { currentWidth, currentHeight, kbOffset } = currentKeyboardMetrics();
-    keyBar.style.setProperty('--kb-offset', kbOffset + 'px');
+    // On the shared parent: the composed syllable sits just above the keys.
+    keyBar.parentElement.style.setProperty('--kb-offset', kbOffset + 'px');
     if (keyBar.hidden) {
       cancelKbDismissTimer();
       fullViewportHeight = currentHeight;
@@ -357,6 +358,7 @@ export function installMobileUI({
     const barHeight = nativeRow() ? 0 : keyBar.offsetHeight || 82;
     const rowHeight = keyBar.firstElementChild?.offsetHeight || 32;
     const rowMargin = rowHeight + 4;
+    keyBar.parentElement.style.setProperty('--keybar-height', (keyBar.hidden ? 0 : barHeight) + 'px');
     const inset = keyBar.hidden ? 0 : kbOffset + barHeight;
     zoom?.setKeyboardInset?.(inset, input.getAnchorClientY?.(), rowMargin);
   }

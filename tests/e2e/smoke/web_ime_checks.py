@@ -161,7 +161,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                   field.blur();
                   await settle();
                   field.dispatchEvent(new InputEvent('input', {{inputType: 'insertFromComposition', bubbles: true}}));
-                  check('blur cancels committed text', []);
+                  check('blur keeps committed text, once', [{{op: 7, text: '取消'}}]);
                   stage.focus();
                   return failures;
                 }})()""",

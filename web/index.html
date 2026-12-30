@@ -19,6 +19,7 @@
     <link rel="modulepreload" href="/i18n.js" />
     <link rel="modulepreload" href="/input.js" />
     <link rel="modulepreload" href="/input-keymap.js" />
+    <link rel="modulepreload" href="/input-preedit.js" />
     <link rel="modulepreload" href="/input-sender.js" />
     <link rel="modulepreload" href="/input-soft-keyboard.js" />
     <link rel="modulepreload" href="/input-touch.js" />
@@ -268,6 +269,7 @@
         autocapitalize="off"
         spellcheck="false"
       ></textarea>
+      <div id="heldText" aria-hidden="true" hidden></div>
       <dialog id="panel">
         <div id="panelContent"></div>
         <template id="displayMode">

@@ -1946,6 +1946,27 @@ body:not(.touch-mode) .touch-only {
   border-top: 1px solid rgb(var(--tint) / 0.14);
 }
 #keyBar.native { display: none; }
+/* The syllable still being composed: the remote does not have it yet. */
+#heldText {
+  position: fixed;
+  z-index: 6;
+  left: 50%;
+  bottom: calc(var(--kb-offset, 0px) + var(--keybar-height, 0px) + 10px);
+  transform: translateX(-50%);
+  max-width: 80vw;
+  padding: 5px 13px;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid rgb(var(--tint) / 0.16);
+  background: rgb(var(--glass) / 0.94);
+  color: rgb(var(--fg));
+  font-size: 20px;
+  line-height: 1.35;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+  pointer-events: none;
+}
 .keyBarRow {
   display: flex;
   align-items: center;
