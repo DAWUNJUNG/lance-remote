@@ -6,15 +6,15 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version, for example 2.5.101 (see docs/DEVELOPMENT.md)
+        description: Version, for example 2.5.101 (see docs/RELEASING.md)
         required: true
       notes:
         description: Release notes
         default: ''
       publish:
-        description: Create the GitHub release (off = build and collect everything only)
+        description: Publish the release (off = rehearsal, builds and checks everything only)
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -85,6 +85,7 @@ jobs:
           find other -type f \( -name 'TailRemote-Viewer-*' -o -name '*.apk' \) ! -name '*.blockmap' -exec mv -n -t release {} +
           printf '%s\n' "${NOTES:-TailRemote $VERSION}" > notes.txt
           node scripts/generate-latest-json.mjs --version "$VERSION" --artifacts-dir release --notes-file notes.txt
+          node scripts/generate-latest-json.mjs --check --version "$VERSION" --artifacts-dir release
           cat release/SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: release-files, path: release, if-no-files-found: error }
@@ -100,4 +101,6 @@ jobs:
         # visible in one step, so nobody sees a manifest whose files are still uploading.
         run: |
           gh release create "v$VERSION" release/* --draft --title "TailRemote $VERSION" --target "$GITHUB_SHA" --notes-file notes.txt
+          gh release download "v$VERSION" --dir uploaded
+          node scripts/generate-latest-json.mjs --check --version "$VERSION" --artifacts-dir uploaded
           gh release edit "v$VERSION" --draft=false --latest

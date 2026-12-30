@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { REQUIRED, buildRelease, manifestKeys, rawPublicKey, signManifest, trustedPublicKey } from '../scripts/generate-latest-json.mjs';
+import { REQUIRED, buildRelease, checkRelease, manifestKeys, rawPublicKey, signManifest, trustedPublicKey } from '../scripts/generate-latest-json.mjs';
 
 const V = '2.5.101';
 const files = {
@@ -24,9 +24,14 @@ const files = {
   [`tailremote-host-${V}-1.aarch64.rpm`]: ['linux-rpm-aarch64', 'linux-rpm-arm64'],
   [`tailremote-host-${V}-1-x86_64.pkg.tar.zst`]: ['linux-arch-x86_64'],
   [`TailRemote-Viewer-${V}-mac-arm64.dmg`]: ['viewer-macos-arm64'],
+  [`TailRemote-Viewer-${V}-mac-x64.dmg`]: ['viewer-macos-x64'],
   [`TailRemote-Viewer-${V}-win-x64.exe`]: ['viewer-windows-x64'],
+  [`TailRemote-Viewer-${V}-win-arm64.exe`]: ['viewer-windows-arm64'],
   [`TailRemote-Viewer-${V}-linux-x86_64.AppImage`]: ['viewer-linux-x64-appimage'],
   [`TailRemote-Viewer-${V}-linux-amd64.deb`]: ['viewer-linux-x64-deb'],
+  [`TailRemote-Viewer-${V}-linux-x86_64.rpm`]: ['viewer-linux-x64-rpm'],
+  [`TailRemote-Viewer-${V}-linux-arm64.AppImage`]: ['viewer-linux-arm64-appimage'],
+  [`TailRemote-Viewer-${V}-linux-arm64.deb`]: ['viewer-linux-arm64-deb'],
   [`TailRemote-Viewer-${V}-linux-aarch64.rpm`]: ['viewer-linux-arm64-rpm'],
   [`TailRemote-Android-${V}.apk`]: ['android'],
   [`TailRemote-${V}-arm64.tar.xz`]: [],
@@ -48,6 +53,28 @@ test('a complete release is written, an incomplete one is refused', () => {
   assert.throws(() => buildRelease({ version: '2.5.102', dir, notes: 'n' }), /Missing release files/);
 });
 
+test('a finished release is checked like an updater does', () => {
+  const pem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' });
+  const dir = mkdtempSync(join(tmpdir(), 'tr-check-'));
+  for (const file of Object.keys(files)) writeFileSync(join(dir, file), file);
+  const { manifest, checksums } = buildRelease({ version: V, dir, notes: 'n' });
+  const write = (m, key = pem) => writeFileSync(join(dir, 'latest.json'), signManifest(m, key));
+  writeFileSync(join(dir, 'SHA256SUMS'), checksums);
+  const check = () => checkRelease(dir, V, rawPublicKey(pem));
+
+  write(manifest);
+  assert.equal(check(), Object.keys(manifest.platforms).length);
+  assert.throws(() => checkRelease(dir, V), /bad signature/); // the real key did not sign this
+  const { android, ...others } = manifest.platforms;
+  write({ ...manifest, platforms: others });
+  assert.throws(check, /Missing in latest\.json: android/);
+  write({ ...manifest, platforms: { ...others, android: { ...android, urls: ['https://example.com/a.apk'] } } });
+  assert.throws(check, /android|ENOENT/);
+  write(manifest);
+  writeFileSync(join(dir, `TailRemote-Android-${V}.apk`), 'truncated');
+  assert.throws(check, /android: wrong/);
+});
+
 test('the signature covers everything before the signature field', () => {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
@@ -58,8 +85,8 @@ test('the signature covers everything before the signature field', () => {
   assert.equal(rawPublicKey(pem).length, 44);
 });
 
-// Three languages, one trust anchor: a key or address changed in only one of them strands that host.
-test('macOS uses the same update key and addresses as shared/update_trust.h', () => {
+// Four languages, one trust anchor: a key or address changed in only one of them strands that host.
+test('every updater uses the update key and addresses of shared/update_trust.h', () => {
   const swift = readFileSync(new URL('../macos/Sources/TailRemote/UpdaterTypes.swift', import.meta.url), 'utf8');
   const header = readFileSync(new URL('../shared/update_trust.h', import.meta.url), 'utf8');
   assert.ok(swift.includes(`"${trustedPublicKey()}"`));
@@ -68,4 +95,18 @@ test('macOS uses the same update key and addresses as shared/update_trust.h', ()
   assert.match(header, /"\/releases\/latest\/download\/latest\.json"/);
   assert.match(swift, /repoURL \+ "\/releases\/latest\/download\/latest\.json"/);
   assert.match(swift, /repoURL \+ "\/releases\/download\/"/);
+  const viewer = readFileSync(new URL('../viewer/src/update.js', import.meta.url), 'utf8');
+  const android = readFileSync(new URL('../android/app/src/main/java/com/dawunjung/tailremote/android/Updates.kt', import.meta.url), 'utf8');
+  assert.ok(viewer.includes(`'${trustedPublicKey()}'`) && viewer.includes(`'${repo}'`), 'viewer');
+  assert.ok(android.includes(`"${trustedPublicKey()}"`) && android.includes(`"${repo}/releases/latest/download/latest.json"`), 'android');
+});
+
+test('a release goes out only with every product, checked before and after the upload', () => {
+  const yml = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
+  assert.match(yml, /needs: \[meta, linux, macos, windows, viewer, android\]/);
+  assert.doesNotMatch(yml, /allow-missing|continue-on-error|if: always/);
+  const order = ['generate-latest-json.mjs --version', '--check --version "$VERSION" --artifacts-dir release',
+    'gh release create "v$VERSION" release/* --draft', 'gh release download "v$VERSION"',
+    '--check --version "$VERSION" --artifacts-dir uploaded', '--draft=false --latest'].map((step) => yml.indexOf(step));
+  assert.ok(order.every((at, i) => at > (order[i - 1] ?? -1)), String(order));
 });
