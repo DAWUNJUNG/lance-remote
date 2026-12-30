@@ -128,6 +128,7 @@ install -Dm644 "${SOURCE_DIR}/linux/packaging/tailremote.desktop" %{buildroot}/u
 install -dm755 %{buildroot}/usr/share/icons/hicolor/scalable/apps
 ln -s /usr/share/tailremote/web/icon.svg %{buildroot}/usr/share/icons/hicolor/scalable/apps/tailremote.svg
 install -Dm644 "${SOURCE_DIR}/LICENSE" %{buildroot}/usr/share/licenses/tailremote-host/LICENSE
+install -Dm644 "${SOURCE_DIR}/THIRD_PARTY_LICENSES.md" %{buildroot}/usr/share/licenses/tailremote-host/THIRD_PARTY_LICENSES.md
 
 %files
 /usr/bin/tailremote
@@ -138,6 +139,7 @@ install -Dm644 "${SOURCE_DIR}/LICENSE" %{buildroot}/usr/share/licenses/tailremot
 /usr/share/applications/tailremote.desktop
 /usr/share/icons/hicolor/scalable/apps/tailremote.svg
 %license /usr/share/licenses/tailremote-host/LICENSE
+%license /usr/share/licenses/tailremote-host/THIRD_PARTY_LICENSES.md
 
 %post
 if [ "\$1" -eq 1 ]; then

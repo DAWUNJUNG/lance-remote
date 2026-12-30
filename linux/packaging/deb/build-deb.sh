@@ -137,6 +137,7 @@ ln -s /usr/share/tailremote/web/icon.svg \
     "${STAGE_DIR}/usr/share/icons/hicolor/scalable/apps/tailremote.svg"
 
 install -dm755 "${STAGE_DIR}/usr/share/doc/tailremote-host"
+install -m644 "${SOURCE_DIR}/LICENSE" "${SOURCE_DIR}/THIRD_PARTY_LICENSES.md" "${STAGE_DIR}/usr/share/doc/tailremote-host/"
 cat > "${STAGE_DIR}/usr/share/doc/tailremote-host/copyright" <<'EOF'
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: tailremote

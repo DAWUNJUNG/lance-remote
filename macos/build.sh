@@ -78,7 +78,7 @@ if [[ -n "${VERSION:-}" ]]; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" "$app/Contents/Info.plist"
 fi
 rm -f "$app/Contents/Resources/Assets.car"
-cp Packaging/TailRemote.icns "$app/Contents/Resources/"
+cp Packaging/TailRemote.icns ../LICENSE ../THIRD_PARTY_LICENSES.md "$app/Contents/Resources/"
 cp Packaging/com.dawunjung.tailremote.daemon.plist "$app/Contents/Library/LaunchDaemons/"
 cp "$products/TailRemote" "$app/Contents/MacOS/"
 rsync -a --delete ../web/ "$app/Contents/Resources/Web/"
