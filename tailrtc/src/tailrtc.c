@@ -124,6 +124,7 @@ static void set_nonblocking(tailrtc_sock_t fd)
     if (flags >= 0) {
         (void)fcntl(fd, F_SETFL, flags | O_NONBLOCK);
     }
+    (void)fcntl(fd, F_SETFD, FD_CLOEXEC);
 #endif
 }
 

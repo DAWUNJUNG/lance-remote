@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -393,8 +394,31 @@ static void test_pipelined_head_and_get(void) {
     unlink(tmpl);
 }
 
+/* A program that was started while the server ran must not keep its port. */
+static void test_port_is_free_after_stop(void) {
+    tailhttp_config_t cfg = {.bind_addr = "127.0.0.1", .port = 0, .on_request = head_test_handler};
+    tailhttp_server_t *srv = tailhttp_create(&cfg);
+    CHECK(srv && tailhttp_start(srv) == 0);
+    cfg.port = tailhttp_port(srv);
+    pid_t child = fork();
+    CHECK(child >= 0);
+    if (child == 0) {
+        execlp("sleep", "sleep", "30", (char *)NULL);
+        _exit(127);
+    }
+    usleep(200000);
+    tailhttp_destroy(srv);
+    srv = tailhttp_create(&cfg);
+    const int again = srv ? tailhttp_start(srv) : -1;
+    kill(child, SIGKILL);
+    waitpid(child, NULL, 0);
+    CHECK(again == 0);
+    tailhttp_destroy(srv);
+}
+
 int main(void) {
     signal(SIGPIPE, SIG_IGN);
+    test_port_is_free_after_stop();
     test_suppressed_second_response_after_bytes();
     test_suppressed_second_response_after_send_failed();
     test_final_slice_pacing_accounting();
