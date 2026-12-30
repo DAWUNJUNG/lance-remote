@@ -619,7 +619,7 @@ export function initOverlay({
     $('fallbackH264Button').hidden = true;
   };
 
-  const startSlowConnectDiag = (curSession) => {
+  const startSlowConnectDiag = (curSession, delay = 4000) => {
     clearSlowConnect();
     const updateDiag = async () => {
       if (hostUpdating || getCurrent() !== curSession || $('connection').hidden || $('connection').classList.contains('failed')) {
@@ -646,10 +646,13 @@ export function initOverlay({
           return;
         }
         sub.textContent = t('conn.diagNoVideo');
+      } else if (curSession.slowPicture) {
+        sub.textContent = t('conn.slowPicture');
       } else {
         sub.textContent = t('conn.diagDecode');
       }
       sub.hidden = false;
+      $('reconnect').hidden = !curSession.slowPicture;
       const host = getHost();
       const prefs = getPrefs();
       const hostCodecs = Array.isArray(host?.codecs) ? host.codecs : [];
@@ -676,7 +679,7 @@ export function initOverlay({
       slowConnectTimer = null;
       updateDiag();
       slowConnectPoll = setInterval(updateDiag, 1000);
-    }, 4000);
+    }, delay);
   };
 
   const { showAuth, showLocked } = initConnectionAuth({ showConnection, getHost, load });

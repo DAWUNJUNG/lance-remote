@@ -179,6 +179,13 @@ export default function ({ check, open, shot, connected, assert }) {
   // Three answers to "is it still there?" on the way back from another app, from a still desktop.
   // At this speed a picture takes far longer than the page waits, however small it was compressed.
   const CRAWL = { delay: 100, kbps: 16 };
+  // The page gives a picture minutes; the checks make that time pass.
+  const skipAhead = (page) => page.evaluate(() => { const now = performance.now.bind(performance); performance.now = () => now() + 180000; });
+  const slowNote = (page) => page.evaluate(() => {
+    const shown = (id) => document.getElementById(id).checkVisibility();
+    return shown('connectionSub') && shown('reconnect') && document.getElementById('connectionSub').textContent;
+  });
+  const SLOW = 'The connection is slow. The picture is on its way…';
   const RETURNS = {
     'fast link: the same session goes on, without the picture that stood in': [{}, async ({ page, after, offers, decoded, before }) => {
       await after(2500);
@@ -190,8 +197,11 @@ export default function ({ check, open, shot, connected, assert }) {
       await after(9000);
       assert.equal(offers(), 0);
       assert.equal(await decoded(), before, 'the link is not slow enough to tell');
+      assert.equal(await slowNote(page), SLOW);
+      await shot(page, 'return-slow');
       link.kbps = 0;
-      await after(12000);
+      await after(13000);
+      assert.equal(await card(page), false);
       assert.ok(await decoded() > before);
       assert.equal(offers(), 0);
       assert.equal(await page.evaluate(() => document.getElementById('screen').hasAttribute('poster')), false, 'an old picture could come back');
@@ -202,10 +212,11 @@ export default function ({ check, open, shot, connected, assert }) {
       await after(2200);
       assert.equal(offers(), 1);
     }],
-    'arriving without end: replaced after twenty seconds': [CRAWL, async ({ after, offers }) => {
-      await after(18000);
+    'arriving without end: replaced in the end': [CRAWL, async ({ page, after, offers }) => {
+      await after(7000);
       assert.equal(offers(), 0);
-      await after(23000);
+      await skipAhead(page);
+      await after(9000);
       assert.equal(offers(), 1);
     }],
   };
@@ -233,7 +244,24 @@ export default function ({ check, open, shot, connected, assert }) {
     assert.ok(await pixel(page, PICTURE) > 100, 'the last picture is gone');
     await shot(page, `return-${Object.keys(RETURNS).indexOf(name)}`);
     await look({ page, link, after, decoded, before, offers: () => server.offers.length - offers });
-    assert.deepEqual(await page.evaluate(() => window.__seen), { card: false, blank: false });
+    assert.deepEqual(await page.evaluate(() => window.__seen), { card: slow === CRAWL, blank: false });
+    await close();
+  });
+
+  check('return, slow, on a computer: the card goes when the picture comes', async () => {
+    const link = {};
+    const { page, server, close } = await open({ host: { link }, expectErrors: true });
+    await until(page, () => document.getElementById('screen').getVideoPlaybackQuality().totalVideoFrames > 35);
+    await page.evaluate(() => { window.__still = true; });
+    await page.waitForTimeout(3000);
+    const offers = server.offers.length;
+    Object.assign(link, CRAWL);
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.waitForTimeout(8000);
+    assert.equal(await slowNote(page), SLOW);
+    link.kbps = 0;
+    await until(page, () => document.getElementById('connection').hidden);
+    assert.equal(server.offers.length, offers);
     await close();
   });
 
@@ -264,11 +292,55 @@ export default function ({ check, open, shot, connected, assert }) {
     await page.waitForTimeout(arrives ? 8000 : 3000);
     assert.equal(server.offers.length, before + (arrives ? 1 : 2));
     if (arrives) {
-      assert.equal(await card(page) && true, true, 'the link is not slow enough to tell');
+      assert.equal(await slowNote(page), SLOW);
+      await shot(page, 'first-slow');
+      // Started again by hand, then given up again and again, but never called lost while it comes in.
+      for (let i = 0; i < 4; i++) {
+        const count = server.offers.length;
+        if (i) await skipAhead(page);
+        else await page.locator('#reconnect').click();
+        for (let t = 0; server.offers.length === count && t < 40; t++) await page.waitForTimeout(100);
+        assert.equal(server.offers.length, count + 1);
+        Object.assign(link, { kbps: 0 });
+        await until(page, () => window.__hostPeer?.connectionState === 'connected');
+        await page.waitForTimeout(5000);
+        assert.equal(await page.evaluate(() => document.getElementById('connection').classList.contains('failed')), false);
+      }
+      const count = server.offers.length;
       link.kbps = 0;
       await connected(page);
-      assert.equal(server.offers.length, before + 1);
+      assert.equal(server.offers.length, count);
     }
+    await close();
+  });
+
+  check('a picture that comes in whole but cannot be decoded falls back to H.264 as fast as ever', async () => {
+    const { page, server, context, close } = await open({ wait: false, expectErrors: true });
+    await context.addInitScript(() => {
+      const { getStats } = RTCPeerConnection.prototype;
+      const began = performance.now();
+      RTCPeerConnection.prototype.getStats = async function (...args) {
+        const stats = await getStats.apply(this, args);
+        if (this === window.__hostPeer) return stats;
+        const frames = Math.round((performance.now() - began) / 66);
+        return new Map([...stats].filter(([, r]) => !(r.type === 'inbound-rtp' && r.kind === 'video')).concat([
+          ['c', { type: 'codec', mimeType: 'video/H265' }],
+          ['v', { type: 'inbound-rtp', kind: 'video', codecId: 'c', framesDecoded: 0, framesReceived: frames, packetsReceived: frames * 20, packetsLost: 0 }],
+        ]));
+      };
+      window.RTCPeerConnection = class extends RTCPeerConnection {
+        addTrack(track, ...rest) { const sender = super.addTrack(track, ...rest); if (track.kind === 'video') sender.replaceTrack(null); return sender; }
+      };
+    });
+    await page.goto('about:blank');
+    const before = server.offers.length;
+    const start = Date.now();
+    await page.goto(server.url);
+    await page.waitForFunction(() => /H\.264/.test(document.getElementById('transferToastText').textContent), null, { timeout: 20000 });
+    const took = Date.now() - start;
+    assert.ok(took < 13000, `fell back after ${took} ms`);
+    await page.waitForTimeout(500); // the note comes just before the third offer
+    assert.equal(server.offers.length, before + 3);
     await close();
   });
 }
