@@ -183,13 +183,17 @@ export function createKeymap({ clientOS = '', hostOS = '', mode = 'smart', capsH
   function releaseLostKeys(out) {
     for (const code of [...keys.keys()]) if (code !== 'CapsLock') releaseKey(code, out);
   }
-  /** `tap`: let go at once; 'once' also ignores auto-repeat. */
-  function sendKey(physCode, wireCode, tap, out) {
+  /** Another physical key may hold down the one that is about to be pressed. */
+  function letGo(wireCode, out) {
     for (const [other, sent] of keys) {
       if (!sent?.held || sent.code !== wireCode) continue;
       out.push({ action: 'up', code: wireCode });
       keys.set(other, null);
     }
+  }
+  /** `tap`: let go at once; 'once' also ignores auto-repeat. */
+  function sendKey(physCode, wireCode, tap, out) {
+    letGo(wireCode, out);
     out.push({ action: 'down', code: wireCode });
     if (tap) out.push({ action: 'up', code: wireCode });
     keys.set(physCode, tap === 'once' ? null : { code: wireCode, held: !tap });
@@ -323,6 +327,7 @@ export function createKeymap({ clientOS = '', hostOS = '', mode = 'smart', capsH
     if (option === 'hold') switcher = true;
     if (option === 'line') {
       apply(forBits(SHIFT), out);
+      letGo('Home', out);
       out.push({ action: 'down', code: 'Home' }, { action: 'up', code: 'Home' });
     }
     apply(forBits(toBits(letters) | (letters.endsWith('s') ? mask & SHIFT : 0)), out);

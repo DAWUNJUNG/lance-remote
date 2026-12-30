@@ -41,8 +41,8 @@ function fakeHost(keymap) {
   };
 }
 
-/** Physical keyboard: tracks what is held and passes the same flags a browser would. */
-function keyboard(options, { dropCmdKeyup = options.clientOS === 'macos' } = {}) {
+/** Physical keyboard: tracks what is held and passes the same flags a browser would, or a shell (`native`). */
+function keyboard(options, { native = false, dropCmdKeyup = options.clientOS === 'macos' && !native } = {}) {
   const keymap = createKeymap(options);
   const host = fakeHost(keymap);
   const held = new Set();
@@ -53,13 +53,13 @@ function keyboard(options, { dropCmdKeyup = options.clientOS === 'macos' } = {})
     down(code, extra) {
       const repeat = held.has(code);
       held.add(code);
-      host.apply(keymap.down(code, { repeat, flags: flagsOf(held), ...extra }));
+      host.apply(keymap.down(code, { repeat, flags: flagsOf(held), native, ...extra }));
     },
     up(code) {
       if (!held.delete(code)) return;
       const meta = held.has('MetaLeft') || held.has('MetaRight');
-      if (dropCmdKeyup && meta && !modifierBits[code]) return;
-      host.apply(keymap.up(code, { flags: flagsOf(held) }));
+      if (dropCmdKeyup && meta && !modifierBits[code] && code !== 'CapsLock') return;
+      host.apply(keymap.up(code, { flags: flagsOf(held), native }));
     },
   };
 }
@@ -71,14 +71,14 @@ const permutations = (list) => (list.length < 2 ? [list]
 function checkChord(options, pressed, sent) {
   const parts = pressed.split('+');
   const key = parts.pop();
-  for (const sides of [LEFT, RIGHT]) {
+  for (const native of [false, true]) for (const sides of [LEFT, RIGHT]) {
     for (const mods of permutations(parts.map((m) => sides[m]))) {
       for (const release of [[key, ...mods], [...mods, key], [...mods].reverse().concat(key)]) {
-        const kb = keyboard(options);
+        const kb = keyboard(options, { native });
         for (const code of mods) kb.down(code);
         kb.down(key);
         for (const code of release) kb.up(code);
-        const label = `${options.clientOS}->${options.hostOS} ${options.mode} ${mods.join('+')}+${key}, release ${release.join(',')}`;
+        const label = `${options.clientOS}->${options.hostOS} ${options.mode} ${native ? 'shell' : 'browser'} ${mods.join('+')}+${key}, release ${release.join(',')}`;
         assert.deepEqual(kb.host.chords, [].concat(sent), label);
         assert.equal(kb.host.down.size, 0, `${label}: nothing left down`);
         assert.deepEqual(kb.host.taps.filter((m) => m !== 'Shift'), [], `${label}: no stray lone modifier`);
@@ -455,13 +455,13 @@ test('random sequences keep every invariant in every direction and mode', () => 
     return (seed >> 8) % n;
   };
   const pool = [...Object.keys(modifierBits), ...Object.keys(modifierBits), 'KeyC', 'KeyV', 'KeyQ', 'KeyZ', 'KeyY', 'KeyL', 'KeyS', 'Tab', 'Backquote',
-    'Space', 'Escape', 'Backspace', 'Delete', 'Home', 'End', 'ArrowLeft', 'ArrowUp', 'F4', 'Digit3', 'Digit4', 'PrintScreen', 'Lang1', 'HangulMode'];
+    'Space', 'Escape', 'Backspace', 'Delete', 'Home', 'End', 'ArrowLeft', 'ArrowUp', 'F4', 'Digit3', 'Digit4', 'PrintScreen', 'Lang1', 'Lang2', 'HangulMode', 'CapsLock'];
   for (const clientOS of ['macos', 'windows', 'linux', 'android']) {
     for (const hostOS of ['macos', 'windows', 'linux']) {
       for (const mode of KEYMAP_MODES) {
         for (let round = 0; round < 60; round++) {
           const capsHangul = round % 2 === 1;
-          const kb = keyboard({ clientOS, hostOS, mode, capsHangul });
+          const kb = keyboard({ clientOS, hostOS, mode, capsHangul }, { native: round % 4 > 1 });
           for (let step = 0; step < 60; step++) {
             const code = pool[random(pool.length)];
             const roll = random(20);
