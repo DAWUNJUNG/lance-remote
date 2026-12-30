@@ -1,7 +1,7 @@
 // A packaged app updates itself from one version to the next, and refuses everything that is
 // not a newer package signed by us. Both versions are built here with a throwaway key.
-//   node test/e2e/update.mjs [mac|nsis|appimage|deb]
-// nsis and deb install the app on this computer: only for a computer nobody uses.
+//   node test/e2e/update.mjs [mac|nsis|appimage|deb|rpm]
+// nsis, deb and rpm install the app on this computer: only for a computer nobody uses.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
@@ -63,10 +63,17 @@ const KINDS = {
     // The version changes once the files are there; the app may only start after the package's own script (AppArmor).
     version: () => run('dpkg-query', '-W', '-f', '${db:Status-Status} ${Version}', 'tailremote-viewer').replace(/^installed /, ''),
   },
+  rpm: {
+    target: 'rpm', key: `viewer-linux-${cpu}-rpm`, file: `linux-${cpu === 'x64' ? 'x86_64' : 'aarch64'}.rpm`,
+    exe: '/opt/TailRemote Viewer/tailremote-viewer',
+    install() { run('sudo', 'dnf', 'install', '-y', '-q', path.join(build(OLD, 'rpm'), `TailRemote-Viewer-${OLD}-${this.file}`)); },
+    // As above: the new version counts once dnf has finished.
+    version: () => (run('ps', 'axo', 'comm=').split('\n').includes('dnf') ? 'installing' : run('rpm', '-q', '--qf', '%{VERSION}', 'tailremote-viewer')),
+  },
 };
 const it = KINDS[kind];
 const file = `TailRemote-Viewer-${NEW}-${it.file}`;
-const selfInstalls = kind !== 'deb';
+const selfInstalls = !['deb', 'rpm'].includes(kind);
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(what, fn, ms = 60000) {
@@ -105,9 +112,10 @@ const env = { ...process.env, TAILREMOTE_VIEWER_TAILSCALE: fakeTailscale(work) }
 if (process.platform === 'linux') {
   // What "open this package" does on a desktop: here it installs without asking.
   const share = path.join(work, 'share');
+  const TYPES = ['vnd.debian.binary-package', 'x-debian-package', 'x-rpm', 'x-redhat-package-manager'].map((x) => `application/${x}`);
   for (const d of [downloads_, path.join(share, 'applications'), path.join(work, 'config')]) mkdirSync(d, { recursive: true });
-  writeFileSync(path.join(share, 'applications/install.desktop'), '[Desktop Entry]\nType=Application\nName=Install\nExec=sudo apt-get install -y -qq %f\nMimeType=application/vnd.debian.binary-package;\n');
-  writeFileSync(path.join(work, 'config/mimeapps.list'), '[Default Applications]\napplication/vnd.debian.binary-package=install.desktop\napplication/x-debian-package=install.desktop\n');
+  writeFileSync(path.join(share, 'applications/install.desktop'), `[Desktop Entry]\nType=Application\nName=Install\nExec=sudo ${kind === 'rpm' ? 'dnf install -y -q' : 'apt-get install -y -qq'} %f\nMimeType=${TYPES.join(';')};\n`);
+  writeFileSync(path.join(work, 'config/mimeapps.list'), `[Default Applications]\n${TYPES.map((x) => `${x}=install.desktop\n`).join('')}`);
   writeFileSync(path.join(work, 'config/user-dirs.dirs'), `XDG_DOWNLOAD_DIR="${downloads_}"\n`);
   Object.assign(env, { XDG_DATA_HOME: share, XDG_CONFIG_HOME: path.join(work, 'config') });
 }
@@ -140,6 +148,32 @@ function stop() {
 function finish(code) {
   stop();
   setTimeout(() => { rmSync(work, { recursive: true, force: true }); process.exit(code); }, 1500);
+}
+
+/** The app as people start it, without any option: are its pages kept apart from the computer? */
+async function sandbox() {
+  stop();
+  const mine = () => run('ps', 'axo', 'pid=,args=').split('\n').map((l) => l.trim()).filter((l) => /^\d+ \S*(\/opt\/TailRemote Viewer|\/\.mount_\S+)\/(tailremote-viewer|chrome-sandbox)/.test(l) || /^\d+ \/opt\/TailRemote Viewer\//.test(l));
+  await until('the app has ended', () => mine().length === 0);
+  spawn(it.exe, [], { stdio: 'ignore', env });
+  const pages = await until('pages of the plain app', () => { const l = mine().filter((x) => x.includes('--type=renderer')); return l.length > 0 && l; });
+  await wait(1000);
+  const all = mine();
+  console.log(`# started without options:\n${all.map((l) => l.slice(0, 160)).join('\n')}`);
+  const flag = all.some((l) => l.includes('--no-sandbox'));
+  let namespaces = true;
+  try { execFileSync('unshare', ['-Ur', 'true'], { stdio: 'ignore' }); } catch { namespaces = false; }
+  // seccomp 2: system calls are filtered; two process numbers: it lives in a process namespace of its own.
+  const apart = pages.map((l) => {
+    const status = readFileSync(`/proc/${l.split(' ')[0]}/status`, 'utf8');
+    return { seccomp: Number(/^Seccomp:\s*(\d)/m.exec(status)[1]), numbers: /^NSpid:\s*(.*)$/m.exec(status)[1].split(/\s+/).length };
+  });
+  console.log(`# user namespaces for everyone: ${namespaces}, --no-sandbox: ${flag}, pages: ${JSON.stringify(apart)}`);
+  process.kill(Number(all.find((l) => !/--type=|keyhelper/.test(l)).split(' ')[0])); // an AppImage is started by another process
+  // Only the AppImage has nobody who could set up the sandbox where the system keeps namespaces from programs.
+  assert.equal(flag, kind === 'appimage' && !namespaces);
+  if (!flag) assert.ok(apart.every((x) => x.seccomp === 2 && x.numbers > 1));
+  console.log(`ok - ${kind}: ${flag ? 'runs without the sandbox on this system, as its README says' : 'pages run in the sandbox'}`);
 }
 
 await until('the list', async () => (await ui('document.querySelectorAll(".card").length')) === 3);
@@ -231,4 +265,5 @@ if (dismissed) {
 }
 await until('leftovers cleared', () => readdirSync(apps).length === beside.length && !existsSync(path.join(work, 'data/update')));
 console.log(`ok - ${kind}: ${OLD} became ${NEW} and opened the same four screens`);
+if (process.platform === 'linux') await sandbox();
 finish(0);
