@@ -1,7 +1,7 @@
 // Fingers on a phone: held keys, and second taps around a panel.
 export default function ({ check, open, wire, shot, assert }) {
-  const start = async (platform) => {
-    const session = await open({ size: { width: 390, height: 844 }, touch: true, host: { platform }, client: 'windows' });
+  const start = async (platform, options) => {
+    const session = await open({ size: { width: 390, height: 844 }, touch: true, host: { platform }, client: 'windows', ...options });
     const { page, context } = session;
     const cdp = await context.newCDPSession(page);
     const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
@@ -32,6 +32,13 @@ export default function ({ check, open, wire, shot, assert }) {
       },
       /** Sent at once: waiting for the page in between would make two single taps of it on a slow machine. */
       doubleTapAt: (point) => Promise.all([[point], [], [point], []].map((points) => touch(points.length ? 'touchStart' : 'touchEnd', points))),
+      async pinch({ x, y }, from, to) {
+        const pair = (apart) => [{ x: x - apart, y, id: 1 }, { x: x + apart, y, id: 2 }];
+        await touch('touchStart', pair(from));
+        for (let i = 1; i <= 8; i++) await touch('touchMove', pair(from + ((to - from) * i) / 8));
+        await touch('touchEnd', []);
+        await page.waitForTimeout(400);
+      },
       async drag(from, to) {
         await touch('touchStart', [from]);
         for (let i = 1; i <= 8; i++) await touch('touchMove', [{ x: from.x + ((to.x - from.x) * i) / 8, y: from.y + ((to.y - from.y) * i) / 8 }]);
@@ -185,21 +192,89 @@ export default function ({ check, open, wire, shot, assert }) {
     await close();
   });
 
+  const UPRIGHT = { width: 390, height: 844 };
+  const ACROSS = { width: 844, height: 390 };
+  /** Starts typing in one hold, turns the phone so often, hides the keyboard; says where the picture is and belongs. */
+  const turned = async ({ from, turns, before = async () => {}, after = async () => {} }) => {
+    const session = await start('windows', { storage: { 'tailremote.pinBar': '1' } });
+    const { page, close } = session;
+    const frame = () => page.evaluate(() => {
+      const { left, top, width } = document.getElementById('screen').getBoundingClientRect();
+      return [left, top, width].map(Math.round);
+    });
+    const hold = async (size) => { await page.setViewportSize(size); await page.waitForTimeout(400); };
+    const whole = new Map();
+    for (const size of [UPRIGHT, ACROSS]) { await hold(size); whole.set(size, await frame()); }
+    let size = from;
+    await hold(size);
+    await page.locator('#dockKeyboard').tap();
+    await page.locator('#keyBar').waitFor();
+    await page.waitForTimeout(400);
+    await before(session);
+    for (let i = 0; i < turns; i++) await hold(size = size === UPRIGHT ? ACROSS : UPRIGHT);
+    await after(session);
+    await page.evaluate(() => document.querySelector('.keyBarHide').click());
+    await page.waitForTimeout(500);
+    const result = { is: await frame(), whole: whole.get(size) };
+    await close();
+    return result;
+  };
+  const push = async ({ page, drag }) => {
+    for (let i = 0; i < 3; i++) await drag({ x: 60, y: 110 }, { x: 330, y: 190 });
+    await page.waitForTimeout(500);
+  };
+  for (const [name, from, turns] of [['upright', UPRIGHT, 1], ['upright', UPRIGHT, 2], ['upright', UPRIGHT, 3], ['across', ACROSS, 1], ['across', ACROSS, 2]]) {
+    check(`turning the phone ${turns}x while typing, begun ${name}, ends in the whole screen`, async () => {
+      for (const moved of [{}, { before: push }, { after: push }]) {
+        const { is, whole } = await turned({ from, turns, ...moved });
+        assert.deepEqual(is, whole, `pointer moved ${Object.keys(moved)[0] || 'never'}`);
+      }
+    });
+  }
+  check('a view pinched while typing stays, turned or not', async () => {
+    const pinch = ({ pinch: by }) => by({ x: 195, y: 180 }, 40, 70);
+    for (const [turns, when] of [[0, 'before'], [1, 'before'], [2, 'before'], [1, 'after']]) {
+      const { is, whole } = await turned({ from: UPRIGHT, turns, [when]: pinch });
+      assert.ok(is[2] > whole[2] * 1.5, `${turns} turns, pinched ${when}: ${is} of ${whole}`);
+    }
+  });
+
+  /** The encoder of a busy machine rounds 180 lines to 176, and the picture then sits a little lower. */
+  const near = (now, was, name) => now.forEach((value, i) => assert.ok(Math.abs(value - was[i]) <= 12, `${name}: ${now}, was ${was}`));
+
+  check('a pinched view outlives a new session with a picture of another size', async () => {
+    const { page, server, pinch, close } = await start('windows');
+    const frame = () => page.evaluate(() => {
+      const { left, top, width } = document.getElementById('screen').getBoundingClientRect();
+      return [left, top, width];
+    });
+    // Set by hand: a sender on a busy machine starts small by itself.
+    const sized = (width) => page.waitForFunction((w) => document.getElementById('screen').videoWidth === w, width, { timeout: 25000 });
+    await page.evaluate(() => window.__shrink(4));
+    await sized(320);
+    await pinch({ x: 120, y: 190 }, 40, 100);
+    await page.waitForTimeout(500);
+    const mine = await frame();
+    assert.ok(mine[2] > 390 * 2);
+    // Encoders round to whole blocks, so the shape is not quite the same either.
+    Object.assign(server, { shrink: 2, lines: 704 });
+    const offers = server.offers.length;
+    await page.evaluate(() => document.getElementById('reconnect').click());
+    await sized(640);
+    await page.waitForTimeout(300);
+    assert.equal(server.offers.length, offers + 1);
+    near(await frame(), mine, 'new session');
+    await close();
+  });
+
   check('a picture that gets sharper or coarser on the way keeps its place and size', async () => {
     const { page, tapAt, drag, close } = await start('windows');
     const frame = () => page.evaluate(() => {
       const { left, top, width } = document.getElementById('screen').getBoundingClientRect();
       return [left, top, width].map(Math.round);
     });
-    /** What a sender does by itself when the link or its machine gets slower or faster. */
     const size = async (divisor) => {
-      await page.evaluate((by) => {
-        const sender = window.__hostPeer.getSenders().find((s) => s.track.kind === 'video');
-        const parameters = sender.getParameters();
-        parameters.degradationPreference = 'maintain-resolution';
-        parameters.encodings[0].scaleResolutionDownBy = by;
-        return sender.setParameters(parameters);
-      }, divisor);
+      await page.evaluate((by) => window.__shrink(by), divisor);
       await page.waitForFunction((width) => document.getElementById('screen').videoWidth === width, 1280 / divisor, { timeout: 25000 });
       await page.waitForTimeout(300);
     };
@@ -214,9 +289,9 @@ export default function ({ check, open, wire, shot, assert }) {
     const closeUp = await frame();
     assert.ok(closeUp[2] > fit[2] * 2.9);
     await size(1);
-    assert.deepEqual(await frame(), closeUp, 'sharper');
+    near(await frame(), closeUp, 'sharper');
     await size(2);
-    assert.deepEqual(await frame(), closeUp, 'coarser');
+    near(await frame(), closeUp, 'coarser');
     await page.evaluate(() => document.querySelector('.keyBarHide').click());
     await page.waitForTimeout(500);
     assert.deepEqual(await frame(), fit);
