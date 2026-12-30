@@ -150,8 +150,7 @@ jobs:
         with: { pattern: host-linux-*, merge-multiple: true, path: dist }
       - name: Install and start the packaged command
         run: |
-          . /etc/os-release
-          case "$ID-$VERSION_ID" in
+          case "$(. /etc/os-release && echo "$ID-$VERSION_ID")" in
             ubuntu-22.04|debian-12) pkg=$(echo dist/*_${{ matrix.arch }}_compat.deb) ;;
             ubuntu-*|debian-*) pkg=$(echo dist/*_${{ matrix.arch }}.deb) ;;
             *) pkg=$(echo dist/*."$(uname -m)".rpm) ;;
