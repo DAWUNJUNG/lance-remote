@@ -1,5 +1,6 @@
 """Test VM only, inside the tr-client container: open the viewer and send raw input frames.
-observe.py <url> [viewers] [--drop-held: close one viewer with keys down | --stay <seconds>: only stay connected]"""
+observe.py <url> [viewers] [--drop-held: close one viewer with keys down | --stay <seconds>: only stay connected |
+--vanish: one device that loses its connection [viewers] times and comes back at once]"""
 import atexit, json, sys, tempfile, time, os
 from pathlib import Path
 sys.path.insert(0, "/src/tests/e2e")
@@ -9,6 +10,19 @@ from smoke.web_harness import find_chrome, launch_chrome
 url = sys.argv[1]; n = int(sys.argv[2]) if sys.argv[2:] and sys.argv[2].isdigit() else 1; hold = "--drop-held" in sys.argv
 target, restore = rs.resolve_viewer_target(url)
 atexit.register(restore) # it switched Direct mode on; put that back after a failure too
+if "--vanish" in sys.argv: # killed browsers say no goodbye, like a phone that leaves the network
+    start = time.time()
+    for i in range(1, n + 1):
+        proc, ws = launch_chrome(find_chrome(None), Path(tempfile.mkdtemp()), headed=False, extra_flags=rs.RELEASE_CHROME_FLAGS, startup_timeout=20.0)
+        cdp = CDPClient(ws)
+        sid = cdp.call("Target.attachToTarget", {"targetId": cdp.call("Target.createTarget", {"url": target})["targetId"], "flatten": True})["sessionId"]
+        for _ in range(120):
+            r = cdp.evaluate("(()=>({width:document.querySelector('video')?.videoWidth||0,takeOver:document.getElementById('takeOver')?.hidden===false,says:document.getElementById('connection')?.innerText||''}))()", sid) or {}
+            if r.get("width") or r.get("takeOver"): break
+            time.sleep(.25)
+        print(f"{time.time() - start:5.1f} s, connection {i}:", "picture" if r.get("width") else "NO PICTURE: " + json.dumps(r, ensure_ascii=False), flush=True)
+        proc.kill(); proc.wait()
+    sys.exit(0 if r.get("width") else 1)
 prof = Path(tempfile.mkdtemp())
 proc, ws = launch_chrome(find_chrome(None), prof, headed=False, extra_flags=rs.RELEASE_CHROME_FLAGS, startup_timeout=20.0)
 cdp = CDPClient(ws)

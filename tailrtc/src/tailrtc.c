@@ -772,6 +772,12 @@ void tailrtc_get_stats(tailrtc_t *rtc, tailrtc_stats_t *out)
     tailrtc_mutex_unlock(&rtc->stats_lock);
 }
 
+uint64_t tailrtc_silent_ms(const tailrtc_t *rtc)
+{
+    uint64_t last = rtc ? rtc->last_consent_ms : 0u, now = tailrtc_now_ms();
+    return last && now > last ? now - last : 0u;
+}
+
 uint16_t tailrtc_local_port(const tailrtc_t *rtc)
 {
     return rtc ? rtc->local_port : 0;

@@ -290,6 +290,27 @@ void tr_host_reap_stale_sessions(tr_host_t *host) {
     }
 }
 
+/* One device that keeps losing its connection must not fill every place with viewers that are gone. */
+void tr_host_free_vanished_session(tr_host_t *host) {
+    tr_session_t *gone = NULL;
+    uint64_t longest = TAILRTC_VANISHED_MS, now = tr_host_now_ms();
+    pthread_mutex_lock(&host->mu);
+    for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
+        tr_session_t *s = host->sessions[i];
+        if (!s) {
+            gone = NULL;
+            break;
+        }
+        uint64_t silent = atomic_load(&s->connected) ? tailrtc_silent_ms(s->rtc) : now - s->created_ms;
+        if (silent >= longest) {
+            longest = silent;
+            gone = s;
+        }
+    }
+    if (gone) tr_host_detach_session_locked(host, gone);
+    pthread_mutex_unlock(&host->mu);
+    if (gone) tr_host_teardown_session_resources(gone);
+}
 
 static void cleanup_idle_virtual_display(tr_host_t *host) {
     if (!host) return;

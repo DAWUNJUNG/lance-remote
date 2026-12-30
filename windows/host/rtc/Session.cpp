@@ -522,6 +522,11 @@ bool Session::expired() const {
                                       st.rtcp_rr_received, signals, st.frames_sent);
 }
 
+uint64_t Session::silentMs() const {
+    if (connected_.load(std::memory_order_acquire)) return tailrtc_silent_ms(transport_);
+    return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - created_).count());
+}
+
 SessionDiag Session::diagnostics() const {
     SessionDiag d;
     if (closed_.load(std::memory_order_acquire)) {

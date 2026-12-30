@@ -175,6 +175,13 @@ int tailrtc_send_video_frame_ex(tailrtc_t *rtc, const tailrtc_video_frame_t *fra
 void tailrtc_get_stats(tailrtc_t *rtc, tailrtc_stats_t *out);
 
 /*
+ * Milliseconds since the remote side last answered (0 before it was connected). A viewer that vanished
+ * is only given up after 30 s; a host whose places are all taken can go by this instead. Thread-safe.
+ */
+uint64_t tailrtc_silent_ms(const tailrtc_t *rtc);
+#define TAILRTC_VANISHED_MS 6000 /* browsers check the connection every 2.5 s */
+
+/*
  * Returns the bound local UDP port (host byte order), or 0 if invalid.
  */
 uint16_t tailrtc_local_port(const tailrtc_t *rtc);
