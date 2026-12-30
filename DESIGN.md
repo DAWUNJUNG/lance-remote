@@ -38,7 +38,11 @@ The shell defines `window.trNative` before any page script runs (preload / docum
 interface TrNative {
   kind: 'desktop' | 'android';
   clientPlatform: 'macos' | 'windows' | 'linux' | 'android';
-  settings: { keymap: 'smart' | 'swap' | 'raw'; capsHangul: boolean; lang?: string };
+  settings: { keymap: 'smart' | 'swap' | 'raw'; capsHangul: boolean; lang?: string;
+              shortcuts?: { label: string; codes: string[] }[] };  // for the touch key row, host key codes, not remapped
+  ownsKeyRow?: boolean;                       // shell draws the touch key row, page hides its own
+  modifiers?(codes: string[]): void;          // all held modifiers after each change; not called on page load
+  settingsChanged?(s: { keymap: string; capsHangul: boolean }): void;  // user changed it in the page: shell saves it
   clipboardRead(): Promise<string>;           // text
   clipboardWrite(text: string): Promise<void>;
   state(s: ViewerState): void;                // web -> shell, on every change
@@ -48,6 +52,7 @@ interface ViewerState {
   hostName?: string; hostPlatform?: 'macos' | 'windows' | 'linux';
   displayId?: string; displays?: { id: string; name: string; width: number; height: number; primary?: boolean }[];
   message?: string;
+  healing?: boolean;   // phase is real; the page is still showing the last frame quietly
 }
 ```
 
@@ -58,15 +63,23 @@ interface TrViewer {
   nativeKey(e: { type: 'keydown'|'keyup'; code: string; key?: string; repeat?: boolean;
                  shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean; capsLock?: boolean }): void;
   combo(id: string): void;       // id from the special-key list below
+  chord(codes: string[]): void;  // host keys together, not remapped; 1-5 known codes; C/X/V with Ctrl/⌘ syncs the clipboard
+  toggleModifier(code: string): void;  // hold or release a modifier for the next key or text
   releaseAll(): void;            // shell calls it when a tile loses focus
   selectDisplay(id: string): void;
   setSettings(s: Partial<TrNative['settings']>): void;
+  nudge(reason: 'resume' | 'network'): void;  // check now, reconnect at once if dead
+  setActive(active: boolean): void;  // default true; false = only the picture, releases keys
   setMuted(muted: boolean): void;  // transient, does not change the saved sound preference
   state(): ViewerState;
 }
 ```
 
+Members marked `?`, `nudge`, `setActive`, `chord` and `toggleModifier` may be missing on older hosts' own pages: guard for that.
 Absent `trNative` = plain browser; everything still works.
+
+Mobile UX benchmark: Orca Mobile (MIT). Short drops heal silently with the last frame kept;
+first connects and refusals show at once.
 
 ## Keyboard
 
@@ -138,6 +151,12 @@ Repo: `DAWUNJUNG/tailremote`. Update manifest:
 `https://github.com/DAWUNJUNG/tailremote/releases/latest/download/latest.json`; downloads only
 from `https://github.com/DAWUNJUNG/tailremote/releases/download/`. No request ever goes to
 tailremote.com; locale packs are bundled.
+
+All products read the one signed `latest.json`; format and key in `shared/update_trust.h`. Verify
+the Ed25519 signature over the raw bytes before parsing, then URL prefix, strictly newer version
+and SHA-256; fail closed. Android instead requires the APK to carry the running app's signing
+certificate (and checks the manifest signature on API 33+). A failed update leaves the old
+version running: on a remote computer it may be the only way in.
 
 ## Rules
 

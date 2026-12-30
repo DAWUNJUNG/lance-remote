@@ -2,7 +2,7 @@
 // window.trNative; everything here then falls back to the page's own storage.
 import { readStorage, writeStorage } from './api.js';
 import { setLocale, t } from './i18n.js';
-import { KEYMAP_MODES } from './input-keymap.js';
+import { KEYMAP_MODES, modifierBits, validChord, validShortcuts } from './input-keymap.js';
 
 const $ = (id) => document.getElementById(id);
 export const nativeShell = () => window.trNative || null;
@@ -13,10 +13,11 @@ export function createKeySettings() {
     keymap: readStorage('localStorage', 'tailremote.keymap') || (swapped ? 'swap' : 'smart'),
     capsHangul: readStorage('localStorage', 'tailremote.capsHangul') === '1',
   };
-  const settings = { keymap: 'smart', capsHangul: false };
+  const settings = { keymap: 'smart', capsHangul: false, shortcuts: [] };
   const apply = (next) => {
     if (KEYMAP_MODES.includes(next?.keymap)) settings.keymap = next.keymap;
     if (typeof next?.capsHangul === 'boolean') settings.capsHangul = next.capsHangul;
+    if (next && 'shortcuts' in next) settings.shortcuts = validShortcuts(next.shortcuts);
   };
   apply(stored);
   apply(nativeShell()?.settings);
@@ -28,12 +29,12 @@ export function createKeySettings() {
       writeStorage('localStorage', 'tailremote.keymap', settings.keymap);
       writeStorage('localStorage', 'tailremote.capsHangul', settings.capsHangul ? '1' : '0');
       // Optional: lets a shell remember a choice made in the page's own menu.
-      nativeShell()?.settingsChanged?.({ ...settings });
+      nativeShell()?.settingsChanged?.({ keymap: settings.keymap, capsHangul: settings.capsHangul });
     },
   };
 }
 
-export function installBridge({ getHost, getDisplay, input, keySettings, selectDisplay, setSilenced, isHealing, nudge }) {
+export function installBridge({ getHost, getDisplay, input, keySettings, selectDisplay, setSilenced, isHealing, nudge, setActive, refreshKeyBar }) {
   const connection = $('connection');
 
   function phase() {
@@ -73,6 +74,13 @@ export function installBridge({ getHost, getDisplay, input, keySettings, selectD
   window.trViewer = {
     nativeKey: input.nativeKey,
     combo: input.combo,
+    chord(codes) {
+      const keys = validChord(codes);
+      if (keys) input.chord(keys);
+    },
+    toggleModifier(code) {
+      if (Object.hasOwn(modifierBits, code)) input.toggleModifier(code);
+    },
     releaseAll: () => input.releaseAll(),
     selectDisplay(id) {
       const next = getHost()?.displays?.find((d) => d.id === id);
@@ -82,8 +90,10 @@ export function installBridge({ getHost, getDisplay, input, keySettings, selectD
       input.releaseAll();
       keySettings.apply(next);
       if (next && 'lang' in next) setLocale(next.lang);
+      refreshKeyBar();
     },
     nudge,
+    setActive: (active) => setActive(Boolean(active)),
     setMuted: (muted) => setSilenced(Boolean(muted)),
     state,
   };

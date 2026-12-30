@@ -108,4 +108,69 @@ export default function ({ check, open, shot, assert }) {
     assert.equal(await typed(page), "'d'");
     await close();
   });
+
+  for (const platform of ['windows', 'macos']) {
+    check(`the key row of the app sends to a ${platform} host what it says`, async () => {
+      const { page, compose, commit, held, close } = await start({ host: { platform }, native: { kind: 'android', clientPlatform: 'android', ownsKeyRow: true, settings: { keymap: 'smart', capsHangul: false } } });
+      await page.evaluate(() => {
+        window.__latched = [];
+        window.trNative.modifiers = (codes) => { window.__latched.push(codes.join('+')); throw new Error('a shell may fail'); };
+      });
+      const call = (name, arg) => page.evaluate(([n, a]) => window.trViewer[n](a), [name, arg]);
+      const latched = () => page.evaluate(() => window.__latched.splice(0));
+      const ups = () => page.evaluate(() => window.__wire.filter((e) => e.op === 'up').map((e) => e.code).join(' '));
+      const main = platform === 'macos' ? 'MetaLeft' : 'ControlLeft';
+      const bit = platform === 'macos' ? 8 : 2;
+
+      await compose('가');
+      await call('chord', ['KeyS', main]);
+      assert.equal(await typed(page), `'가' ${bit}+${main} ${bit}+KeyS`, 'not remapped, the syllable first');
+      assert.equal(await held(), '');
+      await compose('나');
+      await commit('나');
+      assert.equal(await typed(page), "'나'", 'typing goes on');
+
+      await call('toggleModifier', 'ControlLeft');
+      assert.deepEqual(await latched(), ['ControlLeft']);
+      await compose('c');
+      assert.equal(await ups(), 'KeyC ControlLeft');
+      assert.equal(await typed(page), '2+ControlLeft 2+KeyC');
+      assert.deepEqual(await latched(), ['']);
+      await commit('c');
+      await typed(page);
+
+      await call('toggleModifier', 'MetaLeft');
+      await call('chord', ['MetaLeft', 'KeyE']);
+      assert.equal(await ups(), 'KeyE MetaLeft', 'never a lone Win, which opens the Start menu');
+      assert.equal(await typed(page), '8+MetaLeft 8+KeyE');
+      await call('toggleModifier', 'ShiftLeft');
+      await call('chord', ['Tab']);
+      assert.equal(await typed(page), '1+ShiftLeft 1+Tab');
+      await call('toggleModifier', 'ShiftLeft');
+      await page.evaluate(() => { for (const type of ['keydown', 'keyup']) window.trViewer.nativeKey({ type, code: 'Enter' }); });
+      assert.equal(await ups(), 'ShiftLeft Enter');
+      assert.equal(await typed(page), '1+ShiftLeft 1+Enter');
+      await call('toggleModifier', 'AltLeft');
+      await call('toggleModifier', 'AltLeft');
+      assert.deepEqual((await latched()).slice(-2), ['AltLeft', '']);
+      await typed(page);
+
+      for (const bad of [null, 'KeyA', [], [1], ['nope'], ['KeyA', null]]) await call('chord', bad);
+      for (const bad of [null, 1, 'KeyA', 'constructor', {}]) await call('toggleModifier', bad);
+      assert.equal(await typed(page), '');
+      assert.deepEqual(await latched(), []);
+      await close();
+    });
+  }
+
+  check('copy and paste from the key row of the app carry the clipboard', async () => {
+    const { page, close } = await start({ host: { platform: 'windows' }, native: { kind: 'android', clientPlatform: 'android', ownsKeyRow: true, settings: { keymap: 'smart', capsHangul: false } } });
+    const requests = [];
+    page.on('request', (r) => { if (r.url().includes('/api/clipboard')) requests.push(r.method()); });
+    await page.evaluate(() => window.trViewer.chord(['ControlLeft', 'KeyV']));
+    await page.waitForTimeout(500);
+    assert.equal(await typed(page), '2+ControlLeft 2+KeyV');
+    assert.ok(requests.length, 'the clipboard stayed behind');
+    await close();
+  });
 }

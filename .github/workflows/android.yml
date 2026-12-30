@@ -1,0 +1,80 @@
+name: Android app
+
+on:
+  push:
+    branches: [main, lane/android]
+    paths: ['android/**', 'web/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['android/**', 'web/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version: { type: string, required: true }
+
+permissions:
+  contents: read
+
+env:
+  # Development builds sort below the first fork release of the same upstream version.
+  VERSION: ${{ inputs.version || '2.5.100' }}
+
+defaults:
+  run:
+    shell: bash
+    working-directory: android
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Unit tests and lint
+        run: ./gradlew testDebugUnitTest lintRelease -PappVersion="$VERSION"
+      - name: Build the APK
+        env:
+          KEYSTORE_B64: ${{ secrets.TAILREMOTE_KEYSTORE_B64 }}
+          TAILREMOTE_KEYSTORE_PASSWORD: ${{ secrets.TAILREMOTE_KEYSTORE_PASSWORD }}
+          RELEASE: ${{ inputs.version }}
+        # Phones only update an app signed with the same key, so a release without it must not go out.
+        run: |
+          if [[ -n "$KEYSTORE_B64" ]]; then
+            export TAILREMOTE_KEYSTORE="$RUNNER_TEMP/release.jks"
+            (umask 077; base64 -d <<< "$KEYSTORE_B64" > "$TAILREMOTE_KEYSTORE")
+          elif [[ -n "$RELEASE" ]]; then
+            echo "::error::TAILREMOTE_KEYSTORE_B64 is not set"; exit 1
+          fi
+          ./gradlew assembleRelease --no-configuration-cache -PappVersion="$VERSION"
+          rm -f "$RUNNER_TEMP/release.jks"
+          mkdir -p "$RUNNER_TEMP/apk"
+          mv app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/apk/TailRemote-Android-$VERSION.apk"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: android-apk, path: '${{ runner.temp }}/apk/*.apk', if-no-files-found: error }
+
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: ./gradlew assembleDebug assembleDebugAndroidTest
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: medium_phone
+          working-directory: android
+          script: ./gradlew connectedDebugAndroidTest
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with: { name: android-test-report, path: android/app/build/reports/androidTests }

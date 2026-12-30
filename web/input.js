@@ -711,6 +711,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       preventDefault() {},
       fromShell: true,
     });
+    if (e.type === 'keydown' && !modifierBits[e.code] && !e.repeat) clearLatched();
   }
   function combo(id) {
     const codes = resolveCombo(id, getHost?.()?.platform);
@@ -721,12 +722,45 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     }
     chord(codes);
   }
-  function chord(codes) {
+  function keyCombo(modCode, keyCode) {
     endText();
-    releaseAll();
+    const bit = modifierBits[modCode] || 0;
+    const consumed = consumeLatched();
+    const combo = () => {
+      const pressed = !wireHeld.has(modCode);
+      if (pressed) emitKey('down', modCode, 0);
+      emitKey('down', keyCode, 0);
+      emitKey('up', keyCode, 0);
+      if (pressed) emitKey('up', modCode, 0);
+      if (consumed.length) releaseLatchedCodes(consumed, emitKey);
+    };
+    if (onBeforePaste && keyCode === 'KeyV' && (bit === 2 || bit === 8)) {
+      paste(combo, undefined, () => {
+        if (consumed.length) releaseLatchedCodes(consumed, emitKey);
+      });
+    }
+    else if (onRemoteClipboardAction && (keyCode === 'KeyC' || keyCode === 'KeyX') && (bit === 2 || bit === 8)) {
+      enqueue(() => {
+        onRemoteClipboardAction();
+        combo();
+      });
+    } else enqueue(combo);
+  }
+  function chord(codes) {
+    // Copy and paste take the clipboard along.
+    if (codes.length === 2 && modifierBits[codes[0]] & 10 && /^Key[CXV]$/.test(codes[1])) {
+      keyCombo(...codes);
+      return;
+    }
+    endText();
+    // A latched modifier joins in. Letting go of it first would be a press of its own: Win opens the Start menu.
+    const consumed = consumeLatched();
+    if (!consumed.length) releaseAll();
     enqueue(() => {
-      for (const code of codes) emitKey('down', code);
-      for (const code of [...codes].reverse()) emitKey('up', code);
+      const pressed = codes.filter((code) => !wireHeld.has(code));
+      for (const code of pressed) emitKey('down', code);
+      for (const code of pressed.reverse()) emitKey('up', code);
+      releaseLatchedCodes(consumed, emitKey);
     });
   }
   setReliableChannelCloseHandler(() => releaseAll(false));
@@ -761,30 +795,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       return frame.top + anchorY * frame.height;
     },
     keyTap,
-    keyCombo(modCode, keyCode) {
-      endText();
-      const bit = modifierBits[modCode] || 0;
-      const consumed = consumeLatched();
-      const combo = () => {
-        const pressed = !wireHeld.has(modCode);
-        if (pressed) emitKey('down', modCode, 0);
-        emitKey('down', keyCode, 0);
-        emitKey('up', keyCode, 0);
-        if (pressed) emitKey('up', modCode, 0);
-        if (consumed.length) releaseLatchedCodes(consumed, emitKey);
-      };
-      if (onBeforePaste && keyCode === 'KeyV' && (bit === 2 || bit === 8)) {
-        paste(combo, undefined, () => {
-          if (consumed.length) releaseLatchedCodes(consumed, emitKey);
-        });
-      }
-      else if (onRemoteClipboardAction && (keyCode === 'KeyC' || keyCode === 'KeyX') && (bit === 2 || bit === 8)) {
-        enqueue(() => {
-          onRemoteClipboardAction();
-          combo();
-        });
-      } else enqueue(combo);
-    },
+    keyCombo,
     toggleModifier,
     clearLatched,
     hasModifier: (code) => latched.has(code),

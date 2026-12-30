@@ -21,6 +21,31 @@ const letterBits = { C: CTRL, A: ALT, M: META, S: SHIFT };
 
 export const KEYMAP_MODES = ['smart', 'swap', 'raw'];
 
+const KNOWN_CODE = new RegExp('^(?:' + [
+  'Key[A-Z]', 'Digit[0-9]', 'F(?:[1-9]|1[0-9]|2[0-4])', 'Numpad(?:[0-9]|Add|Comma|Decimal|Divide|Enter|Equal|Multiply|Subtract)',
+  '(?:Control|Alt|Shift|Meta)(?:Left|Right)', 'Arrow(?:Up|Down|Left|Right)', 'Page(?:Up|Down)', 'Bracket(?:Left|Right)',
+  'Intl(?:Backslash|Ro|Yen)', 'Lang[12]', 'HangulMode', 'AudioVolume(?:Down|Mute|Up)', 'Media(?:PlayPause|Stop|TrackNext|TrackPrevious)',
+  'Backquote|Backslash|Backspace|CapsLock|Comma|ContextMenu|Convert|Delete|End|Enter|Equal|Escape|Home|Insert|KanaMode|Minus|NonConvert',
+  'NumLock|Pause|Period|PrintScreen|Quote|ScrollLock|Semicolon|Slash|Space|Tab',
+].join('|') + ')$');
+
+/** Keys of the host's keyboard to press together, or null. A modifier pressed after its key would do nothing. */
+export function validChord(list) {
+  const codes = Array.isArray(list) ? [...new Set(list)] : [];
+  if (!codes.length || codes.length > 5 || !codes.every((code) => typeof code === 'string' && KNOWN_CODE.test(code))) return null;
+  return [...codes.filter((c) => modifierBits[c]), ...codes.filter((c) => !modifierBits[c])];
+}
+
+/** The usable part of a shell's own shortcuts, in its order. */
+export function validShortcuts(list) {
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((entry) => {
+    const label = typeof entry?.label === 'string' ? entry.label.trim() : '';
+    const codes = validChord(entry?.codes);
+    return label && label.length <= 20 && codes ? [{ label, codes }] : [];
+  }).slice(0, 24);
+}
+
 const isApple = (os) => os === 'macos' || os === 'ios';
 const codeWithBit = (code, bit) => code.replace(/^(Shift|Control|Alt|Meta)/, leftCodes[bit].slice(0, -4));
 const hangulCode = (hostOS) => (hostOS === 'macos' ? 'HangulMode' : 'Lang1');

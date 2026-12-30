@@ -25,6 +25,7 @@
     <link rel="modulepreload" href="/mobile-ui.js" />
     <link rel="modulepreload" href="/native-bridge.js" />
     <link rel="modulepreload" href="/overlay.js" />
+    <link rel="modulepreload" href="/licenses.js" />
     <link rel="modulepreload" href="/panel-keys.js" />
     <link rel="modulepreload" href="/panel-stream.js" />
     <link rel="modulepreload" href="/panels.js" />
@@ -131,6 +132,15 @@
           </svg>
         </button>
       </div>
+      <button id="padToggle" class="touch-only" type="button" aria-label="Mouse controls" data-i18n-aria="mouse.controls" aria-controls="mouseDock" hidden>
+        <svg class="icon padHide" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3.5 6l4.5 4.5L12.5 6" />
+        </svg>
+        <svg class="icon padShow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="4" y="1.75" width="8" height="12.5" rx="4" />
+          <path d="M8 4.5v2.25" />
+        </svg>
+      </button>
       <button id="dockKeyboard" class="touch-only" type="button" aria-label="Keyboard" data-i18n-aria="toolbar.keys" hidden>
         <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="1.5" y="3.5" width="13" height="9" rx="1.5" />

@@ -41,7 +41,7 @@ export async function startSplit() {
     focused = index;
     panes.forEach((frame, i) => {
       frame.classList.toggle('focused', i === index);
-      frame.contentDocument?.body?.classList.toggle('idlePane', i !== index);
+      frame.contentWindow?.trViewer?.setActive(i === index);
       frame.contentWindow?.trViewer?.setMuted(i !== index);
     });
   }

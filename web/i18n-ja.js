@@ -183,5 +183,6 @@ export default {
   "split.refused": "このパソコンの TailRemote はブラウザでの分割表示を許可していません。相手側の TailRemote を更新するか、TailRemote デスクトップアプリで複数の画面を同時に表示してください。",
   "conn.full": "このパソコンにはこれ以上接続できません。少し待ってからやり直すか、ほかの接続を切断してください。",
   "conn.takeOver": "ほかを切断して接続",
-  "conn.takenOver": "別のデバイスが接続したため、この接続は切断されました。"
+  "conn.takenOver": "別のデバイスが接続したため、この接続は切断されました。",
+  "panel.licenses": "オープンソースライセンス"
 };

@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
 import { localizeError, onLanguageChange, t } from './i18n.js';
+import { LICENSES } from './licenses.js';
 import { renderKeysPanel } from './panel-keys.js';
 import { el, formatNetworkPath, renderStreamPanel, segmentedField } from './panel-stream.js';
 import { MAX_PANES, chooseDisplays, isPane, splitUrl } from './split.js';
@@ -140,10 +141,21 @@ export function installPanels({
 
   function closePanel() {
     if (!panel.open) return;
-    disposeModes();
     closedRect = panel.getBoundingClientRect();
     movedAt = performance.now();
     panel.close();
+    delete panel.dataset.kind;
+    disposeModes();
+    syncDataSaverUi = null;
+    syncOpenDisplayPanel = null;
+    disposeStream?.();
+    disposeStream = null;
+    activeTrigger?.setAttribute('aria-expanded', 'false');
+    activeTrigger = null;
+    // close() gives the focus back to the button that opened the panel, and its event comes a moment
+    // later. A key typed until then would press that button instead of reaching the remote.
+    restoreStageFocus?.(toolbar);
+    scheduleHide();
   }
 
   function openPanel(title, trigger, kind = '') {
@@ -200,27 +212,10 @@ export function installPanels({
     swallow(event);
   }, true);
 
-  panel.addEventListener('close', () => {
-    if (panel.open) return;
-    delete panel.dataset.kind;
-    disposeModes();
-    syncDataSaverUi = null;
-    syncOpenDisplayPanel = null;
-    disposeStream?.();
-    disposeStream = null;
-    const trigger = activeTrigger;
-    if (activeTrigger) {
-      activeTrigger.setAttribute('aria-expanded', 'false');
-      activeTrigger = null;
-    }
-    restoreStageFocus?.(panel);
-    if (trigger) restoreStageFocus?.(trigger);
-    scheduleHide();
-  });
   document.addEventListener('pointerdown', (e) => {
     if (!panel.open) return;
     if (panel.contains(e.target) || toolbar.contains(e.target)) return;
-    if (panel.querySelector('details[open]')) return;
+    if (panel.querySelector('details[open]:not(.licenses)')) return;
     closePanel();
     closingTap = e.pointerType === 'touch' && $('stage').contains(e.target);
   });
@@ -569,6 +564,12 @@ export function installPanels({
     });
     syncDataSaverUi = streamPanel.syncDataSaverUi;
     disposeStream = streamPanel.dispose;
+    const licenses = el('details', null, 'licenses');
+    const text = el('pre', LICENSES);
+    text.tabIndex = 0;
+    licenses.append(el('summary', t('panel.licenses')), text);
+    licenses.ontoggle = () => { if (licenses.open) licenses.scrollIntoView({ block: 'nearest' }); };
+    content.append(licenses);
   };
 
   return { closePanel, openDisplayPanel, refreshUpdate, setDataSaver };

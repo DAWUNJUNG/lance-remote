@@ -1,6 +1,6 @@
 // Mirrors a text field that an input method is still editing into a remote that only takes finished
 // text and Backspace. Behaviour ported from the live-input mirror of Orca Mobile (MIT, see
-// THIRD_PARTY_NOTICES.md): hold only what is still being composed, correct by erase plus append.
+// licenses.js): hold only what is still being composed, correct by erase plus append.
 const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
 // One Backspace on the remote removes one of these.
 const units = (text) => (segmenter ? Array.from(segmenter.segment(text), (s) => s.segment) : Array.from(text));
