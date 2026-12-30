@@ -4,7 +4,9 @@
 #include "tr_input_x11.h"
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
+#include <X11/extensions/Xfixes.h>
 #include <assert.h>
+#include <dlfcn.h>
 #include <math.h>
 #include <pthread.h>
 #include <signal.h>
@@ -14,6 +16,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 static atomic_int frames;
@@ -59,6 +62,59 @@ static Window first_client(Display *d, bool wanted) {
         if ((found != None) == wanted) break;
     }
     return found;
+}
+
+/* Paints while the capture waits for the cursor, so that its reply brings the damage event along. */
+static Display *painter;
+static Window painted;
+static atomic_llong painted_us, seen_us;
+static long long now_us(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec * 1000000ll + ts.tv_nsec / 1000;
+}
+XFixesCursorImage *XFixesGetCursorImage(Display *d) {
+    static XFixesCursorImage *(*real)(Display *);
+    static unsigned long colour;
+    if (!real) *(void **)&real = dlsym(RTLD_NEXT, "XFixesGetCursorImage");
+    if (painter && !atomic_load(&painted_us)) {
+        XSetWindowBackground(painter, painted, colour += 0x203040);
+        XClearWindow(painter, painted);
+        XSync(painter, False);
+        atomic_store(&painted_us, now_us());
+    }
+    return real(d);
+}
+static void latency_frame(const tr_frame_t *f, void *unused) {
+    (void)f; (void)unused;
+    if (atomic_load(&painted_us) && !atomic_load(&seen_us)) atomic_store(&seen_us, now_us());
+}
+static void check_frame_latency(const char *id) {
+    Display *d = tr_x11_open_display(id);
+    painted = XCreateSimpleWindow(d, DefaultRootWindow(d), 10, 10, 100, 100, 0, 0, 0);
+    XMapRaised(d, painted);
+    XSync(d, False);
+    tr_capture_t *capture = tr_capture_create(id, 30, latency_frame, NULL);
+    assert(capture);
+    tr_capture_set_show_cursor(capture, false);
+    assert(tr_capture_start(capture) == 0);
+    usleep(500000);
+    painter = d;
+    long long best = 1000000;
+    for (int i = 0; i < 10; ++i) {
+        atomic_store(&seen_us, 0);
+        atomic_store(&painted_us, 0);
+        for (int j = 0; j < 1000 && !atomic_load(&seen_us); ++j) usleep(1000);
+        assert(atomic_load(&seen_us));
+        long long us = atomic_load(&seen_us) - atomic_load(&painted_us);
+        if (us < best) best = us;
+    }
+    painter = NULL;
+    tr_capture_destroy(capture);
+    XDestroyWindow(d, painted);
+    tr_x11_close_display(d);
+    printf("changed picture sent after %lld us\n", best);
+    assert(best < 25000); /* not only with the next look at the cursor, 50 ms later */
 }
 
 static void check_main_unchanged(Display *main, int w, int h, int x, int y) {
@@ -257,6 +313,7 @@ int main(int argc, char **argv) {
     assert(d);
     XKillClient(d, first_client(d, true));
     assert(first_client(d, false) == None && first_client(d, true) != None);
+    check_frame_latency(id);
     assert(kill((pid_t)atol(id + strlen("tailremote-xvfb-")), SIGKILL) == 0);
     usleep(100000);
     Display *again = tr_x11_open_display(id);

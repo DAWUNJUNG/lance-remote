@@ -610,6 +610,11 @@ void *tr_capture_x11_thread(void *arg) {
             need_capture = false;
         }
 
+#ifdef TAILREMOTE_HAS_XDAMAGE
+        /* The replies above may have brought a damage event along: poll() would not see that one. */
+        if (x->damage && XPending(x->display) > 0) continue;
+#endif
+
         now = now_us();
         int64_t deadline = next_outputs;
         if (periodic_capture && next_fallback < deadline) deadline = next_fallback;
