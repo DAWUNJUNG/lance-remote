@@ -570,6 +570,9 @@ async function test() {
 app.whenReady().then(test).then(
   () => {
     console.log(`# ${steps.length} steps passed${missing.length ? `, without pictures of ${missing}` : ''}`);
+    // Shown only when the app does not end, by run.mjs.
+    for (const e of ['before-quit', 'window-all-closed', 'will-quit', 'quit']) app.on(e, () => writeFileSync(path.join(work, 'ending'), `${new Date().toISOString()} ${e}\n`, { flag: 'a' }));
+    process.on('exit', () => writeFileSync(path.join(work, 'ending'), `${new Date().toISOString()} exit, open: ${process.getActiveResourcesInfo()}\n`, { flag: 'a' }));
     if (missing.length && process.env.CI) app.exit(1);
     else app.quit(); // the way the app itself ends; exit() would leave the key helper running
   },

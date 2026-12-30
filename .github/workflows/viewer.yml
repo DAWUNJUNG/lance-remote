@@ -7,6 +7,8 @@ on:
   pull_request:
     paths: ['viewer/**', 'web/**', '.github/workflows/viewer.yml']
   workflow_dispatch:
+    inputs:
+      repeat: { type: string, default: '1', description: 'How many times to run the app against fake hosts, to find what fails only sometimes' }
   workflow_call:
     inputs:
       version: { type: string, description: Release version instead of the one in package.json }
@@ -72,7 +74,10 @@ jobs:
       - name: Unit tests and key helper
         run: ${{ matrix.screen }} npm test
       - name: App against fake hosts
-        run: ${{ matrix.screen }} npm run e2e -- shots
+        env: { REPEAT: '${{ inputs.repeat || 1 }}' }
+        run: |
+          for ((n = 1; n <= REPEAT; n++)); do ${{ matrix.screen }} npm run e2e -- shots || failed=1; done
+          exit "${failed:-0}"
       - name: Build packages
         if: ${{ !cancelled() }} # one run tells everything that is wrong
         run: npm run dist -- ${{ matrix.args }} --publish never ${VERSION:+-c.extraMetadata.version=$VERSION}
