@@ -490,12 +490,10 @@ int tr_host_start(tr_host_t *host) {
     pthread_mutex_unlock(&host->mu);
 
     if (!host->cfg.direct_mode) {
-        if (!tr_host_generate_random_hex(host->local_key, TR_LOCAL_KEY_BYTES) ||
-            !tr_settings_write_local_key(host->local_key)) {
+        if (!tr_host_generate_random_hex(host->local_key, TR_LOCAL_KEY_BYTES)) {
             host->local_key[0] = '\0';
             return -1;
         }
-        host->local_key_written = true;
     }
 
     if (host->cfg.headless) {
@@ -517,11 +515,15 @@ int tr_host_start(tr_host_t *host) {
     tr_host_lock_start(host);
     if (tr_host_start_http(host) != 0) {
         tr_host_lock_stop(host);
-        if (host->local_key_written) {
-            tr_settings_remove_local_key(host->local_key);
-            host->local_key_written = false;
-        }
         return -1;
+    }
+    /* Only after the port is ours: another host of this user may own the key file. */
+    if (!host->cfg.direct_mode) {
+        if (!tr_settings_write_local_key(host->local_key)) {
+            host->local_key[0] = '\0';
+            return -1;
+        }
+        host->local_key_written = true;
     }
 
     uint16_t bound_port = tailhttp_port(host->http);
@@ -585,6 +587,8 @@ int tr_host_start(tr_host_t *host) {
     if (pthread_create(&host->reaper_thread, NULL, reaper_thread_main, host) == 0) {
         host->reaper_started = true;
     }
+    host->consent_started =
+        pthread_create(&host->consent_thread, NULL, tr_host_ask_portal_consent, host) == 0;
 
     char note[384];
     snprintf(note, sizeof(note), "Listening at %s", host->url);
@@ -613,6 +617,10 @@ void tr_host_stop(tr_host_t *host) {
     }
 #endif
     tr_host_peers_cancel(host);
+    if (host->consent_started) {
+        pthread_join(host->consent_thread, NULL);
+        host->consent_started = false;
+    }
     if (host->reaper_started) {
         pthread_mutex_lock(&host->reaper_mu);
         host->reaper_stop = true;

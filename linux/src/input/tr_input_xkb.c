@@ -156,13 +156,40 @@ void tr_xkb_destroy(tr_xkb_t *xkb) {
     memset(xkb, 0, sizeof(*xkb));
 }
 
+/* Layouts other than kr (and every layout before xkeyboard-config gained them in inet) leave the
+ * Korean/English and Hanja keys without a keysym, so an injected Lang1 would reach no IME.
+ * Returns a malloc'd copy of the keymap in which those two keys always have their meaning. */
+static char *copy_keymap_with_korean_keys(const char *data, size_t *len) {
+    static const struct { const char *name, *rule; } keys[] = {
+        { "<HNGL>", "    key <HNGL> { [ Hangul ] };\n" },
+        { "<HJCV>", "    key <HJCV> { [ Hangul_Hanja ] };\n" },
+    };
+    char *copy = (char *)malloc(*len + 128u);
+    if (!copy) return NULL;
+    memcpy(copy, data, *len);
+    copy[*len] = '\0';
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {
+        char *symbols = strstr(copy, "xkb_symbols");
+        char *body = symbols ? strchr(symbols, '{') : NULL;
+        char *keycode = strstr(copy, keys[i].name);
+        if (!body || !keycode || keycode > symbols || strstr(body, keys[i].name)) continue;
+        const size_t add = strlen(keys[i].rule) + 1u;
+        ++body;
+        memmove(body + add, body, strlen(body) + 1u);
+        body[0] = '\n';
+        memcpy(body + 1, keys[i].rule, add - 1u);
+        *len += add;
+    }
+    return copy;
+}
+
 int tr_xkb_load_keymap(tr_xkb_t *xkb, const char *data, size_t len,
                        const uint64_t pressed_keys[4]) {
     if (!xkb || !data || len == 0 || len > TR_XKB_MAX_KEYMAP_BYTES) {
         return -1;
     }
 
-    const size_t clean_len = strnlen(data, len);
+    size_t clean_len = strnlen(data, len);
     if (clean_len == 0) {
         return -1;
     }
@@ -172,25 +199,21 @@ int tr_xkb_load_keymap(tr_xkb_t *xkb, const char *data, size_t len,
         }
     }
 
-    if (xkb->uploaded_str && xkb->uploaded_len == clean_len &&
-        memcmp(xkb->uploaded_str, data, clean_len) == 0) {
-        return 0;
-    }
-    if (xkb->keymap_str && xkb->keymap_len == clean_len &&
-        memcmp(xkb->keymap_str, data, clean_len) == 0) {
-        return 0;
-    }
-
-    if (!xkb->ctx || !xkb->api.loaded) {
-        return -1;
-    }
-
-    char *copy = (char *)malloc(clean_len + 1u);
+    char *copy = copy_keymap_with_korean_keys(data, &clean_len);
     if (!copy) {
         return -1;
     }
-    memcpy(copy, data, clean_len);
-    copy[clean_len] = '\0';
+    if ((xkb->uploaded_str && xkb->uploaded_len == clean_len &&
+         memcmp(xkb->uploaded_str, copy, clean_len) == 0) ||
+        (xkb->keymap_str && xkb->keymap_len == clean_len &&
+         memcmp(xkb->keymap_str, copy, clean_len) == 0)) {
+        free(copy);
+        return 0;
+    }
+    if (!xkb->ctx || !xkb->api.loaded) {
+        free(copy);
+        return -1;
+    }
 
     struct xkb_keymap *new_km = xkb->api.keymap_new_from_buffer(
         xkb->ctx, copy, clean_len, TR_XKB_KEYMAP_FORMAT_TEXT_V1,

@@ -41,7 +41,7 @@ extension HostHTTPServer {
                             "cache-control": "no-store",
                             "referrer-policy": "no-referrer",
                             "set-cookie": makeDirectCookie(token: matchedToken),
-                            "x-frame-options": "DENY",
+                            "x-frame-options": "SAMEORIGIN",
                             "x-content-type-options": "nosniff"
                         ]
                     )
@@ -52,7 +52,7 @@ extension HostHTTPServer {
                     headers: [
                         "location": "/",
                         "cache-control": "no-store",
-                        "x-frame-options": "DENY",
+                        "x-frame-options": "SAMEORIGIN",
                         "x-content-type-options": "nosniff"
                     ]
                 )
@@ -134,7 +134,7 @@ extension HostHTTPServer {
                 "location": target,
                 "cache-control": "no-store",
                 "set-cookie": cookie,
-                "x-frame-options": "DENY",
+                "x-frame-options": "SAMEORIGIN",
                 "x-content-type-options": "nosniff"
             ]
         )

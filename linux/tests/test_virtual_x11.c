@@ -257,5 +257,11 @@ int main(int argc, char **argv) {
     assert(access(socket_path, F_OK) != 0);
     check_main_unchanged(main, w, h, main_x, main_y);
     XCloseDisplay(main);
+    /* No X server at all, as before anybody logs in: the virtual desktop is the only display. */
+    unsetenv("DISPLAY");
+    assert(tr_capture_list_displays(displays, 16) <= 0);
+    assert(tr_capture_ensure_headless(800, 600, 30, 1, id, sizeof(id), NULL) == 0);
+    assert(tr_capture_list_displays(displays, 16) == 1 && strcmp(displays[0].id, id) == 0);
+    assert(tr_capture_remove_headless(id) == 0);
     puts("test_virtual_x11: create/list/auth/WM/capture/input/clipboard/busy/resize/delete/isolation passed");
 }

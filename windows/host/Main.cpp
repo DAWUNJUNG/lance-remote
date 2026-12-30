@@ -5,6 +5,7 @@
 #include "Host.h"
 #include "I18n.h"
 #include "Json.h"
+#include "OtherBuild.h"
 #include "Service.h"
 #include "SettingsStore.h"
 #include "Tailnet.h"
@@ -151,6 +152,15 @@ bool isMutexPresent(const wchar_t* name) {
         return true;
     }
     return GetLastError() == ERROR_ACCESS_DENIED;
+}
+
+bool stopForOtherBuild(bool show) {
+    const auto other = tv::otherBuildPath();
+    if (other.empty()) return false;
+    const auto text = tv::otherBuildMessage(other);
+    OutputDebugStringW(text.c_str());
+    if (show) MessageBoxW(nullptr, text.c_str(), L"TailRemote", MB_ICONWARNING);
+    return true;
 }
 
 bool isServiceHostRunning() {
@@ -443,10 +453,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
                 return installer::runInstaller(instance, show);
             }
             if (wargc >= 2 && std::wstring_view(wargv[1]) == L"--panel") {
+                if (stopForOtherBuild(true)) return 1;
                 LocalFree(wargv);
                 return tv::runPanel(instance, args ? args : L"", show);
             }
             if (wargc >= 2 && std::wstring_view(wargv[1]) == L"--apply-update") {
+                if (stopForOtherBuild(false)) return 1;
                 std::vector<std::wstring> uargs;
                 for (int i = 1; i < wargc; ++i) uargs.emplace_back(wargv[i]);
                 LocalFree(wargv);
@@ -468,6 +480,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     auto cliArgs = tv::commandLineArgs();
     if (tv::isCliCommand(cliArgs)) return tv::runCli(cliArgs, true);
     std::wstring_view arg(args ? args : L"");
+    if (stopForOtherBuild(arg.empty() || arg == L"--tray")) return 1;
     if (arg == L"--service") return tv::runService();
     if (arg == L"--install-service") return tv::installService();
     if (arg == L"--uninstall-service") return tv::uninstallService();

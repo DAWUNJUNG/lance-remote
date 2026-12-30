@@ -30,6 +30,8 @@ def app_files(app):
 @unittest.skipUnless(sys.platform == 'darwin' and APP.exists(), 'Requires a macOS Release app')
 class PackageCompressionTest(unittest.TestCase):
     def test_dmg_disk_and_signed_app_round_trip(self):
+        if 'arm64' not in run('lipo', '-archs', str(APP / 'Contents/MacOS/TailRemote')).stdout:
+            self.skipTest('release.sh repacks only the arm64 image')
         with tempfile.TemporaryDirectory(prefix='tailremote-package-test-') as directory:
             temporary = Path(directory)
             stage = temporary / 'stage'

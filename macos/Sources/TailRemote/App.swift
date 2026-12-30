@@ -139,8 +139,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task {
             do { try await server.run() }
             catch {
-                startupError = error.localizedDescription
-                NSLog("TailRemote HTTP: %@", error.localizedDescription)
+                reportStartupFailure(error)
+                NSLog("TailRemote HTTP: %@", startupError ?? "")
             }
         }
         let presentation = Task { @MainActor [weak self] in
@@ -150,9 +150,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
             if uiTestMode { return }
             #endif
-            LoginItemService.configureIfNeeded { [weak self] in
-                self?.mainWindow?.model.refreshLocal()
-            }
         }
         #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
         if uiTestMode {
@@ -178,6 +175,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             do {
                 try await self.server.waitUntilListening()
+                // An installed upstream host keeps its place at login; Launch at Login stays a manual choice.
+                if NSWorkspace.shared.urlForApplication(withBundleIdentifier: TSAccess.upstreamBundleIdentifier) == nil {
+                    LoginItemService.configureIfNeeded { [weak self] in
+                        self?.mainWindow?.model.refreshLocal()
+                    }
+                }
                 if self.host.directConfig.enabled {
                     self.host.updateDirect(enabled: true) { [weak self] result in
                         if case .failure(let error) = result {
@@ -197,9 +200,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.startTailnetObservers()
                 await self.connectTailnet()
             } catch {
-                self.startupError = error.localizedDescription
+                self.reportStartupFailure(error)
             }
         }
+    }
+
+    private func reportStartupFailure(_ error: Error) {
+        let message = (error as? POSIXError)?.code == .EADDRINUSE || TailRemoteCLI.portIsTakenByAnotherHost()
+            ? TSAccess.portConflict : error.localizedDescription
+        startupError = message
+        host.networkError = message
+        mainWindow?.model.refreshLocal()
     }
 
     private var logTailnetErrors = false
@@ -211,7 +222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     )
     private var wakeObserver: NSObjectProtocol?
     private var pathMonitor: NWPathMonitor?
-    private let pathMonitorQueue = DispatchQueue(label: "com.reddawn.tailremote.path-monitor", qos: .utility)
+    private let pathMonitorQueue = DispatchQueue(label: "com.dawunjung.tailremote.path-monitor", qos: .utility)
     private var lastNetworkPathStatus: NWPath.Status?
 
     private func startTailnetObservers() {
@@ -280,6 +291,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var isTailnetOnline: Bool { host.access?.online == true }
 
     private func executeTailnetSync(logErrors: Bool) async -> Bool {
+        // Without our own listener the Serve route would publish whatever else owns the port.
+        guard startupError == nil else { return false }
         let wasConnected = isTailnetOnline
         do {
             let access = try await TSAccess.connectWithGrace(wasConnected: wasConnected)

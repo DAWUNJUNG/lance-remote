@@ -6,15 +6,15 @@ export default function ({ check, open, shot, connected, assert }) {
   const until = (page, fn, ms = 15000) => page.waitForFunction(fn, null, { timeout: ms, polling: 50 });
   // The fake host's first frames trickle in on a busy machine; these checks start from a running picture.
   const flowing = (page) => until(page, () => document.getElementById('screen').getVideoPlaybackQuality().totalVideoFrames > 12);
-  /** What is really on the glass in the middle of the page: the fake desktop's white window. */
-  const pixel = async (page) => page.evaluate(async (png) => {
+  /** What is really on the glass, by default in the middle of the page: the fake desktop's white window. */
+  const pixel = async (page, y = 0.55) => page.evaluate(async ([png, at]) => {
     const image = new Image();
     image.src = `data:image/png;base64,${png}`;
     await image.decode();
     const ctx = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d');
     ctx.drawImage(image, 0, 0);
-    return ctx.getImageData(image.width / 2, image.height * 0.55, 1, 1).data[0];
-  }, (await page.screenshot()).toString('base64'));
+    return ctx.getImageData(image.width / 2, image.height * at, 1, 1).data[0];
+  }, [(await page.screenshot()).toString('base64'), y]);
   /** Records whether the card ever showed and whether the screen ever went black. */
   const watch = (page) => page.evaluate(() => {
     window.__seen = { card: false, blank: false };
@@ -173,6 +173,60 @@ export default function ({ check, open, shot, connected, assert }) {
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await page.waitForTimeout(3000);
     assert.equal(server.offers.length, before + 1);
+    await close();
+  });
+
+  // Three answers to "is it still there?" on the way back from another app, from a still desktop.
+  // At this speed a picture takes far longer than the page waits, however small it was compressed.
+  const CRAWL = { delay: 100, kbps: 50 };
+  const RETURNS = {
+    'slow but arriving: the session is kept until its picture is there': [CRAWL, async ({ after, offers, decoded, before, link }) => {
+      await after(2500);
+      assert.equal(offers(), 0);
+      assert.equal(await decoded(), before, 'the link is not slow enough to tell');
+      link.kbps = 0;
+      await after(6000);
+      assert.ok(await decoded() > before);
+      assert.equal(offers(), 0);
+    }],
+    'nothing arrives: replaced as fast as ever': [{ down: true }, async ({ after, offers }) => {
+      await after(1000);
+      assert.equal(offers(), 0);
+      await after(2200);
+      assert.equal(offers(), 1);
+    }],
+    'arriving without end: replaced after five seconds': [CRAWL, async ({ after, offers }) => {
+      await after(4500);
+      assert.equal(offers(), 0);
+      await after(6000);
+      assert.equal(offers(), 1);
+    }],
+  };
+  const PICTURE = 0.33; // on its lower edge, below the text
+  for (const [name, [slow, look]] of Object.entries(RETURNS)) check(`return, ${name}`, async () => {
+    const link = {};
+    const { page, server, close } = await open({ native, size: { width: 390, height: 844 }, touch: true, host: { link }, expectErrors: true });
+    // Past the moving start of the fake desktop.
+    await until(page, () => document.getElementById('screen').getVideoPlaybackQuality().totalVideoFrames > 35);
+    await page.evaluate(() => {
+      window.__still = true;
+      const { getStats } = RTCPeerConnection.prototype;
+      RTCPeerConnection.prototype.getStats = function (...args) { window.__viewerPeer = this; return getStats.apply(this, args); };
+    });
+    await page.waitForTimeout(3000);
+    const offers = server.offers.length;
+    const decoded = () => page.evaluate(async () => [...(await window.__viewerPeer.getStats()).values()].find((r) => r.type === 'inbound-rtp' && r.kind === 'video').framesDecoded);
+    Object.assign(link, slow);
+    const before = await decoded();
+    await watch(page);
+    const start = Date.now();
+    const after = (ms) => page.waitForTimeout(start + ms - Date.now());
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await after(300);
+    assert.ok(await pixel(page, PICTURE) > 100, 'the last picture is gone');
+    await shot(page, `return-${Object.keys(RETURNS).indexOf(name)}`);
+    await look({ link, after, decoded, before, offers: () => server.offers.length - offers });
+    assert.deepEqual(await page.evaluate(() => window.__seen), { card: false, blank: false });
     await close();
   });
 }

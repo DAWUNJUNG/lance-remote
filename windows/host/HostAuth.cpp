@@ -318,7 +318,7 @@ void registerDirectAuth(http::Server& srv, HostState& state) {
                 res.status = 302;
                 res.set_header("Location", "/");
                 res.set_header("Cache-Control", "no-store");
-                res.set_header("X-Frame-Options", "DENY");
+                res.set_header("X-Frame-Options", "SAMEORIGIN");
                 res.set_header("X-Content-Type-Options", "nosniff");
                 if (outcome == DirectAuthResult::Ok) {
                     res.set_header("Referrer-Policy", "no-referrer");
@@ -354,7 +354,7 @@ void registerDirectAuth(http::Server& srv, HostState& state) {
                 res.set_header("Location", safeLoc);
                 res.set_header("Cache-Control", "no-store");
                 res.set_header("Set-Cookie", makeDirectCookie(matchedToken, isHTTPS));
-                res.set_header("X-Frame-Options", "DENY");
+                res.set_header("X-Frame-Options", "SAMEORIGIN");
                 res.set_content("", "text/plain");
                 return http::Server::HandlerResponse::Handled;
             }
