@@ -417,6 +417,33 @@ class SessionTest {
         until("back", 60) { status().endsWith("연결됨") }
     }
 
+    @Test fun twoFingersZoomThePicture() {
+        val session = open(office)
+        fun rect(side: String) = js(session, "document.querySelector('video').getBoundingClientRect().$side").toDouble()
+        val whole = rect("width")
+        val density = instrumentation.targetContext.resources.displayMetrics.density
+        assertTrue("the picture is at the top, the mouse pad below it", rect("top") + rect("height") < ui { session.webView!!.height } / density / 2)
+        val at = IntArray(2)
+        ui { session.webView!!.getLocationOnScreen(at) }
+        val x = at[0] + ((rect("left") + rect("width") / 2) * density).toFloat()
+        val y = at[1] + ((rect("top") + rect("height") / 2) * density).toFloat()
+        val fingers = Array(2) { MotionEvent.PointerProperties().apply { id = it; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+        val start = SystemClock.uptimeMillis()
+        fun send(action: Int, apart: Float, count: Int = 2) {
+            val places = Array(2) { MotionEvent.PointerCoords().apply { this.x = x + (if (it == 0) -apart else apart); this.y = y; pressure = 1f; size = 1f } }
+            instrumentation.sendPointerSync(MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, count, fingers, places, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0))
+        }
+        val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        send(MotionEvent.ACTION_DOWN, 60f, 1)
+        send(MotionEvent.ACTION_POINTER_DOWN or second, 60f)
+        for (apart in 70..300 step 10) send(MotionEvent.ACTION_MOVE, apart.toFloat())
+        send(MotionEvent.ACTION_POINTER_UP or second, 300f)
+        send(MotionEvent.ACTION_UP, 300f, 1)
+        until("larger") { rect("width") > whole * 1.5 }
+        shot("zoomed")
+        assertEquals("nothing was clicked", emptyList<String>(), office.clicks)
+    }
+
     @Test fun networkChangesAreHeardOnce() {
         val session = open(office)
         js(session, "window.__nudges = []; const n = trViewer.nudge; trViewer.nudge = (why) => { __nudges.push(why); n(why); }")
