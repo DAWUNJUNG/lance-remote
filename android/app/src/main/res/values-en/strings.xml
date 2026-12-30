@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TailRemote Viewer</string>
+
+    <string name="add_computer">Add computer</string>
+    <string name="refresh">Check again</string>
+    <string name="settings">Settings</string>
+    <string name="empty_title">No computers yet</string>
+    <string name="empty_body">Find the address in the TailRemote window on your computer. Add one, and we’ll look for the others on the same Tailscale network.</string>
+    <string name="found_title">Found on the same Tailscale network</string>
+    <string name="state_checking">Checking</string>
+    <string name="state_ready">Ready</string>
+    <string name="state_offline">No answer. Check that the computer is on</string>
+    <string name="row_subtitle">%1$s · %2$s</string>
+    <plurals name="monitors">
+        <item quantity="one">%d monitor</item>
+        <item quantity="other">%d monitors</item>
+    </plurals>
+    <string name="monitor_number">Monitor %d</string>
+    <string name="open_all_monitors">Open all monitors</string>
+    <string name="rename">Rename</string>
+    <string name="remove">Remove from list</string>
+    <string name="more">More</string>
+    <string name="add">Add</string>
+    <string name="add_anyway">Add anyway</string>
+    <string name="cancel">Cancel</string>
+    <string name="back">Back</string>
+    <string name="open">Open</string>
+    <string name="save">Save</string>
+    <string name="undo">Undo</string>
+    <string name="removed">Removed %s</string>
+    <plurals name="open_sessions">
+        <item quantity="one">%d screen is open</item>
+        <item quantity="other">%d screens are open</item>
+    </plurals>
+    <string name="go_back_to_sessions">Back to screens</string>
+
+    <string name="tailscale_off">Tailscale is off</string>
+    <string name="tailscale_off_body">Open the Tailscale app and connect to reach your computers.</string>
+    <string name="tailscale_missing">You need the Tailscale app</string>
+    <string name="tailscale_missing_body">Sign in to Tailscale with the same account as your computers.</string>
+    <string name="open_tailscale">Open Tailscale</string>
+    <string name="get_tailscale">Get Tailscale</string>
+
+    <string name="address_hint">Computer address</string>
+    <string name="address_help">Example: my-pc.tail1234.ts.net</string>
+    <string name="scan_qr">Scan QR</string>
+    <string name="paste">Paste</string>
+    <string name="scan_prompt">Point the camera at the QR code on the computer</string>
+    <string name="error_empty">Enter an address</string>
+    <string name="error_not_https">Only https addresses work</string>
+    <string name="error_ip">A numeric address can’t be verified as secure. Enter the name that ends in .ts.net</string>
+    <string name="error_invalid">Check the address. Example: my-pc.tail1234.ts.net</string>
+    <string name="error_unreachable">No answer right now. Check the address and that the computer is on</string>
+    <string name="error_short_name">Enter the full name that ends in .ts.net</string>
+
+    <string name="computers">Computers</string>
+    <string name="split">Split screen</string>
+    <string name="split_one">One screen</string>
+    <string name="split_two">Two screens</string>
+    <string name="split_four">Four screens</string>
+    <string name="keys">Special keys</string>
+    <string name="fullscreen">Full screen</string>
+    <string name="exit_fullscreen">Show menu</string>
+    <string name="close_session">Close %s</string>
+    <string name="close_this">Close this screen</string>
+    <string name="reconnect">Reconnect</string>
+    <string name="send_files">Send files</string>
+    <string name="mute">Mute</string>
+    <string name="unmute">Unmute</string>
+    <string name="capture_mouse">Keep the mouse in this screen</string>
+    <string name="capture_mouse_hint">Go back to release the mouse</string>
+    <string name="pick_screen">Choose a screen for this spot</string>
+    <string name="keys_to_phone">The keyboard now works on this phone. Press again to go back to the computer</string>
+    <string name="keys_to_computer">The keyboard now works on the computer</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_connecting">Connecting</string>
+    <string name="status_attention">Needs attention</string>
+    <string name="problem_certificate">We stopped because the security certificate couldn’t be verified. Check the address and the date on this phone.</string>
+    <string name="problem_stopped">The screen stopped. Reconnect to continue.</string>
+    <string name="problem_webview">Update Android System WebView to open screens.</string>
+    <string name="key_hangul">한/영</string>
+    <string name="key_hanja">한자</string>
+
+    <string name="sending_files">Sending files</string>
+    <plurals name="sent_files">
+        <item quantity="one">Sent %d file to the computer’s Downloads folder</item>
+        <item quantity="other">Sent %d files to the computer’s Downloads folder</item>
+    </plurals>
+    <string name="send_failed">Couldn’t send %s</string>
+    <string name="downloading">Downloading %s</string>
+    <string name="downloaded">Saved %s to Downloads</string>
+    <string name="download_failed">Couldn’t download the file. Try again</string>
+    <string name="storage_needed">Allow storage access to save files, then download again</string>
+
+    <string name="keep_alive_channel">Keep connected</string>
+    <string name="keep_alive_title">Keeping your remote screen ready</string>
+    <string name="keep_alive_body">Come back within 3 minutes to carry on</string>
+
+    <string name="keyboard">Keyboard</string>
+    <string name="keymap_smart">Adjust automatically</string>
+    <string name="keymap_smart_body">On a Mac, Ctrl+C works as ⌘C</string>
+    <string name="keymap_swap">Swap Ctrl and ⌘</string>
+    <string name="keymap_swap_body">Always trade the two keys on a Mac</string>
+    <string name="keymap_raw">Send keys as pressed</string>
+    <string name="keymap_raw_body">No changes</string>
+    <string name="caps_hangul">Use CapsLock as 한/영</string>
+    <string name="caps_hangul_body">Handy when your keyboard has no 한/영 key</string>
+    <string name="keyboard_escape">Press Ctrl+Alt+Shift+F12 to switch the keyboard between this phone and the computer</string>
+    <string name="language">Language</string>
+    <string name="follow_system">Use phone settings</string>
+    <string name="theme">Theme</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="about">About</string>
+    <string name="version">Version %s</string>
+    <string name="check_update">Check for updates</string>
+    <string name="up_to_date">You have the latest version</string>
+    <string name="update_check_failed">Couldn’t check for updates. Check your internet connection</string>
+    <string name="source_code">Source code and licenses</string>
+    <string name="about_body">An open-source app based on TailRemote (AGPL-3.0). Not made by TailRemote or Tailscale.</string>
+
+    <string name="update_title">Version %s is available</string>
+    <string name="update_body">We’ll download it, verify it and open the installer.</string>
+    <string name="update_now">Update</string>
+    <string name="later">Later</string>
+    <string name="update_downloading">Downloading the update</string>
+    <string name="update_failed">The update couldn’t be verified, so nothing was installed. Try again later</string>
+    <string name="install_permission">Allow installs, then tap Update again</string>
+</resources>

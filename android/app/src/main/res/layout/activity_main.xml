@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.dawunjung.tailremote.android.KeyRoot xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:id="@+id/listScreen"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:menu="@menu/list"
+            app:title="@string/app_name" />
+
+        <androidx.core.widget.NestedScrollView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:paddingBottom="96dp">
+
+            <com.dawunjung.tailremote.android.ReadableColumn
+                android:id="@+id/list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="16dp" />
+        </androidx.core.widget.NestedScrollView>
+    </LinearLayout>
+
+    <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+        android:id="@+id/addButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="16dp"
+        android:text="@string/add_computer"
+        app:icon="@drawable/ic_add" />
+
+    <LinearLayout
+        android:id="@+id/sessionScreen"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/stage"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/sessionBar"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:orientation="horizontal">
+
+            <ImageButton android:id="@+id/listButton" style="@style/StageButton" android:contentDescription="@string/computers" android:src="@drawable/ic_list" android:tooltipText="@string/computers" />
+
+            <HorizontalScrollView
+                android:id="@+id/tabScroll"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:fadingEdgeLength="16dp"
+                android:requiresFadingEdge="horizontal"
+                android:scrollbars="none">
+
+                <LinearLayout android:id="@+id/tabs" android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <ImageButton android:id="@+id/keysButton" style="@style/StageButton" android:contentDescription="@string/keys" android:src="@drawable/ic_keys" android:tooltipText="@string/keys" />
+            <ImageButton android:id="@+id/splitButton" style="@style/StageButton" android:contentDescription="@string/split" android:src="@drawable/ic_split" android:tooltipText="@string/split" />
+            <ImageButton android:id="@+id/fullscreenButton" style="@style/StageButton" android:contentDescription="@string/fullscreen" android:src="@drawable/ic_fullscreen" android:tooltipText="@string/fullscreen" />
+            <ImageButton android:id="@+id/moreButton" style="@style/StageButton" android:contentDescription="@string/more" android:src="@drawable/ic_more" android:tooltipText="@string/more" />
+        </LinearLayout>
+
+        <com.dawunjung.tailremote.android.PaneLayout
+            android:id="@+id/panes"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <HorizontalScrollView
+            android:id="@+id/keyRowScroll"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:scrollbars="none"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <com.dawunjung.tailremote.android.KeyRow android:id="@+id/keyRow" android:layout_width="wrap_content" android:layout_height="match_parent" />
+        </HorizontalScrollView>
+    </LinearLayout>
+
+    <ImageButton
+        android:id="@+id/revealButton"
+        android:layout_width="56dp"
+        android:layout_height="32dp"
+        android:layout_gravity="top|center_horizontal"
+        android:alpha="0.55"
+        android:background="@drawable/reveal_handle"
+        android:contentDescription="@string/exit_fullscreen"
+        android:src="@drawable/reveal_bar"
+        android:tooltipText="@string/exit_fullscreen"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/pointer"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_cursor"
+        android:visibility="gone" />
+</com.dawunjung.tailremote.android.KeyRoot>

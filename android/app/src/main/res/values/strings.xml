@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">테일리모트</string>
+
+    <!-- 컴퓨터 목록 -->
+    <string name="add_computer">컴퓨터 추가</string>
+    <string name="refresh">다시 확인하기</string>
+    <string name="settings">설정</string>
+    <string name="empty_title">아직 추가한 컴퓨터가 없어요</string>
+    <string name="empty_body">컴퓨터에 설치한 TailRemote 화면에서 주소를 확인해 주세요. 한 대만 추가하면 같은 Tailscale에 있는 다른 컴퓨터도 찾아 드려요.</string>
+    <string name="found_title">같은 Tailscale에서 찾은 컴퓨터</string>
+    <string name="state_checking">확인하고 있어요</string>
+    <string name="state_ready">켜져 있어요</string>
+    <string name="state_offline">응답이 없어요. 컴퓨터가 켜져 있는지 확인해 주세요</string>
+    <string name="row_subtitle">%1$s · %2$s</string>
+    <plurals name="monitors">
+        <item quantity="other">모니터 %d개</item>
+    </plurals>
+    <string name="monitor_number">모니터 %d</string>
+    <string name="open_all_monitors">모니터 모두 열기</string>
+    <string name="rename">이름 바꾸기</string>
+    <string name="remove">목록에서 빼기</string>
+    <string name="more">더 보기</string>
+    <string name="add">추가</string>
+    <string name="add_anyway">그래도 추가</string>
+    <string name="cancel">취소</string>
+    <string name="back">뒤로</string>
+    <string name="open">열기</string>
+    <string name="save">저장</string>
+    <string name="undo">되돌리기</string>
+    <string name="removed">%s을(를) 목록에서 뺐어요</string>
+    <plurals name="open_sessions">
+        <item quantity="other">열어 둔 화면이 %d개 있어요</item>
+    </plurals>
+    <string name="go_back_to_sessions">화면으로 돌아가기</string>
+
+    <!-- Tailscale -->
+    <string name="tailscale_off">Tailscale이 꺼져 있어요</string>
+    <string name="tailscale_off_body">Tailscale 앱을 열어 연결을 켜면 컴퓨터에 접속할 수 있어요.</string>
+    <string name="tailscale_missing">Tailscale 앱이 필요해요</string>
+    <string name="tailscale_missing_body">컴퓨터와 같은 계정으로 Tailscale에 로그인해야 접속할 수 있어요.</string>
+    <string name="open_tailscale">Tailscale 열기</string>
+    <string name="get_tailscale">Tailscale 설치하기</string>
+
+    <!-- 컴퓨터 추가 -->
+    <string name="address_hint">컴퓨터 주소</string>
+    <string name="address_help">예: my-pc.tail1234.ts.net</string>
+    <string name="scan_qr">QR 찍기</string>
+    <string name="paste">붙여넣기</string>
+    <string name="scan_prompt">컴퓨터에 뜬 QR 코드를 비춰 주세요</string>
+    <string name="error_empty">주소를 입력해 주세요</string>
+    <string name="error_not_https">https로 시작하는 주소만 쓸 수 있어요</string>
+    <string name="error_ip">숫자로 된 주소로는 안전한 연결을 확인할 수 없어요. .ts.net으로 끝나는 이름을 입력해 주세요</string>
+    <string name="error_invalid">주소를 다시 확인해 주세요. 예: my-pc.tail1234.ts.net</string>
+    <string name="error_unreachable">지금은 응답이 없어요. 주소가 맞는지, 컴퓨터가 켜져 있는지 확인해 주세요</string>
+    <string name="error_short_name">.ts.net으로 끝나는 전체 이름을 입력해 주세요</string>
+
+    <!-- 원격 화면 -->
+    <string name="computers">컴퓨터 목록</string>
+    <string name="split">화면 나누기</string>
+    <string name="split_one">화면 하나</string>
+    <string name="split_two">둘로 나누기</string>
+    <string name="split_four">넷으로 나누기</string>
+    <string name="keys">특수 키</string>
+    <string name="fullscreen">전체 화면</string>
+    <string name="exit_fullscreen">메뉴 보기</string>
+    <string name="close_session">%s 닫기</string>
+    <string name="close_this">이 화면 닫기</string>
+    <string name="reconnect">다시 연결하기</string>
+    <string name="send_files">파일 보내기</string>
+    <string name="mute">소리 끄기</string>
+    <string name="unmute">소리 켜기</string>
+    <string name="capture_mouse">마우스를 이 화면에 가두기</string>
+    <string name="capture_mouse_hint">뒤로 가기를 누르면 마우스가 풀려요</string>
+    <string name="pick_screen">여기에 열 화면 고르기</string>
+    <string name="keys_to_phone">키보드를 휴대폰에서 써요. 다시 누르면 컴퓨터로 돌아가요</string>
+    <string name="keys_to_computer">키보드를 컴퓨터에서 써요</string>
+    <string name="status_connected">연결됨</string>
+    <string name="status_connecting">연결하는 중</string>
+    <string name="status_attention">확인이 필요해요</string>
+    <string name="problem_certificate">보안 인증서를 확인할 수 없어서 연결을 멈췄어요. 주소와 휴대폰 날짜가 맞는지 확인해 주세요.</string>
+    <string name="problem_stopped">화면이 멈췄어요. 다시 연결해 주세요.</string>
+    <string name="problem_webview">Android System WebView를 업데이트해야 화면을 열 수 있어요.</string>
+    <string name="key_hangul">한/영</string>
+    <string name="key_hanja">한자</string>
+
+    <!-- 파일 -->
+    <string name="sending_files">파일을 보내고 있어요</string>
+    <plurals name="sent_files">
+        <item quantity="other">파일 %d개를 컴퓨터의 다운로드 폴더로 보냈어요</item>
+    </plurals>
+    <string name="send_failed">%s을(를) 보내지 못했어요</string>
+    <string name="downloading">%s을(를) 받고 있어요</string>
+    <string name="downloaded">다운로드 폴더에 %s을(를) 저장했어요</string>
+    <string name="download_failed">파일을 받지 못했어요. 다시 시도해 주세요</string>
+    <string name="storage_needed">파일을 저장하려면 권한이 필요해요. 허용한 뒤 다시 받아 주세요</string>
+
+    <!-- 백그라운드 -->
+    <string name="keep_alive_channel">연결 유지</string>
+    <string name="keep_alive_title">원격 화면을 잠시 유지하고 있어요</string>
+    <string name="keep_alive_body">3분 안에 돌아오면 바로 이어서 쓸 수 있어요</string>
+
+    <!-- 설정 -->
+    <string name="keyboard">키보드</string>
+    <string name="keymap_smart">알아서 바꾸기</string>
+    <string name="keymap_smart_body">Mac을 쓸 때 Ctrl+C를 ⌘C로 바꿔 드려요</string>
+    <string name="keymap_swap">Ctrl과 ⌘ 맞바꾸기</string>
+    <string name="keymap_swap_body">Mac을 쓸 때 두 키를 항상 서로 바꿔요</string>
+    <string name="keymap_raw">누른 그대로 보내기</string>
+    <string name="keymap_raw_body">키를 바꾸지 않아요</string>
+    <string name="caps_hangul">CapsLock을 한/영 키로 쓰기</string>
+    <string name="caps_hangul_body">외장 키보드에 한/영 키가 없을 때 편해요</string>
+    <string name="keyboard_escape">Ctrl+Alt+Shift+F12를 누르면 키보드를 휴대폰과 컴퓨터 중 어디에서 쓸지 바꿀 수 있어요</string>
+    <string name="language">언어</string>
+    <string name="follow_system">휴대폰 설정 따르기</string>
+    <string name="theme">화면 테마</string>
+    <string name="theme_light">밝게</string>
+    <string name="theme_dark">어둡게</string>
+    <string name="about">앱 정보</string>
+    <string name="version">버전 %s</string>
+    <string name="check_update">업데이트 확인</string>
+    <string name="up_to_date">최신 버전을 쓰고 있어요</string>
+    <string name="update_check_failed">업데이트를 확인하지 못했어요. 인터넷 연결을 확인해 주세요</string>
+    <string name="source_code">소스 코드와 라이선스</string>
+    <string name="about_body">TailRemote를 바탕으로 만든 오픈소스 앱이에요(AGPL-3.0). TailRemote나 Tailscale이 직접 만든 앱은 아니에요.</string>
+
+    <!-- 업데이트 -->
+    <string name="update_title">새 버전 %s이(가) 나왔어요</string>
+    <string name="update_body">내려받아 확인한 뒤 설치 화면을 열어 드려요.</string>
+    <string name="update_now">업데이트</string>
+    <string name="later">나중에</string>
+    <string name="update_downloading">업데이트를 내려받고 있어요</string>
+    <string name="update_failed">업데이트 파일을 확인하지 못해서 설치하지 않았어요. 잠시 뒤 다시 시도해 주세요</string>
+    <string name="install_permission">설치를 허용한 뒤 업데이트를 다시 눌러 주세요</string>
+</resources>
