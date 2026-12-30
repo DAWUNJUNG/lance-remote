@@ -65,6 +65,22 @@ Output artifacts are written to `macos/dist/`.
 
 ---
 
+## Viewer Checks
+
+These drive `web/` in the installed Google Chrome, headless, against a fake host. Node.js 22+:
+
+```sh
+npm ci --prefix tests/e2e/viewer
+node tests/e2e/viewer/run.mjs                       # everything
+ONLY="split view" node tests/e2e/viewer/run.mjs     # by name
+for i in 1 2 3; do SHARD=$i/3 node tests/e2e/viewer/run.mjs & done; wait   # in parallel
+```
+
+`run.mjs [web-dir] [shots-dir]` also takes a minified copy of `web/` and a directory for screenshots.
+`CHROMIUM=<path>` selects another browser.
+
+---
+
 ## End-to-End Tests
 
 With a virtual display active on macOS, run the visual input fixture on the host:
