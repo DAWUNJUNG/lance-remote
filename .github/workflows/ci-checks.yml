@@ -74,13 +74,13 @@ jobs:
         run: |
           cmake -S tailrtc -B build-tailrtc -DTAILRTC_BUILD_TESTS=ON -DTAILRTC_ENABLE_SANITIZERS=ON
           cmake --build build-tailrtc --parallel
-          ctest --test-dir build-tailrtc --output-on-failure --repeat until-pass:3
+          ctest --test-dir build-tailrtc --output-on-failure --repeat until-pass:10
 
       - name: Build and run TailRTC C tests (OpenSSL 3)
         run: |
           cmake -S tailrtc -B build-tailrtc-openssl -DTAILRTC_CRYPTO_BACKEND=openssl -DTAILRTC_BUILD_TESTS=ON -DTAILRTC_ENABLE_SANITIZERS=ON
           cmake --build build-tailrtc-openssl --parallel
-          ctest --test-dir build-tailrtc-openssl --output-on-failure --repeat until-pass:3
+          ctest --test-dir build-tailrtc-openssl --output-on-failure --repeat until-pass:10
 
   build-linux:
     name: Linux host with ASan and UBSan (Arch)

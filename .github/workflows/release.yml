@@ -44,10 +44,12 @@ jobs:
     needs: meta
     uses: ./.github/workflows/build-macos.yml
     with: { version: '${{ needs.meta.outputs.version }}' }
+    secrets: inherit # the update test signs its manifest
   windows:
     needs: meta
     uses: ./.github/workflows/build-windows.yml
     with: { version: '${{ needs.meta.outputs.version }}' }
+    secrets: inherit # the update test signs its manifest
   # The viewers take their version from their own project files, which must name the same version:
   # the manifest step rejects a release that lacks them.
   viewer:

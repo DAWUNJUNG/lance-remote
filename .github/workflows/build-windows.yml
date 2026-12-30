@@ -73,6 +73,15 @@ jobs:
         run: ./tests/gui/windows_panel_render.ps1 -ExePath (Join-Path '${{ steps.build.outputs.out }}' 'TailRemote.exe') -CaptureDirectory "$env:RUNNER_TEMP\panel"
       - name: Install, run as a service, sit beside another build, uninstall
         run: ./tests/windows/install_check.ps1 -Setup "dist/TailRemote-$env:VERSION-windows-${{ matrix.arch }}-setup.exe"
+      - name: Update an older version through the signed manifest
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if (-not $env:UPDATE_SIGNING_KEY) { Write-Host '::notice::Skipped: no signing key here'; exit 0 }
+          ./windows/release.ps1 -Architecture ${{ matrix.arch }} -Version 1.0.0 -Cache "$env:RUNNER_TEMP\old" -OutputDir "$env:RUNNER_TEMP\olddist"
+          node scripts/generate-latest-json.mjs --version $env:VERSION --artifacts-dir dist --allow-missing
+          if ($LASTEXITCODE -ne 0) { throw 'manifest failed' }
+          ./tests/windows/update_check.ps1 -OldSetup "$env:RUNNER_TEMP\olddist\TailRemote-1.0.0-windows-${{ matrix.arch }}-setup.exe" -Release (Resolve-Path dist).Path
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: host-windows-${{ matrix.arch }}
