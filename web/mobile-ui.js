@@ -361,7 +361,7 @@ export function installMobileUI({
     const rowMargin = rowHeight + 4;
     keyBar.parentElement.style.setProperty('--keybar-height', (keyBar.hidden ? 0 : barHeight) + 'px');
     const inset = keyBar.hidden ? 0 : kbOffset + barHeight;
-    zoom?.setKeyboardInset?.(inset, input.getAnchorClientY?.(), rowMargin);
+    zoom?.setKeyboardInset?.(inset, input.getAnchorClientY?.(), rowMargin, input.getAnchor?.());
   }
   if (touchViewer) {
     window.addEventListener('resize', syncKeyBarPosition);
@@ -417,8 +417,8 @@ export function installMobileUI({
     const quickCombos =
       isWin || isLinux
         ? [
-            ['ControlLeft', 'KeyC', '^C'],
-            ['ControlLeft', 'KeyV', '^V'],
+            ['ControlLeft', 'KeyC', 'Ctrl+C'],
+            ['ControlLeft', 'KeyV', 'Ctrl+V'],
           ]
         : [
             ['MetaLeft', 'KeyC', '⌘C'],

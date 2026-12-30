@@ -1411,6 +1411,29 @@ body.view-mode {
 #mouseDock.cursor-under .mouseWheel .wheelRidges {
   opacity: 0.75;
 }
+/* Split view: only the pane in use has controls; the others just say which display they are. */
+.idlePane #toolbar,
+.idlePane #revealBar {
+  display: none;
+}
+.idlePane::after {
+  content: attr(data-name);
+  position: fixed;
+  z-index: 2;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 60vw;
+  padding: 3px 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(var(--glass) / 0.72);
+  color: rgb(var(--fg));
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
 #revealBar {
   --reveal-fill: rgba(255, 255, 255, 0.88);
   position: absolute;
@@ -1986,7 +2009,7 @@ body:not(.touch-mode) .touch-only {
   flex: 1 1 0;
   min-width: 0;
   height: 44px;
-  padding: 0 4px;
+  padding: 0;
   border-radius: 7px;
   border: 1px solid rgb(var(--tint) / 0.14);
   background: rgb(var(--tint) / 0.09);
