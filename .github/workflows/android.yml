@@ -66,6 +66,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          sudo sysctl -w kernel.core_pattern='|/usr/bin/dd of=/tmp/core.%e.%p bs=1M'
       - run: ./gradlew assembleDebug assembleDebugAndroidTest
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
@@ -75,8 +76,6 @@ jobs:
           profile: medium_phone
           cores: 4
           ram-size: 4096M
-          # Emulator 37.3 ended without a word twice while two screens were playing. Software decoding, in case its video chip did it.
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
           working-directory: android
           script: |
             adb logcat -v time > "$RUNNER_TEMP/logcat.txt" 2>&1 &
@@ -86,7 +85,12 @@ jobs:
         if: failure()
         run: |
           free -m
-          sudo dmesg | grep -iE "out of memory|oom|killed|segfault" || true
+          sudo dmesg | tail -20
+          sudo apt-get install -y gdb > /dev/null
+          for core in /tmp/core.*; do
+            ls -la "$core"
+            sudo gdb -batch -ex bt -ex "info sharedlibrary" "$(find "$ANDROID_HOME/emulator" -name 'qemu-system-x86_64-headless' | head -1)" "$core" 2>&1 | grep -vE "^\[New LWP" | head -120
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
