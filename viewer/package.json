@@ -10,6 +10,7 @@
   "type": "module",
   "main": "src/main.js",
   "updateKey": "fRN5QJKO9UKBT0Q3J4rcqFbVE7h3aYNYtYhpv+EQLGA=",
+  "macCertificate": "ac3dbaf8def8fe34c9059f70a5347124f3066ea1",
   "desktopName": "tailremote-viewer.desktop",
   "devDependencies": {
     "electron": "45.8.3",

@@ -17,6 +17,9 @@ computer. The app starts it with its own pid as the only argument.
 | `escape` | the local escape chord was pressed; the helper has already let go |
 | `lost` | the helper let go by itself (the app is not in front, or the system refused) |
 
+On macOS `keyhelper swap <a> <b>` exchanges two apps in one step and ends: an update that is
+interrupted never leaves the place of the app empty.
+
 Keys pressed before `arm` keep their release local. Keys taken while armed keep their release
 away from this computer even after `disarm`. Media and brightness keys always stay local.
 

@@ -2,6 +2,8 @@
 // session; on macOS only the helper's own dry run is used, because a real one needs a permission.
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
@@ -57,6 +59,18 @@ test('macOS: dry run of the event handling', { skip: process.platform !== 'darwi
   assert.equal(stdout.trim().split('\n').join('|'), 'k d MetaLeft 0|= taken|k d Tab 0|= taken|k u Tab 0|= taken|k u MetaLeft 0|= taken|k d CapsLock 1|k u CapsLock 1|= taken|= local|= local|k d KeyA 0|= taken|escape|= taken|= taken|= local|lost|= local');
 });
 
+test('macOS: exchanges two apps in one step', { skip: process.platform !== 'darwin' }, () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'swap-'));
+  const [a, b] = ['a.app', 'b.app'].map((n) => path.join(dir, n));
+  for (const p of [a, b]) { mkdirSync(p); writeFileSync(path.join(p, 'name'), path.basename(p)); }
+  const names = () => [a, b].map((p) => readFileSync(path.join(p, 'name'), 'utf8'));
+  assert.equal(spawnSync(helper, ['swap', a, b]).status, 0);
+  assert.deepEqual(names(), ['b.app', 'a.app']);
+  assert.equal(spawnSync(helper, ['swap', a, path.join(dir, 'none.app')]).status, 1);
+  assert.deepEqual(names(), ['b.app', 'a.app']);
+  rmSync(dir, { recursive: true });
+});
+
 const x11 = process.platform === 'linux' && process.env.DISPLAY && spawnSync('xdotool', ['version']).status === 0;
 test('X11: takes and frees the keyboard', { skip: process.platform !== 'linux' ? true : !x11 && 'needs an X display and xdotool' }, async () => {
   const names = { KeyA: 'a', KeyB: 'b', KeyC: 'c', AltLeft: 'Alt_L', ControlLeft: 'Control_L', ShiftLeft: 'Shift_L', MetaLeft: 'Super_L', Tab: 'Tab', F12: 'F12' };
@@ -85,4 +99,18 @@ test('Windows: takes and frees the keyboard', { skip: process.platform !== 'win3
   const one = (c, up) => `${keys[c][0]},${keys[c][1]},${(keys[c][2] ?? 0) + up}`;
   const press = (...codes) => ps.stdin.write([...codes.map((c) => one(c, 0)), ...codes.toReversed().map((c) => one(c, 2))].join(' ') + '\n');
   try { await check(start(front), press); } finally { ps.kill(); }
+});
+
+test('a test that ends without cleaning up leaves no app behind', { skip: process.platform === 'win32' }, async () => {
+  const work = mkdtempSync(path.join(tmpdir(), 'leave-'));
+  const script = `import { leaveNothing } from ${JSON.stringify(path.join(import.meta.dirname, 'e2e/hosts.mjs'))};
+    import { spawn } from 'node:child_process';
+    leaveNothing(${JSON.stringify(work)});
+    const app = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)', ${JSON.stringify(work + '/app')}], { detached: true, stdio: 'ignore' });
+    console.log(app.pid); process.exit(1);`;
+  const pid = Number(spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' }).stdout);
+  const alive = () => { try { return process.kill(pid, 0); } catch { return false; } };
+  assert.ok(alive());
+  for (let n = 0; n < 50 && alive(); n++) await wait(100);
+  assert.ok(!alive());
 });

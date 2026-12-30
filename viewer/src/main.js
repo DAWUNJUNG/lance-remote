@@ -1,5 +1,5 @@
 import { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, net, powerMonitor, screen, session, shell } from 'electron';
-import { spawn, execFile } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -21,6 +21,7 @@ const mac = process.platform === 'darwin';
 const win32 = process.platform === 'win32';
 const wayland = process.platform === 'linux' && (process.env.XDG_SESSION_TYPE === 'wayland' || (!process.env.DISPLAY && Boolean(process.env.WAYLAND_DISPLAY)));
 const resource = (packed, dev) => (app.isPackaged ? path.join(process.resourcesPath, packed) : path.join(HERE, '..', dev));
+const PACKAGE = JSON.parse(readFileSync(path.join(HERE, '../package.json'), 'utf8'));
 const helperName = win32 ? 'keyhelper.exe' : 'keyhelper';
 const helperDir = `${{ darwin: 'mac', win32: 'win' }[process.platform] ?? 'linux'}-${process.arch}`;
 const HELPER = process.env.TAILREMOTE_VIEWER_KEYHELPER || resource(path.join('native', helperName), path.join('native/out', helperDir, helperName));
@@ -552,8 +553,12 @@ async function unpack(dmg, dest) {
   }
 }
 
+/** macOS ties the Accessibility permission to the certificate: an app signed with another one would lose it. */
+const checkSignature = (dir) => run('/usr/bin/codesign', ['--verify', '--deep', '--strict',
+  ...(PACKAGE.macCertificate ? [`-R=identifier "com.dawunjung.tailremote.viewer" and certificate leaf = H"${PACKAGE.macCertificate}"`] : []), dir]);
+
 function clearOldUpdate() {
-  for (const p of [file('update'), ...(bundle() ? [beside('old'), beside('new')] : [])]) {
+  for (const p of [file('update'), ...(bundle() ? [beside('new')] : [])]) {
     try { rmSync(p, { recursive: true, force: true }); } catch { /* the Windows installer may still be closing */ }
   }
 }
@@ -585,27 +590,24 @@ async function getUpdate() {
       installer = process.env.APPIMAGE ? `${process.env.APPIMAGE}.new` : path.join(dir, package_.file);
       writeFileSync(installer, data, { mode: 0o755 });
       ready = bundle() ? beside('new') : installer;
-      if (bundle()) await unpack(installer, ready);
+      if (bundle()) { await unpack(installer, ready); await checkSignature(ready); }
       setUpdate('ready');
     } else {
       await shell.openPath(await fetchPackage(package_));
       setUpdate('opened');
     }
-  } catch { setUpdate('failed'); }
-}
-
-function swapBundle() {
-  const [now, old] = [bundle(), beside('old')];
-  rmSync(old, { recursive: true, force: true });
-  renameSync(now, old);
-  try { renameSync(ready, now); } catch (e) { renameSync(old, now); throw e; }
+  } catch {
+    ready = null;
+    if (bundle()) rmSync(beside('new'), { recursive: true, force: true });
+    setUpdate('failed');
+  }
 }
 
 function applyUpdate() {
   if (!ready) return;
   if (win32) spawn(ready, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
   else if (bundle()) {
-    try { swapBundle(); } catch {
+    try { execFileSync(HELPER, ['swap', ready, bundle()]); } catch {
       // macOS may forbid an app to change what is in Applications: then the person does it.
       shell.openPath(installer);
       return setUpdate('opened');
@@ -863,7 +865,7 @@ export const hooks = {
    *  this app. bash is what an AppImage starts with anyway; it lets go of our sockets and files first. */
   startAgain: (file) => spawn('/usr/bin/env', ['bash', '-c', 'for f in /proc/$$/fd/*; do n=${f##*/}; ((n > 2)) && eval "exec $n>&-"; done; while kill -0 "$0" 2>/dev/null; do sleep 0.1; done; exec "$@"',
     String(process.pid), file, ...process.argv.slice(1)], { cwd: '/', detached: true, stdio: 'ignore' }).unref(),
-  updateKey: JSON.parse(readFileSync(path.join(HERE, '../package.json'), 'utf8')).updateKey,
+  updateKey: PACKAGE.updateKey,
   reveal: (w) => { if (!app.commandLine.hasSwitch('background')) w.show(); },
 };
 const reveal = (w) => hooks.reveal(w);

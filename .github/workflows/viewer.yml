@@ -69,7 +69,7 @@ jobs:
       - if: runner.os != 'macOS'
         run: tar -xf helpers.tar
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb xdotool openbox imagemagick fuse3 rpm fonts-noto-cjk
+        run: sudo apt-get update && sudo apt-get install -y xvfb xdotool openbox imagemagick fuse3 rpm fonts-noto-cjk ${{ runner.arch == 'X64' && 'qemu-system-x86 qemu-utils cloud-image-utils' || '' }}
       - run: npm ci
       - name: Unit tests and key helper
         run: ${{ matrix.screen }} npm test
@@ -78,6 +78,14 @@ jobs:
         run: |
           for ((n = 1; n <= REPEAT; n++)); do ${{ matrix.screen }} npm run e2e -- shots || failed=1; done
           exit "${failed:-0}"
+      - if: runner.os == 'macOS' && !cancelled()
+        name: Take the signing certificate into a temporary keychain
+        working-directory: .
+        env:
+          MACOS_SIGNING_P12: ${{ secrets.MACOS_SIGNING_P12 }}
+          MACOS_SIGNING_PASSWORD: ${{ secrets.MACOS_SIGNING_PASSWORD }}
+          RELEASE: ${{ inputs.version }}
+        run: ./macos/import-signing-certificate.sh
       - name: Build packages
         if: ${{ !cancelled() }} # one run tells everything that is wrong
         run: npm run dist -- ${{ matrix.args }} --publish never ${VERSION:+-c.extraMetadata.version=$VERSION}
@@ -97,7 +105,11 @@ jobs:
       - name: Update from one version to the next
         if: ${{ !cancelled() }}
         run: |
-          for kind in ${{ matrix.updates }}; do ${{ matrix.screen }} node test/e2e/update.mjs $kind; done
+          for kind in ${{ matrix.updates }}; do ${{ matrix.screen }} node test/e2e/update.mjs $kind || failed=1; done
+          exit "${failed:-0}"
+      - name: The same with the rpm on Rocky Linux
+        if: ${{ !cancelled() && matrix.name == 'Linux x64' }}
+        run: bash test/e2e/rocky.sh node test/e2e/update.mjs rpm
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: viewer-${{ matrix.name }}
@@ -107,4 +119,5 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: 'screenshots-${{ matrix.name }}', path: viewer/shots, retention-days: 7 }
-
+      - if: always() && runner.os == 'macOS'
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
