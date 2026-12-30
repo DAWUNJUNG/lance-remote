@@ -20,6 +20,7 @@ export async function startHost({ webDir, platform = 'windows', displays = 3, fr
     statusCode,
     link,
     offers: [],
+    offeredAt: [],
     slots,
     sessions: [],
     statusCalls: 0,
@@ -55,6 +56,7 @@ export async function startHost({ webDir, platform = 'windows', displays = 3, fr
       const staying = clientId ? host.sessions.filter((s) => s.clientId === clientId) : host.sessions;
       if (staying.length >= host.slots) return json({ error: 'Host session limit reached' }, 429);
       host.offers.push(JSON.parse(body));
+      host.offeredAt.push(Date.now());
       const id = `s${host.offers.length}`;
       host.sessions = [...staying, { id, clientId }];
       return json({ sessionID: id, picture: pictureOf(displayID), linked: Boolean(link) });
@@ -105,7 +107,10 @@ export function pagePeer({ clientPlatform }) {
     // A GPU canvas delivers its first captured frames seconds late, past the viewer's own retry.
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     let n = 0;
-    const draw = () => {
+    // Chromium's encoder throws the next pictures away for seconds after a heavy one, a real host does not:
+    // so a session that starts with a moving picture turns heavy only when it is asked for one.
+    const heavy = Boolean(window.__still);
+    const draw = (text = heavy) => {
       const { label, index } = picture;
       const g = ctx.createLinearGradient(0, 0, 1280, 720);
       g.addColorStop(0, '#3b6ea5');
@@ -121,7 +126,7 @@ export function pagePeer({ clientPlatform }) {
       ctx.font = '10.7px sans-serif';
       ctx.fillText('The quick brown fox jumps over the lazy dog. 다람쥐 헌 쳇바퀴에 타고파.', 480, 364);
       // As heavy to send as a real desktop full of text.
-      if (window.__still) {
+      if (text) {
         ctx.font = '11px monospace';
         for (let y = 12; y < 672; y += 12) ctx.fillText(Array.from({ length: 24 }, () => Math.random().toString(36).slice(2, 10)).join(' '), 0, y);
       }
@@ -150,7 +155,7 @@ export function pagePeer({ clientPlatform }) {
     // A still desktop sends nothing until it is asked.
     window.__sendPicture = () => {
       if (!window.__still) return;
-      draw();
+      draw(true);
       const parameters = sender.getParameters();
       sender.setParameters(parameters, { encodingOptions: parameters.encodings.map(() => ({ keyFrame: true })) });
     };
