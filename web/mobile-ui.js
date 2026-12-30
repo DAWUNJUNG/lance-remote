@@ -17,7 +17,6 @@ export function installMobileUI({
   input,
   getHost,
   getPrefs,
-  getKeySettings,
   save,
   closePanel,
   restoreStageFocus,
@@ -544,18 +543,6 @@ export function installMobileUI({
     };
     botRow.append(hideBtn);
     keyBar.append(topRow, botRow);
-
-    const { shortcuts } = getKeySettings();
-    if (!shortcuts.length) return;
-    const ownRow = el('div', null, 'keyBarRow keyBarShortcuts');
-    for (const { label, codes } of shortcuts) {
-      const b = el('button', label);
-      b.type = 'button';
-      preventBlur(b);
-      b.onclick = () => input.chord(codes);
-      ownRow.append(b);
-    }
-    keyBar.prepend(ownRow);
   }
 
   function onSoftKeyboardOpened() {
@@ -604,11 +591,6 @@ export function installMobileUI({
 
   return {
     refreshTouchMode,
-    refreshKeyBar() {
-      if (keyBar.hidden) return;
-      buildKeyBar();
-      syncKeyBarPosition();
-    },
     closeKeyboard() {
       if (!keyBar.hidden) resetKeyboardUi({ closeInput: true });
     },

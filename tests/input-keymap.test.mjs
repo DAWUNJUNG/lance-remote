@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KEYMAP_MODES, comboIds, createKeymap, modifierBits, resolveCombo } from '../web/input-keymap.js';
+import { KEYMAP_MODES, comboIds, createKeymap, modifierBits, resolveCombo, validChord } from '../web/input-keymap.js';
 
 const LEFT = { Ctrl: 'ControlLeft', Alt: 'AltLeft', Meta: 'MetaLeft', Shift: 'ShiftLeft' };
 const RIGHT = { Ctrl: 'ControlRight', Alt: 'AltRight', Meta: 'MetaRight', Shift: 'ShiftRight' };
@@ -41,8 +41,8 @@ function fakeHost(keymap) {
   };
 }
 
-/** Physical keyboard: tracks what is held and passes the same flags a browser would. */
-function keyboard(options, { dropCmdKeyup = options.clientOS === 'macos' } = {}) {
+/** Physical keyboard: tracks what is held and passes the same flags a browser would, or a shell (`native`). */
+function keyboard(options, { native = false, dropCmdKeyup = options.clientOS === 'macos' && !native } = {}) {
   const keymap = createKeymap(options);
   const host = fakeHost(keymap);
   const held = new Set();
@@ -53,13 +53,13 @@ function keyboard(options, { dropCmdKeyup = options.clientOS === 'macos' } = {})
     down(code, extra) {
       const repeat = held.has(code);
       held.add(code);
-      host.apply(keymap.down(code, { repeat, flags: flagsOf(held), ...extra }));
+      host.apply(keymap.down(code, { repeat, flags: flagsOf(held), native, ...extra }));
     },
     up(code) {
       if (!held.delete(code)) return;
       const meta = held.has('MetaLeft') || held.has('MetaRight');
-      if (dropCmdKeyup && meta && !modifierBits[code]) return;
-      host.apply(keymap.up(code, { flags: flagsOf(held) }));
+      if (dropCmdKeyup && meta && !modifierBits[code] && code !== 'CapsLock') return;
+      host.apply(keymap.up(code, { flags: flagsOf(held), native }));
     },
   };
 }
@@ -71,14 +71,14 @@ const permutations = (list) => (list.length < 2 ? [list]
 function checkChord(options, pressed, sent) {
   const parts = pressed.split('+');
   const key = parts.pop();
-  for (const sides of [LEFT, RIGHT]) {
+  for (const native of [false, true]) for (const sides of [LEFT, RIGHT]) {
     for (const mods of permutations(parts.map((m) => sides[m]))) {
       for (const release of [[key, ...mods], [...mods, key], [...mods].reverse().concat(key)]) {
-        const kb = keyboard(options);
+        const kb = keyboard(options, { native });
         for (const code of mods) kb.down(code);
         kb.down(key);
         for (const code of release) kb.up(code);
-        const label = `${options.clientOS}->${options.hostOS} ${options.mode} ${mods.join('+')}+${key}, release ${release.join(',')}`;
+        const label = `${options.clientOS}->${options.hostOS} ${options.mode} ${native ? 'shell' : 'browser'} ${mods.join('+')}+${key}, release ${release.join(',')}`;
         assert.deepEqual(kb.host.chords, [].concat(sent), label);
         assert.equal(kb.host.down.size, 0, `${label}: nothing left down`);
         assert.deepEqual(kb.host.taps.filter((m) => m !== 'Shift'), [], `${label}: no stray lone modifier`);
@@ -275,14 +275,60 @@ test('macOS dropping keyup under Cmd leaves nothing down, even for keys pressed 
   }
 });
 
-test('AltGr from a Windows viewer never becomes a Cmd chord on a Mac', () => {
-  for (const mode of ['smart', 'swap']) {
-    const keymap = createKeymap({ clientOS: 'windows', hostOS: 'macos', mode });
+test('under Cmd a Mac browser reports no release: the key is let go at once and still repeats', () => {
+  for (const mode of KEYMAP_MODES) {
+    for (const hostOS of ['macos', 'windows', 'linux']) {
+      const label = `${mode} ${hostOS}`;
+      const kb = keyboard({ clientOS: 'macos', hostOS, mode });
+      const heldKeys = () => [...kb.host.down].filter((code) => !modifierBits[code]);
+      kb.down('KeyA');
+      assert.deepEqual(heldKeys(), ['KeyA']);
+      kb.down('MetaLeft');
+      assert.deepEqual(heldKeys(), [], `${label}: its release would be lost`);
+      kb.host.chords.length = 0;
+      for (let i = 0; i < 3; i++) {
+        kb.down('KeyX');
+        assert.deepEqual(heldKeys(), [], label);
+      }
+      const chord = mode === 'raw' || hostOS === 'macos' ? 'Meta+KeyX' : 'Ctrl+KeyX';
+      assert.deepEqual(kb.host.chords, [chord, chord, chord], label);
+      kb.up('KeyX'); kb.up('MetaLeft');
+      assert.equal(kb.host.down.size, 0, label);
+      kb.down('KeyB'); kb.down('KeyB');
+      assert.deepEqual([kb.host.chords.slice(3), heldKeys()], [['KeyB', 'KeyB'], ['KeyB']], `${label}: without Cmd a key stays down`);
+    }
+  }
+});
+
+test('a shell reports the release under Cmd too: the key stays down until then', () => {
+  for (const hostOS of ['macos', 'windows', 'linux']) {
+    const keymap = createKeymap({ clientOS: 'macos', hostOS });
+    const host = fakeHost(keymap);
+    host.apply(keymap.down('MetaLeft', { flags: 8, native: true }));
+    host.apply(keymap.down('KeyZ', { flags: 8, native: true }));
+    assert.ok(host.down.has('KeyZ'));
+    host.apply(keymap.down('KeyZ', { flags: 8, repeat: true, native: true }));
+    host.apply(keymap.down('KeyX', { flags: 8, native: true }));
+    assert.ok(host.down.has('KeyZ') && host.down.has('KeyX'));
+    for (const code of ['KeyZ', 'KeyX']) host.apply(keymap.up(code, { flags: 8, native: true }));
+    host.apply(keymap.up('MetaLeft', { flags: 0, native: true }));
+    assert.equal(host.down.size, 0);
+    assert.equal(host.chords.length, 3);
+  }
+});
+
+test('AltGr from a Windows browser is only AltGr on a Mac or Linux host, however long it is held', () => {
+  for (const hostOS of ['macos', 'linux']) for (const mode of KEYMAP_MODES) for (const held of [0, 3]) {
+    const keymap = createKeymap({ clientOS: 'windows', hostOS, mode });
     const host = fakeHost(keymap);
     host.apply(keymap.down('ControlLeft', { flags: 2 }));
     host.apply(keymap.down('AltRight', { flags: 6, altGraph: true }));
+    for (let i = 0; i < held; i++) {
+      host.apply(keymap.down('ControlLeft', { flags: 6, repeat: true }));
+      host.apply(keymap.down('AltRight', { flags: 6, altGraph: true, repeat: true }));
+    }
     host.apply(keymap.down('KeyQ', { flags: 6 }));
-    assert.deepEqual(host.chords, ['Alt+KeyQ'], mode);
+    assert.deepEqual(host.chords, ['Alt+KeyQ'], `${hostOS} ${mode}`);
     host.apply(keymap.up('KeyQ', { flags: 0 }));
     host.apply(keymap.up('ControlLeft', { flags: 0 }));
     host.apply(keymap.up('AltRight', { flags: 0 }));
@@ -309,6 +355,52 @@ test('CapsLock as Hangul toggles once per press on every client, in every mode',
         // macOS reports the second press as a keyup.
         host.apply(clientOS === 'macos' ? keymap.up('CapsLock') : keymap.down('CapsLock'));
         assert.deepEqual(host.chords, [want, want], `${clientOS}->${hostOS} ${mode}`);
+      }
+    }
+  }
+});
+
+test('one press from a shell, reported as down and up, is one press for every pair', () => {
+  for (const mode of KEYMAP_MODES) {
+    for (const hostOS of ['macos', 'windows', 'linux']) {
+      for (const clientOS of ['macos', 'windows', 'linux', 'android']) {
+        for (const capsHangul of [false, true]) {
+          const label = `${clientOS}->${hostOS} ${mode} capsHangul ${capsHangul}`;
+          const hangul = hostOS === 'macos' ? 'HangulMode' : 'Lang1';
+          const keymap = createKeymap({ clientOS, hostOS, mode, capsHangul });
+          const host = fakeHost(keymap);
+          for (let press = 1; press <= 3; press++) {
+            host.apply(keymap.down('CapsLock', { flags: 0 }));
+            host.apply(keymap.up('CapsLock', { flags: 0, native: true }));
+            assert.deepEqual(host.chords, Array(press).fill(capsHangul ? hangul : 'CapsLock'), label);
+            assert.equal(host.down.size, 0, label);
+          }
+          // Its press went to something else, such as an open panel.
+          for (const code of ['CapsLock', 'PrintScreen']) host.apply(keymap.up(code, { flags: 0, native: true }));
+          assert.equal(host.chords.length, 3, `${label}: a release alone is no press`);
+        }
+      }
+    }
+  }
+});
+
+test('the 한/영 and 한자 keys, which Windows never reports as released, leave nothing down', () => {
+  for (const mode of KEYMAP_MODES) {
+    for (const hostOS of ['macos', 'windows', 'linux']) {
+      for (const clientOS of ['macos', 'windows', 'linux', 'android']) {
+        for (const code of ['Lang1', 'Lang2', 'HangulMode']) {
+          const label = `${clientOS}->${hostOS} ${mode} ${code}`;
+          const keymap = createKeymap({ clientOS, hostOS, mode });
+          const host = fakeHost(keymap);
+          host.apply(keymap.down(code, { flags: 0 }));
+          assert.equal(host.down.size, 0, label);
+          host.apply(keymap.down(code, { flags: 0, repeat: true }));
+          assert.equal(host.chords.length, 1, `${label}: held, it switches once`);
+          host.apply(keymap.down(code, { flags: 0 }));
+          assert.equal(host.chords.length, 2, label);
+          host.apply(keymap.up(code, { flags: 0 }));
+          assert.deepEqual([host.chords.length, host.down.size], [2, 0], label);
+        }
       }
     }
   }
@@ -363,13 +455,13 @@ test('random sequences keep every invariant in every direction and mode', () => 
     return (seed >> 8) % n;
   };
   const pool = [...Object.keys(modifierBits), ...Object.keys(modifierBits), 'KeyC', 'KeyV', 'KeyQ', 'KeyZ', 'KeyY', 'KeyL', 'KeyS', 'Tab', 'Backquote',
-    'Space', 'Escape', 'Backspace', 'Delete', 'Home', 'End', 'ArrowLeft', 'ArrowUp', 'F4', 'Digit3', 'Digit4', 'PrintScreen', 'Lang1', 'HangulMode'];
+    'Space', 'Escape', 'Backspace', 'Delete', 'Home', 'End', 'ArrowLeft', 'ArrowUp', 'F4', 'Digit3', 'Digit4', 'PrintScreen', 'Lang1', 'Lang2', 'HangulMode', 'CapsLock'];
   for (const clientOS of ['macos', 'windows', 'linux', 'android']) {
     for (const hostOS of ['macos', 'windows', 'linux']) {
       for (const mode of KEYMAP_MODES) {
         for (let round = 0; round < 60; round++) {
           const capsHangul = round % 2 === 1;
-          const kb = keyboard({ clientOS, hostOS, mode, capsHangul });
+          const kb = keyboard({ clientOS, hostOS, mode, capsHangul }, { native: round % 4 > 1 });
           for (let step = 0; step < 60; step++) {
             const code = pool[random(pool.length)];
             const roll = random(20);
@@ -400,4 +492,17 @@ test('special keys resolve per host and unknown ones are refused', () => {
   assert.equal(resolveCombo('ctrl-alt-del', 'macos'), null);
   assert.equal(resolveCombo('constructor', 'windows'), null);
   for (const host of ['windows', 'linux', 'macos']) for (const id of comboIds(host)) assert.ok(resolveCombo(id, host));
+});
+
+test('a chord puts modifiers first and refuses anything that is no key', () => {
+  assert.deepEqual(validChord(['KeyS', 'ControlLeft', 'KeyS']), ['ControlLeft', 'KeyS']);
+  for (const list of [undefined, null, 'KeyA', { length: 1 }, [], ['KeyAA'], ['F25'], [7], ['KeyA', 'KeyB', 'KeyC', 'KeyD', 'KeyE', 'KeyF']]) {
+    assert.equal(validChord(list), null, JSON.stringify(list));
+  }
+  for (const os of ['macos', 'windows', 'linux']) {
+    for (const id of comboIds(os)) {
+      const codes = resolveCombo(id, os);
+      if (Array.isArray(codes)) assert.deepEqual(validChord(codes), codes, `${os} ${id}`);
+    }
+  }
 });

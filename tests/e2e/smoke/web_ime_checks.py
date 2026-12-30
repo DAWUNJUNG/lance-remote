@@ -84,7 +84,8 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                   fire('keydown', 'HangulMode', 'AltRight', {{keyCode: 21, location: 2}});
                   fire('keydown', 'Process', 'AltRight', {{keyCode: 229, location: 2, repeat: true}});
                   fire('keyup', 'Alt', 'AltRight', {{keyCode: 18, location: 2}});
-                  check('degraded Hangul repeat and release', [{{op: 5, code: hangulCode}}, ...pair(hangulCode)]);
+                  // Held down, it switches once: its repeats are not sent.
+                  check('degraded Hangul repeat and release', pair(hangulCode));
                   const checkKeys = (name, expected) => {{
                     if (JSON.stringify(window.__imeKeyEvents) !== JSON.stringify(expected)) {{
                       failures.push({{name, expected, actual: window.__imeKeyEvents.slice()}});

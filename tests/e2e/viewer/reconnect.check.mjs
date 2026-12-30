@@ -223,6 +223,46 @@ export default function ({ check, open, shot, connected, assert }) {
     await first.close();
   });
 
+  check('a session that ended while offline is ended on the host as soon as it can be reached', async () => {
+    const { page, server, context, close } = await open({ native, expectErrors: true });
+    await flowing(page);
+    const [{ id }] = server.sessions;
+    await page.locator('#stage').focus();
+    await page.keyboard.down('Control');
+    await context.setOffline(true);
+    await page.evaluate(() => window.__hostPeer.close());
+    await page.keyboard.up('Control');
+    await until(page, () => window.trViewer.state().healing);
+    await page.waitForTimeout(1000);
+    assert.deepEqual(server.deleted, []);
+    await context.setOffline(false);
+    await until(page, () => window.trViewer.state().phase === 'connected');
+    for (const end = Date.now() + 25000; server.sessions.length > 1 && Date.now() < end;) await page.waitForTimeout(50);
+    assert.ok(server.deleted.length && server.deleted.every((path) => path.endsWith(`/${id}`)), `ended: ${server.deleted}`);
+    const asked = server.deleted.length;
+    await page.evaluate(() => window.trViewer.selectDisplay('d2'));
+    await page.waitForTimeout(1000);
+    assert.ok(!server.deleted.slice(asked).some((path) => path.endsWith(`/${id}`)), 'it goes on asking');
+    await close();
+  });
+
+  check('a new attempt after giving up is shown as one', async () => {
+    const { page, server, close } = await open({ native, expectErrors: true });
+    await flowing(page);
+    server.offerStatus = 503;
+    await page.evaluate(() => window.__hostPeer.close());
+    await until(page, () => window.trViewer.state().healing);
+    // Two minutes later.
+    await page.evaluate(() => { const { now } = Date; Date.now = () => now() + 130000; });
+    await until(page, () => window.trViewer.state().phase === 'failed');
+    Object.assign(server, { offerStatus: 0, answerAfter: 8000 });
+    await page.evaluate(() => window.trViewer.nudge('network'));
+    await until(page, () => window.trViewer.state().phase !== 'failed', 6000);
+    assert.match(await card(page), /Connecting to Studio PC/);
+    await connected(page);
+    await close();
+  });
+
   check('back after a drop, a host whose places are all taken is asked again until the own old one is free', async () => {
     const { page, server, close } = await open({ native, expectErrors: true });
     await flowing(page);
