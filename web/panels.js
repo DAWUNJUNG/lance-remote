@@ -189,16 +189,21 @@ export function installPanels({
   // reach the remote through a panel that just closed.
   const SECOND_TAP_MS = 400;
   let secondTap = false;
-  const settling = () => performance.now() - movedAt < SECOND_TAP_MS;
+  // By when the finger came down: a busy phone hears of it later.
+  const settling = (event) => event.timeStamp - movedAt < SECOND_TAP_MS;
   const onPanel = ({ target, clientX: x, clientY: y }) => (panel.open
     ? panel.contains(target) || activeTrigger?.contains(target)
     : x >= closedRect.left && x <= closedRect.right && y >= closedRect.top && y <= closedRect.bottom);
+  // The mouse events a browser makes of a tap do not say so themselves.
+  let pressedBy = '';
+  const isSecondTap = (event) => (event.pointerType ?? pressedBy) === 'touch' && settling(event) && onPanel(event);
   const swallow = (event) => {
     event.stopImmediatePropagation();
     if (event.cancelable) event.preventDefault();
   };
   window.addEventListener('pointerdown', (event) => {
-    secondTap = event.pointerType === 'touch' && settling() && onPanel(event);
+    pressedBy = event.pointerType;
+    secondTap = isSecondTap(event);
     if (secondTap) swallow(event);
   }, true);
   window.addEventListener('touchstart', (event) => {
@@ -206,8 +211,10 @@ export function installPanels({
     if (secondTap || closingTap) swallow(event);
     closingTap = false;
   }, { capture: true, passive: false });
+  // The second finger can come down before the click of the first is told.
+  window.addEventListener('mousedown', (event) => { if (isSecondTap(event)) swallow(event); }, true);
   window.addEventListener('click', (event) => {
-    if (!secondTap) return;
+    if (!secondTap && !isSecondTap(event)) return;
     secondTap = false;
     swallow(event);
   }, true);
