@@ -16,6 +16,22 @@ JDK 17 and the Android SDK are enough.
 The emulator tests are written for an API 35 `google_apis` image. Debug builds trust a certificate for `localhost` that is generated during the build; release
 builds trust the system's certificates only.
 
+## Updates
+
+The app reads `latest.json` from the newest release and offers the `android` entry only if the file carries a
+valid Ed25519 signature, the version is higher and the download is under this repository's releases. Before
+Android's installer opens, the APK must match the listed SHA-256 and have this app's package name, a higher
+version code and the same signing certificate; otherwise it is deleted.
+
+To rehearse an update, build two debug versions that look at a server of your own (`adb reverse` makes it
+reachable) and trust a key of your own:
+
+```sh
+./gradlew assembleDebug -PappVersion=2.5.101 -PtestReleases=https://localhost:8443 -PtestUpdateKey=<base64 key>
+```
+
+Release builds ignore both properties. Google Play Protect may ask to scan a build it has not seen before.
+
 ## Signing
 
 Release builds read these from the environment or from `android/signing.properties` (not committed). Without
@@ -39,6 +55,5 @@ In CI the repository secrets are `TAILREMOTE_KEYSTORE_B64` (the keystore in base
 
 ## Credits
 
-Key handling borrows ideas from [TailDesk Mobile](https://github.com/akari-sora/taildesk-mobile) (AGPL-3.0).
-The app contains AndroidX and Material Components, Kotlin, and ZXing with zxing-android-embedded (all
-Apache-2.0). The tests use OkHttp MockWebServer (Apache-2.0) and stream-webrtc-android (Apache-2.0, WebRTC BSD).
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), which the app also shows under Settings. Beyond what is in the
+app, the tests use OkHttp MockWebServer (Apache-2.0) and stream-webrtc-android (Apache-2.0, WebRTC BSD).
