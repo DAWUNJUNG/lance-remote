@@ -859,9 +859,10 @@ function secureSession() {
 
 /** Tests replace `reveal`, so that no window comes to the front, and the key that signs updates. */
 export const hooks = {
-  /** app.relaunch() starts its helper from the AppImage's mount, which is gone once this app has quit. */
-  startAgain: (file) => spawn('/bin/sh', ['-c', 'while kill -0 "$0" 2>/dev/null; do sleep 0.1; done; exec "$@"', String(process.pid), file, ...process.argv.slice(1)],
-    { cwd: '/', detached: true, stdio: 'ignore' }).unref(),
+  /** app.relaunch() never brought an AppImage back: its helper runs from the mount that goes away with
+   *  this app. bash is what an AppImage starts with anyway; it lets go of our sockets and files first. */
+  startAgain: (file) => spawn('/usr/bin/env', ['bash', '-c', 'for f in /proc/$$/fd/*; do n=${f##*/}; ((n > 2)) && eval "exec $n>&-"; done; while kill -0 "$0" 2>/dev/null; do sleep 0.1; done; exec "$@"',
+    String(process.pid), file, ...process.argv.slice(1)], { cwd: '/', detached: true, stdio: 'ignore' }).unref(),
   updateKey: JSON.parse(readFileSync(path.join(HERE, '../package.json'), 'utf8')).updateKey,
   reveal: (w) => { if (!app.commandLine.hasSwitch('background')) w.show(); },
 };
