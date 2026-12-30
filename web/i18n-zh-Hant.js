@@ -187,5 +187,6 @@ export default {
   "conn.full": "這台電腦的連線數已滿。請稍後再試，或中斷其他連線。",
   "conn.takeOver": "中斷其他連線並連線",
   "conn.takenOver": "另一台裝置已連線，並中斷了此連線。",
-  "panel.licenses": "開放原始碼授權"
+  "panel.licenses": "開放原始碼授權",
+  "panel.zoomHint": "雙指張開可放大。關閉「滑鼠」後，也可點兩下並按住拖曳來縮放。"
 };

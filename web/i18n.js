@@ -1,4 +1,4 @@
-export const I18N_VERSION = '8cc06ad2b6ed';
+export const I18N_VERSION = '3487271988c9';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -205,6 +205,7 @@ const EN_DICT = {
   "conn.takeOver": "Disconnect the others and connect",
   "conn.takenOver": "Another device connected and ended this connection.",
   "panel.licenses": "Open source licences",
+  "panel.zoomHint": "Pinch to zoom. With Mouse off, you can also double-tap and drag.",
 };
 
 const packs = Object.create(null);

@@ -372,7 +372,7 @@ function popOut(tile, monitor) {
   }
   if (monitor) {
     const w = tile.popout;
-    const move = () => { w.setBounds({ ...monitor.workArea }); w.setFullScreen(true); };
+    const move = () => { if (w.isDestroyed()) return; w.setBounds({ ...monitor.workArea }); w.setFullScreen(true); };
     if (w.isFullScreen()) { w.once('leave-full-screen', () => setTimeout(move, 50)); w.setFullScreen(false); } else move();
   }
   render();
@@ -908,14 +908,16 @@ function start() {
   for (const e of ['resume', 'unlock-screen']) powerMonitor.on(e, () => nudge('resume'));
   const network = () => JSON.stringify(Object.values(os.networkInterfaces()).flat().filter((a) => !a.internal && !a.address.startsWith('fe80')).map((a) => a.address).sort());
   let was = network();
-  setInterval(() => { const now = network(); if (now !== was) { was = now; nudge('network'); } }, 3000).unref();
-  setInterval(() => { if (win.isVisible() && (page === 'home' || net_.state !== 'ok')) refresh(); }, 15000).unref();
+  // The window goes a moment before the app does; an error in between would show a message and keep the app open.
+  const every = (ms, fn) => setInterval(() => win.isDestroyed() || fn(), ms).unref();
+  every(3000, () => { const now = network(); if (now !== was) { was = now; nudge('network'); } });
+  every(15000, () => { if (win.isVisible() && (page === 'home' || net_.state !== 'ok')) refresh(); });
   clearOldUpdate();
-  if (mac) setInterval(watchEdge, 120).unref();
-  if (app.isPackaged) { setTimeout(checkUpdate, 20000); setInterval(checkUpdate, 12 * 3600e3).unref(); }
+  if (mac) every(120, watchEdge);
+  if (app.isPackaged) { setTimeout(checkUpdate, 20000); every(12 * 3600e3, checkUpdate); }
 }
 
-const comeForward = () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } };
+const comeForward = () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } };
 app.on('second-instance', comeForward);
 app.on('activate', comeForward);
 app.on('before-quit', () => { quitting = true; });

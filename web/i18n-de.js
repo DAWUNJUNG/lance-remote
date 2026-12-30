@@ -187,5 +187,6 @@ export default {
   "conn.full": "Dieser Computer nimmt keine weitere Verbindung an. Versuche es gleich noch einmal oder trenne die anderen.",
   "conn.takeOver": "Andere trennen und verbinden",
   "conn.takenOver": "Ein anderes Gerät hat sich verbunden und diese Verbindung beendet.",
-  "panel.licenses": "Open-Source-Lizenzen"
+  "panel.licenses": "Open-Source-Lizenzen",
+  "panel.zoomHint": "Zum Zoomen zwei Finger spreizen. Bei ausgeschalteter Maus geht auch doppelt tippen und ziehen."
 };

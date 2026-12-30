@@ -21,6 +21,14 @@ export async function startHost({ webDir, platform = 'windows', displays = 3, fr
     link,
     offers: [],
     offeredAt: [],
+    streams: [],
+    shrink: 1,
+    lines: 720,
+    // A busy host: how many ms its answer and the first packets of its picture take.
+    answerAfter: 0,
+    pictureAfter: 0,
+    // What stands for the addresses in its answer: nothing at all, or one where nobody is.
+    unreachable: '',
     slots,
     sessions: [],
     statusCalls: 0,
@@ -59,10 +67,15 @@ export async function startHost({ webDir, platform = 'windows', displays = 3, fr
       host.offeredAt.push(Date.now());
       const id = `s${host.offers.length}`;
       host.sessions = [...staying, { id, clientId }];
-      return json({ sessionID: id, picture: pictureOf(displayID), linked: Boolean(link) });
+      if (host.answerAfter) await new Promise((resolve) => setTimeout(resolve, host.answerAfter));
+      return json({ sessionID: id, picture: pictureOf(displayID), linked: Boolean(link), shrink: host.shrink, lines: host.lines, pictureAfter: host.pictureAfter, unreachable: host.unreachable });
     }
     if (url.pathname === '/fake/link') return json({ port: await startLink(link, url.searchParams.get('ip'), Number(url.searchParams.get('port'))) });
     if (/^\/api\/sessions\/[^/]+\/display$/.test(url.pathname)) return json({ picture: pictureOf(JSON.parse(body).displayId) });
+    if (/^\/api\/sessions\/[^/]+\/stream$/.test(url.pathname)) {
+      host.streams.push(JSON.parse(body));
+      return json({ maxSizeApplied: true });
+    }
     if (req.method === 'DELETE') {
       host.deleted.push(url.pathname);
       host.sessions = host.sessions.filter((s) => !url.pathname.endsWith(`/${s.id}`));
@@ -151,12 +164,24 @@ export function pagePeer({ clientPlatform }) {
     const answer = await response.json();
     const pc = new RTCPeerConnection();
     pc.ondatachannel = ({ channel }) => { channel.binaryType = 'arraybuffer'; channel.onmessage = record; if (channel.label === 'input') window.__hostChannel = channel; };
-    const canvas = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 });
+    const canvas = Object.assign(document.createElement('canvas'), { width: 1280, height: answer.lines });
     picture = answer.picture;
     const draw = paint(canvas);
     const candidates = /^a=candidate:.*\r\n/gm;
-    await pc.setRemoteDescription({ type: 'offer', sdp: answer.linked ? offer.sdp.replace(candidates, '') : offer.sdp });
+    await pc.setRemoteDescription({ type: 'offer', sdp: answer.linked || answer.unreachable ? offer.sdp.replace(candidates, '') : offer.sdp });
     const sender = pc.addTrack(canvas.captureStream(15).getVideoTracks()[0]);
+    // Hosts send a smaller picture to a small screen or a weak codec, and change it on the way.
+    window.__shrink = (by) => {
+      const parameters = sender.getParameters();
+      parameters.encodings[0].scaleResolutionDownBy = by;
+      return sender.setParameters(parameters);
+    };
+    if (answer.pictureAfter) {
+      const { track } = sender;
+      sender.replaceTrack(null);
+      setTimeout(() => sender.replaceTrack(track).catch(() => {}), answer.pictureAfter);
+    }
+    if (answer.shrink > 1) await window.__shrink(answer.shrink);
     // A still desktop sends nothing until it is asked.
     window.__sendPicture = () => {
       if (!window.__still) return;
@@ -184,6 +209,7 @@ export function pagePeer({ clientPlatform }) {
       let first = true;
       sdp = sdp.replace(candidates, () => (first && !(first = false) ? `a=candidate:1 1 udp 2122260223 ${ip} ${link.port} typ host\r\n` : ''));
     }
+    if (answer.unreachable) sdp = sdp.replace(candidates, answer.unreachable === 'dead' ? 'a=candidate:1 1 udp 2122260223 192.0.2.1 9 typ host\r\n' : '');
     return new Response(JSON.stringify({ ...answer, sdp }), {
       headers: { 'content-type': 'application/json' },
     });

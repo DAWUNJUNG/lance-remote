@@ -14,11 +14,14 @@ function watchDensity(getDpr, onChange) {
 // 3 makes 16 px text of a 1920-wide desktop about 10 px on a 390-wide phone and shows a third of a line.
 const TYPING_SCALE = 3;
 
+/** Hosts shrink a picture to what the viewer or the codec can take, and round it to whole blocks. */
+const sameShape = (w1, h1, w2, h2) => Math.abs((w1 * h2) / (h1 * w2) - 1) < 0.05;
+
 // Only the video moves. The same cached rectangle maps local input to the remote desktop.
 export function createZoom(stage, video) {
   let viewport, frame, baseWidth, baseHeight, savedZoom = null;
   const frameObj = { left: 0, top: 0, width: 0, height: 0 };
-  const savedZoomObj = { pixelRatio: 0, u: 0.5, v: 0.5, sourceWidth: 0, sourceHeight: 0 };
+  const savedZoomObj = { pixels: 0, u: 0.5, v: 0.5, sourceWidth: 0, sourceHeight: 0 };
   let scale = 1,
     maxScale = 1,
     dpr = 1,
@@ -34,6 +37,7 @@ export function createZoom(stage, video) {
     kbUserPanned = false,
     kbPanTimer = null,
     typingScale = 0,
+    typingPinched = false,
     typingAt = null,
     cachedTopSlack = null,
     cachedBottomSlack = null,
@@ -218,7 +222,7 @@ export function createZoom(stage, video) {
       const midX = viewport.left + viewport.width / 2;
       const midY = viewport.top + viewport.height / 2;
       const shift = keyboardInset > 0 && !kbUserPanned ? autoKbShiftY : 0;
-      savedZoomObj.pixelRatio = (frame.width / sourceWidth) * dpr;
+      savedZoomObj.pixels = frame.width * dpr;
       savedZoomObj.u = (midX - frame.left) / frame.width;
       savedZoomObj.v = (midY - (frame.top - shift)) / frame.height;
       savedZoomObj.sourceWidth = sourceWidth;
@@ -373,10 +377,10 @@ export function createZoom(stage, video) {
       pixelRatio = scale > 1 ? (frame.width / videoWidth) * dpr : 0;
     } else if (
       savedZoom &&
-      savedZoom.sourceWidth === videoWidth &&
-      savedZoom.sourceHeight === videoHeight
+      sameShape(savedZoom.sourceWidth, savedZoom.sourceHeight, videoWidth, videoHeight)
     ) {
-      ({ u, v, pixelRatio } = savedZoom);
+      ({ u, v } = savedZoom);
+      pixelRatio = savedZoom.pixels / videoWidth;
     } else {
       savedZoom = null;
     }
@@ -425,6 +429,7 @@ export function createZoom(stage, video) {
     clearKbPan();
     autoKbShiftY = 0;
     kbUserPanned = keyboardInset > 0;
+    typingPinched = true;
     place(
       requested,
       (anchor.x - frame.left) / frame.width,
@@ -450,14 +455,14 @@ export function createZoom(stage, video) {
       if (prev || !keyboardInset || !anchor || scale > 1 || !isTouchMode() || viewport.width > viewport.height || baseHeight >= free) return false;
       typingAt = anchor;
       typingScale = Math.min(maxScale, Math.max(TYPING_SCALE, free / baseHeight));
+      typingPinched = false;
       kbUserPanned = false;
     }
     if (!keyboardInset) {
-      // Someone who pinched meanwhile keeps that view.
-      const untouched = Math.abs(scale - typingScale) < 0.01;
       typingScale = 0;
       kbUserPanned = false;
-      if (untouched) {
+      // Someone who pinched meanwhile keeps that view.
+      if (!typingPinched) {
         startKbPan();
         place(1, 0.5, 0.5, center(viewport).x, center(viewport).y);
       }
@@ -601,7 +606,7 @@ export function createZoom(stage, video) {
 }
 
 
-export function createDesktopView(stage, video, extent, getHostScale) {
+export function createDesktopView(stage, video, extent, getDisplay) {
   let viewMode = 'fit';
   let viewport = { left: 0, top: 0, width: 0, height: 0 };
   let imageWidth = 0, imageHeight = 0, imageLeft = 0, imageTop = 0;
@@ -616,8 +621,8 @@ export function createDesktopView(stage, video, extent, getHostScale) {
   }
 
   function currentHostScale() {
-    if (typeof getHostScale !== 'function') return 1;
-    const raw = Number(getHostScale());
+    const { width, pixelWidth } = getDisplay() || {};
+    const raw = pixelWidth / width;
     return Number.isFinite(raw) && raw > 0 ? raw : 1;
   }
 
@@ -672,11 +677,19 @@ export function createDesktopView(stage, video, extent, getHostScale) {
       applyLayout(0, 0, 0, 0);
       return;
     }
-    const scale = viewMode === 'actual'
-      ? Math.max(1, Math.round(dpr / currentHostScale())) / dpr
-      : Math.min(width / videoWidth, height / videoHeight);
-    imageWidth = videoWidth * scale;
-    imageHeight = videoHeight * scale;
+    if (viewMode === 'actual') {
+      // The size of the display, also while the host sends a smaller picture of it. Another shape
+      // means that the display has just changed and its new size is still on its way.
+      const { pixelWidth, pixelHeight } = getDisplay() || {};
+      const known = sameShape(pixelWidth, pixelHeight, videoWidth, videoHeight);
+      const scale = Math.max(1, Math.round(dpr / currentHostScale())) / dpr;
+      imageWidth = (known ? pixelWidth : videoWidth) * scale;
+      imageHeight = (known ? pixelHeight : videoHeight) * scale;
+    } else {
+      const scale = Math.min(width / videoWidth, height / videoHeight);
+      imageWidth = videoWidth * scale;
+      imageHeight = videoHeight * scale;
+    }
     imageLeft = snapCenter(width, imageWidth, dpr);
     imageTop = snapCenter(height, imageHeight, dpr);
     cachedScrollLeft = 0;

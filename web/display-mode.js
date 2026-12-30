@@ -102,7 +102,7 @@ export function viewerMatchTarget(platform, { hiDPI, virtual = false } = {}) {
   return virtual ? normalizeMacVirtualTarget(target) : target;
 }
 
-export function resolveOfferMaxSize(touchViewer, display = null, dataSaver = false) {
+export function resolveOfferMaxSize(touchViewer, display, { dataSaver, view }) {
   if (touchViewer) {
     const longCap = dataSaver ? 1920 : 3840;
     const shortCap = dataSaver ? 1080 : 2160;
@@ -125,6 +125,10 @@ export function resolveOfferMaxSize(touchViewer, display = null, dataSaver = fal
   const heightCap = portrait ? 1920 : 1080;
   const rawW = Math.floor(Math.round(cssW * dpr) / 2) * 2;
   const rawH = Math.floor(Math.round(cssH * dpr) / 2) * 2;
+  // The actual size of a display that is larger than this screen is all of its pixels.
+  if (view === 'actual' && !dataSaver && hostW >= 320 && hostH >= 320) {
+    return { maxWidth: Math.max(rawW, Math.floor(hostW / 2) * 2), maxHeight: Math.max(rawH, Math.floor(hostH / 2) * 2) };
+  }
   return Number.isFinite(rawW) && Number.isFinite(rawH) && rawW >= 320 && rawH >= 320
     ? { maxWidth: dataSaver ? Math.min(rawW, widthCap) : rawW,
         maxHeight: dataSaver ? Math.min(rawH, heightCap) : rawH }
