@@ -565,7 +565,7 @@ final class HostHTTPServerTests: XCTestCase {
             XCTAssertEqual(response.status, 200)
             XCTAssertEqual(response.body, index)
             XCTAssertEqual(response.headers["content-type"], "text/html; charset=utf-8")
-            XCTAssertEqual(response.headers["x-frame-options"], "DENY")
+            XCTAssertEqual(response.headers["x-frame-options"], "SAMEORIGIN")
             XCTAssertEqual(response.headers["x-content-type-options"], "nosniff")
         }
         for (file, mime) in ["app.js": "text/javascript", "style.css": "text/css", "image.webp": "image/webp", "icon.png": "image/png", "icon.svg": "image/svg+xml", "app.webmanifest": "application/manifest+json"] {

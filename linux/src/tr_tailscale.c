@@ -313,6 +313,58 @@ int tr_tailscale_query(tr_ts_status_t *out, uint16_t https_port) {
         out, https_port);
 }
 
+static bool loopback_port_answers(const char *proxy) {
+    const char *colon = proxy ? strrchr(proxy, ':') : NULL;
+    int port = colon ? atoi(colon + 1) : 0;
+    if (!proxy || (!strstr(proxy, "://127.0.0.1:") && !strstr(proxy, "://localhost:")) ||
+        port <= 0 || port > 65535) {
+        return true; /* not a local proxy: assume somebody relies on it */
+    }
+    int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return true;
+    struct sockaddr_in sa = { .sin_family = AF_INET, .sin_port = htons((uint16_t)port),
+                              .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    bool answers = connect(fd, (struct sockaddr *)&sa, sizeof(sa)) == 0;
+    close(fd);
+    return answers;
+}
+
+/* `tailscale serve` silently replaces whatever the port served before. Another program's live
+ * endpoint is not ours to take; a dead one (a crashed host on another local port) is. */
+static bool serve_port_taken(const char *ts_bin, uint16_t https_port, const char *target,
+                             char *owner, size_t owner_cap) {
+    const char *argv[] = { ts_bin, "serve", "status", "--json", NULL };
+    char *out = NULL;
+    size_t out_len = 0;
+    int rc = run_cmd_capture(argv, false, &out, &out_len, 262144);
+    tr_jv_t *root = rc == 0 && out ? tr_json_parse(out, out_len) : NULL;
+    free(out);
+    char port[8], suffix[10];
+    snprintf(port, sizeof(port), "%u", (unsigned)https_port);
+    snprintf(suffix, sizeof(suffix), ":%s", port);
+    bool taken = false;
+    const char *forward = tr_jv_str(tr_jv_get(tr_jv_get(tr_jv_get(root, "TCP"), port), "TCPForward"), "");
+    if (forward[0]) {
+        snprintf(owner, owner_cap, "%s", forward);
+        taken = true;
+    }
+    const tr_jv_t *web = tr_jv_get(root, "Web");
+    for (size_t i = 0; !taken && tr_jv_is_obj(web) && i < web->u.obj.count; ++i) {
+        const char *key = web->u.obj.pairs[i].key;
+        size_t len = strlen(key), slen = strlen(suffix);
+        if (len < slen || strcmp(key + len - slen, suffix) != 0) continue;
+        const tr_jv_t *root_handler =
+            tr_jv_get(tr_jv_get(web->u.obj.pairs[i].val, "Handlers"), "/");
+        const char *proxy = tr_jv_str(tr_jv_get(root_handler, "Proxy"), "");
+        if (strcmp(proxy, target) != 0 && loopback_port_answers(proxy)) {
+            snprintf(owner, owner_cap, "%s", proxy[0] ? proxy : "another service");
+            taken = true;
+        }
+    }
+    tr_json_free(root);
+    return taken;
+}
+
 TR_TS_TESTABLE int tr_tailscale_serve_start_with_bin(const char *ts_bin, uint16_t local_port,
                                                      uint16_t https_port, char *err_out, size_t err_cap) {
     if (https_port == 0) https_port = TR_TS_DEFAULT_HTTPS_PORT;
@@ -326,6 +378,17 @@ TR_TS_TESTABLE int tr_tailscale_serve_start_with_bin(const char *ts_bin, uint16_
     char target_arg[64];
     snprintf(https_arg, sizeof(https_arg), "--https=%u", (unsigned)https_port);
     snprintf(target_arg, sizeof(target_arg), "http://127.0.0.1:%u", (unsigned)local_port);
+
+    char owner[128];
+    if (serve_port_taken(ts_bin, https_port, target_arg, owner, sizeof(owner))) {
+        if (err_out && err_cap > 0) {
+            snprintf(err_out, err_cap,
+                     "Tailscale Serve port %u already publishes %s; it was left alone. Free it with "
+                     "`tailscale serve --https=%u off` or start with another --https-port.",
+                     (unsigned)https_port, owner, (unsigned)https_port);
+        }
+        return -1;
+    }
 
     const char *argv[] = { ts_bin, "serve", "--bg", https_arg, target_arg, NULL };
     char *out = NULL;

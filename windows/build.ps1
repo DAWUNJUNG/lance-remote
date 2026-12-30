@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('x64')][string]$Architecture='x64',
+    [ValidateSet('x64','arm64')][string]$Architecture='x64',
     [string]$Version='2.0.0',
     [string]$Cache=(Join-Path $env:LOCALAPPDATA 'TailRemoteBuild'),
     [switch]$Tests,
@@ -15,10 +15,9 @@ $Cache=(Resolve-Path $Cache).Path
 & "$root/tailrtc/scripts/build_mbedtls_min.ps1" -Architecture $Architecture | Out-Host
 
 $build="$Cache/build-$Architecture"
-$platform='x64'
 $buildUnitTests=if($Tests -or $UnitTests){'ON'}else{'OFF'}
 $buildHttpTests=if($HttpTests){'ON'}else{'OFF'}
-& cmake -S "$root/windows" -B $build -A $platform `
+& cmake -S "$root/windows" -B $build -A $Architecture `
     "-DTAILREMOTE_BUILD_TESTS=$buildUnitTests" `
     "-DTAILREMOTE_HTTP_TESTS=$buildHttpTests" `
     "-DTAILREMOTE_VERSION=$Version" | Out-Host

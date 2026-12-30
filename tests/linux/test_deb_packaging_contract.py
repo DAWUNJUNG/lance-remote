@@ -133,7 +133,7 @@ class DebPackagingContractTest(unittest.TestCase):
                 f"build-deb.sh failed for {arch}:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}",
             )
 
-            deb_path = out_dir / f"tailremotex11_2.5.0_{arch}.deb"
+            deb_path = out_dir / f"tailremote-host_2.5.0_{arch}.deb"
             self.assertTrue(deb_path.is_file(), f"Expected .deb at {deb_path}")
 
             if has_dpkg_deb:
@@ -154,6 +154,10 @@ class DebPackagingContractTest(unittest.TestCase):
             with self.subTest(arch=arch):
                 fields = self._build_control_fields(arch)
                 self.assertEqual(fields.get("Architecture"), arch)
+                self.assertEqual(fields.get("Package"), "tailremote-host")
+                # Either field would make apt remove an installed upstream host.
+                self.assertNotIn("Conflicts", fields)
+                self.assertNotIn("Replaces", fields)
 
                 depends = fields.get("Depends", "")
                 self.assertNotIn("libei1", depends)

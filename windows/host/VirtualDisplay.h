@@ -33,7 +33,7 @@ DriverSpec mergeRemoteDriverManifest(const DriverSpec& pinned, std::string_view 
 DriverSpec pinnedDriverSpec();
 
 // Returns pinned 26.12.3 spec for Windows x64,
-// with approved HTTPS mirror URLs optionally updated from https://updates.tailremote.com/latest.json.
+// with approved HTTPS mirror URLs optionally updated from the release manifest.
 DriverSpec resolveDriverSpec();
 
 // Queries the Virtual Display Driver (Root\MttVDD) device state.
@@ -65,7 +65,7 @@ bool isProcessElevated();
 // Requires isProcessElevated() == true (e.g. when Remote unlock service is running).
 InstallResult downloadAndInstallDriverSilent(int initialWidth, int initialHeight, bool createDisplay);
 
-// Downloads driver zip (GitHub -> CF R2 fallback), verifies SHA-256 & Authenticode,
+// Downloads driver zip (GitHub), verifies SHA-256 & Authenticode,
 // and launches elevated `TailRemote.exe --install-vdd` via UAC.
 InstallResult downloadAndInstallDriver(HWND parentHwnd,
                                        int initialWidth,

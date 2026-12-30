@@ -358,7 +358,7 @@ void tr_transfer_download(tr_transfer_t *t, tailhttp_conn_t *conn, const tailhtt
     }
     ascii[n] = 0; encoded[pos] = 0;
     char headers[1200], path[64];
-    snprintf(headers, sizeof(headers), "X-Frame-Options: DENY\r\nContent-Disposition: attachment; "
+    snprintf(headers, sizeof(headers), "X-Frame-Options: SAMEORIGIN\r\nContent-Disposition: attachment; "
              "filename=\"%s\"; filename*=UTF-8''%s\r\n", ascii, encoded);
     snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
     (void)tailhttp_send_file(conn, path, "application/octet-stream", headers);

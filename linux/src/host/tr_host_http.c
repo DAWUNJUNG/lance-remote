@@ -404,7 +404,7 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
                              "Location: /\r\n"
                              "Cache-Control: no-store\r\n"
                              "Referrer-Policy: no-referrer\r\n"
-                             "X-Frame-Options: DENY\r\n"
+                             "X-Frame-Options: SAMEORIGIN\r\n"
                              "Set-Cookie: tr_auth=%s; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000\r\n",
                              cur_tok);
                     tailhttp_send_bytes(conn, 302, "text/plain", "", 0, hdr);
@@ -412,7 +412,7 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
                 }
                 auth_record_failure(host, req->peer_ip);
                 tailhttp_send_bytes(conn, 302, "text/plain", "", 0,
-                                    "Location: /\r\nCache-Control: no-store\r\nX-Frame-Options: DENY\r\n");
+                                    "Location: /\r\nCache-Control: no-store\r\nX-Frame-Options: SAMEORIGIN\r\n");
                 return;
             }
         }

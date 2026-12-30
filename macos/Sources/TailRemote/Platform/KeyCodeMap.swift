@@ -472,6 +472,12 @@ extension PlatformInputSession {
     ]
 
     static let fnKeyCode: CGKeyCode = 0x3F
+    /// NX_KEYTYPE_* numbers: macOS reads these keys from system-defined events, not key codes.
+    /// It has no stop key, so MediaStop is left out.
+    static let systemKeys: [String: Int] = [
+        "AudioVolumeUp": 0, "AudioVolumeDown": 1, "AudioVolumeMute": 7,
+        "MediaPlayPause": 16, "MediaTrackNext": 17, "MediaTrackPrevious": 18,
+    ]
     static let modifierKeys: ClosedRange<CGKeyCode> = 0x36...0x3F
     private static let nativeKeyClassificationFlags: CGEventFlags = [.maskNumericPad, .maskHelp, .maskSecondaryFn]
     static let keyClassificationFlags: [CGKeyCode: CGEventFlags] = {
@@ -494,9 +500,9 @@ extension PlatformInputSession {
         KeyU,BracketLeft,KeyI,KeyP,Enter,KeyL,KeyJ,Quote,KeyK,Semicolon,Backslash|IntlHash,Comma,Slash,KeyN,KeyM,Period,\
         Tab,Space,Backquote,Backspace,,Escape,MetaRight,MetaLeft,ShiftLeft,CapsLock,AltLeft,ControlLeft,\
         ShiftRight,AltRight,ControlRight,Fn,F17,NumpadDecimal,,NumpadMultiply,,NumpadAdd,,NumLock,\
-        AudioVolumeUp,AudioVolumeDown,AudioVolumeMute,NumpadDivide,NumpadEnter,,NumpadSubtract,F18,F19,\
+        ,,,NumpadDivide,NumpadEnter,,NumpadSubtract,F18,F19,\
         NumpadEqual,Numpad0,Numpad1,Numpad2,Numpad3,Numpad4,Numpad5,Numpad6,Numpad7,F20,Numpad8,Numpad9,\
-        IntlYen,IntlRo,NumpadComma,F5,F6,F7,F3,F8,F9,Lang2|NonConvert,F11,Lang1|KanaMode|Convert,F13,F16,F14,,F10,ContextMenu,F12,,F15,\
+        IntlYen,IntlRo,NumpadComma,F5,F6,F7,F3,F8,F9,Lang2|NonConvert,F11,Lang1|KanaMode|Convert,F13|PrintScreen,F16,F14|ScrollLock,,F10,ContextMenu,F12,,F15|Pause,\
         Insert|Help,Home,PageUp,Delete,F4,End,F2,PageDown,F1,ArrowLeft,ArrowRight,ArrowDown,ArrowUp
         """
         var map: [String: CGKeyCode] = [:]

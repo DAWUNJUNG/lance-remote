@@ -143,6 +143,44 @@ static void test_real_libxkbcommon_if_present(void) {
     tr_xkb_destroy(&xkb);
 }
 
+static void test_korean_keys_on_any_layout(void) {
+    typedef int (*pfn_syms_t)(struct xkb_state *, uint32_t);
+    tr_xkb_t xkb;
+    tr_xkb_init(&xkb);
+    CHECK(xkb.api.loaded && xkb.ctx);
+    pfn_syms_t one_sym = NULL;
+    void *sym = dlsym(xkb.api.dl_handle, "xkb_state_key_get_one_sym");
+    CHECK(sym != NULL);
+    memcpy(&one_sym, &sym, sizeof(one_sym));
+
+    CHECK(tr_xkb_load_keymap(&xkb, k_us_evdev_keymap, sizeof(k_us_evdev_keymap), NULL) == 1);
+    CHECK(one_sym(xkb.state, 122 + 8) == 0xff31); /* Hangul */
+    CHECK(one_sym(xkb.state, 123 + 8) == 0xff34); /* Hangul_Hanja */
+    CHECK(one_sym(xkb.state, 99 + 8) == 0xff61);  /* Print */
+    CHECK(one_sym(xkb.state, 127 + 8) == 0xff67); /* Menu */
+    CHECK(one_sym(xkb.state, 92 + 8) == 0xff23);  /* Henkan_Mode */
+    CHECK(one_sym(xkb.state, 124 + 8) == 0xa5);   /* yen */
+    CHECK(one_sym(xkb.state, 164 + 8) == 0x1008ff14); /* XF86AudioPlay */
+
+    /* A compositor keymap that names the keycodes but binds nothing to them. */
+    char *bare = strdup(k_us_evdev_keymap);
+    CHECK(bare != NULL);
+    char *rule = strstr(bare, "    key <HNGL>");
+    CHECK(rule != NULL);
+    memset(rule, ' ', strcspn(rule, "\n"));
+    CHECK(tr_xkb_load_keymap(&xkb, bare, strlen(bare), NULL) == 1);
+    CHECK(one_sym(xkb.state, 122 + 8) == 0xff31);
+    CHECK(one_sym(xkb.state, 123 + 8) == 0xff34);
+    /* The same keymap broadcast again, or our own upload echoed back, is not a change. */
+    CHECK(tr_xkb_load_keymap(&xkb, bare, strlen(bare), NULL) == 0);
+    tr_xkb_mark_uploaded(&xkb);
+    char *echo = strdup(xkb.keymap_str);
+    CHECK(tr_xkb_load_keymap(&xkb, echo, strlen(echo), NULL) == 0);
+    free(echo);
+    free(bare);
+    tr_xkb_destroy(&xkb);
+}
+
 static void test_unicode_keymap(void) {
     tr_xkb_t xkb;
     tr_xkb_init(&xkb);
@@ -275,6 +313,7 @@ static void test_hypr_parsing_and_security(void) {
 
 int main(void) {
     test_real_libxkbcommon_if_present();
+    test_korean_keys_on_any_layout();
     test_unicode_keymap();
     test_utf8_and_char_lookup_fallback();
     test_hypr_parsing_and_security();

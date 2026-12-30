@@ -1,1 +1,3 @@
-> **TailRemoteX11 fork:** External pull requests are closed automatically. Please open an [Issue](https://github.com/iamcheyan/tailremotex11/issues) for X11/Xorg/XRDP bugs, packaging issues, or feature suggestions. Report security problems privately through [Security Advisories](https://github.com/iamcheyan/tailremotex11/security/advisories/new).
+What changes, why, and how you tested it (operating system, Wayland or X11, viewer).
+
+Security problems do not belong in a pull request: report them [privately](https://github.com/DAWUNJUNG/tailremote/security/advisories/new).

@@ -3,6 +3,31 @@ import XCTest
 @testable import TailRemote
 
 extension UpdaterMenuTests {
+    func testUnsignedTamperedAndForeignManifestsAreRefused() async throws {
+        let good = manifestJSON(version: "9.0.0")
+        XCTAssertTrue(UpdateTrust.isSigned(good, publicKey: Self.testPublicKey))
+        XCTAssertTrue(UpdateTrust.isSigned(good + Data("\n".utf8), publicKey: Self.testPublicKey))
+        XCTAssertFalse(UpdateTrust.isSigned(good, publicKey: UpdateTrust.publicKey))
+        let tampered = Data(String(decoding: good, as: UTF8.self).replacingOccurrences(of: "9.0.0", with: "9.0.1").utf8)
+        let unsigned = Data(#"{"version":"9.0.0","platforms":{}}"#.utf8)
+        for bad in [tampered, unsigned, good + Data("}".utf8), Data()] {
+            XCTAssertFalse(UpdateTrust.isSigned(bad, publicKey: Self.testPublicKey))
+        }
+        StubUpdaterURLProtocol.installHandler { _, proto in
+            proto.respond(headers: ["Content-Type": "application/json"], data: tampered)
+        }
+        let updater = makeTestUpdater(executableURL: defaultExecutableURL)
+        let error = await updater.checkForUpdates(manual: true, showAlerts: false)
+        XCTAssertNotNil(error)
+        XCTAssertNil(updater.availableRelease)
+
+        XCTAssertTrue(UpdateTrust.isTrustedDownload(UpdateTrust.downloadPrefix + "v9.0.0/a.zip"))
+        for url in ["https://updates.tailremote.com/a.zip", "http://github.com/DAWUNJUNG/tailremote/releases/download/a.zip",
+                    UpdateTrust.downloadPrefix + "../../../other/a.zip", UpdateTrust.downloadPrefix + "%2e%2e/a.zip"] {
+            XCTAssertFalse(UpdateTrust.isTrustedDownload(url), url)
+        }
+    }
+
     func testSemVerStrictness() {
         XCTAssertFalse(SemVer.isNewer("2.0.0", than: "2.0.0"))
         XCTAssertFalse(SemVer.isNewer("1.9.9", than: "2.0.0"))
@@ -102,7 +127,7 @@ extension UpdaterMenuTests {
         let fakeRelease = UpdateRelease(
             version: "99.0.0",
             notes: "",
-            urls: [URL(string: "https://updates.tailremote.com/downloads/TailRemote-99.0.0.zip")!],
+            urls: [URL(string: "https://github.com/DAWUNJUNG/tailremote/releases/download/v99.0.0/TailRemote-99.0.0.zip")!],
             sha256: String(repeating: "a", count: 64)
         )
         standaloneUpdater.install(release: fakeRelease)
