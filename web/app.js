@@ -62,9 +62,11 @@ function startViewer() {
   const debugCodec = codecQuery === 'h264' ? 'H264' : codecQuery === 'h265' ? 'H265' : 'auto';
   document.body.classList.add('view-mode');
   const video = $('screen');
-  const touchViewer =
+  // A touchscreen that also takes a pen calls itself a fine pointer, but nothing can hover over it.
+  const touchViewer = nativeShell()?.touch ?? (
     matchMedia('(pointer: coarse)').matches ||
-    (navigator.maxTouchPoints > 0 && matchMedia('(max-width: 1024px)').matches && !matchMedia('(pointer: fine)').matches);
+    (navigator.maxTouchPoints > 0 && (matchMedia('(hover: none)').matches ||
+      (matchMedia('(max-width: 1024px)').matches && !matchMedia('(pointer: fine)').matches))));
   const phoneViewer = touchViewer && Math.min(screen.width, screen.height) < 600;
   document.body.classList.toggle('touch-mode', touchViewer);
   document.body.classList.toggle('pane', isPane());

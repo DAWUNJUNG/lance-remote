@@ -69,8 +69,13 @@ const connected = (frame) => frame.waitForFunction(() => document.getElementById
       ice: window.__hostPeer?.iceConnectionState, sdp: window.__hostPeer?.localDescription?.sdp.match(/^(m=|a=rtpmap|a=candidate).*/gm)?.slice(0, 12),
     }))}`);
   });
-const wire = async (frame) => {
+/** Until the host has what the page sent. What was lost with a session that ended never comes. */
+const arrived = async (frame) => {
   await new Promise((resolve) => setTimeout(resolve, 60));
+  await frame.waitForFunction(() => window.__came >= window.__sent, null, { timeout: 3000 }).catch(() => {});
+};
+const wire = async (frame) => {
+  await arrived(frame);
   return frame.evaluate(() => window.__wire.splice(0)
     .filter((e) => e.op !== 'raw')
     .map((e) => (e.op === 'sas' ? 'sas' : `${e.op === 'down' ? '+' : '-'}${e.code}${e.repeat ? '*' : ''}:${e.mods}`)).join(' '));
@@ -82,7 +87,7 @@ let file;
 const check = (name, fn) => checks.push([name, fn, file]);
 
 for (file of readdirSync(here).filter((f) => f.endsWith('.check.mjs')).sort()) {
-  (await import(path.join(here, file))).default({ check, open, wire, shot, connected, assert });
+  (await import(path.join(here, file))).default({ check, open, arrived, wire, shot, connected, assert });
 }
 let failed = 0;
 const only = process.env.ONLY;

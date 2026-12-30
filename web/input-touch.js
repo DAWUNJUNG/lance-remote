@@ -562,6 +562,7 @@ export function installTouchInput({
             if (!gesture) return;
             gesture.drag = true;
             pointer('down', 0, modifiers());
+            try { navigator.vibrate?.(4); } catch {}
           }, 480);
         }
       }

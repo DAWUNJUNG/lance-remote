@@ -87,8 +87,13 @@ export async function startHost({ webDir, platform = 'windows', displays = 3, fr
 export function pagePeer({ clientPlatform }) {
   if (clientPlatform) Object.defineProperty(Navigator.prototype, 'platform', { get: () => clientPlatform });
   window.__wire = [];
+  // What the page has put on the wire and what has come out: a busy machine takes its time in between.
+  window.__sent = window.__came = 0;
+  const { send } = RTCDataChannel.prototype;
+  RTCDataChannel.prototype.send = function (data) { send.call(this, data); window.__sent++; };
   const decoder = new TextDecoder();
   const record = ({ data }) => {
+    window.__came++;
     if (typeof data === 'string') {
       if (data === 'sas') window.__wire.push({ op: 'sas' });
       if (data === 'request-keyframe') window.__sendPicture?.();

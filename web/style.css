@@ -1853,7 +1853,7 @@ dialog select:hover {
 body:not(.touch-mode) .touch-only {
   display: none !important;
 }
-@media (any-pointer: coarse), (max-width: 720px) {
+@media (any-pointer: coarse), (hover: none), (max-width: 720px) {
   #toolbar {
     gap: 2px;
     padding: 4px;
