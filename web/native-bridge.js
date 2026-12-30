@@ -2,7 +2,7 @@
 // window.trNative; everything here then falls back to the page's own storage.
 import { readStorage, writeStorage } from './api.js';
 import { setLocale, t } from './i18n.js';
-import { KEYMAP_MODES, validShortcuts } from './input-keymap.js';
+import { KEYMAP_MODES, modifierBits, validChord, validShortcuts } from './input-keymap.js';
 
 const $ = (id) => document.getElementById(id);
 export const nativeShell = () => window.trNative || null;
@@ -74,6 +74,13 @@ export function installBridge({ getHost, getDisplay, input, keySettings, selectD
   window.trViewer = {
     nativeKey: input.nativeKey,
     combo: input.combo,
+    chord(codes) {
+      const keys = validChord(codes);
+      if (keys) input.chord(keys);
+    },
+    toggleModifier(code) {
+      if (Object.hasOwn(modifierBits, code)) input.toggleModifier(code);
+    },
     releaseAll: () => input.releaseAll(),
     selectDisplay(id) {
       const next = getHost()?.displays?.find((d) => d.id === id);
