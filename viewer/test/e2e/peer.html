@@ -53,7 +53,7 @@ async function answer({ sdp, d }) {
   await pc.setRemoteDescription({ type: 'offer', sdp });
   pc.addTrack(track);
   await pc.setLocalDescription();
-  await new Promise((r) => { if (pc.iceGatheringState === 'complete') r(); pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && r(); setTimeout(r, 1500); });
+  await new Promise((r) => { if (pc.iceGatheringState === 'complete') r(); pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && r(); }); // an answer cut short may lack the only address that works
   tell(`answered, candidates: offer ${sdp.match(/^a=candidate/gm)?.length ?? 0}, answer ${pc.localDescription.sdp.match(/^a=candidate/gm)?.length ?? 0} (${pc.iceGatheringState})`);
   told.closed = () => tell('hung up');
   peers.set(id, { pc, timer, told });
