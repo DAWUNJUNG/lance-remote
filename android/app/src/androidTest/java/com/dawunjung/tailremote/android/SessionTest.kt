@@ -5,7 +5,6 @@ import android.graphics.Color
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -244,20 +243,38 @@ class SessionTest {
         until("text at the computer: ${office.texts}") { office.texts.joinToString("") == "한글" }
     }
 
-    @Test fun mouseButtonsWheelAndHoverReachTheComputer() {
+    /** A keyboard and a mouse plugged into the phone: events pass through the system and its keyboard app. */
+    @Test fun realKeyboardAndMouseReachTheComputer() {
         val session = open(office)
-        fun mouse(action: Int, buttons: Int = 0, scroll: Float = 0f) = ui {
-            val web = session.webView!!
-            val now = SystemClock.uptimeMillis()
-            val props = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE }
-            val at = MotionEvent.PointerCoords().apply { x = web.width / 2f; y = web.height / 2f; setAxisValue(MotionEvent.AXIS_VSCROLL, scroll) }
-            web.dispatchGenericMotionEvent(MotionEvent.obtain(now, now, action, 1, arrayOf(props), arrayOf(at), 0, buttons, 1f, 1f, 7, 0, InputDevice.SOURCE_MOUSE, 0))
+        until("viewer takes keys") { ui { session.takesKeys } }
+        val lines = ArrayList<String>()
+        fun device(id: Int, name: String, vararg bits: Pair<Int, List<Int>>) {
+            lines += """{"id":$id,"command":"register","name":"$name","vid":6353,"pid":${16384 + id},"bus":"usb","configuration":[""" +
+                bits.joinToString(",") { """{"type":${it.first},"data":${it.second}}""" } + "]}"
+            lines += """{"id":$id,"command":"delay","duration":1500}"""
         }
-        mouse(MotionEvent.ACTION_HOVER_ENTER)
-        mouse(MotionEvent.ACTION_HOVER_MOVE)
-        until("hover") { office.lastPointer.isNotEmpty() }
-        mouse(MotionEvent.ACTION_SCROLL, scroll = -1f)
-        until("wheel") { office.wheel > 0 }
+        fun event(id: Int, type: Int, code: Int, value: Int) {
+            lines += """{"id":$id,"command":"inject","events":[$type,$code,$value,0,0,0]}"""
+            lines += """{"id":$id,"command":"delay","duration":50}"""
+        }
+        val (ctrl, a, c, hangul) = listOf(29, 30, 46, 122)
+        val (left, right, middle) = listOf(0x110, 0x111, 0x112)
+        device(1, "Test keyboard", 100 to listOf(1), 101 to (1..127).toList())
+        for ((key, value) in listOf(a to 1, a to 0, ctrl to 1, c to 1, c to 0, ctrl to 0, hangul to 1, hangul to 0)) event(1, 1, key, value)
+        device(2, "Test mouse", 100 to listOf(1, 2), 101 to listOf(left, right, middle), 102 to listOf(0, 1, 8))
+        repeat(3) { event(2, 2, 0, 10) }
+        for (button in listOf(left, right, middle)) for (value in listOf(1, 0)) event(2, 1, button, value)
+        event(2, 2, 8, -1)
+        lines += """{"id":2,"command":"delay","duration":500}"""
+        val script = File(shots, "input.json").apply { writeText(lines.joinToString("\n", postfix = "\n")) }
+        this.device.executeShellCommand("uinput ${script.path}")
+        script.delete()
+
+        until("keys: ${office.keys}") { office.keys.size >= 8 }
+        assertEquals(listOf("+KeyA", "-KeyA", "+ControlLeft", "+KeyC", "-KeyC", "-ControlLeft", "+Lang1", "-Lang1"), office.keys)
+        until("buttons: ${office.clicks}") { office.clicks.size >= 6 && office.wheel > 0 }
+        assertEquals(listOf("+0", "-0", "+2", "-2", "+1", "-1"), office.clicks)
+        assertTrue(office.lastPointer.isNotEmpty())
     }
 
     @Test fun filesGoBothWays() {

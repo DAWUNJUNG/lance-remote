@@ -117,6 +117,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
         binding.moreButton.setOnClickListener(::showMore)
         binding.panes.onPaneTouched = { space.activate(it); renderSessions() }
         binding.keyRow.onKeys = ::pressKeys
+        binding.root.onKey = ::onHardwareKey
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets -> applyInsets(insets) }
 
         KeepAliveService.onExpire = { sessions.forEach(Session::park) }
@@ -401,21 +402,25 @@ class MainActivity : AppCompatActivity(), SessionHost {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         lastInput = SystemClock.uptimeMillis()
+        return onHardwareKey(event) || super.dispatchKeyEvent(event)
+    }
+
+    private fun onHardwareKey(event: KeyEvent): Boolean {
         // Some phones turn the right mouse button into Back. The page already got the click.
         if (event.keyCode == KeyEvent.KEYCODE_BACK && event.isFromSource(InputDevice.SOURCE_MOUSE)) return true
         val session = current
-        if (session == null || !binding.sessionScreen.isVisible || !isHardware(event)) return super.dispatchKeyEvent(event)
+        if (session == null || !binding.sessionScreen.isVisible || !isHardware(event)) return false
+        lastInput = SystemClock.uptimeMillis()
         if (event.scanCode == SCAN_F12 && event.isCtrlPressed && event.isAltPressed && event.isShiftPressed) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) toggleKeys()
             return true
         }
-        if (!keysToComputer || !session.takesKeys) return super.dispatchKeyEvent(event)
-        val taken = when (event.action) {
+        if (!keysToComputer || !session.takesKeys) return false
+        return when (event.action) {
             KeyEvent.ACTION_DOWN -> session.keys.down(event.deviceId, event.keyCode, event.scanCode, event.metaState)
             KeyEvent.ACTION_UP -> session.keys.up(event.deviceId, event.keyCode, event.scanCode, event.metaState)
             else -> false
         }
-        return taken || super.dispatchKeyEvent(event)
     }
 
     /** Soft keyboards also send key events; those belong to the page's text field. */

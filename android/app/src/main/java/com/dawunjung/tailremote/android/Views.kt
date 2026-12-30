@@ -4,15 +4,24 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.util.AttributeSet
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.isVisible
 
 fun View.dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+/** Sees keys before the phone's keyboard app, which would turn a real keyboard's letters into its own text. */
+class KeyRoot(context: Context, attrs: AttributeSet?) : CoordinatorLayout(context, attrs) {
+    var onKey: (KeyEvent) -> Boolean = { false }
+
+    override fun dispatchKeyEventPreIme(event: KeyEvent) = onKey(event) || super.dispatchKeyEventPreIme(event)
+}
 
 /** A column that stays readable on tablets: never wider than 640dp, centred. */
 class ReadableColumn(context: Context, attrs: AttributeSet?) : LinearLayout(context, attrs) {
