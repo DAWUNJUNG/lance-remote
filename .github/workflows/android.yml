@@ -75,6 +75,8 @@ jobs:
           profile: medium_phone
           cores: 4
           ram-size: 4096M
+          # Emulator 37.3 ended without a word twice while two screens were playing. Software decoding, in case its video chip did it.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
           working-directory: android
           script: |
             adb logcat -v time > "$RUNNER_TEMP/logcat.txt" 2>&1 &
@@ -92,3 +94,4 @@ jobs:
           path: |
             android/app/build/reports/androidTests
             ${{ runner.temp }}/logcat.txt
+            /tmp/android-runner/emu-crash-*.db
