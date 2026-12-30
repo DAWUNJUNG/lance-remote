@@ -1,7 +1,9 @@
 #include "tr_input_x11.h"
 #include "capture/tr_capture_x11_virtual.h"
 
+#define XK_KOREAN
 #include <X11/Xlib.h>
+#include <X11/keysym.h>
 #include <X11/extensions/XTest.h>
 #include <X11/extensions/Xrandr.h>
 #include <X11/extensions/scrnsaver.h>
@@ -375,6 +377,22 @@ void tr_input_x11_magnify(tr_input_x11_t *in, tr_magnify_phase_t phase,
     pthread_mutex_unlock(&in->lock);
 }
 
+/* Only the kr layout (and recent xkeyboard-config) binds the Korean/English and Hanja keys. On any
+ * other layout an input method would see a key without a keysym, so give the unused key its
+ * standard meaning and leave it there. */
+static void ensure_korean_keysym_locked(tr_input_x11_t *in, uint32_t evdev) {
+    KeySym want = evdev == 122 ? XK_Hangul : evdev == 123 ? XK_Hangul_Hanja : NoSymbol;
+    if (want == NoSymbol) return;
+    int per = 0;
+    KeySym *map = XGetKeyboardMapping(in->display, (KeyCode)(evdev + 8), 1, &per);
+    bool unused = map != NULL;
+    for (int i = 0; map && i < per; ++i) if (map[i] != NoSymbol) unused = false;
+    if (map) XFree(map);
+    if (!unused) return;
+    XChangeKeyboardMapping(in->display, (int)evdev + 8, 1, &want, 1);
+    XSync(in->display, False);
+}
+
 void tr_input_x11_key(tr_input_x11_t *in, uint32_t evdev, bool down, uint8_t mods) {
     /* Xorg's evdev keyboard uses the Linux physical keycode plus eight. */
     if (!in || !evdev || evdev > 247) return;
@@ -396,6 +414,7 @@ void tr_input_x11_key(tr_input_x11_t *in, uint32_t evdev, bool down, uint8_t mod
             }
         }
     }
+    if (down) ensure_korean_keysym_locked(in, evdev);
     key_locked(in, evdev + 8, down);
     XFlush(in->display);
     pthread_mutex_unlock(&in->lock);

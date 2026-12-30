@@ -123,6 +123,7 @@ static uint32_t dom_code_to_evdev(const char *code) {
         {"Pause",             119},
         {"NumpadComma",       121},
         {"Lang1",             122},
+        {"HangulMode",        122},
         {"Lang2",             123},
         {"IntlYen",           124},
         {"MetaLeft",          125},
