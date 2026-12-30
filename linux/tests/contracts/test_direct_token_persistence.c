@@ -48,7 +48,9 @@ tailhttp_server_t *tr_host_start_direct_listener(tr_host_t *host, uint16_t port)
     (void)host; (void)port; return NULL;
 }
 bool tr_host_refresh_tailscale_state(tr_host_t *host, bool force) { (void)host; (void)force; return false; }
-void tr_host_teardown_session_resources(tr_session_t *s) { (void)s; }
+static tr_session_t *torn_down;
+void tr_host_teardown_session_resources(tr_session_t *s) { torn_down = s; }
+uint64_t tailrtc_silent_ms(const tailrtc_t *rtc) { return (uint64_t)(uintptr_t)rtc; }
 void *tr_host_ask_portal_consent(void *host) { (void)host; return NULL; }
 void tr_host_peers_cancel(tr_host_t *host) { (void)host; }
 void tr_host_peers_stop(tr_host_t *host) { (void)host; }
@@ -234,7 +236,33 @@ static void test_preconfigured_token_and_ephemeral_fresh_setup(void) {
     cleanup_settings_dir(dir, cfg_dir, settings_path);
 }
 
+/* Eight places, one viewer that keeps vanishing: only the one that is gone longest makes room. */
+static void test_vanished_viewer_gives_up_its_place(void) {
+    tr_host_t *host = calloc(1, sizeof(*host));
+    tr_session_t *sessions = calloc(TR_MAX_SESSIONS, sizeof(*sessions));
+    assert(host && sessions);
+    pthread_mutex_init(&host->mu, NULL);
+    for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
+        atomic_store(&sessions[i].connected, true);
+        sessions[i].rtc = (tailrtc_t *)(uintptr_t)2500; /* silent for that long */
+        host->sessions[i] = &sessions[i];
+    }
+    tr_host_free_vanished_session(host);
+    assert(!torn_down); /* everybody is there */
+    sessions[2].rtc = (tailrtc_t *)(uintptr_t)7000;
+    sessions[5].rtc = (tailrtc_t *)(uintptr_t)9000;
+    tr_host_free_vanished_session(host);
+    assert(torn_down == &sessions[5] && !host->sessions[5] && host->sessions[2]);
+    torn_down = NULL;
+    tr_host_free_vanished_session(host);
+    assert(!torn_down); /* a place is free: nobody has to go */
+    pthread_mutex_destroy(&host->mu);
+    free(sessions);
+    free(host);
+}
+
 int main(void) {
+    test_vanished_viewer_gives_up_its_place();
     test_fresh_install_keeps_direct_off();
     test_enabled_without_token_preserves_port_and_persists_token();
     test_preconfigured_token_and_ephemeral_fresh_setup();

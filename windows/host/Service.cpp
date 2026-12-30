@@ -2,6 +2,7 @@
 #include "SetupError.h"
 #include "media/DesktopSync.h"
 #include "Firewall.h"
+#include "OtherBuild.h"
 #include "SettingsStore.h"
 #include "Tailnet.h"
 #include "ProtectedFs.h"
