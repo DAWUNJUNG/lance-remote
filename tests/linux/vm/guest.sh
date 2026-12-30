@@ -159,5 +159,6 @@ view) # view [viewers] [--drop-held | --stay <seconds>]; the picture lands in ~/
     tail -n +$((from + 1)) "$log" | python3 "$vm/observed.py"
     ;;
 update) . "$vm/update.sh" ;;
+slow) systemctl --user restart tailremote-host; wait_status; bash "$vm/slow.sh" "$@" ;; # the installed version, not one from before
 *) "$step" "$@" ;;
 esac

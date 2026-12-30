@@ -13,6 +13,21 @@ prof = Path(tempfile.mkdtemp())
 proc, ws = launch_chrome(find_chrome(None), prof, headed=False, extra_flags=rs.RELEASE_CHROME_FLAGS, startup_timeout=20.0)
 cdp = CDPClient(ws)
 NOID = "" if "--client-id" in sys.argv else """;(()=>{const f=window.fetch.bind(window);window.fetch=(u,o)=>{if(String(u?.url||u).includes("/api/offer")&&o?.body){const b=JSON.parse(o.body);window.__hadClientId="clientId" in b;delete b.clientId;o={...o,body:JSON.stringify(b)}}return f(u,o)}})();"""
+if "--slow" in sys.argv: # the page as it is, its offers only counted
+    NOID = """;(()=>{const f=window.fetch.bind(window);window.__offers=0;window.fetch=(u,o)=>{if(String(u?.url||u).includes("/api/offer"))window.__offers++;return f(u,o)};
+const P=window.RTCPeerConnection;window.__pcs=[];window.RTCPeerConnection=class extends P{constructor(...a){super(...a);window.__pcs.push(this)}}})();"""
+    STATS = """(async()=>{const v=document.querySelector('video'),o={offers:window.__offers||0,width:v?.videoWidth||0,frames:v?.getVideoPlaybackQuality?.().totalVideoFrames||0};
+for(const p of (window.__pcs||[]).slice(-1))for(const s of (await p.getStats()).values())if(s.type==='inbound-rtp'&&s.kind==='video')Object.assign(o,{kB:Math.round(s.bytesReceived/1000),lost:s.packetsLost,nack:s.nackCount,pli:s.pliCount,keyFrames:s.keyFramesDecoded,decoded:s.framesDecoded});return o})()"""
+    cdp_tab = cdp.call("Target.attachToTarget", {"targetId": cdp.call("Target.createTarget", {"url": "about:blank"})["targetId"], "flatten": True})["sessionId"]
+    for d in ("Page", "Runtime"): cdp.call(d + ".enable", session_id=cdp_tab)
+    cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": rs.PRELOAD_SCRIPT + NOID}, session_id=cdp_tab)
+    cdp.call("Page.navigate", {"url": target}, session_id=cdp_tab); start = time.time(); r = {}
+    while time.time() - start < 200:
+        time.sleep(.5); r = cdp.evaluate(STATS, cdp_tab) or {}
+        if r.get("decoded"): break
+    first = round(time.time() - start, 1) if r.get("decoded") else None
+    time.sleep(20); print("first picture:", f"{first} s" if first else "NEVER in 200 s", json.dumps(r), "20 s later", json.dumps(cdp.evaluate(STATS, cdp_tab)), flush=True)
+    proc.terminate(); sys.exit(0 if first else 1)
 tabs = []
 for i in range(n):
     ctx = cdp.call("Target.createBrowserContext")["browserContextId"]
