@@ -28,24 +28,23 @@ export function hostKeys({ platform, arch, rpm }) {
   return rpm ? [`linux-rpm-${cpu}`] : [`linux-deb-${cpu}`];
 }
 
+const lines = (v) => (typeof v === 'string' ? v.slice(0, 2000).split('\n').map((l) => text(l, 300)).filter(Boolean).slice(0, 12).join('\n') : '');
+
 /** The package under the first matching key, or null if absent or not from our releases. */
-export function pick(manifest, keys) {
+export function pick(manifest, keys, lang) {
   for (const key of keys) {
     const p = Object.hasOwn(manifest?.platforms ?? {}, key) ? manifest.platforms[key] : null;
     const url = Array.isArray(p?.urls) && p.urls.find((u) => typeof u === 'string' && URL.parse(u)?.href === u && u.startsWith(DOWNLOADS));
     const file = url && decodeURIComponent(url.split('/').at(-1));
     if (url && semver(p.version) && /^[0-9a-f]{64}$/i.test(p.sha256) && /^[\w.+-]{1,150}$/.test(file)) {
-      return { version: p.version, url, file, sha256: p.sha256.toLowerCase(), notes: text(manifest.notes, 2000) };
+      return { version: p.version, url, file, sha256: p.sha256.toLowerCase(), notes: lines(manifest.notesI18n?.[lang] || manifest.notes) };
     }
   }
   return null;
 }
 
-/** The key that signs our releases, the same one the hosts trust (shared/update_trust.h). */
-const PUBLIC_KEY = 'fRN5QJKO9UKBT0Q3J4rcqFbVE7h3aYNYtYhpv+EQLGA=';
-
 /** latest.json ends with `,"signature":"<base64>"}`; the signature covers every byte before that. */
-export function openManifest(raw, publicKey = PUBLIC_KEY) {
+export function openManifest(raw, publicKey) {
   const [, body, signature] = /^(.*),"signature":"([A-Za-z0-9+/]{86}==)"\}\n?$/s.exec(raw) ?? [];
   // 302a… is the fixed DER wrapping of a raw Ed25519 key.
   const key = { key: Buffer.from('302a300506032b6570032100' + Buffer.from(publicKey, 'base64').toString('hex'), 'hex'), format: 'der', type: 'spki' };

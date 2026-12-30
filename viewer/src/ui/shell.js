@@ -1,4 +1,5 @@
 import { translator } from '../strings.js';
+import { LICENSES } from './licenses.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -38,7 +39,7 @@ function put(el, html) {
 function keysChip() {
   const { capture, able } = s.keys;
   const label = !capture ? t('keysLocal') : able ? t('keysRemote') : t('keysPartly');
-  return `<button class="keys ${capture ? 'on' : ''}" data-do='["capture"]' aria-pressed="${capture}" title="${esc(`${label}\n${s.wayland ? t('waylandHelp') : t('keysHint')}`)}">${I.keys}<span>${esc(label)}</span></button>`;
+  return `<button class="keys ${capture ? 'on' : ''}" data-do='${s.mac && capture && !able ? '["keyHelp"]' : '["capture"]'}' aria-pressed="${capture}" title="${esc(`${label}\n${s.wayland ? t('waylandHelp') : t(s.mac && capture && !able ? 'keysWhy' : 'keysHint')}`)}">${I.keys}<span>${esc(label)}</span></button>`;
 }
 
 function top() {
@@ -86,9 +87,9 @@ function home() {
 }
 
 function updateBanner() {
-  const { phase, version } = s.update;
+  const { phase, version, notes } = s.update;
   const act = { found: ['upFound', 'getUpdate', 'upGet'], ready: ['upReady', 'applyUpdate', 'upRestart'] }[phase];
-  return act ? `<div class="set"><div><p class="grow">${esc(t(act[0], { v: version }))}</p>${btn([act[1]], t(act[2]), 'soft')}</div></div>` : '';
+  return act ? `<div class="set"><div><div class="grow">${esc(t(act[0], { v: version }))}${notes ? `<p class="notes">${esc(notes)}</p>` : ''}</div>${btn([act[1]], t(act[2]), 'soft')}</div></div>` : '';
 }
 
 const select = (key, options) => `<select data-set="${key}" aria-label="${key}">${options.map(([v, l]) => `<option value="${v}" ${s.settings[key] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
@@ -104,7 +105,7 @@ function settings() {
     <div><div class="grow">${esc(t('sKeymap'))}<p>${esc(t('sSmartHelp'))}</p></div>${select('keymap', [['smart', t('kSmart')], ['swap', t('kSwap')], ['raw', t('kRaw')]])}</div>
     ${toggle('capsHangul', t('sCaps'))}
     ${toggle('capture', t('sCapture'), s.wayland ? t('waylandHelp') : t('sCaptureHelp'))}
-    ${s.mac && !s.keys.able ? `<div><p class="grow">${esc(t('axTitle'))}<br>${esc(t('axHelp'))}</p>${btn(['permission'], t('axOpen'), 'soft')}</div>` : ''}
+    ${s.mac && !s.keys.able ? `<div><p class="grow">${esc(t(s.accessLost ? 'axLost' : 'axTitle'))}<br>${esc(t(s.accessLost ? 'axAgain' : 'axHelp'))}</p>${btn(['permission'], t('axOpen'), 'soft')}</div>` : ''}
   </div>
   <h2>${esc(t('sHost'))}</h2><div class="set"><div><p class="grow">${esc(t({ running: 'hostRunning', installed: 'hostInstalled', none: 'hostNone' }[s.hostHere]))}</p>${s.hostHere === 'none' ? btn(['hostInstall'], t('hostGet'), 'soft') : btn(['hostOpen'], t('hostOpen'), 'soft')}</div></div>
   <h2>${esc(t('sGeneral'))}</h2><div class="set">
@@ -113,7 +114,8 @@ function settings() {
     ${toggle('login', t('sLogin'), '', s.login)}
   </div>
   <h2>${esc(t('sChords'))}</h2><div class="set">${[['chordFocus', '← → ↑ ↓'], ['chordNumber', '1–9'], ['chordMax', 'Enter'], ['chordTab', 'Tab'], ['chordFull', 'F'], ['chordEsc', 'F12']].map(([k, v]) => `<div><span class="grow">${esc(t(k))}</span><kbd>${C}${v}</kbd></div>`).join('')}</div>
-  <h2>${esc(t('sUpdate'))}</h2><div class="set"><div><div class="grow">${esc(t('version', { v: s.version }))}${up ? `<p>${esc(t(up, { v: version }))}</p>` : ''}</div>${upButton}</div><div><span class="grow"></span>${btn(['source'], t('source'), 'quiet')}</div></div></div>`;
+  <h2>${esc(t('sUpdate'))}</h2><div class="set"><div><div class="grow">${esc(t('version', { v: s.version }))}${up ? `<p>${esc(t(up, { v: version }))}</p>` : ''}</div>${upButton}</div><div><span class="grow"></span>${btn(['source'], t('source'), 'quiet')}</div>
+    <details><summary>${esc(t('licenses'))}</summary><pre tabindex="0">${esc(LICENSES)}</pre>${btn(['chromium'], t('chromium'), 'soft')}</details></div></div>`;
 }
 
 function picker(id) {
@@ -138,6 +140,7 @@ function draw(state) {
   t = translator(s.lang);
   document.documentElement.lang = s.lang;
   const slim = s.top === 2;
+  $('top').style.setProperty('--menu-bar', `${s.full && s.mac && !slim ? s.top - (popout ? 34 : 46) : 0}px`);
   document.body.className = [popout && 'popout', s.mac ? 'mac' : s.platform === 'win32' ? 'win' : '', s.full && 'full', slim && 'slim', s.bare && 'bare', s.slots?.length && 'tiled'].filter(Boolean).join(' ');
   if (popout) {
     document.title = s.tile.name;
@@ -150,7 +153,7 @@ function draw(state) {
   if (pages[s.page]) put($('page'), pages[s.page]());
   if (!dragging) put($('stage'), stage());
   $('notice').hidden = !s.notice;
-  if (s.notice) { $('notice').style.top = `${s.top}px`; put($('notice'), `<span class="grow cut">${esc(t('axTitle'))}</span>${btn(['permission'], t('axOpen'), 'soft')}<button class="quiet" data-hide>${esc(t('later'))}</button>`); }
+  if (s.notice) { $('notice').style.top = `${s.top}px`; put($('notice'), `<span class="grow cut">${esc(t(s.accessLost ? 'axLost' : 'axTitle'))}</span>${btn(['permission'], t('axOpen'), 'soft')}<button class="quiet" data-hide>${esc(t('later'))}</button>`); }
   $('toast').hidden = !s.toast;
   $('toast').textContent = s.toast ?? '';
   for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);

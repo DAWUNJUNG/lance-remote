@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import * as G from '../src/guard.js';
 import * as L from '../src/layout.js';
 import { KeyRouter, chord } from '../src/keyrouter.js';
@@ -207,7 +208,10 @@ test('update manifest: only our signature opens it', async () => {
   const body = JSON.stringify({ version: '3.0.0', notes: '한글', platforms: {} }).slice(0, -1);
   const good = `${body},"signature":"${sign(null, Buffer.from(body), privateKey).toString('base64')}"}\n`;
   assert.equal(openManifest(good, raw).version, '3.0.0');
-  assert.throws(() => openManifest(good), /bad signature/, 'signed by someone else');
+  const { updateKey } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.throws(() => openManifest(good, updateKey), /bad signature/, 'signed by someone else');
+  const shared = new URL('../../shared/update_trust.h', import.meta.url);
+  if (existsSync(shared)) assert.equal(updateKey, /PUBLIC_KEY_B64 "([^"]+)"/.exec(readFileSync(shared, 'utf8'))[1], 'the key the hosts trust');
   assert.throws(() => openManifest(good.replace('3.0.0', '9.0.0'), raw), /bad signature/);
   assert.throws(() => openManifest('{"version":"3.0.0"}', raw), /bad signature/);
 });
