@@ -1,0 +1,65 @@
+package com.dawunjung.tailremote.android
+
+import com.dawunjung.tailremote.android.HostAddress.Parsed
+import com.dawunjung.tailremote.android.HostAddress.Problem
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import org.junit.Test
+
+class HostAddressTest {
+    private fun ok(text: String, tailnet: String? = null) = (HostAddress.parse(text, tailnet) as Parsed.Ok).address
+    private fun problem(text: String) = (HostAddress.parse(text) as Parsed.Failed).problem
+
+    @Test fun acceptsWhatPeopleTypePasteAndScan() {
+        val desk = HostAddress("desk.tail0000.ts.net", 7443)
+        for (text in listOf(
+            "desk.tail0000.ts.net", " Desk.Tail0000.TS.net. ", "desk.tail0000.ts.net:7443", "https://desk.tail0000.ts.net:7443/",
+            "https://desk.tail0000.ts.net:7443/display/2?x=1", "여기로 접속하세요 https://desk.tail0000.ts.net:7443 입니다",
+        )) assertEquals(text, desk, ok(text))
+        assertEquals(8443, ok("desk.tail0000.ts.net:8443").port)
+        assertEquals(desk, ok("desk", "tail0000.ts.net"))
+    }
+
+    @Test fun refusesWhatCannotBeOpenedSafely() {
+        assertEquals(Problem.EMPTY, problem("  "))
+        assertEquals(Problem.NOT_HTTPS, problem("http://desk.tail0000.ts.net:7443"))
+        assertEquals(Problem.NOT_HTTPS, problem("javascript://alert"))
+        assertEquals(Problem.IP_ADDRESS, problem("192.0.2.4:7443"))
+        assertEquals(Problem.IP_ADDRESS, problem("https://[2001:db8::1]:7443"))
+        for (text in listOf("https://user@desk.ts.net", "desk ts net", "desk_1.ts.net", "-desk.ts.net", "desk..ts.net", "desk.ts.net:0", "desk.ts.net:99999", "a".repeat(64) + ".ts.net"))
+            assertEquals(text, Problem.INVALID, problem(text))
+    }
+
+    @Test fun buildsUrls() {
+        val desk = HostAddress("desk.tail0000.ts.net", 7443)
+        assertEquals("https://desk.tail0000.ts.net:7443/display/a%2Fb%20c", desk.displayUrl("a/b c"))
+        assertEquals("https://desk.tail0000.ts.net:7443/", desk.displayUrl(null))
+        assertEquals("tail0000.ts.net", desk.tailnet)
+        assertNull(HostAddress("localhost", 7443).tailnet)
+        assertNull(HostAddress("desk.example.com", 7443).tailnet)
+    }
+
+    @Test fun answersOnlyTheViewersFilesFromTheApp() {
+        val desk = HostAddress("desk.tail0000.ts.net", 7443)
+        val base = desk.origin
+        fun path(url: String, method: String = "GET") = WebAssets.pathFor(method, url, desk)
+        assertEquals("index.html", path("$base/"))
+        assertEquals("index.html", path("$base/display/1"))
+        assertEquals("app.js", path("$base/app.js?v=3"))
+        assertEquals("i18n/ko.js", path("$base/i18n/ko.js"))
+        for (url in listOf("$base/api/status", "$base/api", "$base/../x", "$base/i18n/%2e%2e/x", "$base/.git/config",
+            "https://desk.tail0000.ts.net/app.js", "https://evil.example/app.js", "http://desk.tail0000.ts.net:7443/app.js"))
+            assertNull(url, path(url))
+        assertNull(path("$base/app.js", "POST"))
+    }
+
+    @Test fun keepsNavigationOnTheViewer() {
+        val desk = HostAddress("desk.tail0000.ts.net", 7443)
+        assertTrue(WebAssets.isViewerPage("${desk.origin}/display/2", desk))
+        for (url in listOf("${desk.origin}/api/files/download?token=1", "${desk.origin}/other", "https://desk.tail0000.ts.net:7443.evil.example/",
+            "https://desk.tail0000.ts.net:7443@evil.example/", "javascript:alert(1)", "intent://x"))
+            assertFalse(url, WebAssets.isViewerPage(url, desk))
+    }
+}

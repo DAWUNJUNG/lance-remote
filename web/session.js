@@ -1,5 +1,5 @@
 import { codecName, createHevcFallbackTracker, createJitterBufferController, hasMain10HEVC, shouldPreferHdr, setViewerOffer, sortVideoCodecs, supportsEfficientHEVC } from './codec.js';
-import { api, getClientId } from './api.js';
+import { api } from './api.js';
 import { resolveOfferMaxSize } from './display-mode.js';
 import { t } from './i18n.js';
 import { inputSender } from './input.js';
@@ -16,6 +16,8 @@ import { readInboundVideoDiag, summarizeRtcStats } from './rtc-stats.js';
 const AUTO_RECONNECT_DELAYS = [250, 500, 1000, 2000, 3500, 5000];
 const AUTO_RECONNECT_STEADY_DELAY_MS = 5000;
 const AUTO_RECONNECT_MAX_MS = 120000;
+const CALM_RECONNECT_MS = 5000;
+const HIDDEN_RELEASE_MS = 600000;
 const ALLOWED_CURSOR_SHAPES = new Set([
   'default', 'none', 'text', 'pointer', 'ew-resize', 'ns-resize', 'nwse-resize',
   'nesw-resize', 'move', 'wait', 'progress', 'crosshair', 'not-allowed', 'grab', 'grabbing',
@@ -32,6 +34,7 @@ export function initSession({
   onFirstFrame,
   onDisplayChange,
   onSessionReady,
+  onHealing,
   getInput,
   getTransfer,
   getOverlay,
@@ -55,8 +58,12 @@ export function initSession({
   let suppressAutoReconnect = false;
   let startupRecoveryAttempts = 0;
   let hevcAutoFallback = false;
+  let silenced = false;
   const hevcTracker = createHevcFallbackTracker();
   let foregroundWatchdog = null;
+  let hiddenTimer = 0;
+  let probing = null;
+  let healing = false;
   let pauseResumeTimer = null;
   let pauseResumeAttempts = 0;
   const recordRtcStats = (stats, pc = current?.pc) => {
@@ -104,12 +111,40 @@ export function initSession({
     }
   }
 
+  // A working picture that drops stays on screen while it is repaired; only an outage longer than
+  // CALM_RECONNECT_MS is announced. A first connection and a refusal are always shown at once.
+  function heal() {
+    if (healing || !$('connection').hidden || !video.srcObject || !video.videoWidth) return;
+    healing = true;
+    const frame = Object.assign(document.createElement('canvas'), { width: video.videoWidth, height: video.videoHeight });
+    frame.getContext('2d').drawImage(video, 0, 0);
+    // Synchronous: the picture turns black the moment its peer closes.
+    video.poster = frame.toDataURL('image/jpeg', 0.9);
+    startCalm();
+    onHealing?.();
+  }
+  function startCalm() {
+    clearTimeout(connectOverlayTimer);
+    if (document.visibilityState !== 'visible') return;
+    connectOverlayTimer = setTimeout(() => {
+      ov()?.showConnection(t('conn.connectingTo', { name: getHost()?.name || '' }));
+    }, CALM_RECONNECT_MS);
+  }
+  function healed() {
+    clearTimeout(connectOverlayTimer);
+    if (!healing) return;
+    healing = false;
+    video.removeAttribute('poster');
+    onHealing?.();
+  }
+
   function scheduleAutoReconnect(fallbackMessage) {
     if (ov()?.hostUpdating || suppressAutoReconnect || !getDisplay()) return false;
     clearTimeout(autoReconnectTimer);
     autoReconnectTimer = null;
     clearTimeout(disconnectTimer);
     disconnectTimer = null;
+    heal();
     if (document.visibilityState !== 'visible') {
       pendingReconnect = true;
       return true;
@@ -129,7 +164,7 @@ export function initSession({
     }
     autoReconnectAttempts++;
     const host = getHost();
-    ov()?.showConnection(host?.name ? t('conn.connectingTo', { name: host.name }) : t('conn.connecting'), false);
+    if (!healing) ov()?.showConnection(host?.name ? t('conn.connectingTo', { name: host.name }) : t('conn.connecting'), false);
     autoReconnectTimer = setTimeout(() => {
       autoReconnectTimer = null;
       if (!ov()?.hostUpdating && !suppressAutoReconnect && getDisplay()) connect();
@@ -166,6 +201,7 @@ export function initSession({
       getTransfer?.()?.resetSession?.();
     }
     session.pc.close();
+    if (healing && session === current) video.srcObject = null;
     if (deleteRemote && id) {
       const path = '/api/sessions/' + encodeURIComponent(id);
       fetch(path, { method: 'DELETE', keepalive: pageExit }).catch(() => {});
@@ -177,11 +213,12 @@ export function initSession({
     clearFirstFrameWatchdog(current, true);
     clearTimeout(foregroundWatchdog);
     foregroundWatchdog = null;
+    probing = null;
     clearTimeout(pauseResumeTimer);
     pauseResumeTimer = null;
     pauseResumeAttempts = 0;
     ++version;
-    clearTimeout(connectOverlayTimer);
+    healed();
     retire(current, { deleteRemote });
     current = null;
     resetRemoteCursor();
@@ -194,20 +231,6 @@ export function initSession({
     current = null;
     resetRemoteCursor();
   };
-
-  const tabId = Math.random().toString(36).slice(2);
-  const tabChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('tailremote.sessions') : null;
-  const claimTab = (displayId) => tabChannel?.postMessage({ type: 'claim', tabId, displayId });
-  if (tabChannel) {
-    tabChannel.onmessage = ({ data }) => {
-      if (!data || data.type !== 'claim' || data.tabId === tabId) return;
-      const display = getDisplay();
-      if (!display || data.displayId !== display.id || !current) return;
-      suppressAutoReconnect = true;
-      stopSession();
-      ov()?.showConnection(t('conn.activeOtherTab'), true);
-    };
-  }
 
   const viewerHdr = window.matchMedia?.('(dynamic-range: high)');
   const localCodecs = typeof RTCRtpReceiver !== 'undefined'
@@ -241,17 +264,16 @@ export function initSession({
   if (viewerHdr?.addEventListener) viewerHdr.addEventListener('change', onHdrChange);
   else viewerHdr?.addListener?.(onHdrChange);
 
-  async function connect(switchDirection = false) {
+  async function connect(switchDirection = false, takeOver = false) {
     suppressAutoReconnect = false;
     clearAutoReconnect(false);
     const generation = ++version;
-    const hadPicture = Boolean(video.srcObject && video.videoWidth > 0 && $('connection').hidden);
-    clearTimeout(connectOverlayTimer);
+    heal();
     retire(current);
     current = null;
     lastRtcStats = null;
     resetRemoteCursor();
-    if (!hadPicture) video.srcObject = null;
+    if (!healing) video.srcObject = null;
     $('sound').disabled = true;
     const host = getHost();
     const display = getDisplay();
@@ -266,11 +288,8 @@ export function initSession({
       });
       return;
     }
-    claimTab(display.id);
-    if (hadPicture) {
-      connectOverlayTimer = setTimeout(() => {
-        if (generation === version) ov()?.showConnection(t('conn.connectingTo', { name: host.name }));
-      }, 1500);
+    if (healing) {
+      // Announced by startCalm if it takes long.
     } else if (ov()?.completedUpdateVersion) {
       ov().showConnection(t('update.reconnectingTitle', { version: ov().completedUpdateVersion }));
       $('connectionSub').textContent = t('update.reconnectingSub');
@@ -350,7 +369,7 @@ export function initSession({
           return;
         }
         if (data === 'session-locked') { stopSession(); ov()?.showLocked(); return; }
-        if (data === 'direction-switched' || data === 'session-replaced') directionSwitched(data === 'session-replaced' ? t('conn.lost') : t('conn.directionSwitched'));
+        if (data === 'direction-switched' || data === 'session-replaced') directionSwitched(data === 'session-replaced' ? t('conn.takenOver') : t('conn.directionSwitched'));
       };
       const stream = new MediaStream();
       let firstFrameReady = false;
@@ -456,7 +475,7 @@ export function initSession({
       session.armFirstFrameWatchdog = scheduleFirstFrameWatchdog;
       video.onloadeddata = () => {
         if (current !== session || video.srcObject !== stream || !video.videoWidth) return;
-        clearTimeout(connectOverlayTimer);
+        healed();
         video.onloadeddata = null;
         markFirstFrameReady();
       };
@@ -514,6 +533,7 @@ export function initSession({
       pc.ontrack = ({ track, receiver }) => {
         if (current !== session) return;
         stream.addTrack(track);
+        if (track.kind === 'audio') track.enabled = !silenced;
         if (track.kind === 'video') {
           jb.setReceiver(receiver);
           video.srcObject = stream;
@@ -535,6 +555,7 @@ export function initSession({
         if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') ov()?.resetHud();
         if (pc.connectionState === 'connected') {
           clearAutoReconnect(true);
+          if (session.shown) healed();
           if (!video.srcObject && stream.getVideoTracks().length > 0) video.srcObject = stream;
           ensureVideoPlaying();
           scheduleFirstFrameWatchdog();
@@ -546,6 +567,7 @@ export function initSession({
           presentationWatchdog.stop();
           snapshotRtcStats(pc);
           if (ov()?.hostUpdating) return;
+          heal();
           clearTimeout(disconnectTimer);
           disconnectTimer = setTimeout(() => {
             if (ov()?.hostUpdating || current !== session || pc.connectionState !== 'disconnected') return;
@@ -596,7 +618,6 @@ export function initSession({
         fps: requestFps,
         audio: prefs.audio,
         showCursor: false,
-        clientId: getClientId(),
       };
       if (prefs.dataSaver) request.maxBitrateMbps = 3;
       if (prefs.codec !== 'auto') request.codec = prefs.codec;
@@ -607,6 +628,8 @@ export function initSession({
       else if (hevcAutoFallback && prefs.codec === 'auto') request.preferredCodec = 'H264';
       if (offerMeta?.hevcLevel) request.hevcLevel = offerMeta.hevcLevel;
       if (switchDirection) request.switchDirection = true;
+      // Hosts close every session of another clientId for an offer that carries one; ordinary offers have none.
+      if (takeOver) request.clientId = 'takeover-' + Math.random().toString(36).slice(2);
       const maxSize = resolveOfferMaxSize(touchViewer, streamGeometry, Boolean(prefs.dataSaver));
       if (maxSize) {
         request.maxWidth = maxSize.maxWidth;
@@ -644,6 +667,11 @@ export function initSession({
         ov()?.showConnection(t('conn.reverseControl', { name: host.name }), true);
         $('reconnect').hidden = $('addVirtualButton').hidden = true;
         $('switchDirection').hidden = $('keepDirection').hidden = false;
+      } else if (error.status === 429) {
+        suppressAutoReconnect = true;
+        clearAutoReconnect(true);
+        ov()?.showConnection(t('conn.full'), true);
+        $('takeOver').hidden = false;
       } else if (error.status && error.status >= 400 && error.status < 500) {
         suppressAutoReconnect = true;
         clearAutoReconnect(true);
@@ -699,16 +727,45 @@ export function initSession({
       getTransfer().showToast(t('update.completedToast', { version: updatedVersion }), 5000);
       ov()?.clearCompletedUpdateVersion();
     }
-    clearTimeout(connectOverlayTimer);
+    if (current) current.shown = true;
     ov()?.clearSlowConnect();
     $('connection').hidden = true;
+    healed();
     refreshSound();
     if (!panel.open) stage.focus({ preventScroll: true });
     onFirstFrame();
   };
 
+  /** Asks a session that says it is connected for a new frame, and replaces it if none comes. */
+  function probe(session) {
+    if (probing === session) return;
+    probing = session;
+    session.sendRaw('request-keyframe');
+    clearTimeout(foregroundWatchdog);
+    readSessionVideoDiag(session.pc).then((before) => {
+      if (before?.framesDecoded == null || current !== session) {
+        if (probing === session) probing = null;
+        return;
+      }
+      foregroundWatchdog = setTimeout(async () => {
+        probing = null;
+        if (current !== session || document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
+        const after = await readSessionVideoDiag(session.pc);
+        if (current !== session || document.visibilityState !== 'visible') return;
+        if (after?.framesDecoded != null && after.framesDecoded <= before.framesDecoded) {
+          clearAutoReconnect(true);
+          connect();
+        }
+      }, 1200);
+    });
+  }
+
   const recoverConnection = (event) => {
-    if (event?.type === 'visibilitychange') current?.resetPresentationWatchdog?.();
+    if (event?.type === 'visibilitychange') {
+      current?.resetPresentationWatchdog?.();
+      // Time in the background does not use up the calm.
+      if (healing && $('connection').hidden) startCalm();
+    }
     if (document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect || !getDisplay()) return;
     const state = current?.pc?.connectionState;
     if (pendingReconnect || !current || state === 'disconnected' || state === 'failed' || state === 'closed') {
@@ -725,7 +782,6 @@ export function initSession({
       pauseResumeAttempts = 0;
       const playVideo = () => session.resumeVideo?.();
       if (event?.type === 'visibilitychange') {
-        session.sendRaw('request-keyframe');
         if (touchViewer) {
           const activeStream = video.srcObject;
           video.srcObject = null;
@@ -737,29 +793,54 @@ export function initSession({
         } else if (video.paused) {
           playVideo();
         }
-        clearTimeout(foregroundWatchdog);
-        readSessionVideoDiag(session.pc).then((before) => {
-          if (before?.framesDecoded == null || current !== session) return;
-          foregroundWatchdog = setTimeout(async () => {
-            if (current !== session || document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
-            const after = await readSessionVideoDiag(session.pc);
-            if (current !== session || document.visibilityState !== 'visible') return;
-            if (after?.framesDecoded != null && after.framesDecoded <= before.framesDecoded) {
-              clearAutoReconnect(true);
-              connect();
-            }
-          }, 1200);
-        });
       } else if (video.paused) {
         playVideo();
       }
+      probe(session);
     }
   };
   document.addEventListener('visibilitychange', recoverConnection);
+
+  /** A forgotten tab gives its place on the host back, unless someone is listening to it. */
+  const heardIn = async (pc) => {
+    if (!pc || video.muted || silenced) return 0;
+    let energy = 0;
+    for (const r of (await pc.getStats()).values()) if (r.type === 'inbound-rtp' && r.kind === 'audio') energy += r.totalAudioEnergy || 0;
+    return energy;
+  };
+  async function watchHidden() {
+    clearTimeout(hiddenTimer);
+    if (document.visibilityState === 'visible') return;
+    const session = current;
+    const before = await heardIn(session?.pc);
+    hiddenTimer = setTimeout(async () => {
+      const after = await heardIn(current?.pc);
+      if (document.visibilityState === 'visible') return;
+      if (current !== session || after > before) return watchHidden();
+      if (!session) return;
+      clearAutoReconnect(true);
+      ++version;
+      heal();
+      retire(session);
+      current = null;
+      resetRemoteCursor();
+      pendingReconnect = true;
+    }, HIDDEN_RELEASE_MS);
+  }
+  document.addEventListener('visibilitychange', watchHidden);
   window.addEventListener('online', recoverConnection);
+
+  // Mutes this view without touching the saved sound preference or the autoplay logic.
+  function setSilenced(value) {
+    silenced = value;
+    for (const track of video.srcObject?.getAudioTracks?.() || []) track.enabled = !silenced;
+  }
 
   return {
     get current() { return current; },
+    get healing() { return healing; },
+    recoverConnection,
+    setSilenced,
     getConnStates: () => ({ ice: lastIceState, conn: lastConnState }),
     getRtcStats: () => lastRtcStats,
     snapshotRtcStats,
@@ -769,7 +850,6 @@ export function initSession({
     setSuppressAutoReconnect,
     resetStartupRecovery,
     resetHevcAutoFallback,
-    claimTab,
     hdrChanged,
     onHdrChange,
     stopSession,

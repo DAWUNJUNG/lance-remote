@@ -1,0 +1,818 @@
+import { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, net, powerMonitor, screen, session, shell } from 'electron';
+import { spawn, execFile } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { loadBundle } from './assets.js';
+import { Capture } from './capture.js';
+import * as G from './guard.js';
+import { KeyRouter, chord } from './keyrouter.js';
+import * as L from './layout.js';
+import { pickLang, translator } from './strings.js';
+import { probe, readTailscale } from './tailnet.js';
+import { Tile } from './tile.js';
+import * as U from './update.js';
+
+const HERE = import.meta.dirname;
+const mac = process.platform === 'darwin';
+const win32 = process.platform === 'win32';
+const wayland = process.platform === 'linux' && (process.env.XDG_SESSION_TYPE === 'wayland' || (!process.env.DISPLAY && Boolean(process.env.WAYLAND_DISPLAY)));
+const resource = (packed, dev) => (app.isPackaged ? path.join(process.resourcesPath, packed) : path.join(HERE, '..', dev));
+const helperName = win32 ? 'keyhelper.exe' : 'keyhelper';
+const helperDir = `${{ darwin: 'mac', win32: 'win' }[process.platform] ?? 'linux'}-${process.arch}`;
+const HELPER = process.env.TAILREMOTE_VIEWER_KEYHELPER || resource(path.join('native', helperName), path.join('native/out', helperDir, helperName));
+const BUNDLE = loadBundle((!app.isPackaged && process.env.TAILREMOTE_VIEWER_WEB) || resource('web', '../web'));
+const SHELL_PAGE = pathToFileURL(path.join(HERE, 'ui/index.html'));
+const TOP = 46;
+const HEAD = 30;
+const NOTICE = 44;
+
+app.setName('TailRemote Viewer');
+if (win32) app.setAppUserModelId('com.dawunjung.tailremote.viewer');
+// Without this every connection announces throw-away .local names on the network, for which macOS
+// asks a permission. Our hosts are reached over the tailnet, where such names do not resolve.
+app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
+if (!app.requestSingleInstanceLock()) app.exit(0);
+
+// --- Saved settings and workspace -------------------------------------------------------
+
+const DEFAULTS = {
+  keymap: 'smart', capsHangul: false, capture: true, lang: 'auto', theme: 'system', hideAccess: false, manual: [],
+};
+const VALID = {
+  keymap: (v) => ['smart', 'swap', 'raw'].includes(v), lang: (v) => ['auto', 'ko', 'en'].includes(v),
+  theme: (v) => ['system', 'light', 'dark'].includes(v), manual: (v) => Array.isArray(v) && v.length < 100 && v.every(G.isHost),
+};
+const validSetting = (k, v) => k in DEFAULTS && (VALID[k]?.(v) ?? typeof v === typeof DEFAULTS[k]);
+const file = (name) => path.join(app.getPath('userData'), name);
+const readJson = (name) => { try { return JSON.parse(readFileSync(file(name), 'utf8')) ?? {}; } catch { return {}; } };
+function writeJson(name, data) {
+  try {
+    mkdirSync(app.getPath('userData'), { recursive: true });
+    writeFileSync(file(name + '.new'), JSON.stringify(data), { mode: 0o600 });
+    renameSync(file(name + '.new'), file(name));
+  } catch (e) { console.error('save failed', e.message); }
+}
+
+let settings = { ...DEFAULTS };
+let tabs = []; // {id, name, root, max, active}
+let page = 'home'; // 'home' | 'settings' | tab id
+const tiles = new Map(); // place id -> Tile
+let net_ = { state: 'searching', suffix: '', self: null, computers: [] };
+let hostHere = 'none'; // none | installed | running
+let update = { phase: 'idle', version: '' };
+let toast = null;
+let win;
+let hover = false;
+let capture;
+const router = new KeyRouter();
+let menusOpen = 0;
+let quitting = false;
+let t = translator('ko');
+
+const tabOf = (id) => tabs.find((x) => L.leaves(x.root).some((l) => l.id === id));
+const tab = () => tabs.find((x) => x.id === page);
+const leafOf = (id) => { const x = tabOf(id); return x && L.leaves(x.root).find((l) => l.id === id); };
+
+function reviveTile(v) {
+  if (!v || !G.isHost(v.host) || !G.isDisplay(v.display)) return null;
+  return { host: v.host, name: G.text(v.name) || v.host.split('.')[0], display: v.display, displayName: G.text(v.displayName) };
+}
+
+function restore() {
+  for (const [k, v] of Object.entries(readJson('settings.json'))) if (validSetting(k, v)) settings[k] = v;
+  const saved = readJson('workspace.json');
+  for (const s of Array.isArray(saved.tabs) ? saved.tabs.slice(0, 30) : []) {
+    const root = L.revive(s?.root, reviveTile);
+    if (root && L.leaves(root).some((l) => l.tile)) tabs.push({ id: L.leaf().id, name: '', root, max: null, active: L.leaves(root)[0].id });
+  }
+  page = tabs[saved.current]?.id ?? 'home';
+  return saved.bounds;
+}
+
+let saveTimer;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, 400);
+}
+function saveNow() {
+  clearTimeout(saveTimer);
+  writeJson('workspace.json', {
+    tabs: tabs.map(({ root }) => ({ root })), current: tabs.findIndex((x) => x.id === page),
+    bounds: win && !win.isDestroyed() ? { ...win.getNormalBounds(), max: win.isMaximized() } : undefined,
+  });
+}
+
+// --- Layout and drawing -----------------------------------------------------------------
+
+const visiblePlaces = (x) => {
+  const all = L.leaves(x.root);
+  const only = all.find((l) => l.id === x.max) ?? all.find((l) => tiles.get(l.id)?.htmlFull && !tiles.get(l.id).popout);
+  return only ? [only] : all;
+};
+const full = () => win.isFullScreen();
+const topInset = () => (full() && !hover && tab() ? 2 : TOP);
+const noticeOn = () => Boolean(tab() && mac && capture && !capture.trusted && settings.capture && !settings.hideAccess && !full());
+
+function geometry() {
+  const x = tab();
+  const [w, h] = win.getContentSize();
+  if (!x) return { slots: [], dividers: [] };
+  const top = topInset() + (noticeOn() ? NOTICE : 0);
+  const pad = full() ? 0 : 6;
+  const box = { x: pad, y: top + (full() ? 0 : 2), w: Math.max(0, w - pad * 2), h: Math.max(0, h - top - pad - (full() ? 0 : 2)) };
+  const places = visiblePlaces(x);
+  if (places.length === 1) return { slots: [{ id: places[0].id, ...box }], dividers: [] };
+  return L.rects(x.root, box);
+}
+
+/** Put every view where it belongs and tell the shell page what to draw. */
+function render() {
+  if (!win || win.isDestroyed()) return;
+  const { slots, dividers } = geometry();
+  const bare = full() && slots.length === 1 && !hover;
+  const head = bare ? 0 : HEAD;
+  for (const s of slots) {
+    const place = leafOf(s.id);
+    if (place.tile && !tiles.has(s.id)) openTile(s.id, place.tile);
+  }
+  for (const [id, tile] of tiles) {
+    if (tile.popout) { layoutPopout(tile); continue; }
+    const s = slots.find((r) => r.id === id);
+    if (s) tile.view.setBounds({ x: s.x + 1, y: s.y + head, width: Math.max(0, s.w - 2), height: Math.max(0, s.h - head - 1) });
+    tile.view.setBorderRadius(bare ? 0 : 8);
+    tile.view.setVisible(Boolean(s));
+  }
+  mixSound(slots);
+  const active = tab()?.active;
+  win.webContents.send('shell:state', {
+    lang: pickLang(settings.lang, app.getLocale()), platform: process.platform, mac, full: full(), page, settings,
+    login: opensAtLogin(), version: app.getVersion(), wayland, notice: noticeOn(), bare, top: topInset(),
+    keys: { capture: settings.capture, able: capture?.trusted ?? false, armed: capture?.armed ?? false },
+    net: net_, hostHere, update, toast,
+    tabs: tabs.map((x) => ({ id: x.id, name: tabName(x), n: L.leaves(x.root).filter((l) => l.tile).length })),
+    slots: slots.map((s) => ({ ...s, ...describe(s.id), active: s.id === active, max: tab().max === s.id })), dividers,
+    several: tab() ? L.leaves(tab().root).length > 1 : false, layout: tab() && layoutName(tab().root),
+  });
+  save();
+}
+
+const describe = (id) => {
+  const place = leafOf(id);
+  const tile = tiles.get(id);
+  if (!place?.tile) return { empty: true };
+  const { host, name, display, displayName } = tile?.info ?? place.tile;
+  return { host, name, display, displayName, phase: tile?.phase ?? 'connecting', out: Boolean(tile?.popout), muted: tile?.muted ?? false, displays: tile?.displays.length ?? 0 };
+};
+const tabName = (x) => [...new Set(L.leaves(x.root).filter((l) => l.tile).map((l) => l.tile.name))].join(' · ') || t('newTab');
+const layoutName = (root) => Object.keys(L.PRESETS).find((k) => {
+  const shape = (n) => (n.dir ? `${n.dir}(${shape(n.a)},${shape(n.b)})` : '.');
+  return shape(L.PRESETS[k].build(Array(L.PRESETS[k].n).fill({}))) === shape(root);
+});
+
+/** Two screens of one computer play the same sound: only the one last used is heard. */
+function mixSound(slots) {
+  const heard = new Map();
+  const shown = [...tiles.values()].filter((x) => x.popout || slots.some((s) => s.id === x.id));
+  for (const x of shown.sort((a, b) => (b.used ?? 0) - (a.used ?? 0))) if (!heard.has(x.info.host)) heard.set(x.info.host, x);
+  for (const x of tiles.values()) if (!x.wc.isDestroyed()) x.wc.setAudioMuted(x.muted || heard.get(x.info.host) !== x);
+}
+
+// --- Tiles ------------------------------------------------------------------------------
+
+function openTile(id, info) {
+  const tile = new Tile(id, info, BUNDLE, {
+    change: () => { updateCapture(); render(); },
+    focus: (x) => { x.used = Date.now(); kbOf(windowOf(x)).view = x; setActive(x.id, false); },
+    input: onInput,
+    full: (x, on) => {
+      const w = windowOf(x);
+      if (w.isFullScreen() !== on) w.setFullScreen(on);
+      render();
+    },
+  });
+  tile.used = Date.now();
+  tiles.set(id, tile);
+  win.contentView.addChildView(tile.view);
+}
+
+function closeTile(id) {
+  const tile = tiles.get(id);
+  if (!tile) return;
+  tiles.delete(id);
+  for (const k of keyboards.values()) if (k.view === tile) k.view = null;
+  if (tile.popout) { const w = tile.popout; tile.popout = null; w.contentView.removeChildView(tile.view); w.destroy(); }
+  else if (!win.isDestroyed()) win.contentView.removeChildView(tile.view);
+  tile.destroy();
+}
+
+function setActive(id, focus = true) {
+  const x = tabOf(id);
+  if (!x) return;
+  if (x.max && x.max !== id) x.max = id;
+  x.active = id;
+  const tile = tiles.get(id);
+  if (focus && tile) {
+    tile.popout?.focus();
+    tile.wc.focus();
+  }
+  updateCapture();
+  render();
+}
+
+const infoOf = (c, d) => ({ host: c.host, name: c.name, display: d.id, displayName: d.name });
+const primary = (c) => c.displays.find((d) => d.primary) ?? c.displays[0];
+
+const placeOf = ({ host, display }) => tabs.flatMap((x) => L.leaves(x.root)).find((l) => {
+  const now = tiles.get(l.id)?.info ?? l.tile;
+  return now?.host === host && now.display === display;
+});
+
+/** A screen is open only once (a second view would end the first one's session), so asking for it
+ *  again moves it, connection and all. */
+function take(info) {
+  const place = placeOf(info);
+  if (!place) return L.leaf(info);
+  const x = tabOf(place.id);
+  bringBack(tiles.get(place.id));
+  x.root = L.removeLeaf(x.root, place.id);
+  if (!x.root) tabs.splice(tabs.indexOf(x), 1);
+  else {
+    if (x.max === place.id) x.max = null;
+    if (x.active === place.id) x.active = L.leaves(x.root)[0].id;
+  }
+  return place;
+}
+
+function newTab(infos) {
+  const cells = infos.map(take);
+  const root = cells.length ? L.applyPreset(cells.reduce((a, b) => ({ dir: 'row', ratio: 0.5, a, b })), L.presetFor(cells.length)).root : L.leaf();
+  const x = { id: L.leaf().id, root, max: null, active: L.leaves(root)[0].id };
+  tabs.push(x);
+  go(x.id);
+}
+
+function go(where) {
+  page = where;
+  render();
+  const x = tab();
+  if (x) focusActive(x);
+  else { win.webContents.focus(); if (where === 'home') refresh(); if (where === 'settings') checkHostHere(); }
+}
+const focusActive = (x) => (tiles.get(x.active) && !tiles.get(x.active).popout ? tiles.get(x.active).wc.focus() : win.webContents.focus());
+
+function show(info) {
+  const there = placeOf(info);
+  if (!there) return newTab([info]);
+  go(tabOf(there.id).id);
+  setActive(there.id);
+}
+
+/** Show a screen next to what is already open, keeping the usual grid when there was one. */
+function addBeside(info) {
+  const x = tab() ?? tabs.at(-1);
+  const there = placeOf(info);
+  if (!x || (there && tabOf(there.id) === x)) return show(info);
+  const added = take(info);
+  const all = L.leaves(x.root);
+  const empty = all.find((l) => !l.tile);
+  if (empty) x.root = L.putLeaf(x.root, empty.id, added);
+  else if (all.length < 9 && layoutName(x.root)) x.root = L.applyPreset({ dir: 'row', ratio: 0.5, a: x.root, b: added }, L.presetFor(all.length + 1)).root;
+  else x.root = L.splitLeaf(x.root, x.active, 'row', added);
+  x.max = null;
+  x.active = added.id;
+  go(x.id);
+}
+
+function removePlace(id) {
+  const x = tabOf(id);
+  closeTile(id);
+  x.root = L.removeLeaf(x.root, id);
+  if (!x.root) return closeTab(x.id);
+  if (x.max === id) x.max = null;
+  if (x.active === id) x.active = L.leaves(x.root)[0].id;
+  go(page);
+}
+
+function closeTab(id) {
+  const i = tabs.findIndex((x) => x.id === id);
+  if (i < 0) return;
+  const [x] = tabs.splice(i, 1);
+  if (x.root) for (const l of L.leaves(x.root)) closeTile(l.id);
+  go(page === id ? tabs[Math.min(i, tabs.length - 1)]?.id ?? 'home' : page);
+}
+
+// --- Own windows for single screens ------------------------------------------------------
+
+function windowOf(tile) { return tile.popout ?? win; }
+
+const shellWindow = (options, mode) => {
+  const w = new BrowserWindow({
+    minWidth: 480, minHeight: 320, show: false, backgroundColor: nativeTheme.shouldUseDarkColors ? '#17181b' : '#f4f5f7',
+    icon: process.platform === 'linux' ? path.join(HERE, 'ui/icon.png') : undefined, ...options,
+    webPreferences: { preload: path.join(HERE, 'preload-shell.cjs'), sandbox: true, contextIsolation: true, spellcheck: false },
+  });
+  w.webContents.on('will-frame-navigate', (e) => e.preventDefault());
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  w.webContents.on('focus', () => { kbOf(w).view = null; updateCapture(); });
+  w.on('focus', () => { kbOf(w).front = true; updateCapture(); });
+  w.on('blur', () => {
+    kbOf(w).front = false;
+    updateCapture();
+    kbOf(w).view?.releaseAll();
+  });
+  w.on('closed', () => keyboards.delete(w));
+  w.loadURL(`${SHELL_PAGE}?${mode}`);
+  return w;
+};
+
+function popOut(tile, monitor) {
+  if (!tile.popout) {
+    const area = monitor?.bounds ?? win.getBounds();
+    const w = shellWindow({
+      x: area.x + 40, y: area.y + 40, width: Math.min(1280, area.width - 80), height: Math.min(800, area.height - 80),
+      title: `${tile.info.name} · ${t('app')}`,
+    }, 'popout');
+    win.contentView.removeChildView(tile.view);
+    tile.popout = w;
+    w.contentView.addChildView(tile.view);
+    kbOf(w).view = tile;
+    w.hover = false;
+    for (const e of ['resize', 'enter-full-screen', 'leave-full-screen']) w.on(e, () => layoutPopout(tile));
+    w.on('close', (e) => {
+      if (quitting || tile.popout !== w) return;
+      e.preventDefault();
+      bringBack(tile);
+    });
+    w.webContents.on('did-finish-load', () => layoutPopout(tile));
+    w.once('ready-to-show', () => { reveal(w); tile.wc.focus(); });
+  }
+  if (monitor) {
+    const w = tile.popout;
+    const move = () => { w.setBounds({ ...monitor.workArea }); w.setFullScreen(true); };
+    if (w.isFullScreen()) { w.once('leave-full-screen', () => setTimeout(move, 50)); w.setFullScreen(false); } else move();
+  }
+  render();
+}
+
+function bringBack(tile) {
+  const w = tile?.popout;
+  if (!w) return;
+  tile.popout = null;
+  w.contentView.removeChildView(tile.view);
+  w.destroy();
+  if (tabOf(tile.id)) { win.contentView.addChildView(tile.view); setActive(tile.id, tabOf(tile.id).id === page); }
+  render();
+}
+
+function layoutPopout(tile) {
+  const w = tile.popout;
+  if (!w || w.isDestroyed()) return;
+  const [width, height] = w.getContentSize();
+  const top = w.isFullScreen() && !w.hover ? 2 : 34;
+  tile.view.setBorderRadius(0);
+  tile.view.setVisible(true);
+  tile.view.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
+  w.setTitle([tile.info.name, tile.info.displayName, t('app')].filter(Boolean).join(' · '));
+  w.webContents.send('shell:state', {
+    popout: tile.id, lang: pickLang(settings.lang, app.getLocale()), full: w.isFullScreen(), mac, top,
+    keys: { capture: settings.capture, able: capture?.trusted ?? false, armed: capture?.armed ?? false }, tile: describe(tile.id),
+  });
+}
+
+// --- Keyboard ----------------------------------------------------------------------------
+
+const keyboards = new Map(); // window -> {front, view: Tile with the keyboard, or null for the shell page}
+const kbOf = (w) => { if (!keyboards.has(w)) keyboards.set(w, { front: false, view: null }); return keyboards.get(w); };
+let target = null; // the tile typing goes to right now
+
+function updateCapture() {
+  const now = [...keyboards.values()].find((k) => k.front)?.view ?? null;
+  if (now !== target) {
+    target?.releaseAll();
+    router.drop();
+    target = now;
+  }
+  const remote = Boolean(target && target.bridge && target.phase === 'connected' && !target.editing);
+  // App menu shortcuts (Cmd+W, Cmd+Q) belong to the remote computer while it has the keyboard.
+  if (target && !target.wc.isDestroyed()) target.wc.setIgnoreMenuShortcuts(settings.capture && !target.editing);
+  const was = capture.armed;
+  capture.arm(remote && settings.capture && !menusOpen);
+  if (was && !capture.armed) { target?.releaseAll(); router.drop(); }
+  if (!was && capture.armed) router.reset();
+}
+
+/** Keys on their normal way into the page: only our own chords are taken out. */
+function onInput(tile, e, input) {
+  if (input.type !== 'keyDown') return;
+  const act = chord(input.code, { shiftKey: input.shift, ctrlKey: input.control, altKey: input.alt, metaKey: input.meta });
+  if (!act) return;
+  e.preventDefault();
+  tile.releaseAll();
+  if (!input.isAutoRepeat) doAct(act);
+}
+
+function onKey(key) {
+  const { send, act } = router.route(key);
+  if (send) target?.call('nativeKey', send);
+  if (act) { target?.releaseAll(); doAct(act); }
+}
+
+function doAct({ do: what, to }) {
+  const x = target?.popout ? null : tab();
+  if (what === 'toggleCapture') return change('capture', !settings.capture);
+  if (what === 'fullscreen') { const w = target ? windowOf(target) : win; return w.setFullScreen(!w.isFullScreen()); }
+  if (what === 'nextTab') return tabs.length && go(tabs[(tabs.findIndex((y) => y.id === page) + 1) % tabs.length].id);
+  if (!x) return;
+  if (what === 'maximize') { x.max = x.max ? null : x.active; return setActive(x.active); }
+  if (what === 'focus') {
+    const [w, h] = win.getContentSize();
+    const { slots } = L.rects(x.root, { x: 0, y: 0, w, h });
+    const id = typeof to === 'number' ? slots[to - 1]?.id : L.neighbour(slots, x.active, to);
+    if (id) setActive(id);
+  }
+}
+
+// --- Finding computers -------------------------------------------------------------------
+
+let refreshing = null;
+const fetcher = (url, o) => net.fetch(url, { ...o, bypassCustomProtocolHandlers: true });
+
+function refresh() {
+  return (refreshing ??= (async () => {
+    const ts = await readTailscale();
+    const known = new Map(net_.computers.map((c) => [c.host, c]));
+    const seen = new Map(ts.peers.map((p) => [p.host, { ...p, manual: false }]));
+    for (const host of settings.manual) if (!seen.has(host)) seen.set(host, { host, name: host.split('.')[0], os: '', online: true, manual: true });
+    if (ts.self) seen.delete(ts.self.host);
+    const list = [...seen.values()].map((c) => ({ ...c, up: c.online ? known.get(c.host)?.up ?? null : false, displays: known.get(c.host)?.displays ?? [] }));
+    net_ = { state: ts.state, suffix: ts.suffix, self: ts.self && { name: ts.self.name }, computers: sort(list) };
+    render();
+    await Promise.all(list.filter((c) => c.online).map(async (c) => {
+      const s = await probe(c.host, fetcher);
+      Object.assign(c, s
+        ? { up: true, name: s.name || c.name, os: s.platform || c.os, displays: s.displays, auth: s.auth, locked: s.locked, same: s.sameDevice }
+        : { up: false });
+      net_ = { ...net_, computers: sort(list.filter((x) => !x.same)) };
+      render();
+    }));
+  })().catch((e) => console.error('refresh', e.message)).finally(() => { refreshing = null; }));
+}
+const rank = (c) => (c.up ? 0 : c.up === null ? 1 : c.online ? 2 : 3);
+const sort = (list) => [...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+const computer = (host) => net_.computers.find((c) => c.host === host && c.up);
+/** A computer that asks for a code first shows its displays only afterwards; any id opens the main one. */
+const screensOf = (c) => (c.displays.length ? c.displays : [{ id: 'main', name: '' }]);
+
+// --- This computer as a host -------------------------------------------------------------
+
+const HOST_PATHS = mac ? ['/Applications/TailRemote.app', path.join(app.getPath('home'), 'Applications/TailRemote.app')]
+  : win32 ? [path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'TailRemote')] : ['/usr/bin/tailremote'];
+
+async function checkHostHere() {
+  const ts = await readTailscale();
+  const s = ts.self && await probe(ts.self.host, fetcher);
+  hostHere = s ? 'running' : HOST_PATHS.some(existsSync) ? 'installed' : 'none';
+  render();
+}
+
+function openHost() {
+  const p = HOST_PATHS.find(existsSync);
+  if (mac && p) shell.openPath(p);
+  else if (win32 && p) shell.openPath(path.join(p, 'TailRemote.exe'));
+  else if (p) spawn(p, ['panel'], { detached: true, stdio: 'ignore' }).unref();
+}
+
+const isRpm = () => ['/etc/redhat-release', '/etc/fedora-release', '/etc/SuSE-release', '/usr/bin/zypper'].some(existsSync);
+const me = () => ({ platform: process.platform, arch: process.arch, appImage: Boolean(process.env.APPIMAGE), rpm: isRpm() });
+
+/** Keep a verified download in the Downloads folder and return its path. */
+async function fetchPackage(pkg) {
+  const data = await U.download(pkg, fetcher);
+  const dest = path.join(app.getPath('downloads'), pkg.file);
+  writeFileSync(dest, data);
+  return dest;
+}
+
+async function installHost() {
+  try {
+    const pkg = U.pick(await U.readManifest(fetcher, hooks.updateKey), U.hostKeys(me()));
+    if (!pkg) return void shell.openExternal(`${U.REPO}/releases/latest`);
+    say(t('upLoading'));
+    await shell.openPath(await fetchPackage(pkg));
+  } catch { say(t('dlFailed')); }
+}
+
+// --- Updates of this app -----------------------------------------------------------------
+
+let package_ = null;
+const setUpdate = (phase, version = update.version) => { update = { phase, version }; render(); };
+const selfInstalls = () => win32 || Boolean(process.env.APPIMAGE);
+
+async function checkUpdate(asked) {
+  if (['loading', 'ready', 'opened'].includes(update.phase)) return;
+  if (asked) setUpdate('checking');
+  try {
+    const pkg = U.pick(await U.readManifest(fetcher, hooks.updateKey), [U.viewerKey(me())]);
+    if (!pkg || !U.newer(pkg.version, app.getVersion())) return setUpdate(asked ? 'latest' : 'idle');
+    package_ = pkg;
+    setUpdate('found', pkg.version);
+    if (selfInstalls()) await getUpdate();
+  } catch { setUpdate(asked ? 'error' : 'idle'); }
+}
+
+let ready = null;
+async function getUpdate() {
+  if (!package_ || update.phase === 'loading') return;
+  setUpdate('loading');
+  try {
+    if (selfInstalls()) {
+      const dir = file('update');
+      mkdirSync(dir, { recursive: true });
+      const data = await U.download(package_, fetcher);
+      // The new AppImage is written next to the old one so that the swap is a single rename.
+      ready = win32 ? path.join(dir, package_.file) : `${process.env.APPIMAGE}.new`;
+      writeFileSync(ready, data, { mode: 0o755 });
+      setUpdate('ready');
+    } else {
+      await shell.openPath(await fetchPackage(package_));
+      setUpdate('opened');
+    }
+  } catch { setUpdate('failed'); }
+}
+
+function applyUpdate() {
+  if (!ready) return;
+  if (win32) spawn(ready, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+  else {
+    renameSync(ready, process.env.APPIMAGE);
+    app.relaunch({ execPath: process.env.APPIMAGE });
+  }
+  app.quit();
+}
+
+// --- Menus and messages ------------------------------------------------------------------
+
+let toastTimer;
+function say(message) {
+  toast = message;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast = null; render(); }, 6000);
+  render();
+}
+
+/** Native menus lie above the remote screens; keys belong to the menu while it is open. */
+function popup(items, w) {
+  menusOpen++;
+  updateCapture();
+  Menu.buildFromTemplate(items).popup({ window: w, callback: () => { menusOpen--; updateCapture(); } });
+}
+
+function tileMenu(id) {
+  const tile = tiles.get(id);
+  if (!tile) return;
+  const x = tabOf(id);
+  const w = windowOf(tile);
+  const here = screen.getDisplayMatching(w.getBounds()).id;
+  popup([
+    ...(tile.displays.length > 1 ? [{
+      label: t('switchDisplay'),
+      submenu: tile.displays.map((d, i) => ({
+        label: `${d.name || t('monitorN', { n: i + 1 })}${d.width ? `  ${d.width}×${d.height}` : ''}`, type: 'radio', checked: d.id === tile.info.display, click: () => tile.showDisplay(d.id),
+      })),
+    }] : []),
+    { label: t('reload'), click: () => tile.reload() },
+    { type: 'separator' },
+    ...(tile.popout ? [{ label: t('back'), click: () => bringBack(tile) }] : [
+      { label: x.max === id ? t('restore') : t('maximize'), click: () => { x.max = x.max === id ? null : id; setActive(id); } },
+      { label: t('splitRight'), click: () => { x.root = L.splitLeaf(x.root, id, 'row'); x.max = null; render(); } },
+      { label: t('splitDown'), click: () => { x.root = L.splitLeaf(x.root, id, 'col'); x.max = null; render(); } },
+      { label: t('popout'), click: () => popOut(tile) },
+    ]),
+    {
+      label: t('toMonitor'),
+      submenu: screen.getAllDisplays().map((d, i) => ({
+        label: `${d.label || t('monitorN', { n: i + 1 })}  ${d.size.width}×${d.size.height}${d.id === here ? ` (${t('current')})` : ''}`, click: () => popOut(tile, d),
+      })),
+    },
+    { type: 'separator' },
+    { label: t('closeTile'), click: () => removePlace(id) },
+  ], w);
+}
+
+function appMenu() {
+  if (!mac) return Menu.setApplicationMenu(null);
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: app.name, submenu: [{ role: 'about', label: t('about') }, { label: t('settings'), accelerator: 'Cmd+,', click: () => go('settings') }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { type: 'separator' }, { role: 'quit', label: `${t('app')} ${t('quit')}` }] },
+    { label: t('edit'), submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
+    // No "Close" here: ⌘W is typed for the remote computer, and here it would end every connection.
+    { label: t('window'), role: 'window', submenu: [{ role: 'minimize' }, { role: 'togglefullscreen', label: t('fullscreen') }] },
+  ]));
+}
+
+function change(key, value) {
+  if (!validSetting(key, value)) return;
+  settings[key] = value;
+  writeJson('settings.json', settings);
+  if (key === 'theme') nativeTheme.themeSource = value;
+  if (key === 'lang') { t = translator(pickLang(value, app.getLocale())); appMenu(); }
+  if (['keymap', 'capsHangul', 'lang'].includes(key)) for (const x of tiles.values()) x.call('setSettings', bridgeSettings());
+  if (key === 'capture') updateCapture();
+  render();
+}
+const bridgeSettings = () => ({ keymap: settings.keymap, capsHangul: settings.capsHangul, lang: pickLang(settings.lang, app.getLocale()) });
+
+// --- What the shell page may ask for -----------------------------------------------------
+
+const is = {
+  place: (v) => Boolean(typeof v === 'string' && leafOf(v)), tile: (v) => tiles.has(v), tab: (v) => tabs.some((x) => x.id === v),
+  num: Number.isFinite, bool: (v) => typeof v === 'boolean', str: (v) => typeof v === 'string' && v.length < 400,
+  up: (v) => Boolean(typeof v === 'string' && computer(v)), preset: (v) => typeof v === 'string' && Object.hasOwn(L.PRESETS, v),
+  path: (v) => /^[ab]{0,12}$/.test(v), page: (v) => v === 'home' || v === 'settings' || is.tab(v), any: () => true,
+};
+const openInfo = (host, display) => {
+  const c = computer(host);
+  return infoOf(c, screensOf(c).find((d) => d.id === display) ?? primary({ displays: screensOf(c) }));
+};
+const COMMANDS = {
+  go: [['page'], go],
+  newTab: [[], () => newTab([])],
+  closeTab: [['tab'], closeTab],
+  open: [['up', 'str'], (host, display) => show(openInfo(host, display))],
+  openMonitors: [['up'], (host) => newTab(screensOf(computer(host)).slice(0, 9).map((d) => infoOf(computer(host), d)))],
+  openAll: [[], () => newTab(net_.computers.filter((c) => c.up).flatMap((c) => screensOf(c).map((d) => infoOf(c, d))).slice(0, 9))],
+  beside: [['up', 'str'], (host, display) => addBeside(openInfo(host, display))],
+  fill: [['place', 'up', 'str'], (id, host, display) => {
+    const x = tabOf(id);
+    if (leafOf(id).tile) return;
+    const there = placeOf(openInfo(host, display));
+    if (there && tabOf(there.id) === x) { x.root = L.swapLeaves(x.root, id, there.id); return setActive(there.id); }
+    const added = take(openInfo(host, display));
+    x.root = L.putLeaf(x.root, id, added);
+    render();
+    setActive(added.id);
+  }],
+  layout: [['preset'], (key) => {
+    const x = tab();
+    if (!x) return;
+    if (key === '1' && L.leaves(x.root).length > 1) { x.max = x.active; return setActive(x.active); }
+    const { root, overflow } = L.applyPreset(x.root, key);
+    x.root = root;
+    x.max = null;
+    if (!L.leaves(root).some((l) => l.id === x.active)) x.active = L.leaves(root)[0].id;
+    // Screens that do not fit move to a tab of their own instead of being closed.
+    if (overflow.length) tabs.splice(tabs.indexOf(x) + 1, 0, { id: L.leaf().id, max: null, active: overflow[0].id, root: L.applyPreset(overflow.reduce((a, b) => ({ dir: 'row', ratio: 0.5, a, b })), L.presetFor(overflow.length)).root });
+    render();
+    focusActive(x);
+  }],
+  ratio: [['path', 'num'], (p, r) => { if (tab()) { tab().root = L.setRatio(tab().root, p, r); render(); } }],
+  swap: [['place', 'place'], (a, b) => { const x = tabOf(a); if (x === tabOf(b)) { x.root = L.swapLeaves(x.root, a, b); setActive(a); } }],
+  focus: [['place'], (id) => setActive(id)],
+  maximize: [['place'], (id) => { const x = tabOf(id); x.max = x.max ? null : id; setActive(id); }],
+  closePlace: [['place'], removePlace],
+  popout: [['tile'], (id) => (tiles.get(id).popout ? bringBack(tiles.get(id)) : popOut(tiles.get(id)))],
+  menu: [['tile'], tileMenu],
+  mute: [['tile'], (id) => { tiles.get(id).muted = !tiles.get(id).muted; tiles.get(id).used = Date.now(); render(); }],
+  refresh: [[], refresh],
+  add: [['str'], (s) => {
+    const host = G.parseHost(s, net_.suffix);
+    if (!host) return say(t('addBad'));
+    if (!settings.manual.includes(host)) change('manual', [...settings.manual, host]);
+    refresh();
+  }],
+  forget: [['str'], (host) => { change('manual', settings.manual.filter((h) => h !== host)); refresh(); }],
+  set: [['str', 'any'], (k, v) => k !== 'manual' && change(k, v)],
+  login: [['bool'], (on) => { setLogin(on); render(); }],
+  capture: [[], () => change('capture', !settings.capture)],
+  permission: [[], () => { capture.askPermission(); shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'); }],
+  tailscale: [[], () => {
+    if (net_.state === 'missing') return shell.openExternal('https://tailscale.com/download');
+    if (mac) execFile('/usr/bin/open', ['-a', 'Tailscale'], () => {});
+    else if (win32) shell.openPath(path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Tailscale', 'tailscale-ipn.exe'));
+    else shell.openExternal('https://tailscale.com/kb/1031/install-linux');
+  }],
+  hostInstall: [[], installHost],
+  hostOpen: [[], openHost],
+  source: [[], () => shell.openExternal(U.REPO)],
+  checkUpdate: [[], () => checkUpdate(true)],
+  getUpdate: [[], getUpdate],
+  applyUpdate: [[], applyUpdate],
+  dismiss: [[], () => { toast = null; render(); }],
+};
+
+// Linux has no login item API in Electron: use the desktop's own autostart folder.
+const autostart = () => path.join(process.env.XDG_CONFIG_HOME || path.join(app.getPath('home'), '.config'), 'autostart/tailremote-viewer.desktop');
+const opensAtLogin = () => {
+  if (process.platform !== 'linux') return app.getLoginItemSettings().openAtLogin;
+  try { return !/^Hidden=true$/m.test(readFileSync(autostart(), 'utf8')); } catch { return false; }
+};
+function setLogin(on) {
+  if (process.platform !== 'linux') return app.setLoginItemSettings({ openAtLogin: on });
+  mkdirSync(path.dirname(autostart()), { recursive: true });
+  writeFileSync(autostart(), `[Desktop Entry]\nType=Application\nName=TailRemote Viewer\nExec="${process.env.APPIMAGE ?? process.execPath}"\nHidden=${!on}\n`);
+}
+
+function listen() {
+  ipcMain.on('shell:do', (e, name, ...args) => {
+    const w = BrowserWindow.fromWebContents(e.sender);
+    if (!w || e.senderFrame !== e.sender.mainFrame || !e.senderFrame.url.startsWith(SHELL_PAGE.href)) return;
+    if (name === 'ready') return w === win ? render() : [...tiles.values()].forEach((x) => x.popout === w && layoutPopout(x));
+    if (name === 'hover' && is.bool(args[0])) {
+      if (w === win) { if (hover !== args[0]) { hover = args[0]; if (full()) render(); } } else { w.hover = args[0]; render(); }
+      return;
+    }
+    if (name === 'full') return w.setFullScreen(!w.isFullScreen());
+    const [types, fn] = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : [];
+    if (fn && types.length === args.length && types.every((k, i) => is[k](args[i]))) fn(...args);
+  });
+
+  const tileFrom = (e) => { const x = [...tiles.values()].find((y) => y.wc === e.sender); return x && G.fromOwnPage(e, x.origin) ? x : null; };
+  ipcMain.on('tile:settings', (e) => { e.returnValue = bridgeSettings(); });
+  ipcMain.on('tile:state', (e, json) => {
+    const x = tileFrom(e);
+    if (!x || typeof json !== 'string' || json.length > 1e5) return;
+    let s;
+    try { s = G.parseViewerState(JSON.parse(json)); } catch { return; }
+    if (s) x.report(s);
+  });
+  ipcMain.on('tile:editing', (e, on) => { const x = tileFrom(e); if (x) { x.editing = on === true; updateCapture(); } });
+  // The clipboard is open only to the screen in use.
+  ipcMain.handle('tile:clipboard-read', (e) => { if (tileFrom(e) !== target || !target) throw new Error('not focused'); return clipboard.readText(); });
+  ipcMain.handle('tile:clipboard-write', (e, s) => {
+    if (tileFrom(e) !== target || !target) throw new Error('not focused');
+    if (typeof s !== 'string' || s.length > 16 << 20) throw new TypeError('bad text');
+    return clipboard.writeText(s);
+  });
+}
+
+const FREE = new Set(['fullscreen', 'keyboardLock', 'local-network', 'local-network-access', 'loopback-network', 'screen-wake-lock', 'speaker-selection']);
+const FOCUSED = new Set(['clipboard-read', 'clipboard-sanitized-write', 'pointerLock']);
+function secureSession() {
+  const allowed = (wc, permission) => {
+    const x = [...tiles.values()].find((y) => y.wc === wc);
+    return Boolean(x) && URL.parse(wc.getURL())?.origin === x.origin && (FREE.has(permission) || (FOCUSED.has(permission) && x === target));
+  };
+  const remote = session.fromPartition('persist:remote');
+  remote.setPermissionRequestHandler((wc, permission, done) => done(allowed(wc, permission)));
+  remote.setPermissionCheckHandler((wc, permission) => allowed(wc, permission));
+  session.defaultSession.setPermissionRequestHandler((_wc, _p, done) => done(false));
+  remote.on('will-download', (_e, item) => {
+    const base = path.basename(item.getFilename()).replace(/[\u0000-\u001f<>:"/\\|?*]/g, '_').replace(/^\.+/, '') || 'file';
+    const { name, ext } = path.parse(base);
+    let dest = path.join(app.getPath('downloads'), base);
+    for (let n = 2; existsSync(dest); n++) dest = path.join(app.getPath('downloads'), `${name} (${n})${ext}`);
+    item.setSavePath(dest);
+    item.once('done', (_x, state) => say(t(state === 'completed' ? 'saved' : 'saveFailed', { f: path.basename(dest) })));
+  });
+}
+
+// --- Start -------------------------------------------------------------------------------
+
+/** Tests replace `reveal`, so that no window comes to the front, and the key that signs updates. */
+export const hooks = { updateKey: undefined, reveal: (w) => { if (!app.commandLine.hasSwitch('background')) w.show(); } };
+const reveal = (w) => hooks.reveal(w);
+export const inspect = () => ({ win, tabs, tiles, page, capture, target, settings, update, net: net_, keyboards });
+
+function start() {
+  const bounds = restore();
+  t = translator(pickLang(settings.lang, app.getLocale()));
+  nativeTheme.themeSource = settings.theme;
+  secureSession();
+  listen();
+  appMenu();
+  capture = new Capture(HELPER);
+  capture.on('key', onKey);
+  capture.on('trusted', () => { updateCapture(); render(); });
+  capture.on('lost', () => { target?.releaseAll(); router.drop(); render(); });
+  capture.on('escape', () => { target?.releaseAll(); router.drop(); change('capture', false); });
+
+  const fits = bounds && [bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isInteger)
+    && screen.getAllDisplays().some(({ workArea: a }) => bounds.x < a.x + a.width - 80 && bounds.x + bounds.width > a.x + 80 && bounds.y >= a.y - 10 && bounds.y < a.y + a.height - 80);
+  win = shellWindow({
+    width: 1200, height: 780, ...(fits && { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }), title: t('app'),
+    ...(mac && { titleBarStyle: 'hidden', trafficLightPosition: { x: 16, y: 15 } }),
+    ...(win32 && { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#8a8f98', height: TOP - 2 } }),
+  }, 'main');
+  if (fits && bounds.max) win.maximize();
+  for (const e of ['resize', 'enter-full-screen', 'leave-full-screen']) win.on(e, render);
+  win.on('move', save);
+  win.on('close', () => { quitting = true; saveNow(); for (const x of tiles.values()) x.popout?.destroy(); });
+  win.on('closed', () => app.quit());
+  win.once('ready-to-show', () => { reveal(win); go(page); });
+  nativeTheme.on('updated', render);
+  refresh();
+  checkHostHere();
+  // After sleep the connections may be dead without the pages knowing it yet.
+  powerMonitor.on('resume', () => { refresh(); for (const x of tiles.values()) x.call('nudge', 'resume'); });
+  setInterval(() => { if (win.isVisible() && (page === 'home' || net_.state !== 'ok')) refresh(); }, 15000).unref();
+  if (app.isPackaged) { setTimeout(checkUpdate, 20000); setInterval(checkUpdate, 12 * 3600e3).unref(); }
+}
+
+const comeForward = () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } };
+app.on('second-instance', comeForward);
+app.on('activate', comeForward);
+app.on('before-quit', () => { quitting = true; });
+app.on('will-quit', () => capture?.stop());
+app.on('window-all-closed', () => app.quit());
+app.on('web-contents-created', (_e, wc) => wc.on('will-attach-webview', (e) => e.preventDefault()));
+app.whenReady().then(start).catch((e) => { dialog.showErrorBox('TailRemote Viewer', String(e?.stack ?? e)); app.exit(1); });

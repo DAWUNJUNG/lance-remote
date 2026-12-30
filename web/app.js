@@ -2,14 +2,16 @@ import { api, readStorage, writeStorage } from './api.js';
 import { setAudioOffer } from './codec.js';
 import { resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
-import { initLanguage, onLanguageChange, t } from './i18n.js';
+import { initLanguage, onLanguageChange, setLocale, t } from './i18n.js';
 import { createZoom, createDesktopView } from './zoom.js';
 import { installInput } from './input.js';
 import { installTransfer } from './transfer.js';
 import { installMobileUI } from './mobile-ui.js';
+import { createKeySettings, installBridge, nativeShell } from './native-bridge.js';
 import { installPanels } from './panels.js';
 import { $, initOverlay } from './overlay.js';
 import { initSession } from './session.js';
+import { isPane, isSplitPage, startSplit } from './split.js';
 
 function measureViewerHz() {
   return new Promise((resolve) => {
@@ -44,13 +46,17 @@ const DEFAULTS = {
   dataSaver: false,
   audio: true,
   touch: 'mouse',
+  padHidden: false,
   view: 'fit',
   hud: false,
 };
 
-startViewer();
+if (isSplitPage()) startSplit();
+else startViewer();
 
 function startViewer() {
+  const shellLang = nativeShell()?.settings?.lang;
+  if (shellLang) setLocale(shellLang);
   initLanguage();
   const codecQuery = new URLSearchParams(location.search).get('codec')?.toLowerCase();
   const debugCodec = codecQuery === 'h264' ? 'H264' : codecQuery === 'h265' ? 'H265' : 'auto';
@@ -61,12 +67,18 @@ function startViewer() {
     (navigator.maxTouchPoints > 0 && matchMedia('(max-width: 1024px)').matches && !matchMedia('(pointer: fine)').matches);
   const phoneViewer = touchViewer && Math.min(screen.width, screen.height) < 600;
   document.body.classList.toggle('touch-mode', touchViewer);
+  document.body.classList.toggle('pane', isPane());
   $('viewer').hidden = false;
   $('viewer').classList.remove('booting');
   const stage = $('stage');
+  if (isPane()) {
+    // Panes load at different speeds; only the one the user is in may take the keyboard.
+    const focus = stage.focus;
+    stage.focus = (options) => document.hasFocus() && focus.call(stage, options);
+  }
   const toolbar = $('toolbar');
   const panel = $('panel');
-  let host, display, prefs, input, panels, transfer, displaySwitcher, session, overlay;
+  let host, display, prefs, input, panels, transfer, displaySwitcher, session, overlay, bridge;
   let hideTimer;
   let viewerHz = 60;
   let viewerHzPending = true;
@@ -81,15 +93,10 @@ function startViewer() {
     display = next;
     syncCursorBaked();
     displaySwitcher?.refresh();
+    bridge?.notify();
   };
   const getPrefs = () => prefs;
-  let swapCtrlCmd = readStorage('localStorage', 'tailremote.swapCtrlCmd') === '1';
-  const getSwapCtrlCmd = () => swapCtrlCmd;
-  const setSwapCtrlCmd = (enabled) => {
-    swapCtrlCmd = Boolean(enabled);
-    writeStorage('localStorage', 'tailremote.swapCtrlCmd', swapCtrlCmd ? '1' : '0');
-    input?.releaseAll?.();
-  };
+  const keySettings = createKeySettings();
   const getCurrent = () => session?.current;
   const beginSelection = () => ++selectionGeneration;
   const getSelectionGeneration = () => selectionGeneration;
@@ -151,6 +158,7 @@ function startViewer() {
     $('displayMismatchDot').hidden = !mismatch;
     setLabel('qualityButton', prefs.dataSaver ? t('panel.dataSaver') : t('panel.auto'));
     $('qualityButton').title = t('toolbar.streamTitle');
+    bridge?.notify();
   }
 
   function restoreStageFocus(expectedEl) {
@@ -348,7 +356,7 @@ function startViewer() {
         return;
       }
       if (fellBackFromRoute) {
-        history.replaceState(null, '', '/display/' + encodeURIComponent(next.id));
+        history.replaceState(null, '', '/display/' + encodeURIComponent(next.id) + location.search);
       }
       await selectDisplay(next, false, generation);
     } catch (error) {
@@ -401,7 +409,7 @@ function startViewer() {
     const hostCodecs = Array.isArray(host.codecs) ? host.codecs : [];
     if (prefs.codec !== 'auto' && !hostCodecs.includes(prefs.codec)) prefs.codec = 'auto';
     save();
-    writeStorage('localStorage', 'tailremote.lastDisplay', display.id);
+    if (!isPane()) writeStorage('localStorage', 'tailremote.lastDisplay', display.id);
     const path = '/display/' + encodeURIComponent(display.id) + location.search;
     if (push) history.pushState(null, '', path);
     else if (location.pathname !== path) history.replaceState(null, '', path);
@@ -449,7 +457,6 @@ function startViewer() {
         }
         if (!isSelectionCurrent(generation) || getCurrent() !== prevSession) return;
         overlay.refreshHud();
-        session.claimTab(display.id);
         prevSession.applyAudio?.();
         prevSession.sendRaw?.('request-keyframe');
         return;
@@ -475,7 +482,7 @@ function startViewer() {
         } else {
           const fallback = status.displays.find((d) => d.primary) || status.displays[0];
           if (fallback) {
-            history.replaceState(null, '', '/display/' + encodeURIComponent(fallback.id));
+            history.replaceState(null, '', '/display/' + encodeURIComponent(fallback.id) + location.search);
             await selectDisplay(fallback, false, beginSelection(), false);
           } else {
             panels?.closePanel();
@@ -515,6 +522,7 @@ function startViewer() {
     },
     onDisplayChange: createDisplayConfigHandler,
     onSessionReady: applyViewerFps,
+    onHealing: () => bridge?.notify(),
     getInput: () => input,
     getTransfer: () => transfer,
     getOverlay: () => overlay,
@@ -534,6 +542,7 @@ function startViewer() {
     if (e?.detail > 0) restoreStageFocus($('revealBar'));
   };
   $('switchDirection').onclick = () => session.connect(true);
+  $('takeOver').onclick = () => session.connect(false, true);
   $('keepDirection').onclick = () => overlay.showConnection(t('conn.kept'), true);
   $('reconnect').onclick = load;
   $('dataSaverButton').onclick = () => {
@@ -602,7 +611,7 @@ function startViewer() {
     softKeyboard: $('softKeyboard'),
     mode: () => (prefs?.touch === 'direct' ? 'direct' : 'mouse'),
     getHost,
-    getSwapCtrlCmd,
+    getKeySettings: keySettings.get,
     send: (data) => getCurrent()?.sendInput(data) ?? false,
     cancelPending: () => getCurrent()?.sendInput.cancelPending?.(),
     onBeforePaste: transfer.syncClipboardBeforePaste,
@@ -613,6 +622,7 @@ function startViewer() {
     toolbar,
     zoom,
     touchViewer,
+    phoneViewer,
     input,
     getHost,
     setHost: (next) => {
@@ -622,8 +632,7 @@ function startViewer() {
     getDisplay,
     setDisplay,
     getPrefs,
-    getSwapCtrlCmd,
-    setSwapCtrlCmd,
+    keySettings,
     getCurrent,
     save,
     streamMode,
@@ -659,15 +668,43 @@ function startViewer() {
     restoreStageFocus,
     getMoreLabel: () => t('toolbar.displayTitle'),
   });
-  const { refreshTouchMode } = installMobileUI({
+  const { refreshTouchMode, refreshKeyBar, closeKeyboard } = installMobileUI({
     touchViewer,
     zoom,
     input,
     getHost,
     getPrefs,
+    getKeySettings: keySettings.get,
     save,
     closePanel: panels.closePanel,
     restoreStageFocus,
+  });
+
+  let reloading = null;
+  bridge = installBridge({
+    getHost,
+    getDisplay,
+    input,
+    keySettings,
+    selectDisplay: (next) => selectDisplay(next, false),
+    setSilenced: session.setSilenced,
+    isHealing: () => session.healing,
+    refreshKeyBar,
+    // One of several panes: only the one in use has controls on its picture.
+    setActive(active) {
+      if (document.body.classList.toggle('idlePane', !active)) {
+        panels.closePanel();
+        closeKeyboard();
+        input.releaseAll();
+      }
+    },
+    // A refusal that needs the person (sign-in, locked, direction) is left alone; repeated calls share one check.
+    nudge(reason) {
+      if (display) session.recoverConnection({ type: reason });
+      else if ($('connection').classList.contains('failed') && !$('reconnect').hidden) {
+        reloading ||= load().finally(() => { reloading = null; });
+      }
+    },
   });
 
   window.addEventListener('popstate', load);

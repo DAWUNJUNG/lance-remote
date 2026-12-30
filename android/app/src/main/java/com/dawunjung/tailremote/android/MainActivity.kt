@@ -1,0 +1,558 @@
+package com.dawunjung.tailremote.android
+
+import android.Manifest
+import android.app.ActivityManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.webkit.ValueCallback
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.PopupMenu
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.Insets
+import androidx.core.net.toUri
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
+import androidx.lifecycle.lifecycleScope
+import com.dawunjung.tailremote.android.databinding.ActivityMainBinding
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.snackbar.Snackbar
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+/**
+ * The computer list and the open screens. Both live in this one activity so that going back to the list,
+ * rotating, folding or resizing never touches a running session.
+ */
+class MainActivity : AppCompatActivity(), SessionHost {
+    private lateinit var binding: ActivityMainBinding
+    private lateinit var computers: ComputerList
+    private lateinit var mouse: MouseCapture
+    private val systemKeys = SystemKeys(this)
+    private val space = Workspace<Session>()
+    private var running = false
+    private var fullscreen = false
+    private var recreateWhenIdle = false
+
+    /** Off: the hardware keyboard works on the phone until Ctrl+Alt+Shift+F12 is pressed again. */
+    private var keysToComputer = true
+    private var lastInput = 0L
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+
+    val sessions: List<Session> get() = space.open
+    val current: Session? get() = space.current
+
+    private val fileChooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        val many = data?.clipData?.let { clip -> List(clip.itemCount) { clip.getItemAt(it).uri } }
+        fileCallback?.onReceiveValue((many ?: listOfNotNull(data?.data)).toTypedArray())
+        fileCallback = null
+    }
+    private var sendTarget: Session? = null
+    private val filesToSend = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
+        sendTarget?.let { if (files.isNotEmpty()) send(it.address, files) }
+        sendTarget = null
+    }
+    private val storage = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    private val back = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            when {
+                mouse.active -> mouse.stop()
+                binding.sessionScreen.isVisible && fullscreen -> setFullscreen(false)
+                // Leaves the screens open; only "close" closes them.
+                binding.sessionScreen.isVisible -> showList()
+                else -> moveTaskToBack(true)
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        lastConfig = Configuration(resources.configuration)
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        fillWindow()
+        onBackPressedDispatcher.addCallback(this, back)
+        computers = ComputerList(this, binding.list) { host, display -> open(host, display) }
+        mouse = MouseCapture(binding.panes, binding.pointer) { current?.webView }
+
+        binding.toolbar.setOnMenuItemClickListener {
+            when (it.itemId) {
+                R.id.refresh -> computers.refresh()
+                R.id.settings -> startActivity(Intent(this, SettingsActivity::class.java))
+            }
+            true
+        }
+        binding.addButton.setOnClickListener { computers.showAdd() }
+        binding.listButton.setOnClickListener { showList() }
+        binding.splitButton.setOnClickListener(::showSplitMenu)
+        binding.keysButton.setOnClickListener { keyRowWanted = !keyRowWanted; renderKeyRow() }
+        binding.fullscreenButton.setOnClickListener { setFullscreen(true) }
+        binding.revealButton.setOnClickListener { setFullscreen(false) }
+        binding.moreButton.setOnClickListener(::showMore)
+        binding.panes.onPaneTouched = { space.activate(it); renderSessions() }
+        binding.keyRow.onKeys = ::pressKeys
+        binding.root.onKey = ::onHardwareKey
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets -> applyInsets(insets) }
+
+        KeepAliveService.onExpire = { sessions.forEach(Session::park) }
+        savedInstanceState?.getStringArrayList(OPEN)?.let(::restore)
+        Updater(this).checkQuietly()
+    }
+
+    override fun onDestroy() {
+        sessions.forEach(Session::park)
+        KeepAliveService.onExpire = null
+        KeepAliveService.stop(this)
+        super.onDestroy()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        running = true
+        KeepAliveService.stop(this)
+        computers.start()
+        renderSessions()
+        sessions.forEach { it.applySettings(); it.nudge("resume") }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        running = false
+        computers.stop()
+        sessions.forEach(Session::releaseKeys)
+        if (sessions.any { !it.parked } && !isFinishing) KeepAliveService.start(this)
+        renderSessions()
+    }
+
+    // Android closes apps in the background to free memory; tabs come back and reconnect.
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putStringArrayList(OPEN, ArrayList(sessions.map { "${it.address.origin}\n${it.displayId.orEmpty()}" }))
+    }
+
+    private fun restore(open: List<String>) {
+        for (entry in open) {
+            val (origin, display) = entry.split('\n', limit = 2)
+            val host = Settings.hosts.firstOrNull { it.address.origin == origin } ?: continue
+            space.add(Session(this, this, host.address, display.ifEmpty { null }, host.name, host.platform))
+        }
+        if (sessions.isNotEmpty()) showSessions()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Theme and language need a fresh activity, which would end the sessions, so that waits for them.
+        val theme = newConfig.uiMode != lastConfig.uiMode || newConfig.locales != lastConfig.locales || newConfig.fontScale != lastConfig.fontScale
+        lastConfig = Configuration(newConfig)
+        if (theme) if (sessions.isEmpty()) recreate() else recreateWhenIdle = true
+        if (newConfig.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_YES) sessions.forEach { it.keys.releaseAll() }
+        if (space.panes.size == 4 && !largeEnough()) space.split(2)
+        // Posted: enableEdgeToEdge resets the bar icons to the theme after every change.
+        binding.root.post(::renderSessions)
+    }
+
+    private lateinit var lastConfig: Configuration
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        @Suppress("DEPRECATION") // Still delivered on Android 13 and older.
+        if (level == TRIM_MEMORY_RUNNING_CRITICAL) sessions.filter { it !in space.panes }.forEach(Session::park)
+    }
+
+    // --- Screens ---------------------------------------------------------------------------------------
+
+    fun open(host: SavedHost, displayId: String?) {
+        val existing = sessions.firstOrNull { it.address == host.address && (displayId == null || it.displayId == displayId) }
+        if (existing != null) space.show(existing) else space.add(Session(this, this, host.address, displayId, host.name, host.platform))
+        showSessions()
+    }
+
+    fun openAll(host: SavedHost, displays: List<DisplayInfo>) {
+        val wanted = if (displays.size > 2 && largeEnough()) 4 else 2
+        if (space.panes.size < wanted) space.split(wanted)
+        for (display in displays) open(host, display.id)
+    }
+
+    fun close(session: Session) {
+        space.close(session) // first, or parking would find it on screen and start it again
+        session.park()
+        binding.panes.removeView(session.view)
+        if (sessions.isEmpty()) {
+            space.split(1)
+            showList()
+            if (recreateWhenIdle) recreate()
+        } else renderSessions()
+    }
+
+    fun showSessions() {
+        binding.sessionScreen.isVisible = true
+        binding.listScreen.isVisible = false
+        binding.addButton.isVisible = false
+        renderSessions()
+    }
+
+    private fun showList() {
+        if (mouse.active) mouse.stop()
+        setFullscreen(false)
+        current?.releaseKeys()
+        binding.sessionScreen.isVisible = false
+        binding.listScreen.isVisible = true
+        binding.addButton.isVisible = true
+        renderSessions()
+    }
+
+    fun split(count: Int) {
+        space.split(count)
+        renderSessions()
+    }
+
+    /** Four panes need room: a tablet, an unfolded phone or a desktop window. */
+    private fun largeEnough() = resources.configuration.let { minOf(it.screenWidthDp, it.screenHeightDp) >= 480 }
+
+    private var shownPane: Session? = null
+
+    private fun renderSessions() {
+        val showing = binding.sessionScreen.isVisible
+        val active = current
+        if (shownPane !== active) {
+            // DESIGN.md: a tile that loses the focus lets go of every key.
+            shownPane?.releaseKeys()
+            shownPane = active
+            binding.keyRow.clear()
+        }
+        val visible = if (showing && running) space.panes.filterNotNull() else emptyList()
+        visible.filter { it.problem == null }.forEach(Session::start)
+        space.overLimit(liveLimit) { !it.parked }.forEach(Session::park)
+        for (session in sessions) session.applySound(session in visible)
+
+        binding.panes.show(space.panes.mapIndexed { index, session -> session?.view ?: placeholder(index) }, space.active)
+        if (showing) active?.webView?.let { if (!it.isFocused) it.requestFocus() }
+        renderTabs()
+        binding.keyRow.platform = active?.platform
+        val connected = visible.any { it.state?.phase == Phase.CONNECTED }
+        window.run { if (connected) addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        systemKeys.capture(showing && keysToComputer && active?.takesKeys == true)
+        back.isEnabled = showing || sessions.isNotEmpty()
+        WindowCompat.getInsetsController(window, binding.root).run {
+            val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            isAppearanceLightStatusBars = !showing && !night
+            isAppearanceLightNavigationBars = !showing && !night
+        }
+        if (computers.openCount != sessions.size) computers.openCount = sessions.size
+    }
+
+    /** Running screens, the visible ones included. Each holds a decoder and a page. */
+    private val liveLimit: Int by lazy {
+        val manager = getSystemService(ActivityManager::class.java)
+        val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo).totalMem
+        if (manager.isLowRamDevice || memory < 4_000_000_000) 2 else if (memory < 7_000_000_000) 4 else 6
+    }
+
+    private val placeholders = HashMap<Int, View>()
+    private fun placeholder(pane: Int): View = placeholders.getOrPut(pane) {
+        FrameLayout(this).apply {
+            setBackgroundColor(getColor(R.color.stage))
+            addView(MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                setText(R.string.pick_screen)
+                setTextColor(getColor(R.color.on_stage))
+                setOnClickListener { space.activate(pane); showList() }
+            }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.CENTER))
+        }
+    }
+
+    private fun renderTabs() {
+        binding.tabs.removeAllViews()
+        val size = binding.root.dp(38)
+        for (session in sessions) {
+            val selected = session === current
+            val status = getString(when {
+                session.problem != null -> R.string.status_attention
+                session.state?.phase == Phase.CONNECTED -> R.string.status_connected
+                session.state?.phase in listOf(Phase.AUTH, Phase.LOCKED, Phase.FAILED) -> R.string.status_attention
+                else -> R.string.status_connecting
+            })
+            val tab = LinearLayout(this).apply {
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.tab)
+                isSelected = selected
+                contentDescription = "${session.title}, $status"
+                setOnClickListener { space.show(session); renderSessions() }
+                addView(View(context).apply {
+                    setBackgroundResource(R.drawable.dot)
+                    background.mutate().setTint(getColor(when (status) {
+                        getString(R.string.status_connected) -> R.color.stage_ready
+                        getString(R.string.status_attention) -> R.color.stage_attention
+                        else -> R.color.stage_waiting
+                    }))
+                }, LinearLayout.LayoutParams(size / 5, size / 5).apply { marginStart = size / 3 })
+                addView(TextView(context).apply {
+                    text = session.title
+                    setTextColor(getColor(R.color.on_stage))
+                    maxLines = 1
+                    maxWidth = dp(160)
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(dp(8), 0, if (selected) 0 else dp(14), 0)
+                })
+                if (selected) addView(ImageButton(context).apply {
+                    setImageResource(R.drawable.ic_close)
+                    setColorFilter(getColor(R.color.on_stage))
+                    setBackgroundResource(android.R.color.transparent)
+                    scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+                    setPadding(dp(11), dp(11), dp(11), dp(11))
+                    contentDescription = getString(R.string.close_session, session.title)
+                    setOnClickListener { close(session) }
+                }, LinearLayout.LayoutParams(size, size))
+            }
+            binding.tabs.addView(tab, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, size).apply { marginEnd = size / 10 })
+            if (selected) binding.tabScroll.post { binding.tabScroll.smoothScrollTo(tab.left - size, 0) }
+        }
+    }
+
+    private fun showSplitMenu(anchor: View) = PopupMenu(this, anchor).apply {
+        val choices = listOf(1 to R.string.split_one, 2 to R.string.split_two) + if (largeEnough()) listOf(4 to R.string.split_four) else emptyList()
+        for ((count, title) in choices) menu.add(0, count, 0, title).isChecked = space.panes.size == count
+        menu.setGroupCheckable(0, true, true)
+        setOnMenuItemClickListener { split(it.itemId); true }
+    }.show()
+
+    private fun showMore(anchor: View) {
+        val session = current ?: return
+        PopupMenu(this, anchor).apply {
+            fun item(title: Int, action: () -> Unit) = menu.add(title).setOnMenuItemClickListener { action(); true }
+            item(R.string.send_files) { sendTarget = session; filesToSend.launch(arrayOf("*/*")) }
+            val displays = session.state?.displays.orEmpty()
+            if (displays.size > 1) item(R.string.open_all_monitors) {
+                openAll(SavedHost(session.address, session.savedName, session.platform), displays)
+            }
+            item(if (session.muted) R.string.unmute else R.string.mute) { session.setMuted(!session.muted, true) }
+            if (hasMouse()) item(R.string.capture_mouse) {
+                mouse.start()
+                Toast.makeText(this@MainActivity, R.string.capture_mouse_hint, Toast.LENGTH_LONG).show()
+            }
+            item(R.string.reconnect) { session.restart() }
+            item(R.string.close_this) { close(session) }
+        }.show()
+    }
+
+    private fun hasMouse() = InputDevice.getDeviceIds().any { id ->
+        InputDevice.getDevice(id)?.let { it.supportsSource(InputDevice.SOURCE_MOUSE) && !it.isVirtual } == true
+    }
+
+    private fun setFullscreen(on: Boolean) {
+        if (fullscreen == on) return
+        fullscreen = on
+        binding.sessionBar.isVisible = !on
+        binding.revealButton.isVisible = on
+        WindowCompat.getInsetsController(window, binding.root).run {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (on) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
+        }
+        ViewCompat.requestApplyInsets(binding.root)
+    }
+
+    private var keyRowWanted = false
+
+    /** Over the soft keyboard the viewer shows its own bar with Ctrl and the like. */
+    private fun renderKeyRow(typing: Boolean = ViewCompat.getRootWindowInsets(binding.root)?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
+        binding.keyRowScroll.isVisible = keyRowWanted && !typing
+    }
+
+    private fun applyInsets(insets: WindowInsetsCompat): WindowInsetsCompat {
+        val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+        val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
+        binding.listScreen.updatePadding(left = bars.left, top = bars.top, right = bars.right, bottom = maxOf(bars.bottom, keyboard.bottom))
+        (binding.addButton.layoutParams as android.view.ViewGroup.MarginLayoutParams).run {
+            bottomMargin = binding.root.dp(16) + bars.bottom
+            marginEnd = binding.root.dp(16) + bars.right
+        }
+        renderKeyRow(typing = insets.isVisible(WindowInsetsCompat.Type.ime()))
+        // Full screen uses the area around the camera too; the viewer keeps its own buttons clear of it.
+        val stage = if (fullscreen) Insets.NONE else bars
+        binding.sessionScreen.updatePadding(stage.left, stage.top, stage.right, maxOf(stage.bottom, keyboard.bottom))
+        if (!fullscreen) return WindowInsetsCompat.CONSUMED
+        return WindowInsetsCompat.Builder(insets).setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE).build()
+    }
+
+    // --- Keys and mouse --------------------------------------------------------------------------------
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        lastInput = SystemClock.uptimeMillis()
+        return onHardwareKey(event) || super.dispatchKeyEvent(event)
+    }
+
+    private fun onHardwareKey(event: KeyEvent): Boolean {
+        // Some phones turn the right mouse button into Back. The page already got the click.
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && event.isFromSource(InputDevice.SOURCE_MOUSE)) return true
+        val session = current
+        if (session == null || !binding.sessionScreen.isVisible || !isHardware(event)) return false
+        lastInput = SystemClock.uptimeMillis()
+        if (event.scanCode == SCAN_F12 && event.isCtrlPressed && event.isAltPressed && event.isShiftPressed) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) toggleKeys()
+            return true
+        }
+        if (!keysToComputer || !session.takesKeys) return false
+        return when (event.action) {
+            KeyEvent.ACTION_DOWN -> session.keys.down(event.deviceId, event.keyCode, event.scanCode, event.metaState)
+            KeyEvent.ACTION_UP -> session.keys.up(event.deviceId, event.keyCode, event.scanCode, event.metaState)
+            else -> false
+        }
+    }
+
+    /** Soft keyboards also send key events; those belong to the page's text field. */
+    private fun isHardware(event: KeyEvent) =
+        event.scanCode != 0 && event.deviceId != KeyCharacterMap.VIRTUAL_KEYBOARD && event.flags and KeyEvent.FLAG_SOFT_KEYBOARD == 0
+
+    private fun toggleKeys() {
+        keysToComputer = !keysToComputer
+        current?.releaseKeys()
+        renderSessions()
+        Toast.makeText(this, if (keysToComputer) R.string.keys_to_computer else R.string.keys_to_phone, Toast.LENGTH_LONG).show()
+    }
+
+    /** The key row. */
+    private fun pressKeys(codes: List<String>) {
+        lastInput = SystemClock.uptimeMillis()
+        val session = current ?: return
+        if (session.takesKeys) return session.press(codes)
+        // A viewer without the bridge still understands ordinary key events.
+        val events = codes.mapNotNull(HardwareKeys::keyCodeFor)
+        val down = SystemClock.uptimeMillis()
+        val states = events.runningFold(0) { state, key -> state or metaOf(key) }
+        fun send(action: Int, key: Int, state: Int) = session.webView?.dispatchKeyEvent(KeyEvent(down, SystemClock.uptimeMillis(), action, key, 0, state))
+        events.forEachIndexed { index, key -> send(KeyEvent.ACTION_DOWN, key, states[index + 1]) }
+        for (index in events.indices.reversed()) send(KeyEvent.ACTION_UP, events[index], states[index])
+    }
+
+    private fun metaOf(key: Int) = when (key) {
+        KeyEvent.KEYCODE_CTRL_LEFT -> KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+        KeyEvent.KEYCODE_ALT_LEFT -> KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+        KeyEvent.KEYCODE_SHIFT_LEFT -> KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+        KeyEvent.KEYCODE_META_LEFT -> KeyEvent.META_META_ON or KeyEvent.META_META_LEFT_ON
+        else -> 0
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        lastInput = SystemClock.uptimeMillis()
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun onPointerCaptureChanged(hasCapture: Boolean) {
+        super.onPointerCaptureChanged(hasCapture)
+        mouse.changed(hasCapture)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) current?.releaseKeys()
+    }
+
+    // --- What a session asks for -------------------------------------------------------------------------
+
+    override val viewerLanguage: String get() = resources.configuration.locales[0].language
+
+    override fun onStateChanged(session: Session) = renderSessions()
+
+    override fun onKeySettings(session: Session, chosen: BridgeMessage.KeySettings) {
+        if (session !== current || !hasWindowFocus()) return
+        Settings.keymap = chosen.keymap
+        Settings.capsHangul = chosen.capsHangul
+        sessions.filter { it !== session }.forEach(Session::applySettings)
+    }
+
+    override fun openOutside(url: String) {
+        val uri = url.toUri()
+        if (uri.scheme != "https" && uri.scheme != "http") return
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)) }
+    }
+
+    /** Only the screen in use may look at the clipboard, and only right after the person did something. */
+    override fun readClipboard(session: Session): String? {
+        val recent = SystemClock.uptimeMillis() - lastInput < 10_000
+        if (session !== current || !binding.sessionScreen.isVisible || !hasWindowFocus() || !recent) return null
+        val clip = getSystemService(ClipboardManager::class.java).primaryClip ?: return ""
+        val text = if (clip.itemCount > 0) clip.getItemAt(0).coerceToText(this).toString() else ""
+        return text.take(BridgeMessage.MAX_CLIPBOARD)
+    }
+
+    override fun writeClipboard(session: Session, text: String): Boolean {
+        if (session !in space.panes || !binding.sessionScreen.isVisible || !hasWindowFocus()) return false
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, text))
+        return true
+    }
+
+    override fun chooseFiles(callback: ValueCallback<Array<Uri>>, intent: Intent): Boolean {
+        fileCallback?.onReceiveValue(null)
+        fileCallback = callback
+        return runCatching { fileChooser.launch(intent) }.onFailure { fileCallback = null }.isSuccess
+    }
+
+    fun send(address: HostAddress, files: List<Uri>) {
+        val progress = Snackbar.make(binding.root, R.string.sending_files, Snackbar.LENGTH_INDEFINITE).apply { show() }
+        val transfer = UUID.randomUUID().toString()
+        lifecycleScope.launch {
+            var failed: String? = null
+            for (file in files) {
+                runCatching { Transfers.upload(this@MainActivity, address, file, transfer) }.onFailure {
+                    if (it is CancellationException) throw it
+                    failed = Transfers.describe(this@MainActivity, file).first
+                }
+                if (failed != null) break
+            }
+            progress.dismiss()
+            val text = failed?.let { getString(R.string.send_failed, it) } ?: resources.getQuantityString(R.plurals.sent_files, files.size, files.size)
+            Snackbar.make(binding.root, text, Snackbar.LENGTH_LONG).show()
+        }
+    }
+
+    override fun download(session: Session, url: String, disposition: String?, mimeType: String?) {
+        if (Build.VERSION.SDK_INT < 29 && ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            storage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            Toast.makeText(this, R.string.storage_needed, Toast.LENGTH_LONG).show()
+            return
+        }
+        val name = Transfers.fileName(url, disposition, mimeType)
+        val progress = Snackbar.make(binding.root, getString(R.string.downloading, name), Snackbar.LENGTH_INDEFINITE).apply { show() }
+        lifecycleScope.launch {
+            val saved = runCatching { Transfers.download(this@MainActivity, session.address, url, name, mimeType) }
+            progress.dismiss()
+            saved.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            val uri = saved.getOrNull()
+            Snackbar.make(binding.root, if (uri != null) getString(R.string.downloaded, name) else getString(R.string.download_failed), Snackbar.LENGTH_LONG).apply {
+                if (uri?.scheme == "content") setAction(R.string.open) {
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+                }
+            }.show()
+        }
+    }
+
+    private companion object {
+        const val OPEN = "open"
+        const val SCAN_F12 = 88
+    }
+}

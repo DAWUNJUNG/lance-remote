@@ -1,0 +1,81 @@
+package com.dawunjung.tailremote.android
+
+import android.webkit.CookieManager
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import javax.net.ssl.HttpsURLConnection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** The few requests the app makes itself; the viewer in the WebView makes all others. */
+object HostClient {
+    private const val MAX_BODY = 1_000_000
+
+    suspend fun status(address: HostAddress): HostInfo? = withContext(Dispatchers.IO) {
+        runCatching { HostInfo.parseStatus(get("${address.origin}/api/status")) }.getOrNull()
+    }
+
+    /** Android apps cannot ask Tailscale for the device list, but a computer already added can. */
+    suspend fun peers(address: HostAddress): List<HostInfo.Peer> = withContext(Dispatchers.IO) {
+        runCatching { HostInfo.parsePeers(get("${address.origin}/api/peers?refresh=1", 15_000), address) }.getOrDefault(emptyList())
+    }
+
+    suspend fun manifest(): String = withContext(Dispatchers.IO) { get(Updates.MANIFEST, 15_000, redirects = true) }
+
+    fun open(url: String, timeout: Int, redirects: Boolean = false): HttpsURLConnection =
+        (URL(url).openConnection() as HttpsURLConnection).apply {
+            connectTimeout = timeout
+            readTimeout = timeout
+            instanceFollowRedirects = redirects
+            useCaches = false
+        }
+
+    private fun get(url: String, timeout: Int = 6_000, redirects: Boolean = false): String {
+        val connection = open(url, timeout, redirects)
+        try {
+            if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
+            val body = connection.inputStream.use { it.readUpTo(MAX_BODY) }
+            return body.toString(Charsets.UTF_8)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun InputStream.readUpTo(limit: Int): ByteArray {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        while (true) {
+            val count = read(buffer)
+            if (count < 0) return output.toByteArray()
+            if (output.size() + count > limit) throw IOException("answer is too large")
+            output.write(buffer, 0, count)
+        }
+    }
+
+    /** Same request the viewer's own upload makes. Files land in the computer's Downloads folder. */
+    fun upload(address: HostAddress, name: String, size: Long, transferId: String, input: InputStream) {
+        val connection = open("${address.origin}/api/files/upload", 30_000)
+        try {
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.setFixedLengthStreamingMode(size)
+            connection.setRequestProperty("Origin", address.origin)
+            connection.setRequestProperty("Content-Type", "application/octet-stream")
+            connection.setRequestProperty("X-Filename", URLEncoder.encode(name, "UTF-8").replace("+", "%20"))
+            connection.setRequestProperty("X-Destination", "downloads")
+            connection.setRequestProperty("X-Transfer-Id", transferId)
+            addCookies(connection, address)
+            connection.outputStream.use { input.copyTo(it, 64 * 1024) }
+            if (connection.responseCode !in 200..299) throw IOException("HTTP ${connection.responseCode}")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun addCookies(connection: HttpURLConnection, address: HostAddress) {
+        CookieManager.getInstance().getCookie(address.origin)?.let { connection.setRequestProperty("Cookie", it) }
+    }
+}

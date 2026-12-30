@@ -1,29 +1,4 @@
-export const modifierBits = {
-  ShiftLeft: 1,
-  ShiftRight: 1,
-  ControlLeft: 2,
-  ControlRight: 2,
-  AltLeft: 4,
-  AltRight: 4,
-  MetaLeft: 8,
-  MetaRight: 8,
-};
-export const swapCodes = {
-  ControlLeft: 'MetaLeft',
-  ControlRight: 'MetaRight',
-  MetaLeft: 'ControlLeft',
-  MetaRight: 'ControlRight',
-};
-export const isMetaCode = (code) => code === 'MetaLeft' || code === 'MetaRight';
-export const swapModBits = (flags) => (flags & ~10) | ((flags & 2) << 2) | ((flags & 8) >> 2);
-
-export function canSwapCtrlCmd(hostPlatform, touchViewer = false) {
-  if (touchViewer || !hostPlatform) return false;
-  const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
-  const plat = typeof navigator !== 'undefined' ? (navigator.platform || ua) : '';
-  if (/iPhone|iPad|iPod|Android/i.test(ua)) return false;
-  return /Mac/i.test(plat) ? (hostPlatform === 'windows' || hostPlatform === 'linux') : hostPlatform === 'macos';
-}
+import { mirrorStep } from './input-preedit.js';
 
 export function isClipboardShortcut(code, mods) {
   if (!((((mods & 8) && !(mods & 1)) || (mods & 2)) && !(mods & 4))) return null;
@@ -176,6 +151,7 @@ export function createKeyCodeResolver(held, { androidFallback = false, getHostPl
     if (event.key === 'HangulMode') {
       return getHostPlatform?.() === 'macos' ? 'HangulMode' : 'Lang1';
     }
+    if (event.key === 'HanjaMode') return 'Lang2';
     if (raw) return raw;
     const ime = imeKeyCodes.get(event.key);
     if (ime) return ime;
@@ -357,6 +333,9 @@ export function createKeyCodeResolver(held, { androidFallback = false, getHostPl
   return { hasResolvedKey, resolveEvent, clear };
 }
 
+const UNREPORTED_HOLD_MS = 300;
+const MAX_FIELD_TEXT = 256;
+
 export function installSoftKeyboard({
   stage,
   touchViewer,
@@ -380,7 +359,12 @@ export function installSoftKeyboard({
 }) {
   const spacer = '\u200b';
   const androidProxy = isAndroidTouchDevice(touchViewer);
-  let compositionTimer = 0;
+  const heldText = document.getElementById?.('heldText');
+  // The field keeps what was typed since the remote caret last moved; sent is the part the remote has.
+  let sent = '';
+  let held = '';
+  let mirroring = false;
+  let holdTimer = 0;
   let compositionCancelled = false;
   let composing = false;
   let softKbOpen = false;
@@ -394,9 +378,22 @@ export function installSoftKeyboard({
     softKeyboard.setAttribute?.('inputmode', val);
   }
 
+  const fieldText = () => softKeyboard.value.replace(/^\u200b/, '');
+
+  function setHeld(text) {
+    held = text;
+    clearTimeout(holdTimer);
+    if (!heldText) return;
+    heldText.textContent = text;
+    heldText.hidden = !text;
+  }
+
   function resetField() {
-    softKeyboard.value = spacer;
-    if (typeof softKeyboard.setSelectionRange === 'function') {
+    sent = '';
+    setHeld('');
+    // Writing to the field restarts the input method, so only when there is something to clear.
+    if (softKeyboard.value !== spacer) softKeyboard.value = spacer;
+    if (softKeyboard.selectionStart !== 1 && typeof softKeyboard.setSelectionRange === 'function') {
       softKeyboard.setSelectionRange(1, 1);
     }
   }
@@ -421,10 +418,6 @@ export function installSoftKeyboard({
   function cancelSoftKeyboard() {
     compositionCancelled = true;
     composing = false;
-    if (compositionTimer) {
-      clearTimeout(compositionTimer);
-      compositionTimer = 0;
-    }
     if (softKeyboard) resetField();
   }
 
@@ -436,8 +429,7 @@ export function installSoftKeyboard({
     });
   }
 
-  function flushText() {
-    const value = softKeyboard.value.replace(/^\u200b/, '');
+  function sendText(value) {
     if (value) {
       const mods = latched.size ? modifiers() : 0;
       const shortcut = mods ? resolveSoftShortcut(value, mods) : null;
@@ -477,7 +469,35 @@ export function installSoftKeyboard({
         if (latched.size) clearLatched?.();
       }
     }
+  }
+
+  function mirror(hold = 'none') {
+    // The keys sent from here must not be taken for a new action by endText.
+    if (mirroring) return;
+    mirroring = true;
+    try {
+      const step = mirrorStep(sent, fieldText(), latched.size ? 'none' : hold);
+      sent = step.sent;
+      setHeld(step.held);
+      for (let i = 0; i < step.erase; i++) keyTap('Backspace');
+      const shortcut = latched.size > 0;
+      sendText(step.append);
+      if (shortcut && step.append) resetField();
+    } finally {
+      mirroring = false;
+    }
+  }
+
+  /** Anything but typing is about to reach the remote: hand over what is held and start afresh. */
+  function endText() {
+    if (mirroring || (!fieldText() && !sent)) return;
+    mirror();
     resetField();
+  }
+
+  function deleteKey(code) {
+    endText();
+    keyTap(code);
   }
 
   softKeyboard.addEventListener('beforeinput', (event) => {
@@ -488,17 +508,11 @@ export function installSoftKeyboard({
       insertLineBreak: 'Enter',
       insertParagraph: 'Enter',
     }[event.inputType];
-    if (special && event.cancelable) {
-      event.preventDefault();
-      if (special === 'Enter') {
-        if (compositionTimer) {
-          clearTimeout(compositionTimer);
-          compositionTimer = 0;
-        }
-        flushText();
-      }
-      keyTap(special);
-    }
+    if (!special || !event.cancelable) return;
+    // While there is typed text the field edits itself and the difference is mirrored.
+    if (special === 'Backspace' && fieldText() && !latched.size) return;
+    event.preventDefault();
+    deleteKey(special);
   });
   softKeyboard.addEventListener('focus', () => {
     compositionCancelled = false;
@@ -508,32 +522,36 @@ export function installSoftKeyboard({
     compositionCancelled = false;
   });
   softKeyboard.addEventListener('input', (event) => {
-    if (event.isComposing) return;
+    const { inputType = '', isComposing } = event;
     if (compositionCancelled) {
-      if (event.inputType === 'insertFromComposition' || event.inputType === 'insertCompositionText') {
+      if (inputType === 'insertFromComposition' || inputType === 'insertCompositionText') {
         resetField();
         return;
       }
       compositionCancelled = false;
     }
-    flushText();
+    if (inputType === 'insertLineBreak' || inputType === 'insertParagraph') {
+      softKeyboard.value = softKeyboard.value.replace(/\n$/, '');
+      deleteKey('Enter');
+      return;
+    }
+    // Only the spacer was left to delete.
+    if (!softKeyboard.value && !sent && !held && inputType.startsWith('delete')) keyTap('Backspace');
+    // Android keyboards compose whole words. Korean on iOS reports no composition at all, so there
+    // the syllable waits a moment instead.
+    const unreported = !isComposing && !androidProxy && inputType === 'insertText' && /\p{Script=Hangul}$/u.test(fieldText());
+    mirror(isComposing && !androidProxy ? 'all' : isComposing || unreported ? 'syllable' : 'none');
+    if (unreported && held) holdTimer = setTimeout(mirror, UNREPORTED_HOLD_MS);
+    if (!isComposing && !held && (!fieldText() || sent.length > MAX_FIELD_TEXT)) resetField();
   });
   softKeyboard.addEventListener('compositionend', () => {
     composing = false;
-    if (compositionCancelled) {
-      resetField();
-      return;
-    }
-    if (compositionTimer) clearTimeout(compositionTimer);
-    compositionTimer = setTimeout(() => {
-      compositionTimer = 0;
-      if (composing) return;
-      if (compositionCancelled) resetField();
-      else flushText();
-    }, 0);
+    if (compositionCancelled) resetField();
+    else mirror();
   });
   softKeyboard.addEventListener('blur', (event) => {
     if (switchingMode) return;
+    if (!compositionCancelled) endText();
     cancelSoftKeyboard();
     if (androidProxy) {
       if (softKbOpen) {
@@ -575,6 +593,7 @@ export function installSoftKeyboard({
 
   return {
     cancelSoftKeyboard,
+    endText,
     openSoftKeyboard() {
       compositionCancelled = false;
       if (androidProxy) {
@@ -604,6 +623,7 @@ export function installSoftKeyboard({
         const wasOpen = softKbOpen;
         softKbOpen = false;
         setInputMode('none');
+        endText();
         cancelSoftKeyboard();
         if (document.activeElement === softKeyboard) {
           switchingMode = true;

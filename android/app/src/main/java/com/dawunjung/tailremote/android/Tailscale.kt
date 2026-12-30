@@ -1,0 +1,42 @@
+package com.dawunjung.tailremote.android
+
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import androidx.core.net.toUri
+import java.net.InetAddress
+
+/** What the phone itself can tell about Tailscale: installed or not, and whether its VPN is up. */
+object Tailscale {
+    enum class State { MISSING, OFF, ON }
+
+    private const val PACKAGE = "com.tailscale.ipn"
+
+    fun state(context: Context): State {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        @Suppress("DEPRECATION") // The callback replacement cannot answer "right now".
+        val up = connectivity.allNetworks.any { network ->
+            connectivity.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true &&
+                connectivity.getLinkProperties(network)?.linkAddresses.orEmpty().any { isTailscale(it.address) }
+        }
+        return when {
+            up -> State.ON
+            context.packageManager.getLaunchIntentForPackage(PACKAGE) != null -> State.OFF
+            else -> State.MISSING
+        }
+    }
+
+    /** 100.64.0.0/10 and fd7a:115c:a1e0::/48. */
+    fun isTailscale(address: InetAddress): Boolean {
+        val bytes = address.address.map { it.toInt() and 0xff }
+        return if (bytes.size == 4) bytes[0] == 100 && bytes[1] in 64..127
+        else bytes.take(6) == listOf(0xfd, 0x7a, 0x11, 0x5c, 0xa1, 0xe0)
+    }
+
+    fun open(context: Context) {
+        val intent = context.packageManager.getLaunchIntentForPackage(PACKAGE)
+            ?: Intent(Intent.ACTION_VIEW, "https://tailscale.com/download/android".toUri())
+        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+}
