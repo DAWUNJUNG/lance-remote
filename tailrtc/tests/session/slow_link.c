@@ -254,4 +254,5 @@ void run_slow_link_first_picture_scenario(void)
     run_link(300000u, 60u, 0, 15000u, 0, 0);
     run_link(60000u, 1000u, 0, 7000u, 5000u, 0);
     run_link(20000000u, 60u, 10, 25000u, 0, 1);
+    run_link(20000000u, 60u, 3, 25000u, 0, 1);
 }

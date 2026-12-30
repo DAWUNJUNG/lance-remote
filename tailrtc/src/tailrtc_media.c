@@ -200,18 +200,21 @@ static void update_slow_link(tailrtc_t *rtc)
 {
     double acked = rtc->bwe.acked_bps, sent = rtc->bwe.sent_bps;
     int impaired = is_path_actively_impaired(rtc);
+    /* What a slow link cannot carry waits in its queue. Loss without that is a poor radio link, which
+     * loses the same share however little is sent. */
+    int queued = rtc->bwe.qdelay_ms >= 100.0;
     if (rtc->slow_bps <= 0.0) {
         /* Not one lost packet of a still screen, nor a burst whose reports are still under way */
-        int flooded = acked > 0.0 && acked < TAILRTC_SLOW_LINK_BPS &&
+        int flooded = queued && acked > 0.0 && acked < TAILRTC_SLOW_LINK_BPS &&
                       (rtc->held_back || (impaired && sent > 300000.0 && acked < 0.5 * sent));
         rtc->held_back = 0;
         rtc->slow_reports = flooded ? rtc->slow_reports + 1u : 0u;
         if (rtc->slow_reports < 3u) return;
         rtc->slow_reports = 0;
         rtc->slow_bps = acked;
-    } else if (!impaired || (acked > 0.8 * sent && rtc->bwe.qdelay_ms < 100.0)) { /* carries all it gets */
+    } else if (!impaired || (!queued && acked > 0.8 * (1.0 - rtc->bwe.last_loss_rate) * sent)) { /* carries all it gets */
         rtc->slow_bps *= 1.05;
-    } else if (acked > 0.0 && acked <= 0.9 * sent) {
+    } else if (queued && acked > 0.0 && acked <= 0.9 * sent) {
         rtc->slow_bps += 0.2 * (acked - rtc->slow_bps);
     }
     if (rtc->slow_bps < 24000.0) rtc->slow_bps = 24000.0;
