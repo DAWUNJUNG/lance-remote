@@ -5,13 +5,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import { certificate, fakeTailscale, serve } from './hosts.mjs';
 
 const work = mkdtempSync(path.join(os.tmpdir(), 'viewer-update-'));
+const said = path.join(work, 'stderr.txt');
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 const raw = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64');
 const NAME = 'TailRemote Viewer.app';
@@ -58,7 +59,8 @@ const KINDS = {
     target: 'deb', key: `viewer-linux-${cpu}-deb`, file: `linux-${cpu === 'x64' ? 'amd64' : 'arm64'}.deb`,
     exe: '/opt/TailRemote Viewer/tailremote-viewer',
     install() { run('sudo', 'apt-get', 'install', '-y', '-qq', '--allow-downgrades', path.join(build(OLD, 'deb'), `TailRemote-Viewer-${OLD}-${this.file}`)); },
-    version: () => run('dpkg-query', '-W', '-f', '${Version}', 'tailremote-viewer'),
+    // The version changes once the files are there; the app may only start after the package's own script (AppArmor).
+    version: () => run('dpkg-query', '-W', '-f', '${db:Status-Status} ${Version}', 'tailremote-viewer').replace(/^installed /, ''),
   },
 };
 const it = KINDS[kind];
@@ -93,7 +95,7 @@ const tls = certificate(work);
 const github = https.createServer(tls, (q, r) => { if (q.url.endsWith('/latest.json')) return r.end(latest); downloads++; send(r); });
 await new Promise((ok) => github.listen(0, '127.0.0.1', ok));
 const hosts = await serve(tls, { answer: () => { throw new Error('no picture here'); }, hang() {} }, []).then((s) => s);
-process.on('uncaughtException', (e) => { console.error('FAILED', e); if (process.platform === 'linux') console.error(run('ps', 'axo', 'pid,ppid,stat,args').split('\n').filter((l) => /viewer/i.test(l)).map((l) => l.slice(0, 200)).join('\n')); finish(1); });
+process.on('uncaughtException', (e) => { console.error('FAILED', e); if (existsSync(said)) console.error(readFileSync(said, 'utf8').slice(-3000)); if (process.platform === 'linux') console.error(run('ps', 'axo', 'pid,ppid,stat,args').split('\n').filter((l) => /viewer/i.test(l)).map((l) => l.slice(0, 200)).join('\n')); finish(1); });
 process.on('unhandledRejection', (e) => { if (e?.message !== 'no picture here') { console.error('FAILED', e); finish(1); } });
 
 const port = 9300 + Math.floor(Math.random() * 600);
@@ -112,7 +114,7 @@ const start = () => spawn(it.exe, [
   `--user-data-dir=${path.join(work, 'data')}`, `--remote-debugging-port=${port}`, `--ignore-certificate-errors-spki-list=${tls.spki}`,
   `--host-resolver-rules=MAP github.com:443 127.0.0.1:${github.address().port}, MAP *.fake.test:7443 127.0.0.1:${hosts.address().port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`,
   '--lang=ko', '--background',
-], { stdio: 'ignore', env });
+], { stdio: ['ignore', 'ignore', process.platform === 'linux' ? openSync(said, 'a') : 'ignore'], env });
 let child = start();
 
 const targets = async () => (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
