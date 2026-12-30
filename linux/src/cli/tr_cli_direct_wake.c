@@ -52,6 +52,10 @@ static void print_direct_summary(bool enabled, uint16_t port, const char *token,
         printf("Direct:   %s (port %u)\n",
                enabled ? "enabled" : "disabled", (unsigned)port);
     }
+    if (enabled) {
+        printf("          Anyone on the local network or VPN who has the link below can control this computer, and\n"
+               "          the link travels unencrypted. Not needed with Tailscale: `tailremote direct off`.\n");
+    }
     if (token && token[0]) {
         printf("Token:    %s\n", token);
     }

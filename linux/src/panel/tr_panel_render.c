@@ -72,7 +72,8 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     } else if (st->active_sessions > 0) {
         snprintf(status_txt, sizeof(status_txt), "%d connected", st->active_sessions);
     } else {
-        snprintf(status_txt, sizeof(status_txt), "Ready");
+        /* Also seen from the Tailscale tab: an earlier build may have switched it on by itself. */
+        snprintf(status_txt, sizeof(status_txt), "%s", dn_active ? "Open to LAN" : "Ready");
     }
 
     double st_tw = 0.0, st_th = 0.0;
@@ -85,6 +86,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     double pill_x = l->content_x + (double)TR_OUTER_MARGIN;
     double pill_y = l->content_y + 11.0;
 
+    is_ready = is_ready && !dn_active;
     tr_rgba_t pill_bg = is_ready ? pal->emerald_bg : pal->warning_bg;
     tr_rgba_t pill_bd = is_ready ? pal->emerald_border : pal->warning_border;
     tr_rgba_t pill_fg = is_ready ? pal->emerald_fg : pal->warning;
@@ -259,7 +261,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
 
         const char *dsub = st->direct_error[0] ? "Direct Network needs attention"
             : st->direct_enabled
-            ? "Accessible on your local network or VPN"
+            ? "On: anyone nearby with this link controls the PC"
             : "Share over LAN or VPN without Tailscale";
         double sub_w = l->direct_toggle.x - text_x - 12.0;
         tr_panel_draw_text_box(g, cr, dsub, text_x, l->share_card.y + 37.0,
