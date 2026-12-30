@@ -93,6 +93,7 @@ constexpr char kZhHansBlob[] =
     "{n} 小时前\0"
     "{n} 天前\0"
     "要使用远程解锁，请用官方安装程序将 Lance Remote 安装到受保护的系统文件夹中。\0"
+    "已为此文件夹关闭远程解锁。如需使用远程解锁，请选择受保护的系统文件夹（如 Program Files）。\0"
     "已开启，但没有可用的网络连接。\0"
     "无法加载设备。请按 F5 重试。\0"
     "剪贴板正被占用。请重试。\0"
@@ -204,6 +205,7 @@ constexpr char kZhHantBlob[] =
     "{n} 小時前\0"
     "{n} 天前\0"
     "若要使用遠端解鎖，請用官方安裝程式將 Lance Remote 安裝到受保護的系統資料夾。\0"
+    "已為此資料夾關閉遠端解鎖。如需使用遠端解鎖，請選擇受保護的系統資料夾（如 Program Files）。\0"
     "已開啟，但沒有可用的網路連線。\0"
     "無法載入裝置。請按 F5 再試一次。\0"
     "剪貼簿使用中。請再試一次。\0"
@@ -315,6 +317,7 @@ constexpr char kJaBlob[] =
     "{n}時間前\0"
     "{n}日前\0"
     "リモートロック解除を使うには、公式インストーラーで Lance Remote を保護されたシステムフォルダーにインストールしてください。\0"
+    "このフォルダーではリモートロック解除はオフになっています。使用するには、Program Files などの保護されたシステムフォルダーを選んでください。\0"
     "オンですが、ネットワークに接続されていません。\0"
     "デバイスを読み込めませんでした。F5 を押してもう一度お試しください。\0"
     "クリップボードを使用中です。もう一度お試しください。\0"
@@ -428,6 +431,7 @@ constexpr char kKoBlob[] =
     "{n}시간 전\0"
     "{n}일 전\0"
     "원격 잠금 해제를 쓰려면 공식 설치 프로그램으로 Lance Remote를 보호된 시스템 폴더에 설치해 주세요.\0"
+    "이 폴더에서는 원격 잠금 해제를 쓸 수 없어서 껐어요. 쓰려면 Program Files처럼 보호된 시스템 폴더를 골라 주세요.\0"
     "연결된 네트워크가 없어요.\0"
     "기기 목록을 불러오지 못했어요. F5를 눌러 다시 해 주세요.\0"
     "다른 프로그램이 복사하는 중이에요. 잠시 뒤에 다시 해 주세요.\0"
@@ -537,7 +541,8 @@ constexpr char kDeBlob[] =
     "vor {n} Min.\0"
     "vor {n} Std.\0"
     "vor {n} T.\0"
-    "Installieren Sie Lance Remote für die Fernentsperrung mit dem offiziellen Installationsprogramm in einem geschützten Systemordner.\0";
+    "Installieren Sie Lance Remote für die Fernentsperrung mit dem offiziellen Installationsprogramm in einem geschützten Systemordner.\0"
+    "Die Fernentsperrung ist für diesen Ordner deaktiviert. Wählen Sie einen geschützten Systemordner wie „Program Files“, um sie zu nutzen.\0";
 
 
 constexpr char kFrBlob[] =
@@ -634,7 +639,8 @@ constexpr char kFrBlob[] =
     "il y a {n} min\0"
     "il y a {n} h\0"
     "il y a {n} j\0"
-    "Pour utiliser le déverrouillage à distance, installez Lance Remote dans un dossier système protégé avec le programme d’installation officiel.\0";
+    "Pour utiliser le déverrouillage à distance, installez Lance Remote dans un dossier système protégé avec le programme d’installation officiel.\0"
+    "Le déverrouillage à distance est désactivé pour ce dossier. Pour l’utiliser, choisissez un dossier système protégé comme Program Files.\0";
 
 
 constexpr char kEsBlob[] =
@@ -731,7 +737,8 @@ constexpr char kEsBlob[] =
     "hace {n} min\0"
     "hace {n} h\0"
     "hace {n} d\0"
-    "Para usar el desbloqueo remoto, instala Lance Remote en una carpeta protegida del sistema con el instalador oficial.\0";
+    "Para usar el desbloqueo remoto, instala Lance Remote en una carpeta protegida del sistema con el instalador oficial.\0"
+    "El desbloqueo remoto está desactivado para esta carpeta. Para usarlo, elige una carpeta protegida del sistema, como Program Files.\0";
 
 
 constexpr char kPtBlob[] =
@@ -828,4 +835,5 @@ constexpr char kPtBlob[] =
     "há {n} min\0"
     "há {n} h\0"
     "há {n} d\0"
-    "Para usar o desbloqueio remoto, instale o Lance Remote em uma pasta protegida do sistema com o instalador oficial.\0";
+    "Para usar o desbloqueio remoto, instale o Lance Remote em uma pasta protegida do sistema com o instalador oficial.\0"
+    "O desbloqueio remoto está desativado para esta pasta. Para usá-lo, escolha uma pasta protegida do sistema, como Program Files.\0";
