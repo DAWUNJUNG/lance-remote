@@ -2,7 +2,10 @@ package com.dawunjung.tailremote.android
 
 import java.io.File
 import java.io.IOException
+import java.security.KeyPairGenerator
 import java.security.MessageDigest
+import java.security.Signature
+import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -37,7 +40,8 @@ class HostDataTest {
         assertEquals(BridgeMessage.ClipboardWrite(3, "한글"), BridgeMessage.parse("""{"op":"clipboardWrite","id":3,"text":"한글"}"""))
         assertEquals(BridgeMessage.ClipboardRead(4), BridgeMessage.parse("""{"op":"clipboardRead","id":4}"""))
         assertEquals(Phase.LOCKED, (BridgeMessage.parse("""{"op":"state","state":{"phase":"locked"}}""") as BridgeMessage.State).state.phase)
-        for (bad in listOf(null, "", "[]", """{"op":"exec"}""", """{"op":"state","state":{"phase":"root"}}""", """{"op":"clipboardRead"}""",
+        assertEquals(BridgeMessage.KeySettings("swap", true), BridgeMessage.parse("""{"op":"settings","keymap":"swap","capsHangul":true}"""))
+        for (bad in listOf(null, """{"op":"settings","keymap":"x');alert(1)//","capsHangul":true}""", "", "[]", """{"op":"exec"}""", """{"op":"state","state":{"phase":"root"}}""", """{"op":"clipboardRead"}""",
             """{"op":"clipboardWrite","id":1,"text":"${"a".repeat(BridgeMessage.MAX_CLIPBOARD + 1)}"}""")) assertNull(BridgeMessage.parse(bad))
     }
 
@@ -55,6 +59,22 @@ class HostDataTest {
             assertNull(url, Updates.newer(manifest(url = url), "2.6.0"))
         assertNull(Updates.newer(manifest(sha = "123"), "2.6.0"))
         assertNull(Updates.newer("""{"platforms":{}}""", "2.6.0"))
+    }
+
+    @Test fun readsOnlyAManifestSignedWithTheReleaseKey() {
+        val pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+        val key = Base64.getEncoder().encodeToString(pair.public.encoded.takeLast(32).toByteArray())
+        val body = manifest().dropLast(1)
+        val signature = Signature.getInstance("Ed25519").run { initSign(pair.private); update(body.toByteArray()); Base64.getEncoder().encodeToString(sign()) }
+        val signed = "$body,\"signature\":\"$signature\"}\n"
+        assertTrue(Updates.isSigned(signed, key))
+        assertEquals("2.7.0", Updates.newer(signed, "2.6.0")!!.version)
+        assertFalse(Updates.isSigned(signed.replace("2.7.0", "2.8.0"), key))
+        assertFalse(Updates.isSigned(signed, Updates.PUBLIC_KEY))
+        assertFalse(Updates.isSigned(manifest(), key))
+        // The hosts keep the same key here; the file arrives with their branch.
+        val shared = File("../../shared/update_trust.h")
+        if (shared.exists()) assertTrue("\"${Updates.PUBLIC_KEY}\"" in shared.readText())
     }
 
     @Test fun keepsADownloadOnlyWhenItsChecksumMatches() {

@@ -15,8 +15,8 @@ val keystorePath = secret("TAILREMOTE_KEYSTORE")
 val keystorePassword = secret("TAILREMOTE_KEYSTORE_PASSWORD")
     ?: secret("TAILREMOTE_KEYSTORE_PASSWORD_FILE")?.let { File(it).readText().trim() }
 
-// The fork's own release number, set by the release workflow from the tag (v2.6.1 -> 2.6.1).
-val appVersion = providers.gradleProperty("appVersion").getOrElse("2.6.0")
+// Set by the release workflow; other builds sort below the first fork release (docs/DEVELOPMENT.md).
+val appVersion = providers.gradleProperty("appVersion").getOrElse("2.5.100")
 val versionParts = appVersion.split('.').map { it.toInt() }
 require(versionParts.size == 3 && versionParts.all { it in 0..999 }) { "appVersion must be MAJOR.MINOR.PATCH" }
 

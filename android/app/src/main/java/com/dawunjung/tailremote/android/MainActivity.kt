@@ -138,7 +138,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
         KeepAliveService.stop(this)
         computers.start()
         renderSessions()
-        sessions.forEach(Session::applySettings)
+        sessions.forEach { it.applySettings(); it.nudge("resume") }
     }
 
     override fun onStop() {
@@ -173,7 +173,8 @@ class MainActivity : AppCompatActivity(), SessionHost {
         if (theme) if (sessions.isEmpty()) recreate() else recreateWhenIdle = true
         if (newConfig.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_YES) sessions.forEach { it.keys.releaseAll() }
         if (space.panes.size == 4 && !largeEnough()) space.split(2)
-        renderSessions()
+        // Posted: enableEdgeToEdge resets the bar icons to the theme after every change.
+        binding.root.post(::renderSessions)
     }
 
     private lateinit var lastConfig: Configuration
@@ -476,6 +477,13 @@ class MainActivity : AppCompatActivity(), SessionHost {
     override val viewerLanguage: String get() = resources.configuration.locales[0].language
 
     override fun onStateChanged(session: Session) = renderSessions()
+
+    override fun onKeySettings(session: Session, chosen: BridgeMessage.KeySettings) {
+        if (session !== current || !hasWindowFocus()) return
+        Settings.keymap = chosen.keymap
+        Settings.capsHangul = chosen.capsHangul
+        sessions.filter { it !== session }.forEach(Session::applySettings)
+    }
 
     override fun openOutside(url: String) {
         val uri = url.toUri()

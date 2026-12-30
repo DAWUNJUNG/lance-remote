@@ -1,7 +1,12 @@
 package com.dawunjung.tailremote.android
 
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.net.Uri
+import android.os.Build
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
@@ -28,7 +33,7 @@ class Updater(private val activity: AppCompatActivity) {
     fun check(done: (worked: Boolean, offered: Boolean) -> Unit) {
         activity.lifecycleScope.launch {
             val manifest = runCatching { HostClient.manifest() }.getOrNull()
-            if (manifest == null) return@launch done(false, false)
+            if (manifest == null || !Updates.isSigned(manifest)) return@launch done(false, false)
             Settings.lastUpdateCheck = System.currentTimeMillis()
             val release = Updates.newer(manifest, BuildConfig.VERSION_NAME)
             if (release != null) offer(release)
@@ -83,6 +88,29 @@ class Updater(private val activity: AppCompatActivity) {
         } finally {
             connection.disconnect()
         }
+        if (!isSameApp(activity, apk)) {
+            apk.delete()
+            throw IOException("update is not signed like this app")
+        }
         apk
+    }
+
+    companion object {
+        /** This app, signed with the same certificate as the copy that is running. */
+        fun isSameApp(context: Context, apk: File): Boolean {
+            val packages = context.packageManager
+            val offered = packages.getPackageArchiveInfo(apk.path, SIGNATURES) ?: return false
+            val signers = signers(offered)
+            return offered.packageName == context.packageName && signers.isNotEmpty() &&
+                signers == signers(packages.getPackageInfo(context.packageName, SIGNATURES))
+        }
+
+        // Android 9 leaves signingInfo empty for a file that is not installed.
+        @Suppress("DEPRECATION")
+        private val SIGNATURES = if (Build.VERSION.SDK_INT >= 29) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+
+        @Suppress("DEPRECATION")
+        private fun signers(info: PackageInfo): Set<Signature> =
+            (if (Build.VERSION.SDK_INT >= 29) info.signingInfo?.apkContentsSigners else info.signatures).orEmpty().toSet()
     }
 }

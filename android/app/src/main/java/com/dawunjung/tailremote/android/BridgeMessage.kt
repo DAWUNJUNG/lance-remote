@@ -19,7 +19,11 @@ sealed interface BridgeMessage {
     /** A text field of the viewer itself (a passcode, say) has the focus, so keys stay in the page. */
     data class Editing(val active: Boolean) : BridgeMessage
 
+    /** The person chose this in the viewer's own menu. */
+    data class KeySettings(val keymap: String, val capsHangul: Boolean) : BridgeMessage
+
     companion object {
+        val KEYMAPS = setOf("smart", "swap", "raw")
         const val MAX_CLIPBOARD = 1_000_000
         private const val MAX_MESSAGE = MAX_CLIPBOARD * 6 + 1_000
 
@@ -32,6 +36,7 @@ sealed interface BridgeMessage {
                     "clipboardWrite" -> ClipboardWrite(json.getInt("id"), json.getString("text"))
                         .takeIf { it.text.length <= MAX_CLIPBOARD }
                     "state" -> parseState(json.getJSONObject("state"))?.let(::State)
+                    "settings" -> KeySettings(json.getString("keymap"), json.getBoolean("capsHangul")).takeIf { it.keymap in KEYMAPS }
                     "editing" -> Editing(json.getBoolean("active"))
                     else -> null
                 }

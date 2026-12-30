@@ -51,7 +51,10 @@ class ComputerList(private val activity: MainActivity, private val list: ViewGro
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) = changed()
         override fun onLost(network: Network) = changed()
-        private fun changed() = activity.runOnUiThread { refresh() }
+        private fun changed() = activity.runOnUiThread {
+            refresh()
+            activity.sessions.forEach { it.nudge("network") }
+        }
     }
 
     fun start() {

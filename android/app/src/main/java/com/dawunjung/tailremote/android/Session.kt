@@ -33,6 +33,7 @@ import org.json.JSONObject
 /** What a session needs from the screen it lives in. */
 interface SessionHost {
     fun onStateChanged(session: Session)
+    fun onKeySettings(session: Session, chosen: BridgeMessage.KeySettings)
     fun chooseFiles(callback: ValueCallback<Array<android.net.Uri>>, intent: Intent): Boolean
     fun download(session: Session, url: String, disposition: String?, mimeType: String?)
     fun openOutside(url: String)
@@ -194,6 +195,9 @@ class Session(private val host: SessionHost, private val context: android.conten
         js("trViewer.setSettings({keymap:'${Settings.keymap}'})")
     }
 
+    /** The network or the app came back: check the connection now. Older viewers have no such call. */
+    fun nudge(reason: String) = js("window.trViewer&&trViewer.nudge&&trViewer.nudge('$reason')")
+
     fun releaseKeys() {
         keys.releaseAll()
         js("window.trViewer&&trViewer.releaseAll()")
@@ -219,6 +223,7 @@ class Session(private val host: SessionHost, private val context: android.conten
                 editing = message.active
                 if (editing) keys.releaseAll()
             }
+            is BridgeMessage.KeySettings -> host.onKeySettings(this, message)
             is BridgeMessage.State -> {
                 state = message.state
                 message.state.displayId?.let { displayId = it }
@@ -315,6 +320,7 @@ class Session(private val host: SessionHost, private val context: android.conten
     clipboardRead: () => ask('clipboardRead'),
     clipboardWrite: (text) => ask('clipboardWrite', { text: String(text) }).then(() => {}),
     state: (state) => post('state', { state }),
+    settingsChanged: (s) => post('settings', { keymap: s.keymap, capsHangul: s.capsHangul }),
   };
   let editing = false;
   const report = () => {

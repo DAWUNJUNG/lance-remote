@@ -7,6 +7,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.test.core.app.ActivityScenario
@@ -139,6 +140,7 @@ class SessionTest {
         }
         until("side by side") { ui { first.view.left != second.view.left && first.view.top == second.view.top } }
         shot("split-landscape")
+        ui { assertFalse("white status icons on the dark bar", WindowCompat.getInsetsController(it.window, it.window.decorView).isAppearanceLightStatusBars) }
         assertTrue(playing(first) && playing(second))
         // One offer each: neither rotation nor splitting connected again.
         assertEquals(1, office.offers.size)
@@ -304,6 +306,22 @@ class SessionTest {
         assertFalse(session.parked)
     }
 
+    @Test fun onlyThisAppSignedTheSameWayCanUpdateIt() {
+        val context = instrumentation.targetContext
+        assertTrue(Updater.isSameApp(context, File(context.applicationInfo.sourceDir)))
+        assertFalse(Updater.isSameApp(context, File(instrumentation.context.applicationInfo.sourceDir)))
+        assertFalse(Updater.isSameApp(context, File(context.packageManager.getApplicationInfo("com.android.settings", 0).sourceDir)))
+        // A made-up signature: this Android really checks Ed25519 instead of skipping it.
+        assertFalse(Updates.isSigned("{\"a\":1,\"signature\":\"${"A".repeat(86)}==\"}"))
+    }
+
+    @Test fun choicesInTheViewerMenuAreRemembered() {
+        val session = open(office)
+        js(session, "trNative.settingsChanged({ keymap: 'swap', capsHangul: true })")
+        until("saved") { Settings.keymap == "swap" && Settings.capsHangul }
+        Settings.capsHangul = false
+    }
+
     @Test fun untrustedCertificateStopsTheSession() {
         // The debug build trusts this certificate for localhost only.
         val other = HostAddress("127.0.0.1", office.address.port)
@@ -311,6 +329,19 @@ class SessionTest {
         until("certificate problem") { ui { session.problem == Session.Problem.CERTIFICATE } }
         assertEquals(0, office.offers.size)
         shot("certificate")
+    }
+
+    @Test fun aShortVisitToAnotherAppKeepsTheConnection() {
+        val session = open(office)
+        device.pressHome()
+        val services = "dumpsys activity services ${instrumentation.targetContext.packageName}/.KeepAliveService"
+        until("keep-alive service") { "isForeground=true" in device.executeShellCommand(services) }
+        SystemClock.sleep(8_000)
+        device.executeShellCommand("am start -n ${instrumentation.targetContext.packageName}/${MainActivity::class.java.name}")
+        until("picture") { ui { it.hasWindowFocus() } && playing(session) }
+        until("service gone") { "isForeground=true" !in device.executeShellCommand(services) }
+        SystemClock.sleep(2_000)
+        assertEquals("no second connection", 1, office.offers.size)
     }
 
     @Test fun sessionsPauseInTheBackgroundLimitAndReconnect() {
