@@ -67,14 +67,26 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - run: ./gradlew assembleDebug assembleDebugAndroidTest
+      # Known problem: the emulator sometimes ends without a message, mostly while several remote screens play.
+      # It does so with 36.1.6 and 37.3.10, with WebView's own video decoder, with free memory and no guest kernel error.
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           profile: medium_phone
+          cores: 4
+          ram-size: 4096M
           working-directory: android
-          script: ./gradlew connectedDebugAndroidTest
+          script: |
+            adb logcat -v time > "$RUNNER_TEMP/logcat.txt" 2>&1 &
+            adb shell settings put global hide_error_dialogs 1 # a slow launcher's "isn't responding" box covers the app
+            ./gradlew connectedDebugAndroidTest
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
-        with: { name: android-test-report, path: android/app/build/reports/androidTests }
+        with:
+          name: android-test-report
+          path: |
+            android/app/build/reports/androidTests
+            ${{ runner.temp }}/logcat.txt
+            /tmp/android-runner/emu-crash-*.db

@@ -23,6 +23,7 @@ import com.google.android.material.snackbar.Snackbar
 
 class SettingsActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySettingsBinding
+    private val updater = Updater(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,16 +62,36 @@ class SettingsActivity : AppCompatActivity() {
             AppCompatDelegate.setDefaultNightMode(it)
         }
 
+        heading(R.string.computers)
+        switch(R.string.thumbnails, R.string.thumbnails_body, Settings.thumbnails) {
+            Settings.thumbnails = it
+            if (!it) Thumbnails(this).clear()
+        }
+
         heading(R.string.about)
         note(R.string.about_body)
         button(R.string.check_update, getString(R.string.version, BuildConfig.VERSION_NAME)) {
-            Updater(this).check { worked, offered ->
-                if (!offered) Snackbar.make(binding.root, if (worked) R.string.up_to_date else R.string.update_check_failed, Snackbar.LENGTH_LONG).show()
+            updater.check { worked ->
+                if (updater.found != null) updater.offer()
+                else Snackbar.make(binding.root, if (worked) R.string.up_to_date else R.string.update_check_failed, Snackbar.LENGTH_LONG).show()
             }
         }
+        button(R.string.help, getString(R.string.help_body)) { Help(this).show() }
+        button(R.string.licenses, getString(R.string.licenses_body)) { showLicenses() }
         button(R.string.source_code, "github.com/DAWUNJUNG/tailremote") {
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/DAWUNJUNG/tailremote".toUri())) }
         }
+    }
+
+    private fun showLicenses() {
+        val sheet = Sheet(this, getString(R.string.licenses))
+        sheet.add(TextView(this).apply {
+            text = assets.open("licenses.txt").bufferedReader().use { it.readText() }
+            setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
+            setTextColor(getColor(R.color.on_surface_variant))
+            setTextIsSelectable(true)
+        }, side = 16)
+        sheet.show()
     }
 
     private class Option<T>(val value: T, @StringRes val title: Int, @StringRes val body: Int = 0, val literal: String? = null)

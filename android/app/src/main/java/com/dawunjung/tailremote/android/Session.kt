@@ -34,6 +34,8 @@ import org.json.JSONObject
 interface SessionHost {
     fun onStateChanged(session: Session)
     fun onKeySettings(session: Session, chosen: BridgeMessage.KeySettings)
+    fun onModifiers(session: Session, held: List<String>)
+    fun showHelp()
     fun chooseFiles(callback: ValueCallback<Array<android.net.Uri>>, intent: Intent): Boolean
     fun download(session: Session, url: String, disposition: String?, mimeType: String?)
     fun openOutside(url: String)
@@ -48,8 +50,9 @@ interface SessionHost {
  * stop the connection, and its requests to the app are checked in [BridgeMessage].
  */
 class Session(private val host: SessionHost, private val context: android.content.Context, val address: HostAddress, var displayId: String?, val savedName: String, savedPlatform: String?) {
-    enum class Problem(val text: Int) {
-        CERTIFICATE(R.string.problem_certificate), STOPPED(R.string.problem_stopped), WEBVIEW(R.string.problem_webview)
+    enum class Problem(val text: Int, val log: Int) {
+        CERTIFICATE(R.string.problem_certificate, R.string.log_certificate), STOPPED(R.string.problem_stopped, R.string.log_stopped),
+        WEBVIEW(R.string.problem_webview, R.string.log_webview)
     }
 
     val view = FrameLayout(context).apply { setBackgroundColor(Color.BLACK) }
@@ -97,6 +100,11 @@ class Session(private val host: SessionHost, private val context: android.conten
             setText(R.string.reconnect)
             setOnClickListener { restart() }
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(16) })
+        addView(MaterialButton(context, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
+            setText(R.string.help)
+            setTextColor(context.getColor(R.color.stage_active))
+            setOnClickListener { host.showHelp() }
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         isVisible = false
     }
 
@@ -173,26 +181,50 @@ class Session(private val host: SessionHost, private val context: android.conten
 
     fun setMuted(value: Boolean, audible: Boolean) {
         muted = value
-        applySound(audible)
+        applyPane(audible, active = true)
     }
 
-    /** Hidden screens are silent. */
-    fun applySound(audible: Boolean) = js("window.trViewer&&trViewer.setMuted(${muted || !audible})")
+    /** Hidden screens are silent, and beside another only the [active] one shows its controls. */
+    fun applyPane(audible: Boolean, active: Boolean) = js("window.trViewer&&(trViewer.setMuted(${muted || !audible}),window.trActive!==$active&&trViewer.setActive&&trViewer.setActive(window.trActive=$active))")
 
     fun applySettings() = js("window.trViewer&&trViewer.setSettings(${Settings.forViewer(host.viewerLanguage)})")
 
     /**
      * Keys of the on-screen row, pressed in order and released in reverse. The row is labelled like the
-     * computer's own keyboard, so shortcuts are not translated the way a phone keyboard's are.
+     * computer's own keyboard, so shortcuts are not translated the way a phone keyboard's are. The page
+     * already holds [latched] and adds them itself, unless its viewer is too old for that.
      */
-    fun press(codes: List<String>) {
+    fun press(codes: List<String>, latched: List<String> = emptyList()) {
         val combo = when (codes.singleOrNull()) { "Lang1" -> "hangul"; "Lang2" -> "hanja"; else -> null }
         if (combo != null) return js("trViewer.combo('$combo')")
         keys.releaseAll()
-        js("trViewer.setSettings({keymap:'raw'})")
-        val row = HeldKeys { js("trViewer.nativeKey(${it.toJson()})") }
-        row.press(codes)
-        js("trViewer.setSettings({keymap:'${Settings.keymap}'})")
+        // Windows takes this one from its own service only.
+        if ((latched + codes).toSet() == setOf("ControlLeft", "AltLeft", "Delete") && platform == "windows") return js("trViewer.combo('ctrl-alt-del')")
+        fun typed(codes: List<String>) = buildString { HeldKeys { append("trViewer.nativeKey(").append(it.toJson()).append(");") }.press(codes) }
+        val all = latched.filter { it !in codes } + codes
+        // One key on its own means the same in every key mode.
+        val single = if (codes.size == 1) typed(codes) else "trViewer.chord(${codes.joinToString(",", "[", "]") { "'$it'" }})"
+        js(if (all.size == 1) single else "if(trViewer.chord){$single}else{trViewer.setSettings({keymap:'raw'});${typed(all)}trViewer.setSettings({keymap:'${Settings.keymap}'})}")
+    }
+
+    /** Switches a modifier on or off for letters typed on the phone's keyboard. */
+    fun toggleModifier(code: String) = js("window.trViewer&&trViewer.toggleModifier&&trViewer.toggleModifier('$code')")
+
+    /** The remote picture as it is now, small. The page comes from the computer, so the answer is checked. */
+    fun picture(done: (ByteArray) -> Unit) {
+        if (state?.calm != true) return
+        webView?.evaluateJavascript(PICTURE) { answer ->
+            if (answer.length > 400_000) return@evaluateJavascript
+            val data = answer.trim('"').removePrefix("data:image/jpeg;base64,")
+            if (data.length < answer.length - 2) runCatching { java.util.Base64.getDecoder().decode(data) }.getOrNull()?.let(done)
+        }
+    }
+
+    /** A file is on its way, sent by the app or by the page itself. */
+    fun transferring(answer: (Boolean) -> Unit) {
+        if (address in Transfers.running) return answer(true)
+        val web = webView ?: return answer(false)
+        web.evaluateJavascript("!!window.trSending&&trSending()") { answer(it == "true") }
     }
 
     /** The network or the app came back: check the connection now. Older viewers have no such call. */
@@ -208,6 +240,7 @@ class Session(private val host: SessionHost, private val context: android.conten
         problemView.isVisible = value != null
         if (value != null) {
             problemText.setText(value.text)
+            ConnectionLog.add(value.log, address)
             host.onStateChanged(this)
         }
     }
@@ -224,13 +257,30 @@ class Session(private val host: SessionHost, private val context: android.conten
                 if (editing) keys.releaseAll()
             }
             is BridgeMessage.KeySettings -> host.onKeySettings(this, message)
+            BridgeMessage.LongPress -> webView?.let(Buzz.PICK::on)
+            is BridgeMessage.Modifiers -> host.onModifiers(this, message.codes)
             is BridgeMessage.State -> {
+                log(message.state)
                 state = message.state
                 message.state.displayId?.let { displayId = it }
                 host.onStateChanged(this)
             }
             null -> Unit
         }
+    }
+
+    private fun log(next: ViewerState) {
+        val was = state
+        if (was?.phase == next.phase && was.healing == next.healing) return
+        ConnectionLog.add(when {
+            next.healing -> R.string.log_dropped
+            next.phase == Phase.CONNECTED -> R.string.log_connected
+            next.phase == Phase.AUTH -> R.string.log_auth
+            next.phase == Phase.LOCKED -> R.string.log_locked
+            next.phase == Phase.FAILED -> R.string.log_failed
+            was?.phase == Phase.CONNECTED -> R.string.log_dropped
+            else -> R.string.log_connecting
+        }, address)
     }
 
     private inner class Client : WebViewClient() {
@@ -295,12 +345,24 @@ class Session(private val host: SessionHost, private val context: android.conten
     private companion object {
         const val VIEWER_START_LIMIT = 12_000L
 
+        const val PICTURE = """(() => {
+  const video = document.getElementById('screen');
+  if (!video || !video.videoWidth || video.readyState < 2) return '';
+  const canvas = document.createElement('canvas');
+  canvas.width = 480;
+  canvas.height = Math.max(1, Math.min(960, Math.round(480 * video.videoHeight / video.videoWidth)));
+  canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.7);
+})()"""
+
         /** `window.trNative` of DESIGN.md on top of the origin-restricted message port. */
         const val BRIDGE = """(() => {
   const port = window.trAndroid;
   if (!port || window.top !== window) return;
   const post = (op, extra) => port.postMessage(JSON.stringify({ op, ...extra }));
   const waiting = new Map();
+  let held = [];
+  let reporting = 0;
   let last = 0;
   port.onmessage = (event) => {
     const answer = JSON.parse(event.data);
@@ -316,12 +378,33 @@ class Session(private val host: SessionHost, private val context: android.conten
   window.trNative = {
     kind: 'android',
     clientPlatform: 'android',
+    ownsKeyRow: true,
+    touch: true,
     settings: SETTINGS,
     clipboardRead: () => ask('clipboardRead'),
     clipboardWrite: (text) => ask('clipboardWrite', { text: String(text) }).then(() => {}),
     state: (state) => post('state', { state }),
+    // Once per round of changes: a shortcut takes modifiers off and on again within one.
+    modifiers: (codes) => {
+      held = [...codes];
+      reporting ||= setTimeout(() => { reporting = 0; post('modifiers', { codes: held }); }, 30);
+    },
     settingsChanged: (s) => post('settings', { keymap: s.keymap, capsHangul: s.capsHangul }),
   };
+  // The page asks for it when a drag begins. The phone's own feedback follows its settings; a raw buzz does not.
+  navigator.vibrate = () => { post('longPress'); return true; };
+  // Files the page is sending, and a moment more for the next one. Its own list stands still while hidden.
+  const { send } = XMLHttpRequest.prototype;
+  let sending = 0;
+  let sent = -Infinity;
+  XMLHttpRequest.prototype.send = function (body) {
+    if (body instanceof Blob) {
+      sending++;
+      this.addEventListener('loadend', () => { sending--; sent = performance.now(); }, { once: true });
+    }
+    return send.call(this, body);
+  };
+  window.trSending = () => sending > 0 || performance.now() - sent < 3000;
   let editing = false;
   const report = () => {
     const field = document.activeElement;

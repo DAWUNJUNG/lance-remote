@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <com.dawunjung.tailremote.android.KeyRoot xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -78,22 +77,13 @@
             <ImageButton android:id="@+id/moreButton" style="@style/StageButton" android:contentDescription="@string/more" android:src="@drawable/ic_more" android:tooltipText="@string/more" />
         </LinearLayout>
 
-        <com.dawunjung.tailremote.android.PaneLayout
-            android:id="@+id/panes"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
+        <FrameLayout android:id="@+id/stage" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+            <com.dawunjung.tailremote.android.PaneLayout android:id="@+id/panes" android:layout_width="match_parent" android:layout_height="match_parent" />
+            <com.dawunjung.tailremote.android.KeyPad android:id="@+id/keyPad" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone" />
+        </FrameLayout>
 
-        <HorizontalScrollView
-            android:id="@+id/keyRowScroll"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:scrollbars="none"
-            android:visibility="gone"
-            tools:visibility="visible">
-
-            <com.dawunjung.tailremote.android.KeyRow android:id="@+id/keyRow" android:layout_width="wrap_content" android:layout_height="match_parent" />
-        </HorizontalScrollView>
+        <!-- Below the picture, so the page ends above it and the keyboard. -->
+        <com.dawunjung.tailremote.android.KeyRow android:id="@+id/keyRow" android:layout_width="match_parent" android:layout_height="48dp" android:visibility="gone" />
     </LinearLayout>
 
     <ImageButton

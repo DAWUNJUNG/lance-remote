@@ -461,10 +461,10 @@ export function initSession({
           let diagBefore = await readSessionVideoDiag(pc);
           if (current !== session || firstFrameReady || document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
           // The first picture is on its way: another one behind it would only double the wait.
-          let waited = Boolean(diagBefore?.bytesReceived && !diagBefore.framesReceived);
-          let keyframeRequested = !waited && (!diagBefore || !diagBefore.framesDecoded) &&
+          const comingIn = Boolean(diagBefore?.bytesReceived && !diagBefore.framesReceived);
+          let keyframeRequested = !comingIn && (!diagBefore || !diagBefore.framesDecoded) &&
             Boolean(session.sendRaw('request-keyframe'));
-          if (!waited && !keyframeRequested && (!diagBefore || !diagBefore.framesDecoded) && channel.readyState !== 'open') {
+          if (!comingIn && !keyframeRequested && (!diagBefore || !diagBefore.framesDecoded) && channel.readyState !== 'open') {
             channel.addEventListener('open', () => {
               if (current === session && !firstFrameReady) session.sendRaw('request-keyframe');
             }, { once: true });
@@ -486,11 +486,9 @@ export function initSession({
             if (!diagAfter?.bytesReceived && performance.now() < packetsBy) return look(diagAfter);
             session.slowPicture = isArriving(last, diagAfter);
             if (session.slowPicture) {
-              waited = true;
               if (performance.now() < giveUpAt) return look(diagAfter);
-            } else if (waited && diagAfter?.framesReceived > (last?.framesReceived || 0)) {
+            } else if (diagAfter?.framesReceived && !last?.framesReceived) {
               // It has only just come in whole: from here on it counts as one that cannot be decoded.
-              waited = false;
               diagBefore = diagAfter;
               keyframeRequested ||= Boolean(session.sendRaw('request-keyframe'));
               return look(diagAfter);
