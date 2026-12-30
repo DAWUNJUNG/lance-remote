@@ -133,7 +133,7 @@ allow) # GNOME asks on its own screen before it shares: connect a viewer and pre
     grep -h '^viewer' "$out/allow.log"
     # Keys reach X only through a window that has the focus
     systemd-run --user --collect -q -E "DISPLAY=$(systemctl --user show-environment | sed -n 's/^DISPLAY=//p')" xterm -maximized -e sleep infinity ;;
-view) # view [viewers] [--drop-held | --stay <seconds>]; the picture lands in ~/out/shot.png
+view) # view [viewers] [--drop-held | --stay <seconds> | --vanish]; the picture lands in ~/out/shot.png
     log=$out/xi2.log
     if pgrep -x sway >/dev/null; then log=$out/wev.log
     else
@@ -153,7 +153,7 @@ view) # view [viewers] [--drop-held | --stay <seconds>]; the picture lands in ~/
     fi
     from=$(wc -l <"$log")
     podman run --rm --network host --security-opt label=disable --shm-size=512m -e CHROME_PATH=/usr/bin/chromium \
-        -e TAILREMOTE_SETTINGS_PATH=/cfg/settings.json -v ~/.config/tailremote:/cfg:ro -v ~/src:/src:ro -v "$out:/out" \
+        -e TAILREMOTE_SETTINGS_PATH=/cfg/settings.json -e TAILREMOTE_TEST_HOST=1 -v ~/.config/tailremote:/cfg:ro -v ~/src:/src:ro -v "$out:/out" \
         localhost/tr-client python3 -B /src/tests/linux/vm/observe.py http://127.0.0.1:7442 "$@"
     sleep 1
     tail -n +$((from + 1)) "$log" | python3 "$vm/observed.py"

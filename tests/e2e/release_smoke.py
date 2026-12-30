@@ -129,6 +129,11 @@ def resolve_viewer_target(url: str) -> tuple[str, Callable[[], None]]:
     if not (status.get("sameDevice") and status.get("localSettings")):
         return url, noop
 
+    if os.environ.get("TAILREMOTE_TEST_HOST") != "1":
+        raise RuntimeError(
+            "This would switch Direct mode on at the host of this computer. "
+            "Set TAILREMOTE_TEST_HOST=1 on a test machine, never on a computer in use."
+        )
     direct = status.get("direct") or {}
     was_enabled = bool(direct.get("enabled"))
 
