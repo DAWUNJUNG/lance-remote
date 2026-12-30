@@ -6,7 +6,6 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS ON)
 
 include(CheckCCompilerFlag)
-include(CheckLinkerFlag)
 
 set(TR_RELEASE_OPT_FLAG "-Os")
 if((CMAKE_C_COMPILER_ID STREQUAL "GNU" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 12.0)
@@ -16,7 +15,11 @@ if((CMAKE_C_COMPILER_ID STREQUAL "GNU" AND CMAKE_C_COMPILER_VERSION VERSION_GREA
     set(TR_RELEASE_OPT_FLAG "-Oz")
   endif()
 endif()
-check_linker_flag(C "-Wl,-z,pack-relative-relocs" TR_HAVE_LD_PACK_REL)
+# Ubuntu 22.04 links this for x86-64 but its glibc cannot start the result, so run it too.
+include(CheckCSourceRuns)
+set(CMAKE_REQUIRED_LINK_OPTIONS -pie -Wl,-z,pack-relative-relocs)
+check_c_source_runs("int x; int *p = &x; int main(void) { return *p; }" TR_HAVE_LD_PACK_REL)
+unset(CMAKE_REQUIRED_LINK_OPTIONS)
 
 # Reuse shared pure-C11 TailRTC with system OpenSSL 3
 set(TAILRTC_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -238,7 +241,7 @@ if(NOT DEFINED TAILREMOTE_VERSION)
 endif()
 option(TAILREMOTE_DEB_COMPAT "Follow the Ubuntu 22.04 / Debian 12 update channel" OFF)
 if(TAILREMOTE_DEB_COMPAT)
-  target_compile_definitions(tailremote PRIVATE TR_DEB_COMPAT=1)
+  add_compile_definitions(TR_DEB_COMPAT=1)
 endif()
 target_compile_definitions(tailremote PRIVATE
   TAILREMOTE_VERSION="${TAILREMOTE_VERSION}"
