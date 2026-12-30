@@ -242,6 +242,18 @@ export default function ({ check, open, wire, shot, assert }) {
   /** The encoder of a busy machine rounds 180 lines to 176, and the picture then sits a little lower. */
   const near = (now, was, name) => now.forEach((value, i) => assert.ok(Math.abs(value - was[i]) <= 12, `${name}: ${now}, was ${was}`));
 
+  check('the display panel of a phone says how to zoom', async () => {
+    for (const locale of ['en-US', 'ko-KR', 'de-DE']) {
+      const { page, close } = await start('windows', { locale });
+      await page.evaluate(() => document.getElementById('displayButton').click());
+      const hint = page.locator('#panelContent > .sub');
+      await hint.scrollIntoViewIfNeeded();
+      assert.match(await hint.innerText(), { 'en-US': /^Pinch to zoom/, 'ko-KR': /확대돼요/, 'de-DE': /^Zum Zoomen/ }[locale]);
+      await shot(page, `zoom-hint-${locale}`);
+      await close();
+    }
+  });
+
   check('a pinched view outlives a new session with a picture of another size', async () => {
     const { page, server, pinch, close } = await start('windows');
     const frame = () => page.evaluate(() => {

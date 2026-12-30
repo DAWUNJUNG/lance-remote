@@ -434,6 +434,7 @@ export function installPanels({
         renderModeControls(hostSnapshot);
       }
     }
+    if (touchViewer) content.append(el('p', t('panel.zoomHint'), 'sub'));
     const generation = getSelectionGeneration();
     const listSignature = (h) =>
       JSON.stringify([

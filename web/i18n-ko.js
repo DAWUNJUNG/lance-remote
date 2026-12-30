@@ -187,5 +187,6 @@ export default {
   "conn.full": "이 컴퓨터에 연결할 수 있는 자리가 다 찼어요. 잠시 뒤 다시 시도하거나, 다른 연결을 끊고 연결해 주세요.",
   "conn.takeOver": "다른 연결 끊고 연결",
   "conn.takenOver": "다른 기기가 연결하면서 이 연결을 끊었어요.",
-  "panel.licenses": "오픈소스 라이선스"
+  "panel.licenses": "오픈소스 라이선스",
+  "panel.zoomHint": "두 손가락으로 벌리면 확대돼요. 마우스를 껐을 땐 두 번 탭한 채 끌어도 돼요."
 };
