@@ -45,8 +45,8 @@ Check ($service.StartMode -eq 'Auto' -and $service.State -eq 'Running') 'the ser
 $page = Page
 Check ($page.StatusCode -eq 403) "a local request without the key is refused: $($page.StatusCode)"
 Check ("$($page.Headers['X-Frame-Options'])" -eq 'SAMEORIGIN') 'pages may be framed by the same origin only'
-$version = & (Join-Path $dir 'tailremote.com') version
-Check ("$version" -match [regex]::Escape($env:VERSION)) "tailremote version: $version"
+$version = (Get-Item (Join-Path $dir 'TailRemote.exe')).VersionInfo.ProductVersion
+Check ($version -eq $env:VERSION) "installed version: $version"
 & (Join-Path $dir 'tailremote.com') status
 Check ($LASTEXITCODE -eq 0) 'the host answers its own command line'
 Restart-Service TailRemote

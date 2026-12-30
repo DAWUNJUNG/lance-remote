@@ -19,9 +19,11 @@ try {
     $p = Start-Process $OldSetup -ArgumentList '/S', '--remote-unlock' -PassThru
     $null = $p.Handle
     Check ($p.WaitForExit(180000) -and $p.ExitCode -eq 0) 'the older version installs'
-    $cli = Join-Path (Get-ItemProperty 'HKLM:\Software\TailRemote').InstallLocation 'tailremote.com'
+    $dir = (Get-ItemProperty 'HKLM:\Software\TailRemote').InstallLocation
+    $cli = Join-Path $dir 'tailremote.com'
+    function Version { (Get-Item (Join-Path $dir 'TailRemote.exe') -ErrorAction SilentlyContinue).VersionInfo.ProductVersion }
     foreach ($i in 1..60) { & $cli status *> $null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep -Milliseconds 500 }
-    $before = "$(& $cli version)"
+    $before = Version
     Write-Host "installed: $before"
 
     $manifest = Join-Path $Release 'latest.json'
@@ -34,11 +36,11 @@ try {
     & $cli update
     Check ($LASTEXITCODE -eq 0) 'the signed update starts'
     foreach ($i in 1..120) {
-        $now = try { "$(& $cli version 2>$null)" } catch { '' }
-        if ($now -match [regex]::Escape($env:VERSION)) { break }
+        $now = Version
+        if ($now -eq $env:VERSION) { break }
         Start-Sleep 1
     }
-    Check ($now -match [regex]::Escape($env:VERSION)) "updated: $before -> $now"
+    Check ($now -eq $env:VERSION) "updated: $before -> $now"
     foreach ($i in 1..60) { & $cli status *> $null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 1 }
     Check ($LASTEXITCODE -eq 0 -and (Get-Service TailRemote).Status -eq 'Running') 'the updated host answers and its service runs'
 } finally {
