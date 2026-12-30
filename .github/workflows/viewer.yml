@@ -11,7 +11,7 @@ on:
       repeat: { type: string, default: '1', description: 'How many times to run the app against fake hosts, to find what fails only sometimes' }
       starts: { type: string, default: '1', description: 'macOS: how many times to start the app again after that' }
       busy: { type: string, default: '0', description: 'macOS: programs that keep the processor busy meanwhile' }
-      web: { type: string, default: '', description: 'Commit whose web/ is used for it instead, to compare' }
+      web: { type: string, default: '', description: 'macOS: commit whose web/ is used instead, to compare' }
   workflow_call:
     inputs:
       version: { type: string, description: Release version instead of the one in package.json }
@@ -79,7 +79,7 @@ jobs:
       - name: App against fake hosts
         env: { REPEAT: '${{ inputs.repeat || 1 }}', E2E_STARTS: '${{ inputs.starts || 1 }}', E2E_BUSY: '${{ inputs.busy || 0 }}', WEB: '${{ inputs.web }}' }
         run: |
-          if [[ -n "$WEB" ]]; then
+          if [[ -n "$WEB" && $RUNNER_OS == macOS ]]; then
             git fetch -q --depth 1 origin "$WEB"
             mkdir "$RUNNER_TEMP/other" && git -C .. archive FETCH_HEAD web | tar -x -C "$RUNNER_TEMP/other"
             export TAILREMOTE_VIEWER_WEB="$RUNNER_TEMP/other/web"
