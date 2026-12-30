@@ -6,15 +6,15 @@ import java.net.URI
 object WebAssets {
     private val SAFE_PATH = Regex("""[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*""")
 
-    /** Path below assets/web, or null when the computer itself must answer. */
+    /** Path below assets/web, empty for what is not there. Null when somebody else must answer: the computer only for its API. */
     fun pathFor(method: String, url: String, address: HostAddress): String? {
-        if (method != "GET") return null
         val uri = runCatching { URI(url) }.getOrNull() ?: return null
         if (!isOrigin(uri, address)) return null
         val path = uri.rawPath.orEmpty().trimStart('/')
         if (path == "api" || path.startsWith("api/")) return null
+        if (method != "GET") return ""
         if (path.isEmpty() || path == "index.html" || isDisplay(path)) return "index.html"
-        return path.takeIf(SAFE_PATH::matches)
+        return path.takeIf(SAFE_PATH::matches).orEmpty()
     }
 
     /** Only the viewer's own pages may load in a session; everything else opens outside. */

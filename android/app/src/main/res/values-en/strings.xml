@@ -24,6 +24,7 @@
     <string name="add">Add</string>
     <string name="add_anyway">Add anyway</string>
     <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
     <string name="back">Back</string>
     <string name="open">Open</string>
     <string name="save">Save</string>
@@ -78,6 +79,7 @@
     <string name="status_attention">Needs attention</string>
     <string name="problem_certificate">We stopped because the security certificate couldn’t be verified. Check the address and the date on this phone.</string>
     <string name="problem_stopped">The screen stopped. Reconnect to continue.</string>
+    <string name="problem_silent">The screen didn’t open. Reconnect to try again.</string>
     <string name="problem_webview">Update Android System WebView to open screens.</string>
     <string name="key_hangul">한/영</string>
     <string name="key_hanja">한자</string>
@@ -184,6 +186,7 @@
     <string name="log_auth">Waiting for the passcode</string>
     <string name="log_locked">Computer is locked</string>
     <string name="log_certificate">Stopped: certificate not verified</string>
+    <string name="log_silent">The screen didn’t open</string>
     <string name="log_stopped">The viewer stopped</string>
     <string name="log_webview">WebView is too old</string>
 
