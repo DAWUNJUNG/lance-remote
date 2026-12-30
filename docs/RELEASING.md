@@ -1,0 +1,47 @@
+# Releasing
+
+One action makes a release. Every product gets the same version and is described by one signed `latest.json`, which all installed copies read.
+
+1. Pick the version: `MAJOR.MINOR.PATCH`, where `PATCH` is the upstream patch number times 100 plus the number of this fork's release. Based on upstream 2.5.1: `2.5.101`, `2.5.102`; after merging upstream 2.5.2: `2.5.201`.
+2. Run the **Release** workflow (`release.yml`) with that version. For a rehearsal turn `publish` off: it builds, tests, signs and checks everything, and leaves the files as the artifact `release-files`.
+
+```sh
+gh workflow run release.yml -f version=2.5.101 -f publish=false                          # rehearsal
+gh workflow run release.yml -f version=2.5.101 -f publish=true -f notes="What changed"   # release
+```
+
+The workflow stamps the version into every package, signs the manifest, checks its own output with the public key that the hosts contain, uploads everything to a draft, checks the uploaded files again and only then publishes. It fails, and publishes nothing, when a package, a checksum or a signature is missing.
+
+If it fails after creating the draft, delete the draft before the next attempt: `gh release delete v2.5.101 --yes`. A published version is never replaced; release a higher one instead. Installed copies read `releases/latest/download/latest.json`, so drafts and pre-releases do not reach them.
+
+## Keys
+
+All three are repository secrets for the workflow. The originals are kept outside this repository, readable only by the owner, and need an offline copy.
+
+| Secret | Purpose | If it is lost | If somebody else has it |
+| --- | --- | --- | --- |
+| `UPDATE_SIGNING_KEY` | Ed25519 key that signs `latest.json` | Installed hosts and viewers refuse every later release: people must install the next one by hand | They still cannot publish in this repository. Replace the key and ask people to install by hand |
+| `MACOS_SIGNING_P12`, `MACOS_SIGNING_PASSWORD` | Self-signed certificate of the Mac apps | Installed Mac apps refuse the update; after a manual installation macOS asks for the permissions again | As above, for the Mac apps |
+| `TAILREMOTE_KEYSTORE_B64`, `TAILREMOTE_KEYSTORE_PASSWORD` | Android signing key | Android refuses the update: uninstall and install again | As above, for Android |
+
+A new key means changing the public half in the source: `shared/update_trust.h` and `macos/Sources/TailRemote/UpdaterTypes.swift` for the manifest (the viewers have their own copy), `signingRequirement` in `macos/Sources/TailRemote/UpdaterInstall.swift` for the Mac certificate.
+
+## How an update is trusted
+
+- `latest.json` ends with `,"signature":"<base64>"}` and a newline. The signature covers every byte before that suffix and is checked before the JSON is read.
+- Hosts then require a strictly newer version, an address below this repository's releases and the SHA-256 of the package. Anything else leaves the installed version alone.
+- The Mac app also requires our certificate, because macOS ties the Screen Recording and Accessibility permissions to it. An ad-hoc signature would lose them with every update; `tests/macos/signing_identity_check.sh` shows the difference.
+- Android requires the certificate of the running app.
+
+`scripts/generate-latest-json.mjs` makes and checks the file; `tests/release_manifest.test.mjs` covers it. The update itself is tested from packages with an older version: `tests/windows/update_check.ps1` and `tests/macos/update_check.sh` in the workflows, `tests/linux/vm/vm.sh ubuntu update` (and `rocky`) in local VMs.
+
+## With an Apple certificate
+
+A `Developer ID Application` certificate would also remove Gatekeeper's warning at the first installation:
+
+```sh
+xcrun notarytool store-credentials tailremote --apple-id <your-apple-id> --team-id <YOUR_TEAM_ID> --password <app-specific-password>
+NOTARY_PROFILE=tailremote ./macos/release.sh
+```
+
+It is another certificate, so `signingRequirement` must change with it.
