@@ -1,0 +1,45 @@
+"""Test VM only, inside the tr-client container: open the viewer and send raw input frames.
+observe.py <url> [viewers] [--drop-held: close one viewer with keys down | --stay <seconds>: only stay connected]"""
+import json, sys, tempfile, time, os
+from pathlib import Path
+sys.path.insert(0, "/src/tests/e2e")
+import release_smoke as rs
+from smoke.cdp import CDPClient
+from smoke.web_harness import find_chrome, launch_chrome
+url = sys.argv[1]; n = int(sys.argv[2]) if sys.argv[2:] and sys.argv[2].isdigit() else 1; hold = "--drop-held" in sys.argv
+target, restore = rs.resolve_viewer_target(url)
+prof = Path(tempfile.mkdtemp())
+proc, ws = launch_chrome(find_chrome(None), prof, headed=False, extra_flags=rs.RELEASE_CHROME_FLAGS, startup_timeout=20.0)
+cdp = CDPClient(ws)
+NOID = "" if "--client-id" in sys.argv else """;(()=>{const f=window.fetch.bind(window);window.fetch=(u,o)=>{if(String(u?.url||u).includes("/api/offer")&&o?.body){const b=JSON.parse(o.body);window.__hadClientId="clientId" in b;delete b.clientId;o={...o,body:JSON.stringify(b)}}return f(u,o)}})();"""
+tabs = []
+for i in range(n):
+    ctx = cdp.call("Target.createBrowserContext")["browserContextId"]
+    t = cdp.call("Target.createTarget", {"url": "about:blank", "browserContextId": ctx})["targetId"]
+    sid = cdp.call("Target.attachToTarget", {"targetId": t, "flatten": True})["sessionId"]
+    for d in ("Page", "Runtime"): cdp.call(d + ".enable", session_id=sid)
+    cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": rs.PRELOAD_SCRIPT + NOID}, session_id=sid)
+    cdp.call("Page.navigate", {"url": target}, session_id=sid)
+    for _ in range(80):
+        r = cdp.evaluate("(()=>({s:window.__smoke?.channels?.input?.readyState,v:document.querySelector('video')?.videoWidth||0,h:document.querySelector('video')?.videoHeight||0}))()", sid) or {}
+        if r.get("s") == "open" and r.get("v"): break
+        time.sleep(.25)
+    r['offeredClientId']=cdp.evaluate('window.__hadClientId',sid); print('viewer', i, json.dumps(r)); tabs.append((t, sid))
+JS = """(async()=>{const c=window.__smoke.channels.input;const S=ms=>new Promise(r=>setTimeout(r,ms));
+const key=(down,code)=>{const e=new TextEncoder().encode(code);const b=new Uint8Array(4+e.length);b[0]=down?5:6;b[3]=e.length;b.set(e,4);c.send(b)};
+let q=1000;const btn=(op,b,x,y)=>{const v=new DataView(new ArrayBuffer(11));v.setUint8(0,op);v.setUint8(2,b);v.setUint16(3,x,true);v.setUint16(5,y,true);v.setUint32(7,++q,true);c.send(v.buffer)};
+%s; return c.readyState})()"""
+CODES = ["KeyA","Lang1","Lang2","HangulMode","PrintScreen","MetaLeft","MetaRight","ContextMenu","IntlYen","IntlRo","Convert","NonConvert","KanaMode","AudioVolumeUp","AudioVolumeDown","AudioVolumeMute","MediaPlayPause","MediaTrackNext","MediaTrackPrevious","MediaStop","F13","Pause","ScrollLock","ControlRight","AltRight"]
+if "--stay" in sys.argv:
+    time.sleep(int(sys.argv[sys.argv.index("--stay") + 1])); restore(); proc.terminate(); sys.exit()
+if hold:
+    cdp.evaluate(JS % "key(1,'ShiftLeft');key(1,'KeyB');btn(2,0,20000,20000);await S(500)", tabs[0][1])
+    print("dropping viewer 0 with Shift, B and left button held", flush=True)
+    cdp.call("Target.closeTarget", {"targetId": tabs[0][0]}); time.sleep(4)
+    if n > 1:
+        print("viewer 1 still", cdp.evaluate(JS % "key(1,'KeyC');await S(30);key(0,'KeyC');await S(300)", tabs[1][1]))
+else:
+    print("channel", cdp.evaluate(JS % ("for(const k of %s){key(1,k);await S(40);key(0,k);await S(60)} btn(2,0,32768,32768);await S(50);btn(3,0,32768,32768);await S(300)" % json.dumps(CODES)), tabs[-1][1]))
+shot = cdp.evaluate("(()=>{const v=document.querySelector('video');const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);return c.toDataURL('image/png')})()", tabs[-1][1])
+import base64; Path("/out/shot.png").write_bytes(base64.b64decode(shot.split(",",1)[1]))
+restore(); proc.terminate()
