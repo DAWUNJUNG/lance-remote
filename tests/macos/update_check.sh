@@ -32,13 +32,13 @@ requirement=$(codesign -d -r- "$app" 2>/dev/null | sed -n 's/^.*designated => //
 cp "$release/latest.json" "$tls/latest.json"
 
 # A signed update that does not run: the older app has to come back and say so.
-broken=$tls/broken bad=$tls/app/TailRemote.app
+broken=$tls/broken bad=$tls/app/TailRemote.app arch=$(lipo -archs "$bin")
 mkdir "$broken" "$tls/app"
 ditto "$app" "$bad"
 /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.0.1' "$bad/Contents/Info.plist"
-echo 'int main(void) { return 0; }' | cc -x c -o "$bad/Contents/MacOS/TailRemote" -
+echo 'int main(void) { return 0; }' | cc -arch "$arch" -x c -o "$bad/Contents/MacOS/TailRemote" -
 codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$bad"
-ditto -c -k --norsrc --noextattr --keepParent "$bad" "$broken/TailRemote-1.0.1-$(uname -m).zip"
+ditto -c -k --norsrc --noextattr --keepParent "$bad" "$broken/TailRemote-1.0.1-$arch.zip"
 node "$root/scripts/generate-latest-json.mjs" --version 1.0.1 --artifacts-dir "$broken" --allow-missing
 cp "$broken"/*.zip "$broken/latest.json" "$release/"
 "$bin" update
