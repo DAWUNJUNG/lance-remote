@@ -15,13 +15,13 @@ const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE 
 
 const CLIENTS = { macos: 'MacIntel', windows: 'Win32', linux: 'Linux x86_64' };
 const browser = await chromium.launch({
-  // Chromium builds without H.264 cannot finish the handshake; installed Chrome can.
+  // Playwright's bundled headless shell never showed a picture here; installed Chrome does.
   ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : { channel: 'chrome' }),
   args: ['--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'],
 });
 const problems = [];
 
-async function open({ host = {}, client = 'macos', native, at = '/', size = { width: 1280, height: 800 }, touch = false, locale = 'en-US', scheme = 'dark', storage = {}, wait = true }) {
+async function open({ host = {}, client = 'macos', native, at = '/', size = { width: 1280, height: 800 }, touch = false, locale = 'en-US', scheme = 'dark', storage = {}, wait = true, expectErrors = false }) {
   const server = await startHost({ webDir, ...host });
   const context = await browser.newContext({
     viewport: size, screen: size, locale, colorScheme: scheme, hasTouch: touch, isMobile: touch,
@@ -50,7 +50,7 @@ async function open({ host = {}, client = 'macos', native, at = '/', size = { wi
   });
   const page = await context.newPage();
   page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
-  page.on('console', (m) => { if (m.type() === 'error') problems.push(`console: ${m.text()} ${m.location().url}`); });
+  page.on('console', (m) => { if (m.type() === 'error' && !expectErrors) problems.push(`console: ${m.text()} ${m.location().url}`); });
   await page.goto(server.url + at);
   if (wait) await connected(page);
   const close = async () => { await context.close(); await server.close(); };
@@ -84,7 +84,9 @@ async function worker() {
   for (let next; (next = queue.shift());) {
     const [name, fn] = next;
     try {
-      await fn();
+      let timer;
+      await Promise.race([fn(), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timed out after 60 s')), 60000); })]);
+      clearTimeout(timer);
       console.log(`ok   ${name}`);
     } catch (error) {
       failed++;

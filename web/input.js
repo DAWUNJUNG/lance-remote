@@ -219,7 +219,8 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     const hostOS = getHost?.()?.platform || '';
     const { keymap: mode = 'smart', capsHangul = false } = getKeySettings?.() || {};
     if (keymap.hostOS !== hostOS || keymap.mode !== mode || keymap.capsHangul !== capsHangul) {
-      releaseAll();
+      // Keys only: this can run in the middle of a click.
+      runKeys(keymap.release());
       keymap = createKeymap({ clientOS, hostOS, mode, capsHangul });
     }
     return keymap;

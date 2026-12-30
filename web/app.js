@@ -11,6 +11,7 @@ import { createKeySettings, installBridge, nativeShell } from './native-bridge.j
 import { installPanels } from './panels.js';
 import { $, initOverlay } from './overlay.js';
 import { initSession } from './session.js';
+import { isPane, isSplitPage, startSplit } from './split.js';
 
 function measureViewerHz() {
   return new Promise((resolve) => {
@@ -49,7 +50,8 @@ const DEFAULTS = {
   hud: false,
 };
 
-startViewer();
+if (isSplitPage()) startSplit();
+else startViewer();
 
 function startViewer() {
   const shellLang = nativeShell()?.settings?.lang;
@@ -64,9 +66,15 @@ function startViewer() {
     (navigator.maxTouchPoints > 0 && matchMedia('(max-width: 1024px)').matches && !matchMedia('(pointer: fine)').matches);
   const phoneViewer = touchViewer && Math.min(screen.width, screen.height) < 600;
   document.body.classList.toggle('touch-mode', touchViewer);
+  document.body.classList.toggle('pane', isPane());
   $('viewer').hidden = false;
   $('viewer').classList.remove('booting');
   const stage = $('stage');
+  if (isPane()) {
+    // Panes load at different speeds; only the one the user is in may take the keyboard.
+    const focus = stage.focus;
+    stage.focus = (options) => document.hasFocus() && focus.call(stage, options);
+  }
   const toolbar = $('toolbar');
   const panel = $('panel');
   let host, display, prefs, input, panels, transfer, displaySwitcher, session, overlay, bridge;
@@ -347,7 +355,7 @@ function startViewer() {
         return;
       }
       if (fellBackFromRoute) {
-        history.replaceState(null, '', '/display/' + encodeURIComponent(next.id));
+        history.replaceState(null, '', '/display/' + encodeURIComponent(next.id) + location.search);
       }
       await selectDisplay(next, false, generation);
     } catch (error) {
@@ -400,7 +408,7 @@ function startViewer() {
     const hostCodecs = Array.isArray(host.codecs) ? host.codecs : [];
     if (prefs.codec !== 'auto' && !hostCodecs.includes(prefs.codec)) prefs.codec = 'auto';
     save();
-    writeStorage('localStorage', 'tailremote.lastDisplay', display.id);
+    if (!isPane()) writeStorage('localStorage', 'tailremote.lastDisplay', display.id);
     const path = '/display/' + encodeURIComponent(display.id) + location.search;
     if (push) history.pushState(null, '', path);
     else if (location.pathname !== path) history.replaceState(null, '', path);
@@ -473,7 +481,7 @@ function startViewer() {
         } else {
           const fallback = status.displays.find((d) => d.primary) || status.displays[0];
           if (fallback) {
-            history.replaceState(null, '', '/display/' + encodeURIComponent(fallback.id));
+            history.replaceState(null, '', '/display/' + encodeURIComponent(fallback.id) + location.search);
             await selectDisplay(fallback, false, beginSelection(), false);
           } else {
             panels?.closePanel();
@@ -611,6 +619,7 @@ function startViewer() {
     toolbar,
     zoom,
     touchViewer,
+    phoneViewer,
     input,
     getHost,
     setHost: (next) => {

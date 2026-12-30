@@ -27,6 +27,8 @@ export function createKeySettings() {
       apply(next);
       writeStorage('localStorage', 'tailremote.keymap', settings.keymap);
       writeStorage('localStorage', 'tailremote.capsHangul', settings.capsHangul ? '1' : '0');
+      // Optional: lets a shell remember a choice made in the page's own menu.
+      nativeShell()?.settingsChanged?.({ ...settings });
     },
   };
 }
