@@ -10,17 +10,23 @@ const work = mkdtempSync(path.join(tmpdir(), 'trv-'));
 const out = path.resolve(process.argv[2] ?? path.join(work, 'shots'));
 mkdirSync(out, { recursive: true });
 const here = import.meta.dirname;
-const child = spawn(electron, [
-  // The fake hosts encode in software: a Mac's hardware encoder stalls when others use it too.
-  '--allow-loopback-in-peer-connection', '--disable-accelerated-video-encode',
-  // Windows of the person at this computer may cover ours, which would then count as hidden.
-  '--disable-backgrounding-occluded-windows',
-  ...(process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : []), path.join(here, 'driver.mjs'),
-], { stdio: 'inherit', env: { ...process.env, E2E_WORK: work, E2E_OUT: out, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' } });
-const timer = setTimeout(() => {
-  console.error('e2e timed out');
-  if (existsSync(path.join(work, 'ending'))) console.error(readFileSync(path.join(work, 'ending'), 'utf8'));
-  if (process.platform === 'darwin') console.error(execFileSync('sample', [String(child.pid), '2', '-mayDie'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('Binary Images')[0].slice(0, 40000));
-  child.kill('SIGKILL');
-}, 110000);
-child.on('exit', (code) => { clearTimeout(timer); console.log(`output: ${out}`); process.exit(code ?? 1); });
+const run = (again) => new Promise((done) => {
+  const child = spawn(electron, [
+    // The fake hosts encode in software: a Mac's hardware encoder stalls when others use it too.
+    '--allow-loopback-in-peer-connection', '--disable-accelerated-video-encode',
+    // Windows of the person at this computer may cover ours, which would then count as hidden.
+    '--disable-backgrounding-occluded-windows',
+    ...(process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : []), path.join(here, 'driver.mjs'),
+  ], { stdio: 'inherit', env: { ...process.env, E2E_WORK: work, E2E_OUT: out, ...(again && { E2E_AGAIN: '1' }), ELECTRON_DISABLE_SECURITY_WARNINGS: '1' } });
+  const timer = setTimeout(() => {
+    console.error('e2e timed out');
+    if (existsSync(path.join(work, 'ending'))) console.error(readFileSync(path.join(work, 'ending'), 'utf8'));
+    if (process.platform === 'darwin') console.error(execFileSync('sample', [String(child.pid), '2', '-mayDie'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('Binary Images')[0].slice(0, 40000));
+    child.kill('SIGKILL');
+  }, 110000);
+  child.on('exit', (code) => { clearTimeout(timer); done(code ?? 1); });
+});
+// The banner about Accessibility is only on a Mac.
+const code = (await run()) || (process.platform === 'darwin' ? await run(true) : 0);
+console.log(`output: ${out}`);
+process.exit(code);

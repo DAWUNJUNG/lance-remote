@@ -47,7 +47,7 @@ process.env.TAILREMOTE_VIEWER_TAILSCALE = fakeTailscale(work);
 
 const kb = { said: [], socket: null };
 if (unix) {
-  const sock = path.join(work, 'kb.sock');
+  const sock = path.join(work, `kb${process.env.E2E_AGAIN ?? ''}.sock`);
   createServer((s) => { kb.socket = s; s.on('data', (d) => kb.said.push(...String(d).trim().split('\n'))); s.on('error', () => {}); }).listen(sock);
   process.env.FAKE_KEYBOARD = sock;
   process.env.TAILREMOTE_VIEWER_KEYHELPER = path.join(import.meta.dirname, 'keyhelper.mjs');
@@ -72,6 +72,9 @@ const opened = [];
 shell.openExternal = async (u) => void opened.push(u);
 shell.openPath = async (u) => { opened.push(u); return ''; };
 
+const repeating = []; // what the app does again and again
+const { setInterval: every } = globalThis;
+globalThis.setInterval = (fn, ...a) => { repeating.push(fn); return every(fn, ...a); };
 const main = await import('../../src/main.js');
 main.hooks.reveal = (w) => { w.setOpacity(0); w.setIgnoreMouseEvents(true); w.showInactive(); front(w); };
 const S = () => main.inspect();
@@ -121,10 +124,29 @@ async function picture(name, w = S().win) {
   sheet.destroy();
 }
 
+const banner = () => ui('!document.querySelector("#notice").hidden');
+
 async function test() {
   peerWin = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
   await peerWin.loadFile(path.join(import.meta.dirname, 'peer.html'));
   await until('main window', () => S().win?.webContents && !S().win.webContents.isLoading());
+
+  if (process.env.E2E_AGAIN) {
+    await step('started again: the same screens, and the dismissed banner stays away', async () => {
+      await until('key helper', () => kb.socket);
+      helper('trusted 0');
+      await ui(`app.do('go', '${S().tabs[0].id}')`);
+      await connected(3);
+      await wait(1000);
+      assert.equal(S().capture.trusted, false);
+      assert.equal(await banner(), false);
+      assert.ok(await has('.keys'), 'the keyboard button is the way back');
+      S().settings.hideAccess = false; // had it not been dismissed, it would be here
+      await ui(`app.do('set', 'theme', 'light')`);
+      await until('banner', banner);
+    });
+    return;
+  }
 
   await step('the list shows reachable computers and why others are not', async () => {
     await until('three computers', async () => (await ui('document.querySelectorAll(".card").length')) === 3);
@@ -283,7 +305,6 @@ async function test() {
     });
 
     if (process.platform === 'darwin') await step('the permission banner stays away once dismissed; the keyboard button explains', async () => {
-      const banner = () => ui('!document.querySelector("#notice").hidden');
       helper('trusted 0');
       await until('banner', banner);
       await click('#notice [data-hide]');
@@ -572,6 +593,15 @@ async function test() {
 app.whenReady().then(test).then(
   () => {
     console.log(`# ${steps.length} steps passed${missing.length ? `, without pictures of ${missing}` : ''}`);
+    // Between the closing of the window and the end of the app anything may still happen, and an error
+    // there would show a message that keeps the app from ending.
+    S().win.once('closed', () => {
+      try {
+        for (const fn of repeating) fn();
+        app.emit('activate');
+        app.emit('second-instance');
+      } catch (e) { console.error('FAILED after the window closed', e); app.exit(1); }
+    });
     // Shown only when the app does not end, by run.mjs.
     for (const e of ['before-quit', 'window-all-closed', 'will-quit', 'quit']) app.on(e, () => writeFileSync(path.join(work, 'ending'), `${new Date().toISOString()} ${e}\n`, { flag: 'a' }));
     process.on('exit', () => writeFileSync(path.join(work, 'ending'), `${new Date().toISOString()} exit, open: ${process.getActiveResourcesInfo()}\n`, { flag: 'a' }));
