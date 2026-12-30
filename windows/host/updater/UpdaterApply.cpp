@@ -3,9 +3,13 @@
 #include "Firewall.h"
 #include "HttpClient.h"
 #include "I18n.h"
+#include "OtherBuild.h"
 #include "ProtectedFs.h"
+#include "SettingsStore.h"
 #include "WinFs.h"
+#include <winsock2.h>
 #include <windows.h>
+#include <iphlpapi.h>
 #include <bcrypt.h>
 #include <wincrypt.h>
 #include <softpub.h>
@@ -133,10 +137,16 @@ void waitForPid(DWORD pid, DWORD timeoutMs) {
     CloseHandle(h);
 }
 
-void waitForTargetDirProcesses(const std::wstring& targetDir, DWORD timeoutMs) {
+// Asks the tray and the panel to close and ends whatever still runs from that folder after a while.
+void stopProgramsIn(const std::wstring& targetDir, DWORD timeoutMs) {
+    for (const auto* name : {L"TailRemoteHost", L"TailRemote.NativePanel"}) {
+        if (HWND window = FindWindowW(name, nullptr)) PostMessageW(window, WM_CLOSE, 0, 0);
+    }
     const DWORD selfPid = GetCurrentProcessId();
     const ULONGLONG start = GetTickCount64();
-    while (GetTickCount64() - start < timeoutMs) {
+    for (int extra = 0; extra < 10;) {
+        const bool force = GetTickCount64() - start >= timeoutMs;
+        if (force) ++extra;
         bool anyRunning = false;
         HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if (snap != INVALID_HANDLE_VALUE) {
@@ -148,13 +158,16 @@ void waitForTargetDirProcesses(const std::wstring& targetDir, DWORD timeoutMs) {
                     if (_wcsicmp(pe.szExeFile, L"TailRemote.exe") != 0 &&
                         _wcsicmp(pe.szExeFile, L"TailRemote.Panel.exe") != 0)
                         continue;
-                    HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
+                    HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | (force ? PROCESS_TERMINATE : 0), FALSE,
+                                              pe.th32ProcessID);
                     if (!proc) continue;
                     wchar_t pathBuf[MAX_PATH]{};
                     DWORD sz = ARRAYSIZE(pathBuf);
                     if (QueryFullProcessImageNameW(proc, 0, pathBuf, &sz)) {
-                        if (detail::pathsEquivalent(fs::parentPath(std::wstring_view(pathBuf, sz)), targetDir))
+                        if (detail::pathsEquivalent(fs::parentPath(std::wstring_view(pathBuf, sz)), targetDir)) {
                             anyRunning = true;
+                            if (force) TerminateProcess(proc, 1);
+                        }
                     }
                     CloseHandle(proc);
                 } while (Process32NextW(snap, &pe));
@@ -166,41 +179,30 @@ void waitForTargetDirProcesses(const std::wstring& targetDir, DWORD timeoutMs) {
     }
 }
 
-bool stopTailRemoteServiceIfRunning() {
-    SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
-    if (!scm) return false;
-    SC_HANDLE svc = OpenServiceW(scm, L"TailRemote", SERVICE_STOP | SERVICE_QUERY_STATUS);
-    bool wasRunning = false;
-    if (svc) {
-        SERVICE_STATUS_PROCESS ssp{};
-        DWORD needed = 0;
-        if (QueryServiceStatusEx(svc, SC_STATUS_PROCESS_INFO, reinterpret_cast<LPBYTE>(&ssp), sizeof(ssp), &needed) &&
-            ssp.dwCurrentState != SERVICE_STOPPED) {
-            wasRunning = true;
-            SERVICE_STATUS st{};
-            ControlService(svc, SERVICE_CONTROL_STOP, &st);
-            for (int i = 0; i < 40; ++i) {
-                Sleep(250);
-                if (QueryServiceStatusEx(svc, SC_STATUS_PROCESS_INFO, reinterpret_cast<LPBYTE>(&ssp), sizeof(ssp), &needed) &&
-                    ssp.dwCurrentState == SERVICE_STOPPED)
-                    break;
-            }
+bool serviceRunning() {
+    bool running = false;
+    if (SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT)) {
+        if (SC_HANDLE svc = OpenServiceW(scm, L"TailRemote", SERVICE_QUERY_STATUS)) {
+            SERVICE_STATUS status{};
+            running = QueryServiceStatus(svc, &status) && status.dwCurrentState != SERVICE_STOPPED;
+            CloseServiceHandle(svc);
         }
-        CloseServiceHandle(svc);
+        CloseServiceHandle(scm);
     }
-    CloseServiceHandle(scm);
-    return wasRunning;
+    return running;
 }
 
-void startTailRemoteService() {
-    SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
-    if (!scm) return;
-    SC_HANDLE svc = OpenServiceW(scm, L"TailRemote", SERVICE_START);
-    if (svc) {
-        StartServiceW(svc, 0, nullptr);
-        CloseServiceHandle(svc);
-    }
-    CloseServiceHandle(scm);
+bool runServiceFrom(const std::wstring& exe) {
+    std::wstring cmd = L"\"" + exe + L"\" --install-service --restart";
+    STARTUPINFOW si{sizeof(si)};
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
+        return false;
+    DWORD code = 1;
+    if (WaitForSingleObject(pi.hProcess, 30000) == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return code == 0;
 }
 
 bool copyDirectoryWithRetry(const std::wstring& src, const std::wstring& dst, bool hardenForService) {
@@ -488,6 +490,9 @@ ApplyResult downloadAndApplyUpdate(const UpdateInfo& info,
         return res;
     }
 
+    auto noteAttempt = [&] {
+        settings::update([&](MutJsonVal root) { root.set("attemptedUpdateVersion", info.version); });
+    };
     const std::wstring selfPath = detail::selfExecutablePath();
     const bool requireSignature = isAuthenticodeSigned(selfPath);
     const SignerIdentity installedSelf = requireSignature ? queryAuthenticodeSigner(selfPath) : SignerIdentity{};
@@ -497,6 +502,7 @@ ApplyResult downloadAndApplyUpdate(const UpdateInfo& info,
             res.error = "Authenticode signature verification failed";
             return res;
         }
+        noteAttempt();
         if (onStage) onStage(ApplyStage::Installing);
         const std::wstring setupParams = relaunchPanel ? L"/VERYSILENT --open-panel" : L"/VERYSILENT";
         std::wstring setupCmd = L"\"" + downloadPath + L"\" " + setupParams;
@@ -555,6 +561,7 @@ ApplyResult downloadAndApplyUpdate(const UpdateInfo& info,
         return res;
     }
 
+    noteAttempt();
     if (onStage) onStage(ApplyStage::Installing);
     const auto targetDir = detail::selfExecutableDir();
     const auto hostExe = fs::join(targetDir, L"TailRemote.exe");
@@ -586,6 +593,74 @@ ApplyResult downloadAndApplyUpdate(const UpdateInfo& info,
     return res;
 }
 
+unsigned long answeringHost(const std::wstring& exe) {
+    constexpr uint16_t kPort = 17581;
+    ULONG size = 0;
+    GetExtendedTcpTable(nullptr, &size, FALSE, AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0);
+    std::vector<BYTE> buf(size + 1024); // it may have grown meanwhile
+    size = static_cast<ULONG>(buf.size());
+    if (GetExtendedTcpTable(buf.data(), &size, FALSE, AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0) != NO_ERROR) return 0;
+    const auto* table = reinterpret_cast<const MIB_TCPTABLE_OWNER_PID*>(buf.data());
+    DWORD pid = 0;
+    for (DWORD i = 0; i < table->dwNumEntries; ++i) {
+        const auto& row = table->table[i];
+        if (row.dwLocalAddr == htonl(INADDR_LOOPBACK) && static_cast<u_short>(row.dwLocalPort) == htons(kPort))
+            pid = row.dwOwningPid;
+    }
+    HANDLE process = pid ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) : nullptr;
+    if (!process) return 0;
+    wchar_t path[1024]{};
+    DWORD length = ARRAYSIZE(path);
+    const bool ours = QueryFullProcessImageNameW(process, 0, path, &length) &&
+                      (exe.empty() ? _wcsicmp(std::wstring(fs::filename(path)).c_str(), L"TailRemote.exe") == 0
+                                   : detail::pathsEquivalent(path, exe));
+    CloseHandle(process);
+    if (!ours) return 0;
+    http::RequestOptions options;
+    options.path = L"/api/status";
+    options.maxBytes = 256 * 1024;
+    return http::requestDirect(L"127.0.0.1", kPort, options, 500, 500, 500, 2000).transportOk ? pid : 0;
+}
+
+bool waitForHost(const std::wstring& exe) {
+    DWORD last = 0;
+    int again = 0;
+    for (const ULONGLONG end = GetTickCount64() + 60000; GetTickCount64() < end; Sleep(1000)) {
+        const DWORD pid = answeringHost(exe);
+        again = pid && pid == last ? again + 1 : 0;
+        last = pid;
+        if (again == 3) return true;
+    }
+    return false;
+}
+
+namespace {
+constexpr wchar_t kRunOnce[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce";
+constexpr wchar_t kRecoveryName[] = L"!TailRemoteUpdate"; // "!": stays until the program has ended
+}
+
+void setLogonRecovery(const std::wstring& previousExe, bool machine) {
+    if (previousExe.empty()) return;
+    const std::wstring command = L"\"" + previousExe + L"\" --finish-update";
+    RegSetKeyValueW(machine ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER, kRunOnce, kRecoveryName, REG_SZ, command.c_str(),
+                    static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t)));
+}
+
+void clearLogonRecovery(bool machine) {
+    RegDeleteKeyValueW(machine ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER, kRunOnce, kRecoveryName);
+}
+
+int finishInterruptedUpdate() {
+    const auto copy = detail::selfExecutableDir();
+    if (!copy.ends_with(fs::kPreviousSuffix)) return 1;
+    const auto dir = copy.substr(0, copy.size() - std::wstring_view(fs::kPreviousSuffix).size());
+    stopProgramsIn(dir, 5000);
+    const bool ok = fs::copyTree(copy, dir, fs::isCurrentProcessElevated() && fs::isTrustedServiceDirectory(dir));
+    const auto& from = ok ? dir : copy; // without the right to repair it the old version still runs
+    ShellExecuteW(nullptr, L"open", fs::join(from, L"TailRemote.exe").c_str(), L"--tray", from.c_str(), SW_SHOWNORMAL);
+    return ok ? 0 : 1;
+}
+
 int runApplyUpdate(const std::vector<std::wstring>& args) {
     // args: ["--apply-update", sourceDir, targetDir, relaunchPanel, panelPid]
     if (args.size() < 5) return 1;
@@ -606,45 +681,45 @@ int runApplyUpdate(const std::vector<std::wstring>& args) {
         return 1;
     }
 
-    // Ask running TailRemoteHost tray window to close gracefully
-    if (HWND hostWnd = FindWindowW(L"TailRemoteHost", nullptr)) {
-        PostMessageW(hostWnd, WM_CLOSE, 0, 0);
-    }
-    if (HWND panelWnd = FindWindowW(L"TailRemote.NativePanel", nullptr)) {
-        PostMessageW(panelWnd, WM_CLOSE, 0, 0);
-    }
-
-    waitForPid(panelPid, 10000);
-    waitForTargetDirProcesses(targetDir, 15000);
-
-    bool serviceWasRunning = stopTailRemoteServiceIfRunning();
-    const bool hardenForService =
-        fs::isCurrentProcessElevated() && fs::isTrustedServiceDirectory(targetDir);
-    bool ok = true;
-    if (hardenForService) {
-        ok = fs::applyProtectedInstallSecurity(targetDir, true);
-    }
-    if (ok) {
-        fs::InstallRollback previous(targetDir, hardenForService);
-        ok = previous.ready() && copyDirectoryWithRetry(sourceDir, targetDir, hardenForService);
-        if (ok) previous.keep();
-    }
-    if (ok) ensureFirewallRules(fs::join(targetDir, L"TailRemote.exe"));
-
-    if (serviceWasRunning) {
-        startTailRemoteService();
-        if (relaunchPanel) {
-            auto hostExe = fs::join(targetDir, L"TailRemote.exe");
-            if (fs::exists(hostExe))
-                ShellExecuteW(nullptr, L"open", hostExe.c_str(), L"--panel", targetDir.c_str(), SW_SHOWNORMAL);
-        }
-    } else {
-        auto hostExe = fs::join(targetDir, L"TailRemote.exe");
-        if (fs::exists(hostExe)) {
-            ShellExecuteW(nullptr, L"open", hostExe.c_str(), relaunchPanel ? nullptr : L"--tray",
+    const auto hostExe = fs::join(targetDir, L"TailRemote.exe");
+    const bool answered = answeringHost(hostExe) != 0;
+    const bool service = serviceRunning();
+    const bool harden = fs::isCurrentProcessElevated() && fs::isTrustedServiceDirectory(targetDir);
+    HANDLE installing = service ? fs::lockInstallation(installLockPath(), 2 * 60 * 1000) : nullptr;
+    bool ok = installing != INVALID_HANDLE_VALUE && (!harden || fs::applyProtectedInstallSecurity(targetDir, true));
+    auto start = [&] {
+        if (service) runServiceFrom(hostExe);
+        if (!service || relaunchPanel) {
+            ShellExecuteW(nullptr, L"open", hostExe.c_str(), service ? L"--panel" : relaunchPanel ? nullptr : L"--tray",
                           targetDir.c_str(), SW_SHOWNORMAL);
         }
+    };
+    if (ok) {
+        // The old version runs until its copy is ready. Then the service runs from the copy, or the next
+        // logon starts it, so that an update cut short here never leaves the computer without a host.
+        fs::InstallRollback previous(targetDir, harden);
+        ok = previous.ready();
+        if (ok) {
+            auto stop = [&] {
+                if (service) runServiceFrom(previous.executable());
+                stopProgramsIn(targetDir, 15000);
+                waitForPid(panelPid, 10000);
+            };
+            if (!service) setLogonRecovery(previous.executable(), false);
+            stop();
+            ok = copyDirectoryWithRetry(sourceDir, targetDir, harden);
+            if (ok) {
+                ensureFirewallRules(hostExe);
+                start();
+                ok = !answered || waitForHost(hostExe);
+                if (!ok) stop();
+            }
+            if (ok) previous.keep();
+            if (previous.restore()) clearLogonRecovery(false);
+            if (!ok) start();
+        }
     }
+    if (installing && installing != INVALID_HANDLE_VALUE) CloseHandle(installing);
 
     // Best-effort cleanup of staging directory
     auto parent = fs::parentPath(sourceDir);

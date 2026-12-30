@@ -114,6 +114,8 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     }
     state.restorePending = state.physicalModes;
 
+    if (!test) updater::settleAttemptedUpdate();
+
     http::Server server;
     if (!server.wsaOk()) {
         if (errOut) *errOut = "Winsock initialization failed";
@@ -586,6 +588,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
             if (hasSessions) lastBusy = Clock::now();
             if (!test && ticks % 50 == 0 && Clock::now() - lastBusy >= std::chrono::minutes(1) &&
                 updaterMgr.snapshot().phase == updater::RemotePhase::Available &&
+                updaterMgr.snapshot().available != updater::attemptedUpdate() &&
                 updater::canInstallUnattended() && autoUpdate()) {
                 updaterMgr.installAvailable();
             }

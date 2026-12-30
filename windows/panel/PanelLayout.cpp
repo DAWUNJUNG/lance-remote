@@ -636,6 +636,7 @@ void render(bool forceLayout) {
                                                 : model.updateAvailable);
         footerTip = T(tv::i18n::Key::UpdateAvailableTitle);
         if (!ver.empty()) footerTip += L" (v" + ver + L")";
+        if (!model.updateError.empty()) footerTip = model.updateError;
     } else if (model.updateState == "downloading") {
         footerTip = T(tv::i18n::Key::UpdateDownloading);
     } else if (model.updateState == "verifying") {
@@ -692,6 +693,7 @@ void apply(Snapshot next) {
             next.updateProgress = model.updateProgress;
             next.updateAvailable = model.updateAvailable;
             next.updateNotes = model.updateNotes;
+            next.updateError = model.updateError;
             next.updateCurrent = model.updateCurrent;
         }
         if (!next.updateAvailable.empty()) {

@@ -76,6 +76,7 @@ enum class Key {
     UpdateNowBtn,
     UpdateLaterBtn,
     UpdateAutoMenu,
+    UpdateNotInstalledFmt, // "Version {version} could not be installed. The previous version is running."
 
     // Virtual Display UI
     VddAddMenu,

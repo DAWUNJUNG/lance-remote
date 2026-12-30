@@ -2,6 +2,7 @@
 #include "I18n.h"
 #include "OtherBuild.h"
 #include "ProtectedFs.h"
+#include "SetupError.h"
 #include "VirtualDisplay.h"
 #include "updater/Updater.h"
 #include "../installer/InstallerInternal.h"
@@ -108,6 +109,34 @@ bool writeText(const std::wstring& path, const char* text) {
     if (_wfopen_s(&f, path.c_str(), L"wb") != 0 || !f) return false;
     std::fputs(text, f);
     return std::fclose(f) == 0;
+}
+
+// A service that runs from another program: `restart` moves it, without it it stays as it is.
+struct FakeService {
+    ServiceStatusInfo status{kSvcRunning, 0};
+    int polls = 0, starts = 0;
+    uint32_t openScm() { return 0; }
+    uint32_t openService() { return 0; }
+    uint32_t createService() { return 1; }
+    uint32_t changeConfig() { return 0; }
+    uint32_t deleteService() { return 1; }
+    void closeService() {}
+    void setDescription() {}
+    uint32_t queryStatus(ServiceStatusInfo& out) {
+        if (status.currentState == kSvcStopPending && ++polls == 60) status.currentState = kSvcStopped; // 6 s
+        out = status;
+        return 0;
+    }
+    uint32_t stopService() { status.currentState = kSvcStopPending; return 0; }
+    uint32_t startService() { ++starts; status.currentState = kSvcRunning; return 0; }
+    void sleepMs(uint32_t) {}
+};
+
+int testServiceRestart() {
+    FakeService service;
+    CHECK(runInstallServiceFlow(service) == 0 && service.starts == 0);
+    CHECK(runInstallServiceFlow(service, true) == 0 && service.starts == 1 && service.status.currentState == kSvcRunning);
+    return 0;
 }
 
 int testInstallRollback() {
@@ -569,6 +598,7 @@ int main(int argc, char** argv) {
 
     // 6. Service install path & executable trust
     if (int rc = testServiceDirectoryTrust(); rc != 0) return rc;
+    if (int rc = testServiceRestart(); rc != 0) return rc;
     if (int rc = testInstallRollback(); rc != 0) return rc;
 
     std::printf("PASS: test_privileged_boundaries\n");
