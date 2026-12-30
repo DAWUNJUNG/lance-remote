@@ -32,6 +32,7 @@ export async function startHost({ webDir, platform = 'windows', displays = 3, fr
     // What stands for the addresses in its answer: nothing at all, or one where nobody is.
     unreachable: '',
     slots,
+    refusedAt: [],
     sessions: [],
     statusCalls: 0,
     deleted: [],
@@ -62,6 +63,7 @@ export async function startHost({ webDir, platform = 'windows', displays = 3, fr
       });
     }
     if (url.pathname === '/api/offer') {
+      if (host.offerStatus) host.refusedAt.push(Date.now());
       if (host.offerStatus) return json({ error: host.offerError || 'unreachable' }, host.offerStatus);
       const { clientId = '', displayID } = JSON.parse(body);
       // As the real hosts do: 8 places, and a clientId ends every session of another one.
