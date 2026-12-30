@@ -369,7 +369,8 @@ export function createZoom(stage, video) {
       const oldCenter = center(viewport);
       u = (oldCenter.x - frame.left) / frame.width;
       v = (oldCenter.y - (frame.top - prevAutoShiftY)) / frame.height;
-      pixelRatio = scale > 1 ? (frame.width / sourceWidth) * dpr : 0;
+      // By the new size: a sender makes its picture smaller or larger on the way, and that is not a zoom.
+      pixelRatio = scale > 1 ? (frame.width / videoWidth) * dpr : 0;
     } else if (
       savedZoom &&
       savedZoom.sourceWidth === videoWidth &&

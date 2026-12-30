@@ -17,11 +17,21 @@ export default function ({ check, open, wire, shot, assert }) {
         await page.waitForTimeout(ms);
         await touch('touchEnd', []);
       },
+      /** Holds until the key has gone down so often, and says for how long that was. */
+      async holdFor(target, code, times) {
+        const from = Date.now();
+        await touch('touchStart', [await middle(target)]);
+        await page.waitForFunction(([c, n]) => window.__wire.filter((e) => e.op === 'down' && e.code === c).length >= n, [code, times], { timeout: 25000 });
+        await touch('touchEnd', []);
+        return Date.now() - from;
+      },
       middle,
       async tapAt(point) {
         await touch('touchStart', [point]);
         await touch('touchEnd', []);
       },
+      /** Sent at once: waiting for the page in between would make two single taps of it on a slow machine. */
+      doubleTapAt: (point) => Promise.all([[point], [], [point], []].map((points) => touch(points.length ? 'touchStart' : 'touchEnd', points))),
       async drag(from, to) {
         await touch('touchStart', [from]);
         for (let i = 1; i <= 8; i++) await touch('touchMove', [{ x: from.x + ((to.x - from.x) * i) / 8, y: from.y + ((to.y - from.y) * i) / 8 }]);
@@ -59,19 +69,18 @@ export default function ({ check, open, wire, shot, assert }) {
   }
 
   check('a held arrow repeats, with its modifier, and stops with the finger', async () => {
-    const { page, key, hold, typing, close } = await start('windows');
+    const { page, key, holdFor, typing, close } = await start('windows');
     await page.locator('#dockKeyboard').tap();
     await wire(page);
-    await hold(key('▶'), 900);
+    const held = await holdFor(key('▶'), 'ArrowRight', 6);
     const plain = (await wire(page)).match(/\+ArrowRight:0/g).length;
-    assert.ok(plain >= 5 && plain <= 14, `${plain} presses`);
+    assert.ok(plain <= (held - 400) / 45 + 2, `${plain} presses in ${held} ms`);
     await page.waitForTimeout(300);
     assert.equal(await wire(page), '', 'it went on after the finger left');
     await key('Shift').tap();
-    await hold(key('▼'), 700);
+    await holdFor(key('▼'), 'ArrowDown', 3);
     const events = (await wire(page)).split(' ');
     const downs = events.filter((e) => e.startsWith('+ArrowDown'));
-    assert.ok(downs.length >= 3);
     assert.deepEqual([...new Set(downs)], ['+ArrowDown:1']);
     assert.equal(events.at(-1), '-ShiftLeft:0');
     assert.equal(await typing(), true);
@@ -79,16 +88,23 @@ export default function ({ check, open, wire, shot, assert }) {
   });
 
   check('a double tap neither picks from an opening panel nor goes through a closing one', async () => {
-    const { page, middle, tapAt, clicks, close } = await start('windows');
+    const { page, middle, tapAt, doubleTapAt, clicks, close } = await start('windows');
     const button = await middle(page.locator('#keysButton'));
-    await tapAt(button);
-    await tapAt(button);
+    await doubleTapAt(button);
     assert.equal(await page.locator('#panel').isVisible(), true, 'the second tap closed it again');
+    // The same on a phone that is too busy to hear of the second tap for a while.
+    await page.evaluate(() => {
+      const button = document.getElementById('keysButton');
+      button.click();
+      button.addEventListener('click', () => { for (const end = performance.now() + 500; performance.now() < end;); }, { once: true });
+    });
+    await page.waitForTimeout(450);
+    await doubleTapAt(button);
+    assert.equal(await page.locator('#panel').isVisible(), true, 'the second tap, heard late, closed it again');
     await page.waitForTimeout(450);
     const combo = await middle(page.locator('[data-combo=win]'));
     await wire(page);
-    await tapAt(combo);
-    await tapAt(combo);
+    await doubleTapAt(combo);
     await page.waitForTimeout(600);
     assert.equal(await page.locator('#panel').isVisible(), false);
     assert.equal(await clicks(), 0, 'the second tap went through');
@@ -155,6 +171,44 @@ export default function ({ check, open, wire, shot, assert }) {
     await page.waitForTimeout(500);
     const after = await frame();
     assert.deepEqual([after.left, after.top, after.width].map(Math.round), [fit.left, fit.top, fit.width].map(Math.round));
+    await close();
+  });
+
+  check('a picture that gets sharper or coarser on the way keeps its place and size', async () => {
+    const { page, tapAt, drag, close } = await start('windows');
+    const frame = () => page.evaluate(() => {
+      const { left, top, width } = document.getElementById('screen').getBoundingClientRect();
+      return [left, top, width].map(Math.round);
+    });
+    /** What a sender does by itself when the link or its machine gets slower or faster. */
+    const size = async (divisor) => {
+      await page.evaluate((by) => {
+        const sender = window.__hostPeer.getSenders().find((s) => s.track.kind === 'video');
+        const parameters = sender.getParameters();
+        parameters.degradationPreference = 'maintain-resolution';
+        parameters.encodings[0].scaleResolutionDownBy = by;
+        return sender.setParameters(parameters);
+      }, divisor);
+      await page.waitForFunction((width) => document.getElementById('screen').videoWidth === width, 1280 / divisor, { timeout: 25000 });
+      await page.waitForTimeout(300);
+    };
+    await size(4);
+    const fit = await frame();
+    await tapAt({ x: 195, y: 420 });
+    await page.waitForTimeout(500);
+    await page.locator('#dockKeyboard').tap();
+    await page.waitForTimeout(500);
+    await drag({ x: 60, y: 120 }, { x: 330, y: 400 });
+    await page.waitForTimeout(500);
+    const closeUp = await frame();
+    assert.ok(closeUp[2] > fit[2] * 2.9);
+    await size(1);
+    assert.deepEqual(await frame(), closeUp, 'sharper');
+    await size(2);
+    assert.deepEqual(await frame(), closeUp, 'coarser');
+    await page.evaluate(() => document.querySelector('.keyBarHide').click());
+    await page.waitForTimeout(500);
+    assert.deepEqual(await frame(), fit);
     await close();
   });
 
