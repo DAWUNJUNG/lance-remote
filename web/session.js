@@ -17,6 +17,11 @@ const AUTO_RECONNECT_DELAYS = [250, 500, 1000, 2000, 3500, 5000];
 const AUTO_RECONNECT_STEADY_DELAY_MS = 5000;
 const AUTO_RECONNECT_MAX_MS = 120000;
 const CALM_RECONNECT_MS = 5000;
+// On a slow link one whole picture takes seconds, and a new session would start it again.
+const PICTURE_MAX_MS = 20000;
+/** Parts of a picture came since `before`. Whole ones that are not decoded are not the link's fault. */
+const isArriving = (before, after) => Boolean(before && after) &&
+  after.packetsReceived > before.packetsReceived && after.framesReceived === before.framesReceived;
 const HIDDEN_RELEASE_MS = 600000;
 const ALLOWED_CURSOR_SHAPES = new Set([
   'default', 'none', 'text', 'pointer', 'ew-resize', 'ns-resize', 'nwse-resize',
@@ -412,7 +417,8 @@ export function initSession({
           }
           ensureVideoPlaying();
           const retryWaitMs = 2500 + startupRecoveryAttempts * 2000;
-          session.firstFrameTimer = setTimeout(async () => {
+          const giveUpAt = performance.now() + PICTURE_MAX_MS * (startupRecoveryAttempts + 1);
+          const look = (last, waited = false) => { session.firstFrameTimer = setTimeout(async () => {
             session.firstFrameTimer = null;
             if (current !== session || firstFrameReady || document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
             if (isStreamReady()) {
@@ -422,6 +428,9 @@ export function initSession({
             }
             const diagAfter = await readSessionVideoDiag(pc);
             if (current !== session || firstFrameReady || document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
+            if (isArriving(last, diagAfter) && performance.now() < giveUpAt) return look(diagAfter, true);
+            // It has only just come in whole: leave time to decode it.
+            if (waited && diagAfter?.framesReceived > last.framesReceived) return look(diagAfter);
             const hostCodecs = Array.isArray(getHost()?.codecs) ? getHost().codecs : [];
             const hostSupportsH264 = hostCodecs.length === 0 || hostCodecs.includes('H264');
             if (hevcTracker.record({
@@ -474,7 +483,8 @@ export function initSession({
             } else {
               ensureVideoPlaying();
             }
-          }, retryWaitMs);
+          }, retryWaitMs); };
+          look(diagBefore);
         }, 1500);
       };
       session.armFirstFrameWatchdog = scheduleFirstFrameWatchdog;
@@ -757,21 +767,24 @@ export function initSession({
         if (probing === session) probing = null;
         return;
       }
-      // A slow link needs seconds for a whole picture; as long as parts of it arrive the session is alive.
-      const look = (packets, looksLeft) => {
+      const giveUpAt = performance.now() + PICTURE_MAX_MS;
+      const look = (last, looksLeft) => {
         foregroundWatchdog = setTimeout(async () => {
           if (isOver()) return;
           const after = await readSessionVideoDiag(session.pc);
           if (isOver()) return;
           const stuck = after?.framesDecoded != null && after.framesDecoded <= before.framesDecoded;
-          if (stuck && looksLeft && after.packetsReceived > packets) return look(after.packetsReceived, looksLeft - 1);
+          const arriving = isArriving(last, after);
+          if (stuck && (arriving ? performance.now() < giveUpAt : looksLeft && after.packetsReceived > last.packetsReceived)) {
+            return look(after, looksLeft - !arriving);
+          }
           probing = null;
           if (!stuck || ov()?.hostUpdating || suppressAutoReconnect) return;
           clearAutoReconnect(true);
           connect();
         }, 1200);
       };
-      look(before.packetsReceived, 3);
+      look(before, 3);
     });
   }
 
