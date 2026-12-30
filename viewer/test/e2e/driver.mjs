@@ -90,10 +90,19 @@ const forget = () => inPeer('() => { log.length = 0 }');
 const wire = (list) => list.map(([host, , dir, code]) => `${host}${dir === 'down' ? '+' : '-'}${code}`);
 const balanced = (list) => { const held = new Set(); for (const [h, d, dir, c] of list) { const k = h + d + c; if (dir === 'down') held.add(k); else held.delete(k); } return held.size === 0; };
 
-/** One picture of a whole window: each view is captured and put back at its place. */
+/** One picture of a whole window: each view is captured and put back at its place.
+ *  The system refuses one now and then, so there is a second try; in CI a missing picture is a failure. */
+const missing = [];
+const events = [];
+app.on('child-process-gone', (_e, d) => events.push(`${Date.now()} ${d.type} ${d.reason}`));
+app.on('browser-window-created', (_e, w) => w.on('resize', () => events.push(`${Date.now()} resize ${w.getContentSize()}`)));
 async function shot(name, w) {
-  // The system refuses pictures of a window now and then; that says nothing about the app.
-  try { await picture(name, w); } catch (e) { console.log(`# no picture ${name}: ${e.message}`); }
+  for (const last of [false, true]) {
+    const from = Date.now();
+    try { return await picture(name, w); } catch (e) { console.log(`# picture ${name} refused: ${e.message}; asked ${from}, now ${Date.now()}, before that: ${events.slice(-4).join(' | ')}`); }
+    if (last) missing.push(name);
+    else await wait(1000);
+  }
 }
 async function picture(name, w = S().win) {
   await wait(350);
@@ -237,6 +246,7 @@ async function test() {
     });
 
     await step('losing the focus releases every key at once and ends capture', async () => {
+      await until('nothing on its way', async () => { const n = (await received()).length; await wait(100); return n === (await received()).length; });
       await forget();
       press('ShiftLeft', 'KeyX');
       await until('held', async () => { const l = await received(); if (l.length !== 2) throw new Error(`${wire(l).join(' ')} armed ${S().capture.armed}`); return true; });
@@ -552,6 +562,9 @@ async function test() {
 }
 
 app.whenReady().then(test).then(
-  () => { console.log(`# ${steps.length} steps passed`); app.exit(0); },
+  () => {
+    console.log(`# ${steps.length} steps passed${missing.length ? `, without pictures of ${missing}` : ''}`);
+    app.exit(missing.length && process.env.CI ? 1 : 0);
+  },
   async (e) => { console.error('FAILED', e); await shot('failed').catch(() => {}); app.exit(1); },
 );

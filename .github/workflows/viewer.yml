@@ -51,11 +51,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: macOS arm64, runner: macos-15, args: --mac --arm64, app: dist/mac-arm64/TailRemote Viewer.app/Contents/MacOS/TailRemote Viewer }
-          - { name: macOS x64, runner: macos-15-intel, args: --mac --x64, app: dist/mac/TailRemote Viewer.app/Contents/MacOS/TailRemote Viewer }
-          - { name: Windows, runner: windows-latest, args: --win --x64 --arm64, app: dist/win-unpacked/TailRemote Viewer.exe }
-          - { name: Linux x64, runner: ubuntu-latest, args: --linux --x64, app: /opt/TailRemote Viewer/tailremote-viewer, screen: 'xvfb-run -a -s "-screen 0 1600x1000x24" sh -c ''openbox & sleep 1; exec "$@"'' x' }
-          - { name: Linux arm64, runner: ubuntu-24.04-arm, args: --linux --arm64, app: /opt/TailRemote Viewer/tailremote-viewer, screen: 'xvfb-run -a -s "-screen 0 1600x1000x24" sh -c ''openbox & sleep 1; exec "$@"'' x' }
+          - { name: macOS arm64, runner: macos-15, updates: mac, args: --mac --arm64, app: dist/mac-arm64/TailRemote Viewer.app/Contents/MacOS/TailRemote Viewer }
+          - { name: macOS x64, runner: macos-15-intel, updates: mac, args: --mac --x64, app: dist/mac/TailRemote Viewer.app/Contents/MacOS/TailRemote Viewer }
+          - { name: Windows, runner: windows-latest, updates: nsis, args: --win --x64 --arm64, app: dist/win-unpacked/TailRemote Viewer.exe }
+          - { name: Linux x64, runner: ubuntu-latest, updates: appimage deb, args: --linux --x64, app: /opt/TailRemote Viewer/tailremote-viewer, screen: 'xvfb-run -a -s "-screen 0 1600x1000x24" sh -c ''openbox & sleep 1; exec "$@"'' x' }
+          - { name: Linux arm64, runner: ubuntu-24.04-arm, updates: appimage deb, args: --linux --arm64, app: /opt/TailRemote Viewer/tailremote-viewer, screen: 'xvfb-run -a -s "-screen 0 1600x1000x24" sh -c ''openbox & sleep 1; exec "$@"'' x' }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # Built here, so that Windows and Linux never wait for a macOS runner.
@@ -67,7 +67,7 @@ jobs:
       - if: runner.os != 'macOS'
         run: tar -xf helpers.tar
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb xdotool openbox rpm fonts-noto-cjk
+        run: sudo apt-get update && sudo apt-get install -y xvfb xdotool openbox imagemagick fuse3 rpm fonts-noto-cjk
       - run: npm ci
       - name: Unit tests and key helper
         run: ${{ matrix.screen }} npm test
@@ -84,11 +84,12 @@ jobs:
             dnf install -y -q /dist/*.rpm
             ldd "/opt/TailRemote Viewer/tailremote-viewer" > /tmp/libs; cat /tmp/libs
             ! grep "not found" /tmp/libs'
-      - name: Smoke test of the built app
+      - name: The built app, with a real keyboard and mouse
+        env: { SHOTS: '${{ github.workspace }}/viewer/shots' }
         run: ${{ matrix.screen }} npx electron ${{ runner.os == 'Linux' && '--no-sandbox' || '' }} test/e2e/packaged.mjs "${{ matrix.app }}" --show
-      - if: runner.os == 'macOS'
-        name: Update from one version to the next
-        run: node test/e2e/update.mjs
+      - name: Update from one version to the next
+        run: |
+          for kind in ${{ matrix.updates }}; do ${{ matrix.screen }} node test/e2e/update.mjs $kind; done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: viewer-${{ matrix.name }}

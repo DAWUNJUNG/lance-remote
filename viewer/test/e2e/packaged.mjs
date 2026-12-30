@@ -1,12 +1,14 @@
 // Smoke test of a built app:  electron test/e2e/packaged.mjs <executable> [--show]
+// --show also uses the real keyboard and mouse: only for a computer nobody is using.
 // Starts it against one set of fake hosts and drives it over the DevTools protocol.
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, screen } from 'electron';
 import assert from 'node:assert/strict';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import os, { tmpdir } from 'node:os';
 import path from 'node:path';
 import { certificate, fakeTailscale, serve } from './hosts.mjs';
+import { realInput } from './input.mjs';
 
 const exe = process.argv.find((a, i) => i > 1 && !a.startsWith('-') && !a.endsWith('packaged.mjs'));
 const show = process.argv.includes('--show');
@@ -68,29 +70,127 @@ async function run() {
   }
   assert.ok(!seen.some((r) => !r.path.startsWith('/api/')), 'the bundled viewer was used');
   console.log('ok - the bundled viewer was used');
-  // With a real keyboard (X11): the window manager must not get Alt+Tab, the remote computer must.
-  if (show && process.platform === 'linux' && spawnSync('xdotool', ['version']).status === 0) {
-    const x = (...a) => execFileSync('xdotool', a, { encoding: 'utf8' }).trim();
-    const [win] = x('search', '--onlyvisible', '--name', 'TailRemote|테일리모트').split('\n');
-    const at = Object.fromEntries(x('getwindowgeometry', '--shell', win).split('\n').map((l) => l.split('=')));
-    x('mousemove', String(+at.X + 300), String(+at.Y + 300), 'click', '1');
-    await wait(1200);
-    x('key', 'alt+Tab');
-    x('key', 'ctrl+w');
-    const got = await until('the shortcuts', async () => { const l = (await inPeer('() => log')).filter((k) => k[3] !== 'mouse'); return l.length >= 8 && l; });
-    const half = (n, dir) => got.slice(n, n + 4).filter((k) => k[2] === dir).map((k) => k[3]).join('+');
-    assert.deepEqual([half(0, 'down'), half(4, 'down')], ['AltLeft+Tab', 'ControlLeft+KeyW']);
-    assert.ok(half(0, 'up').length === 11 && half(4, 'up').length === 16, 'every key is released');
-    assert.equal(new Set(got.map((k) => k[0] + k[1])).size, 1, 'one screen only');
-    assert.equal((await targets()).filter((t) => t.url.startsWith('https:')).length, 4, 'Ctrl+W closed nothing here');
-    x('key', 'ctrl+alt+shift+F12');
-    await until('capture off', () => evaluate(shell, 'document.querySelector(".keys").getAttribute("aria-pressed") === "false"'));
-    console.log('ok - Alt+Tab and Ctrl+W reach the remote computer, the escape chord frees the keyboard');
-  }
+  if (show) await handsOn({ shell, targets, inPeer });
   child.removeAllListeners('exit');
   const gone = new Promise((r) => child.once('exit', r));
   child.kill();
   await Promise.race([gone, wait(8000).then(() => { throw new Error('the app did not quit'); })]);
   console.log('ok - it quits');
 }
+
+/** With a real keyboard and mouse, where nobody else uses them. */
+async function handsOn({ shell, targets, inPeer }) {
+  const input = await realInput(work);
+  assert.ok(input, 'xdotool is needed');
+  const ui = (js) => evaluate(shell, js);
+  const mac = process.platform === 'darwin';
+  // The middle of something in the app's window, on the screen.
+  const middle = (sel) => ui(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [screenX + r.x + r.width / 2, screenY + outerHeight - innerHeight + r.y + r.height / 2]; })()`);
+  const [host, name] = mac ? ['office', '사무실 맥'] : ['counter', '삼성 27인치']; // the same kind of keyboard as here
+  const place = await ui(`[...document.querySelectorAll('.place')].find((n) => n.innerText.includes(${JSON.stringify(name)})).dataset.place`);
+  const tile = async () => input.click(...await middle(`[data-place="${place}"]`));
+  const log = async () => (await inPeer('() => log')).filter((k) => k[3] !== 'mouse');
+  const forget = () => inPeer('() => { log.length = 0; }');
+  const page = async () => (await targets()).find((x) => x.url.startsWith(`https://${host}.`) && (mac || x.url.includes('w1')));
+  const inFront = async () => evaluate(await page(), 'document.hasFocus()');
+
+  // Another program's window, to see what stays with this computer.
+  const { workArea: a } = screen.getPrimaryDisplay();
+  const other = new BrowserWindow({ x: a.x + a.width - 240, y: a.y + a.height - 160, width: 220, height: 130, alwaysOnTop: true, title: 'other', webPreferences: { backgroundThrottling: false } });
+  await other.loadURL('data:text/html,<body style="background:gold">other program');
+  const local = [];
+  other.webContents.on('before-input-event', (_e, i) => { if (i.type === 'keyDown') local.push(`${i.control ? 'C' : ''}${i.alt ? 'A' : ''}${i.shift ? 'S' : ''}${i.meta ? 'M' : ''}${i.code}`); });
+  const toOther = async () => { const b = other.getContentBounds(); await input.click(b.x + b.width / 2, b.y + b.height / 2); await until('the other window', () => other.isFocused()); };
+
+  await tile();
+  await until('the screen has the keyboard', inFront);
+  const able = await ui('document.querySelector(".keys").dataset.do').then((x) => x.includes('capture'));
+  if (!able) console.log('# no Accessibility permission here: system shortcuts not tested');
+  if (able) {
+    await wait(1200);
+    const chords = mac ? [['MetaLeft', 'Tab'], ['MetaLeft', 'Space'], ['MetaLeft', 'KeyW'], ['ControlLeft', 'AltLeft', 'Escape']]
+      : [['AltLeft', 'Tab'], ['MetaLeft'], ['ControlLeft', 'Escape'], ['AltLeft', 'F4'], ['ControlLeft', 'KeyW'], ['MetaLeft', 'KeyX']];
+    const check = async (codes) => {
+      await forget();
+      await input.chord(...codes);
+      const got = await until(codes.join('+'), async () => { const l = await log(); if (l.length < codes.length * 2) throw new Error(JSON.stringify(l)); return l; }, 10000);
+      const half = (dir) => got.filter((k) => k[2] === dir).map((k) => k[3]);
+      assert.deepEqual([half('down'), half('up').toSorted()], [codes, codes.toSorted()], codes.join('+'));
+      assert.ok(got.every((k) => k[0] === host), 'one screen only');
+    };
+    for (const codes of chords) {
+      await check(codes);
+      await wait(250); // time for this computer to react, if it saw the keys
+      assert.ok(await inFront(), `${codes.join('+')} did nothing here`);
+      assert.equal((await targets()).filter((t) => t.url.startsWith('https:')).length, 4, `${codes.join('+')} closed nothing here`);
+    }
+    console.log(`ok - ${chords.map((c) => c.join('+')).join(', ')}: to the remote computer, pressed and released, nothing here`);
+
+    await forget();
+    await input.down('ControlLeft');
+    await until('Ctrl is held there', async () => (await log()).length === 1);
+    await toOther();
+    await until('and let go when another window comes to the front', async () => (await log()).map((k) => k[2]).join() === 'down,up');
+    await input.up('ControlLeft');
+    await forget();
+    await input.chord('KeyA');
+    await until('typing stays here', () => local.length);
+    assert.deepEqual(local.splice(0), ['KeyA'], 'no key is stuck');
+    assert.equal((await log()).length, 0, 'nothing goes to the remote computer any more');
+    console.log('ok - another window in front: keys let go there, typing stays here, nothing stuck');
+
+    await tile();
+    await until('back', inFront);
+    await wait(500);
+    // Every key arrives in time while this computer is busy.
+    const busy = Array.from({ length: os.availableParallelism() }, () => spawn(process.execPath, ['-e', 'for(;;);'], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'ignore' }));
+    let slowest = 0;
+    try {
+      for (let i = 0; i < 100; i++) {
+        const t0 = Date.now();
+        await check(i % 2 ? ['ShiftLeft', 'KeyX'] : chords[0]);
+        slowest = Math.max(slowest, Date.now() - t0);
+      }
+    } finally { busy.forEach((p) => p.kill('SIGKILL')); }
+    console.log(`ok - 100 shortcuts in a row with every core busy, slowest ${slowest} ms`);
+
+    await input.chord('ControlLeft', 'AltLeft', 'ShiftLeft', 'F12');
+    await until('capture off', () => ui('document.querySelector(".keys").getAttribute("aria-pressed") === "false"'));
+    await toOther();
+    await input.chord('KeyA');
+    await until('typing here', () => local.length);
+    assert.deepEqual(local.splice(0), ['KeyA'], 'no key is stuck');
+    console.log('ok - Ctrl+Alt+Shift+F12 frees the keyboard');
+  }
+  other.destroy();
+
+  // Full screen: the bar comes when the pointer touches the upper edge, and can be used.
+  await tile();
+  await ui(`app.do("maximize", "${place}"); app.do("full"); 1`);
+  await until('full screen', () => ui('document.body.className.includes("slim")'));
+  await wait(1500);
+  const { bounds: b } = screen.getPrimaryDisplay();
+  const x = b.x + b.width / 2 + 200;
+  const slide = async (from, to) => { for (let i = 0; i <= 12; i++) { await input.move(x, b.y + from + ((to - from) * i) / 12); await wait(25); } };
+  const pointer = async (what, from, to) => { await slide(from, to); await wait(900); picture(`full-${what}`); return ui('document.body.className + " top " + document.querySelector("#top").getBoundingClientRect().height'); };
+  console.log(`# ${await pointer('1-middle', 200, 400)}`);
+  const top = await pointer('2-edge', 400, 0);
+  const bar = await pointer('3-on-the-bar', 0, 34);
+  console.log(`# at the edge: ${top}; on the bar: ${bar}`);
+  assert.ok(!top.includes('slim') && !bar.includes('slim'), 'the bar is there');
+  await input.click(...await middle('#top [data-do=\'["full"]\']'));
+  await until('a window again', () => ui('!document.body.className.includes("full")'));
+  console.log('ok - full screen: the bar comes at the upper edge and its button works');
+  input.close();
+}
+/** The whole screen as the person sees it. */
+function picture(name) {
+  const to = path.join(process.env.SHOTS ?? work, `${name}.png`);
+  try {
+    if (process.platform === 'darwin') execFileSync('screencapture', ['-x', to]);
+    else if (process.platform === 'linux') execFileSync('import', ['-window', 'root', to]);
+    else execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $r=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Object Drawing.Bitmap $r.Width,$r.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save('${to}')`]);
+  } catch (e) { console.log(`# no picture ${name}: ${e.message.split('\n')[0]}`); }
+}
+
 app.whenReady().then(run).then(() => app.exit(0), (e) => { console.error('FAILED', e); child?.kill('SIGKILL'); app.exit(1); });
