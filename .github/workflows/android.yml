@@ -76,6 +76,8 @@ jobs:
           profile: medium_phone
           cores: 4
           ram-size: 4096M
+          # The usual options, and the kernel's own messages: the emulator sometimes ends without a word.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -show-kernel
           working-directory: android
           script: |
             adb logcat -v time > "$RUNNER_TEMP/logcat.txt" 2>&1 &
