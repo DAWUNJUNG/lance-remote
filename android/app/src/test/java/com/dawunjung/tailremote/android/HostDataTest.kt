@@ -41,6 +41,10 @@ class HostDataTest {
         assertEquals(BridgeMessage.ClipboardRead(4), BridgeMessage.parse("""{"op":"clipboardRead","id":4}"""))
         assertEquals(Phase.LOCKED, (BridgeMessage.parse("""{"op":"state","state":{"phase":"locked"}}""") as BridgeMessage.State).state.phase)
         assertEquals(BridgeMessage.KeySettings("swap", true), BridgeMessage.parse("""{"op":"settings","keymap":"swap","capsHangul":true}"""))
+        assertEquals(BridgeMessage.Modifiers(listOf("ControlLeft", "ShiftLeft")), BridgeMessage.parse("""{"op":"modifiers","codes":["ShiftLeft","ControlLeft","x');alert(1)//",5]}"""))
+        val healing = (BridgeMessage.parse("""{"op":"state","state":{"phase":"connecting","healing":true}}""") as BridgeMessage.State).state
+        assertTrue(healing.calm)
+        assertFalse(healing.copy(healing = false).calm)
         for (bad in listOf(null, """{"op":"settings","keymap":"x');alert(1)//","capsHangul":true}""", "", "[]", """{"op":"exec"}""", """{"op":"state","state":{"phase":"root"}}""", """{"op":"clipboardRead"}""",
             """{"op":"clipboardWrite","id":1,"text":"${"a".repeat(BridgeMessage.MAX_CLIPBOARD + 1)}"}""")) assertNull(BridgeMessage.parse(bad))
     }
@@ -59,6 +63,13 @@ class HostDataTest {
             assertNull(url, Updates.newer(manifest(url = url), "2.6.0"))
         assertNull(Updates.newer(manifest(sha = "123"), "2.6.0"))
         assertNull(Updates.newer("""{"platforms":{}}""", "2.6.0"))
+    }
+
+    @Test fun showsReleaseNotesInThePersonsLanguage() {
+        val notes = """{"notes":"# New\n- **Faster**\n  - `x`","notesI18n":{"ko":"- 더 빨라요\u0007"},"platforms":""" + manifest().substringAfter("\"platforms\":")
+        assertEquals("New\n• Faster\n  • x", Updates.newer(notes, "2.6.0")!!.notes)
+        assertEquals("• 더 빨라요", Updates.newer(notes, "2.6.0", "ko")!!.notes)
+        assertEquals("", Updates.newer(manifest(), "2.6.0", "ko")!!.notes)
     }
 
     @Test fun readsOnlyAManifestSignedWithTheReleaseKey() {
@@ -84,6 +95,9 @@ class HostDataTest {
         Updates.save(data.inputStream(), file, sha)
         assertEquals("apk", file.readText())
         assertThrows(IOException::class.java) { Updates.save("apX".byteInputStream(), file, sha) }
+        assertFalse(file.exists())
+        // Cut off on the way.
+        assertThrows(IOException::class.java) { Updates.save("ap".byteInputStream(), file, sha) }
         assertFalse(file.exists())
     }
 }

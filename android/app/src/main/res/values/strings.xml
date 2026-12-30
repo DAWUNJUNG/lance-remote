@@ -6,8 +6,8 @@
     <string name="add_computer">컴퓨터 추가</string>
     <string name="refresh">다시 확인하기</string>
     <string name="settings">설정</string>
-    <string name="empty_title">아직 추가한 컴퓨터가 없어요</string>
-    <string name="empty_body">컴퓨터에 설치한 TailRemote 화면에서 주소를 확인해 주세요. 한 대만 추가하면 같은 Tailscale에 있는 다른 컴퓨터도 찾아 드려요.</string>
+    <string name="empty_title">첫 컴퓨터를 연결해 볼까요?</string>
+    <string name="empty_body">컴퓨터에서 TailRemote를 열면 QR 코드와 주소가 보여요. 휴대폰과 컴퓨터는 같은 Tailscale 계정으로 로그인해 주세요. 한 대만 연결하면 나머지도 찾아 드려요.</string>
     <string name="found_title">같은 Tailscale에서 찾은 컴퓨터</string>
     <string name="state_checking">확인하고 있어요</string>
     <string name="state_ready">켜져 있어요</string>
@@ -28,7 +28,7 @@
     <string name="open">열기</string>
     <string name="save">저장</string>
     <string name="undo">되돌리기</string>
-    <string name="removed">%s을(를) 목록에서 뺐어요</string>
+    <string name="removed">목록에서 뺐어요: %s</string>
     <plurals name="open_sessions">
         <item quantity="other">열어 둔 화면이 %d개 있어요</item>
     </plurals>
@@ -89,9 +89,9 @@
     <plurals name="sent_files">
         <item quantity="other">파일 %d개를 컴퓨터의 다운로드 폴더로 보냈어요</item>
     </plurals>
-    <string name="send_failed">%s을(를) 보내지 못했어요</string>
-    <string name="downloading">%s을(를) 받고 있어요</string>
-    <string name="downloaded">다운로드 폴더에 %s을(를) 저장했어요</string>
+    <string name="send_failed">보내지 못한 파일이 있어요: %s</string>
+    <string name="downloading">받고 있어요: %s</string>
+    <string name="downloaded">다운로드 폴더에 저장했어요: %s</string>
     <string name="download_failed">파일을 받지 못했어요. 다시 시도해 주세요</string>
     <string name="storage_needed">파일을 저장하려면 권한이 필요해요. 허용한 뒤 다시 받아 주세요</string>
 
@@ -121,15 +121,110 @@
     <string name="check_update">업데이트 확인</string>
     <string name="up_to_date">최신 버전을 쓰고 있어요</string>
     <string name="update_check_failed">업데이트를 확인하지 못했어요. 인터넷 연결을 확인해 주세요</string>
-    <string name="source_code">소스 코드와 라이선스</string>
+    <string name="source_code">소스 코드</string>
     <string name="about_body">TailRemote를 바탕으로 만든 오픈소스 앱이에요(AGPL-3.0). TailRemote나 Tailscale이 직접 만든 앱은 아니에요.</string>
 
     <!-- 업데이트 -->
-    <string name="update_title">새 버전 %s이(가) 나왔어요</string>
-    <string name="update_body">내려받아 확인한 뒤 설치 화면을 열어 드려요.</string>
+    <string name="update_title">새 버전이 나왔어요 (%s)</string>
     <string name="update_now">업데이트</string>
-    <string name="later">나중에</string>
     <string name="update_downloading">업데이트를 내려받고 있어요</string>
-    <string name="update_failed">업데이트 파일을 확인하지 못해서 설치하지 않았어요. 잠시 뒤 다시 시도해 주세요</string>
-    <string name="install_permission">설치를 허용한 뒤 업데이트를 다시 눌러 주세요</string>
+    <string name="update_failed">업데이트 파일을 온전히 받지 못해서 지웠어요. 잠시 뒤 다시 시도해 주세요</string>
+    <string name="install_permission">처음 한 번만 이 앱의 설치를 허용해 주세요. 허용하고 돌아오면 바로 이어서 내려받아요.</string>
+
+    <!-- 추가 확인과 문제 해결 -->
+    <string name="type_address">주소 입력하기</string>
+    <string name="next">다음</string>
+    <string name="confirm_title">이 컴퓨터가 맞나요?</string>
+    <string name="confirm_body">내가 아는 컴퓨터일 때만 연결해 주세요.</string>
+    <string name="connect">연결하기</string>
+    <string name="help">연결이 안 될 때</string>
+    <string name="help_body">해결 방법과 연결 기록을 볼 수 있어요</string>
+    <string name="help_no_answer">컴퓨터가 응답하지 않아요</string>
+    <string-array name="help_no_answer_steps">
+        <item>컴퓨터가 켜져 있고 잠자기 상태가 아닌지 확인해 주세요.</item>
+        <item>컴퓨터에서 TailRemote가 실행 중인지 확인해 주세요.</item>
+        <item>컴퓨터의 Tailscale이 켜져 있고, 휴대폰과 같은 계정인지 확인해 주세요.</item>
+        <item>그래도 안 되면 컴퓨터의 TailRemote를 껐다가 다시 켜 주세요.</item>
+    </string-array>
+    <string name="help_tailscale">Tailscale이 꺼지거나 연결되지 않아요</string>
+    <string-array name="help_tailscale_steps">
+        <item>Tailscale 앱을 열고 맨 위 스위치를 켜 주세요. 이미 켜져 있으면 껐다가 다시 켜 주세요.</item>
+        <item>다른 VPN 앱을 쓰고 있다면 꺼 주세요. 안드로이드에서는 VPN을 하나만 쓸 수 있어요.</item>
+        <item>자꾸 꺼지면 휴대폰 설정의 배터리 메뉴에서 Tailscale을 절전 대상에서 빼 주세요.</item>
+    </string-array>
+    <string name="help_unstable">화면이 자꾸 끊겨요</string>
+    <string-array name="help_unstable_steps">
+        <item>공유기 가까이로 옮기거나, 와이파이 대신 모바일 데이터로 바꿔 보세요.</item>
+        <item>화면을 여러 개 열었다면 쓰지 않는 화면을 닫아 주세요.</item>
+        <item>컴퓨터의 인터넷도 불안정하지 않은지 확인해 주세요.</item>
+    </string-array>
+    <string name="help_busy">다른 기기가 쓰고 있다고 나와요</string>
+    <string-array name="help_busy_steps">
+        <item>다른 휴대폰이나 컴퓨터에 열어 둔 원격 화면을 닫아 주세요.</item>
+        <item>닫을 수 없다면 연결 화면에 있는 버튼을 눌러 다른 기기를 끊고 연결해 주세요.</item>
+    </string-array>
+    <string name="help_certificate">보안 인증서를 확인할 수 없다고 나와요</string>
+    <string-array name="help_certificate_steps">
+        <item>휴대폰의 날짜와 시간이 자동으로 맞춰지게 해 주세요.</item>
+        <item>주소가 .ts.net으로 끝나는 전체 이름인지 확인해 주세요.</item>
+        <item>컴퓨터의 TailRemote를 다시 켜면 인증서를 새로 받아요.</item>
+    </string-array>
+    <string name="diagnosis_offline">지금 휴대폰이 인터넷에 연결되어 있지 않아요.</string>
+    <string name="diagnosis_missing">휴대폰에 Tailscale 앱이 없어요. 먼저 설치해 주세요.</string>
+    <string name="diagnosis_off">휴대폰의 Tailscale이 꺼져 있어요. 먼저 켜 주세요.</string>
+    <string name="diagnosis_unstable">최근 10분 동안 연결이 여러 번 끊겼어요. 휴대폰이나 컴퓨터의 인터넷이 불안정해 보여요.</string>
+    <string name="diagnosis_fine">휴대폰의 인터넷과 Tailscale은 잘 켜져 있어요.</string>
+    <string name="log">연결 기록</string>
+    <string name="log_body">도와줄 사람에게 보낼 수 있어요</string>
+    <string name="log_privacy">컴퓨터 이름과 주소, 암호는 들어 있지 않아요.</string>
+    <string name="share">보내기</string>
+    <string name="copy">복사하기</string>
+    <string name="log_computer">컴퓨터 %d</string>
+    <string name="log_network">휴대폰의 네트워크가 바뀜</string>
+    <string name="log_answered">컴퓨터가 응답함</string>
+    <string name="log_no_answer">컴퓨터가 응답하지 않음</string>
+    <string name="log_connecting">연결 시작</string>
+    <string name="log_connected">연결됨</string>
+    <string name="log_dropped">연결 끊김</string>
+    <string name="log_failed">연결 실패</string>
+    <string name="log_auth">암호를 기다림</string>
+    <string name="log_locked">컴퓨터가 잠겨 있음</string>
+    <string name="log_certificate">인증서를 확인할 수 없어 멈춤</string>
+    <string name="log_stopped">화면 프로그램이 멈춤</string>
+    <string name="log_webview">WebView가 너무 오래됨</string>
+
+    <!-- 특수 키 -->
+    <string name="more_keys">키 더 보기</string>
+    <string name="hide_keyboard">키보드 내리기</string>
+    <string name="key_space">스페이스</string>
+    <string name="key_on">켜짐</string>
+    <string name="key_off">꺼짐</string>
+    <string name="key_locked">고정됨</string>
+    <string name="move_pad">방향 패드 옮기기</string>
+    <string name="make_shortcut">단축키 만들기</string>
+    <string name="make_shortcut_body">자주 쓰는 키를 하나로 묶어요</string>
+    <string name="shortcut_key">함께 누를 글자</string>
+    <string name="add_key">%s 추가하기</string>
+    <string name="delete_shortcut">이 단축키 지우기</string>
+    <string name="arrange_keys">키 순서 바꾸기</string>
+    <string name="arrange_keys_body">자주 쓰는 키를 앞에 놓아요</string>
+    <string name="arrange_hint">오른쪽 손잡이를 끌어 옮기세요. 아래 줄 밑에 있는 키는 ‘키 더 보기’에만 나와요.</string>
+    <string name="arrange_line">── 여기까지 키 줄에 보여요 ──</string>
+    <string name="move_up">위로 옮기기</string>
+    <string name="move_down">아래로 옮기기</string>
+    <string name="restore_keys">처음 순서로 되돌리기</string>
+    <string name="show_pad">방향 패드 켜기</string>
+    <string name="hide_pad">방향 패드 끄기</string>
+    <string name="pad_body">화면 위에 떠 있는 방향키예요</string>
+
+    <!-- 더해진 설정과 업데이트 -->
+    <string name="thumbnails">목록에 마지막 화면 보여 주기</string>
+    <string name="thumbnails_body">작은 그림을 이 휴대폰에만 저장해요. 끄면 바로 지워요</string>
+    <string name="licenses">오픈소스 라이선스</string>
+    <string name="licenses_body">이 앱에 들어 있는 오픈소스예요</string>
+    <string name="update">업데이트</string>
+    <string name="play_protect">설치하다가 Google Play 프로텍트가 물어보면 ‘앱 검사’를 눌러 주세요. 검사가 끝나면 설치돼요.</string>
+    <string name="update_see">새로운 점 보기</string>
+    <string name="allow_and_update">허용하고 업데이트</string>
+    <string name="update_refused">이 앱의 정식 업데이트가 아니라서 지웠어요. 지금 버전을 그대로 쓰면 돼요</string>
 </resources>

@@ -32,6 +32,8 @@ android {
         targetSdk = 36
         versionCode = versionParts[0] * 1_000_000 + versionParts[1] * 1_000 + versionParts[2]
         versionName = appVersion
+        buildConfigField("String", "RELEASES", "\"https://github.com/DAWUNJUNG/tailremote/releases\"")
+        buildConfigField("String", "UPDATE_KEY", "\"fRN5QJKO9UKBT0Q3J4rcqFbVE7h3aYNYtYhpv+EQLGA=\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -47,6 +49,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Rehearse an update from a server of your own: -PtestReleases=https://localhost:8443 -PtestUpdateKey=…
+            providers.gradleProperty("testReleases").orNull?.let { buildConfigField("String", "RELEASES", "\"$it\"") }
+            providers.gradleProperty("testUpdateKey").orNull?.let { buildConfigField("String", "UPDATE_KEY", "\"$it\"") }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -77,11 +84,15 @@ android {
     }
 }
 
-/** Copies the shared viewer into assets/web. */
+/** Copies the shared viewer into assets/web, and the licences the settings show. */
 abstract class BundleWeb : DefaultTask() {
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val source: DirectoryProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val notices: RegularFileProperty
 
     @get:OutputDirectory
     abstract val output: DirectoryProperty
@@ -91,6 +102,7 @@ abstract class BundleWeb : DefaultTask() {
         val target = output.get().asFile
         target.deleteRecursively()
         source.get().asFile.copyRecursively(File(target, "web"))
+        notices.get().asFile.copyTo(File(target, "licenses.txt"))
     }
 }
 
@@ -126,6 +138,7 @@ abstract class TestCertificate : DefaultTask() {
 
 val bundleWeb = tasks.register<BundleWeb>("bundleWeb") {
     source = rootProject.layout.projectDirectory.dir("../web")
+    notices = rootProject.layout.projectDirectory.file("THIRD_PARTY_NOTICES.md")
 }
 val testCertificate = tasks.register<TestCertificate>("testCertificate")
 
