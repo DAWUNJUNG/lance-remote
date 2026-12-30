@@ -816,6 +816,50 @@ class SessionTest {
         assertTrue(ui { session.parked })
     }
 
+    /** A page that no longer answers must not keep the notification and the battery busy. */
+    @Test fun aHungPageDoesNotKeepTheApp() {
+        val session = open(office)
+        ui { session.js("for (const end = Date.now() + 12000; Date.now() < end;);") }
+        SystemClock.sleep(500)
+        var busy: Boolean? = null
+        ui { session.transferring { busy = it } }
+        until("an answer without the page", 8) { busy == false }
+    }
+
+    /** Taking a screen off must also give its memory back. */
+    @Test fun closedScreensAreFreed() {
+        fun pages(): Int {
+            Runtime.getRuntime().gc() // it counts objects, also those nobody holds any more
+            return Regex("WebViews: +(\\d+)").find(device.executeShellCommand("dumpsys meminfo ${instrumentation.targetContext.packageName}"))!!.groupValues[1].toInt()
+        }
+        val before = pages()
+        repeat(2) { val session = open(office); ui { it.close(session) }; SystemClock.sleep(500) }
+        // The check whether a page has started holds it for 12 s.
+        until({ "pages left: ${pages()}, before $before" }, 25) { pages() <= before }
+    }
+
+    /** The app's own page is the only one that gets the bridge; one that does not start is told, not replaced. */
+    @Test fun thePageOfTheComputerIsNeverUsed() {
+        val session = open(office)
+        js(session, "window.__status = 0; fetch('/evil.js').then(r => __status = r.status)")
+        until("answered") { js(session, "__status") == "404" }
+        ui {
+            Session::class.java.getDeclaredField("state").apply { isAccessible = true }.set(session, null)
+            session.webView!!.run { webViewClient.onPageFinished(this, url) }
+        }
+        until("told", 20) { ui { session.problem == Session.Problem.SILENT } }
+        shot("silent")
+        assertEquals("the computer was only asked for data", emptyList<String>(), office.pages)
+        press(By.text("다시 연결하기"))
+        until("works again", 40) { ui { session.problem == null } && playing(session) }
+    }
+
+    @Test fun traditionalChineseStaysTraditional() {
+        val session = open(office)
+        js(session, "trViewer.setSettings(${Settings.forViewer(java.util.Locale.TAIWAN.toLanguageTag())})")
+        until("traditional") { js(session, "document.documentElement.lang") == "\"zh-Hant\"" }
+    }
+
     /** Leaving and coming straight back: Android ends an app whose service was promised and never shown. */
     @Test fun comingStraightBackDoesNotEndTheApp() {
         repeat(5) {

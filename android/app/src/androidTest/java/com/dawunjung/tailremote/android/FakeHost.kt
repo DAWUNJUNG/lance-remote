@@ -49,6 +49,8 @@ class FakeHost(private val name: String, private val platform: String, private v
     val clicks = CopyOnWriteArrayList<String>()
     val offers = CopyOnWriteArrayList<String>()
     val uploads = CopyOnWriteArrayList<Pair<String, String>>()
+    /** Asked for outside the API: a page or a script of the computer's own. */
+    val pages = CopyOnWriteArrayList<String>()
     @Volatile var lastPointer = ""
     @Volatile var refusing = false
     val statusChecks = java.util.concurrent.atomic.AtomicInteger()
@@ -112,6 +114,7 @@ class FakeHost(private val name: String, private val platform: String, private v
     private fun answer(request: RecordedRequest): MockResponse {
         val path = request.url.encodedPath
         Log.i("FakeHost", "$name ${request.method} $path")
+        if (!path.startsWith("/api/")) pages += path
         if (request.method != "GET" && request.headers["Origin"] != address.origin) return json(JSONObject().put("error", "Open this action from TailRemote."), 403)
         return when {
             path == "/api/trace" -> json(JSONObject()).also { note("page ${request.url.query}") }
