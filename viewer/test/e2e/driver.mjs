@@ -530,6 +530,8 @@ async function test() {
       const real = screen.getCursorScreenPoint;
       const point = (x, y) => { screen.getCursorScreenPoint = () => ({ x: win.getBounds().x + x, y: win.getBounds().y + y }); win.webContents.sendInputEvent({ type: 'mouseMove', x, y }); };
       win.isFocused = () => true;
+      // One single move, unlike a person's: the page has to be ready for it.
+      await until('the page is full screen too', () => ui(`document.body.classList.contains('slim') && innerHeight === ${size()[1]}`));
       point(200, 1);
       await until('bar shown', () => x.view.getBounds().y > 40);
       point(200, 300);
