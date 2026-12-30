@@ -151,6 +151,8 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
       action.hidden = false;
       action.onclick = () => {
         onAction();
+        // The action may take a while; a clipboard field it opened keeps the focus.
+        if (document.activeElement === action) restoreToastFocus();
       };
     } else {
       action.hidden = true;
