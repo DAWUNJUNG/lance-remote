@@ -68,6 +68,11 @@ bool tr_update_format_command_for_platform(const char *latest_version, const cha
                                            const char *sha256, const char *platform_key,
                                            char *out, size_t cap);
 
+/* The same for root without a terminal: no questions, and every user's running host restarts. */
+bool tr_update_format_unattended_command(const char *latest_version, const char *pkg_url,
+                                         const char *sha256, const char *platform_key,
+                                         char *out, size_t cap);
+
 /* Build argv[] for a known terminal launcher; returns false if term is unrecognized. */
 bool tr_update_build_terminal_argv(const char *term, const char *cmd, const char *script,
                                    const char *argv_out[8]);

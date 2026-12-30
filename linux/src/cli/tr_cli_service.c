@@ -6,7 +6,9 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <grp.h>
 #include <limits.h>
+#include <pwd.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -348,8 +350,43 @@ static int run_shell_command_sync(const char *cmd) {
     return 1;
 }
 
+/* Asks as `uid`, whose settings hold the key the host wants. Exit codes: 0 nobody is connected or
+ * no host runs, 1 somebody is, 2 this user may not ask. */
+static int ask_if_busy(uid_t uid) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        if (uid != geteuid()) {
+            const struct passwd *pw = getpwuid(uid);
+            if (!pw || initgroups(pw->pw_name, pw->pw_gid) != 0 || setgid(pw->pw_gid) != 0 ||
+                setuid(uid) != 0 || setenv("HOME", pw->pw_dir, 1) != 0) {
+                _exit(2);
+            }
+        }
+        tr_cli_http_err_t err;
+        const tr_jv_t *status = tr_cli_fetch_status(tr_cli_host_port(), &err);
+        if (status) _exit(tr_jv_i64(tr_jv_get(status, "connections"), 1) > 0);
+        _exit(err == TR_CLI_HTTP_NOT_RUNNING ? 0 : 2);
+    }
+    int status = 0;
+    while (pid > 0 && waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    return pid > 0 && WIFEXITED(status) ? WEXITSTATUS(status) : 2;
+}
+
+/* ponytail: one host per machine, on the default port or TAILREMOTE_HOST_PORT */
+static bool nobody_is_connected(void) {
+    int answer = ask_if_busy(geteuid());
+    DIR *dir = answer == 2 ? opendir("/run/user") : NULL;
+    const struct dirent *entry;
+    while (dir && answer == 2 && (entry = readdir(dir)) != NULL) {
+        int uid;
+        if (tr_cli_parse_int_strict(entry->d_name, &uid) && uid > 0) answer = ask_if_busy((uid_t)uid);
+    }
+    if (dir) closedir(dir);
+    return answer == 0;
+}
+
 int tr_cli_cmd_update(int argc, char **argv) {
-    bool check_only = false;
+    bool check_only = false, unattended = false;
     for (int i = 0; i < argc; ++i) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
             printf("Usage: tailremote update [--check]\n");
@@ -359,9 +396,20 @@ int tr_cli_cmd_update(int argc, char **argv) {
             check_only = true;
             continue;
         }
+        if (strcmp(argv[i], "--unattended") == 0) {
+            unattended = true;
+            continue;
+        }
         char msg[160];
         snprintf(msg, sizeof(msg), "Unknown option: %s", argv[i]);
         return tr_cli_fail(msg);
+    }
+    if (unattended) {
+        if (geteuid() != 0) return tr_cli_fail("--unattended is for tailremote-autoupdate.timer and needs root.");
+        if (!nobody_is_connected()) {
+            printf("A viewer is connected or the host does not answer. Trying again later.\n");
+            return 0;
+        }
     }
 
     tr_update_info_t info;
@@ -375,7 +423,8 @@ int tr_cli_cmd_update(int argc, char **argv) {
     }
 
     char cmd[1024];
-    bool has_cmd = tr_update_format_command(info.latest, info.pkg_url, info.sha256, cmd, sizeof(cmd));
+    bool has_cmd = (unattended ? tr_update_format_unattended_command : tr_update_format_command_for_platform)(
+        info.latest, info.pkg_url, info.sha256, tr_update_platform_key(), cmd, sizeof(cmd));
 
     if (check_only) {
         printf("Current:  %s\n", info.current[0] ? info.current : TAILREMOTE_VERSION);

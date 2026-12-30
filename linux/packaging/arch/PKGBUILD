@@ -49,6 +49,8 @@ package() {
         "${pkgdir}/usr/lib/systemd/user/tailremote-host.service"
     install -Dm644 "${root}/linux/packaging/tailremote-headless.service" \
         "${pkgdir}/usr/lib/systemd/user/tailremote-headless.service"
+    install -Dm644 -t "${pkgdir}/usr/lib/systemd/system" \
+        "${root}/linux/packaging/tailremote-autoupdate.service" "${root}/linux/packaging/tailremote-autoupdate.timer"
     install -Dm755 "${root}/linux/packaging/session-start.sh" \
         "${pkgdir}/usr/share/tailremote/session-start.sh"
     install -Dm644 "${root}/linux/packaging/tailremote-autostart.desktop" \

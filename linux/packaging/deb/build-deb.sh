@@ -119,6 +119,9 @@ install -Dm644 "${SOURCE_DIR}/linux/packaging/tailremote-host.service" \
     "${STAGE_DIR}/usr/lib/systemd/user/tailremote-host.service"
 install -Dm644 "${SOURCE_DIR}/linux/packaging/tailremote-headless.service" \
     "${STAGE_DIR}/usr/lib/systemd/user/tailremote-headless.service"
+for unit in tailremote-autoupdate.service tailremote-autoupdate.timer; do
+    install -Dm644 "${SOURCE_DIR}/linux/packaging/$unit" "${STAGE_DIR}/usr/lib/systemd/system/$unit"
+done
 install -Dm755 "${SOURCE_DIR}/linux/packaging/session-start.sh" \
     "${STAGE_DIR}/usr/share/tailremote/session-start.sh"
 install -Dm644 "${SOURCE_DIR}/linux/packaging/tailremote-autostart.desktop" \
@@ -137,7 +140,8 @@ ln -s /usr/share/tailremote/web/icon.svg \
     "${STAGE_DIR}/usr/share/icons/hicolor/scalable/apps/tailremote.svg"
 
 install -dm755 "${STAGE_DIR}/usr/share/doc/tailremote-host"
-install -m644 "${SOURCE_DIR}/LICENSE" "${SOURCE_DIR}/THIRD_PARTY_LICENSES.md" "${STAGE_DIR}/usr/share/doc/tailremote-host/"
+install -m644 "${SOURCE_DIR}/LICENSE" "${STAGE_DIR}/usr/share/doc/tailremote-host/LICENSE"
+install -m644 "${SOURCE_DIR}/THIRD_PARTY_LICENSES.md" "${STAGE_DIR}/usr/share/doc/tailremote-host/THIRD_PARTY_LICENSES.md"
 cat > "${STAGE_DIR}/usr/share/doc/tailremote-host/copyright" <<'EOF'
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: tailremote
@@ -248,6 +252,9 @@ cat > "${STAGE_DIR}/DEBIAN/prerm" <<'EOF'
 #!/bin/sh
 set -e
 
+if [ "$1" = "remove" ] && [ -d /run/systemd/system ]; then
+    systemctl disable --now tailremote-autoupdate.timer >/dev/null 2>&1 || true
+fi
 if [ "$1" = "remove" ] && command -v deb-systemd-invoke >/dev/null 2>&1; then
     deb-systemd-invoke --user stop tailremote-host.service tailremote-headless.service >/dev/null 2>&1 || true
 fi
