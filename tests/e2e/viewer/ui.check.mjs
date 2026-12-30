@@ -87,11 +87,12 @@ export default function ({ check, open, wire, shot, connected, assert }) {
       assert.deepEqual(await touchTargets(page, '#toolbar button, #dockKeyboard'), []);
       await shot(page, `phone-${name}`);
       await page.locator('#keysButton').tap();
-      await page.waitForTimeout(250);
+      await page.waitForTimeout(450);
       await shot(page, `phone-${name}-keys`);
       assert.deepEqual((await touchTargets(page, '.keyCombo')).filter((t) => / \d+x([0-3]\d|4[0-2])$/.test(t)), []);
       await page.locator('[data-combo=win]').tap();
       assert.equal(await wire(page), '+MetaLeft:8 -MetaLeft:0');
+      await page.waitForTimeout(400); // a tap where the panel was counts as its second half until then
       await page.locator('#dockKeyboard').tap();
       await page.waitForTimeout(400);
       assert.deepEqual(await touchTargets(page, '#keyBar button'), []);
