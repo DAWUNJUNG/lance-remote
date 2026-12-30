@@ -295,8 +295,15 @@ export default function ({ check, open, shot, connected, assert }) {
           this.addEventListener('connectionstatechange', () => {
             if (this !== window.__hostPeer || this.connectionState !== 'connected') return;
             window.__connected();
-            if (!video) this.getSenders().find((s) => s.track?.kind === 'video').replaceTrack(null);
           });
+        }
+        // Before anything is sent: parts that wait in the link would still arrive for a long time.
+        addTrack(track, ...rest) { const sender = super.addTrack(track, ...rest); if (!video && track.kind === 'video') sender.replaceTrack(null); return sender; }
+        // Empty packets that only probe the link are no picture. Chromium sends some now and then; here always.
+        async getStats(...args) {
+          const stats = await super.getStats(...args);
+          if (video) return stats;
+          return new Map([...stats].map(([id, r]) => [id, r.type === 'inbound-rtp' && r.kind === 'video' ? { ...r, packetsReceived: Math.round(performance.now()) } : r]));
         }
       };
     }, arrives);
