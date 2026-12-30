@@ -183,5 +183,6 @@ export default {
   "split.refused": "TailRemote sur cet ordinateur n’autorise pas la vue partagée dans un navigateur. Mettez-y TailRemote à jour, ou utilisez l’app de bureau TailRemote pour voir plusieurs écrans à la fois.",
   "conn.full": "Cet ordinateur ne peut plus accepter de connexion. Réessayez dans un instant ou déconnectez les autres.",
   "conn.takeOver": "Déconnecter les autres et se connecter",
-  "conn.takenOver": "Un autre appareil s’est connecté et a mis fin à cette connexion."
+  "conn.takenOver": "Un autre appareil s’est connecté et a mis fin à cette connexion.",
+  "panel.licenses": "Licences open source"
 };

@@ -183,5 +183,6 @@ export default {
   "split.refused": "這台電腦上的 TailRemote 不允許在瀏覽器中分割顯示。請更新該電腦上的 TailRemote，或使用 TailRemote 桌面應用程式同時檢視多個螢幕。",
   "conn.full": "這台電腦的連線數已滿。請稍後再試，或中斷其他連線。",
   "conn.takeOver": "中斷其他連線並連線",
-  "conn.takenOver": "另一台裝置已連線，並中斷了此連線。"
+  "conn.takenOver": "另一台裝置已連線，並中斷了此連線。",
+  "panel.licenses": "開放原始碼授權"
 };

@@ -183,5 +183,6 @@ export default {
   "split.refused": "TailRemote auf diesem Computer erlaubt keine geteilte Ansicht im Browser. Aktualisiere TailRemote dort oder nutze die TailRemote-Desktop-App, um mehrere Bildschirme gleichzeitig zu sehen.",
   "conn.full": "Dieser Computer nimmt keine weitere Verbindung an. Versuche es gleich noch einmal oder trenne die anderen.",
   "conn.takeOver": "Andere trennen und verbinden",
-  "conn.takenOver": "Ein anderes Gerät hat sich verbunden und diese Verbindung beendet."
+  "conn.takenOver": "Ein anderes Gerät hat sich verbunden und diese Verbindung beendet.",
+  "panel.licenses": "Open-Source-Lizenzen"
 };

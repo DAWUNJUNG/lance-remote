@@ -1771,6 +1771,19 @@ dialog select:hover {
   font-weight: 600;
   color: var(--faint);
 }
+.licenses pre {
+  max-height: min(260px, 42vh);
+  margin: 8px 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  font: 12px/1.5 inherit;
+  font-family: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
 .displayMode {
   margin: 0;
   min-width: 0;
