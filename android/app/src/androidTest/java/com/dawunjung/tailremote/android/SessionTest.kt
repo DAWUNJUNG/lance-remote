@@ -27,8 +27,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestRule
 import org.junit.runner.RunWith
+import org.junit.runners.model.Statement
 
 @RunWith(AndroidJUnit4::class)
 class SessionTest {
@@ -38,6 +41,18 @@ class SessionTest {
     private lateinit var office: FakeHost
     private lateinit var shop: FakeHost
     private lateinit var scenario: ActivityScenario<MainActivity>
+
+    /** A failure on a machine far away must explain itself. */
+    @get:Rule val explain = TestRule { test, _ ->
+        object : Statement() {
+            override fun evaluate() = try {
+                FakeHost.startDiary()
+                test.evaluate()
+            } catch (failure: Throwable) {
+                throw AssertionError("${failure.message}\n--- what happened, in seconds\n${FakeHost.diary.joinToString("\n")}\n---", failure)
+            }
+        }
+    }
 
     @Before fun start() {
         // The screens under test are the Korean ones, whatever the device speaks.
@@ -71,12 +86,15 @@ class SessionTest {
         return result!!.getOrThrow()
     }
 
-    private fun until(what: String, seconds: Int = 20, condition: () -> Boolean) {
+    private fun until(what: String, seconds: Int = 20, condition: () -> Boolean) = until({ what }, seconds, condition)
+
+    /** [what] is put together at the end, so that it tells what had arrived by then. */
+    private fun until(what: () -> String, seconds: Int = 20, condition: () -> Boolean) {
         val end = SystemClock.elapsedRealtime() + seconds * 1000
         while (!condition()) {
             if (SystemClock.elapsedRealtime() > end) {
                 shot("failed")
-                throw AssertionError("timed out waiting for: $what")
+                throw AssertionError("timed out waiting for: ${what()}")
             }
             SystemClock.sleep(100)
         }
@@ -110,6 +128,7 @@ class SessionTest {
         val saved = Settings.hosts.first { it.address == host.address }
         val session = ui { it.open(saved, display); it.current!! }
         until("${saved.name} picture", 40) { playing(session) }
+        js(session, TRACE)
         return session
     }
 
@@ -214,7 +233,7 @@ class SessionTest {
         hardware(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_META_LEFT, 125)
         hardware(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_KANA, 122)
         hardware(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_KANA, 122)
-        until("keys at the computer: ${office.keys}") { office.keys.size >= 6 }
+        until({ "keys at the computer: ${office.keys}" }) { office.keys.size >= 6 }
         assertEquals(listOf("+MetaLeft", "+KeyE", "-KeyE", "-MetaLeft", "+Lang1", "-Lang1"), office.keys)
         assertEquals(emptyList<String>(), shop.keys)
 
@@ -231,14 +250,14 @@ class SessionTest {
         ui { Settings.keymap = "smart"; mac.applySettings() }
         until("viewer takes keys") { ui { mac.takesKeys } }
         ui { it.findViewById<KeyRow>(R.id.keyRow).press("MetaLeft+ArrowLeft") }
-        until("row on the Mac: ${shop.keys}") { shop.keys.size >= 4 }
+        until({ "row on the Mac: ${shop.keys}" }) { shop.keys.size >= 4 }
         assertEquals(listOf("+MetaLeft", "+ArrowLeft", "-ArrowLeft", "-MetaLeft"), shop.keys)
         shop.keys.clear()
         hardware(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CTRL_LEFT, 29, KeyEvent.META_CTRL_ON)
         hardware(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_C, 46, KeyEvent.META_CTRL_ON)
         hardware(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_C, 46, KeyEvent.META_CTRL_ON)
         hardware(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_CTRL_LEFT, 29)
-        until("Ctrl+C on the Mac: ${shop.keys}") { shop.keys.size >= 4 }
+        until({ "Ctrl+C on the Mac: ${shop.keys}" }) { shop.keys.size >= 4 }
         assertEquals(listOf("+MetaLeft", "+KeyC", "-KeyC", "-MetaLeft"), shop.keys)
         shop.keys.clear()
         ui { activity -> activity.open(Settings.hosts.first { it.address == office.address }, "1") }
@@ -266,7 +285,7 @@ class SessionTest {
         assertEquals("the page draws no second row", "true", js(session, "document.getElementById('keyBar').hidden || !document.getElementById('keyBar').getClientRects().length"))
 
         fun expect(vararg keys: String) {
-            until("$keys: ${office.keys}") { office.keys.size >= keys.size }
+            until({ "${keys.toList()}: ${office.keys}" }) { office.keys.size >= keys.size }
             assertEquals(keys.toList(), office.keys)
             office.keys.clear()
             assertTrue("the keyboard stays", keyboardShown)
@@ -289,14 +308,14 @@ class SessionTest {
         ui { fun ctrl(at: android.view.View): android.view.View? = if (at is android.widget.TextView && at.text == "Ctrl") at else (at as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { i -> ctrl(g.getChildAt(i)) } }
             ctrl(row)!!.run { performClick(); performClick() } }
         repeat(2) { device.findObject(By.text("Tab")).click(); SystemClock.sleep(300) }
-        until("still held: ${office.keys}") { office.keys.count { it == "+Tab" } == 2 && office.keys.last() == "+ControlLeft" }
+        until({ "still held: ${office.keys}" }) { office.keys.count { it == "+Tab" } == 2 && office.keys.last() == "+ControlLeft" }
         shot("key-row-locked")
         device.findObject(By.text("Ctrl")).click()
-        until("let go: ${office.keys}") { office.keys.last() == "-ControlLeft" }
+        until({ "let go: ${office.keys}" }) { office.keys.last() == "-ControlLeft" }
         office.keys.clear()
         // Arrows repeat while held.
         device.findObject(By.text("←")).click(1_200)
-        until("repeats: ${office.keys.size}") { office.keys.count { it == "+ArrowLeft" } >= 5 }
+        until({ "repeats: ${office.keys.size}" }) { office.keys.count { it == "+ArrowLeft" } >= 5 }
         SystemClock.sleep(300)
         val count = office.keys.size
         SystemClock.sleep(500)
@@ -329,7 +348,7 @@ class SessionTest {
         press(By.text("⌘⇧S 추가하기"))
         assertEquals(RowKeys.DEFAULT + "Primary+ShiftLeft+KeyS", Settings.keyRow)
         ui { it.findViewById<KeyRow>(R.id.keyRow).press("Primary+ShiftLeft+KeyS") }
-        until("shortcut: ${shop.keys}") { shop.keys.size >= 6 }
+        until({ "shortcut: ${shop.keys}" }) { shop.keys.size >= 6 }
         assertEquals(listOf("+MetaLeft", "+ShiftLeft", "+KeyS", "-KeyS", "-ShiftLeft", "-MetaLeft"), shop.keys)
 
         press(By.desc("키 더 보기"))
@@ -341,7 +360,7 @@ class SessionTest {
         val esc = device.findObjects(By.text("Esc")).last().visibleCenter
         val tab = device.findObjects(By.text("Tab")).last().visibleCenter
         device.swipe(device.displayWidth - 90, esc.y, device.displayWidth - 90, tab.y + 20, 40)
-        until("moved: ${Settings.keyRow}") { Settings.keyRow.take(2) == listOf("Tab", "Escape") }
+        until({ "moved: ${Settings.keyRow}" }) { Settings.keyRow.take(2) == listOf("Tab", "Escape") }
         device.pressBack()
         SystemClock.sleep(600)
 
@@ -525,7 +544,7 @@ class SessionTest {
             for (step in listOf("ㄱ", "그", "글")) input.setComposingText(step, 1)
             input.commitText("글", 1)
         }
-        until("text at the computer: ${office.texts}") { office.texts.joinToString("") == "한글" }
+        until({ "text at the computer: ${office.texts}" }) { office.texts.joinToString("") == "한글" }
     }
 
     /** A keyboard and a mouse plugged into the phone: events pass through the system and its keyboard app. */
@@ -555,9 +574,9 @@ class SessionTest {
         this.device.executeShellCommand("uinput ${script.path}")
         script.delete()
 
-        until("keys: ${office.keys}") { office.keys.size >= 8 }
+        until({ "keys: ${office.keys}" }) { office.keys.size >= 8 }
         assertEquals(listOf("+KeyA", "-KeyA", "+ControlLeft", "+KeyC", "-KeyC", "-ControlLeft", "+Lang1", "-Lang1"), office.keys)
-        until("buttons: ${office.clicks}") { office.clicks.size >= 6 && office.wheel > 0 }
+        until({ "buttons: ${office.clicks} wheel ${office.wheel} pointer ${office.lastPointer}" }) { office.clicks.size >= 6 && office.wheel > 0 }
         assertEquals(listOf("+0", "-0", "+2", "-2", "+1", "-1"), office.clicks)
         assertTrue(office.lastPointer.isNotEmpty())
     }
@@ -637,4 +656,31 @@ class SessionTest {
         assertTrue(ui { it.findViewById<android.view.View>(R.id.sessionScreen).isVisible })
     }
 
+    private companion object {
+        /** Tells the computer what the page sees and decides; changes nothing. After lane/web's second-offer trace. */
+        const val TRACE = """(() => {
+  const { fetch } = window;
+  const note = (...what) => { fetch('/api/trace?' + encodeURIComponent([Math.round(performance.now()), document.visibilityState, ...what].join(' '))).catch(() => {}); };
+  note('trace');
+  document.addEventListener('visibilitychange', () => note('visibility'), true);
+  addEventListener('pagehide', () => note('pagehide'), true);
+  for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'wheel', 'contextmenu']) addEventListener(type, (e) => note(type, e.button, e.buttons, Math.round(e.clientX), Math.round(e.clientY), e.target.id || e.target.tagName), true);
+  window.fetch = (url, ...rest) => { if (String(url).includes('/api/offer')) note('OFFER', new Error().stack.split('\n').slice(2, 7).map((l) => l.trim().replace(/https:.*\//, '')).join(' < ')); return fetch(url, ...rest); };
+  const { getStats } = RTCPeerConnection.prototype;
+  const names = new WeakMap(); let n = 0;
+  RTCPeerConnection.prototype.getStats = async function (...args) {
+    if (!names.has(this)) {
+      const name = 'pc' + ++n;
+      names.set(this, name);
+      note(name, this.connectionState);
+      for (const type of ['connectionstatechange', 'iceconnectionstatechange']) this.addEventListener(type, () => note(name, type.slice(0, 3), this.connectionState, this.iceConnectionState));
+    }
+    const stats = await getStats.apply(this, args);
+    for (const r of stats.values()) if (r.type === 'inbound-rtp' && r.kind === 'video') note(names.get(this), 'decoded', r.framesDecoded, 'packets', r.packetsReceived, 'presented', document.getElementById('screen').getVideoPlaybackQuality().totalVideoFrames);
+    return stats;
+  };
+  const { nudge } = trViewer;
+  trViewer.nudge = (why) => { note('nudge', why); return nudge(why); };
+})();"""
+    }
 }
