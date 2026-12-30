@@ -92,10 +92,11 @@ try {
         $p = Start-Process $newSetup -ArgumentList '/S' -PassThru
         foreach ($i in 1..600) { if ((ServicePath) -like '*.previous\*') { break }; Start-Sleep -Milliseconds 100 }
         Start-Sleep 1
+        $copying = (ServicePath) -like '*.previous\*' -and -not $p.HasExited # the service repairs it right after
         & taskkill /F /T /PID $p.Id *> $null
         if ($powerLoss) { Get-Process TailRemote* | Stop-Process -Force }
         $lock.Close()
-        Check ((ServicePath) -like '*.previous\*') 'setup was killed while it copied'
+        Check $copying 'setup was killed while it copied'
         if ($powerLoss) {
             Remove-Item $page.FullName # what a half finished copy may leave
             Start-Sleep 2; Start-Service TailRemote # as Windows does when it starts
