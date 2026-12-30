@@ -2,11 +2,12 @@ import { api, readStorage, writeStorage } from './api.js';
 import { setAudioOffer } from './codec.js';
 import { resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
-import { initLanguage, onLanguageChange, t } from './i18n.js';
+import { initLanguage, onLanguageChange, setLocale, t } from './i18n.js';
 import { createZoom, createDesktopView } from './zoom.js';
 import { installInput } from './input.js';
 import { installTransfer } from './transfer.js';
 import { installMobileUI } from './mobile-ui.js';
+import { createKeySettings, installBridge, nativeShell } from './native-bridge.js';
 import { installPanels } from './panels.js';
 import { $, initOverlay } from './overlay.js';
 import { initSession } from './session.js';
@@ -51,6 +52,8 @@ const DEFAULTS = {
 startViewer();
 
 function startViewer() {
+  const shellLang = nativeShell()?.settings?.lang;
+  if (shellLang) setLocale(shellLang);
   initLanguage();
   const codecQuery = new URLSearchParams(location.search).get('codec')?.toLowerCase();
   const debugCodec = codecQuery === 'h264' ? 'H264' : codecQuery === 'h265' ? 'H265' : 'auto';
@@ -66,7 +69,7 @@ function startViewer() {
   const stage = $('stage');
   const toolbar = $('toolbar');
   const panel = $('panel');
-  let host, display, prefs, input, panels, transfer, displaySwitcher, session, overlay;
+  let host, display, prefs, input, panels, transfer, displaySwitcher, session, overlay, bridge;
   let hideTimer;
   let viewerHz = 60;
   let viewerHzPending = true;
@@ -81,15 +84,10 @@ function startViewer() {
     display = next;
     syncCursorBaked();
     displaySwitcher?.refresh();
+    bridge?.notify();
   };
   const getPrefs = () => prefs;
-  let swapCtrlCmd = readStorage('localStorage', 'tailremote.swapCtrlCmd') === '1';
-  const getSwapCtrlCmd = () => swapCtrlCmd;
-  const setSwapCtrlCmd = (enabled) => {
-    swapCtrlCmd = Boolean(enabled);
-    writeStorage('localStorage', 'tailremote.swapCtrlCmd', swapCtrlCmd ? '1' : '0');
-    input?.releaseAll?.();
-  };
+  const keySettings = createKeySettings();
   const getCurrent = () => session?.current;
   const beginSelection = () => ++selectionGeneration;
   const getSelectionGeneration = () => selectionGeneration;
@@ -151,6 +149,7 @@ function startViewer() {
     $('displayMismatchDot').hidden = !mismatch;
     setLabel('qualityButton', prefs.dataSaver ? t('panel.dataSaver') : t('panel.auto'));
     $('qualityButton').title = t('toolbar.streamTitle');
+    bridge?.notify();
   }
 
   function restoreStageFocus(expectedEl) {
@@ -449,7 +448,6 @@ function startViewer() {
         }
         if (!isSelectionCurrent(generation) || getCurrent() !== prevSession) return;
         overlay.refreshHud();
-        session.claimTab(display.id);
         prevSession.applyAudio?.();
         prevSession.sendRaw?.('request-keyframe');
         return;
@@ -602,7 +600,7 @@ function startViewer() {
     softKeyboard: $('softKeyboard'),
     mode: () => (prefs?.touch === 'direct' ? 'direct' : 'mouse'),
     getHost,
-    getSwapCtrlCmd,
+    getKeySettings: keySettings.get,
     send: (data) => getCurrent()?.sendInput(data) ?? false,
     cancelPending: () => getCurrent()?.sendInput.cancelPending?.(),
     onBeforePaste: transfer.syncClipboardBeforePaste,
@@ -622,8 +620,7 @@ function startViewer() {
     getDisplay,
     setDisplay,
     getPrefs,
-    getSwapCtrlCmd,
-    setSwapCtrlCmd,
+    keySettings,
     getCurrent,
     save,
     streamMode,
@@ -668,6 +665,15 @@ function startViewer() {
     save,
     closePanel: panels.closePanel,
     restoreStageFocus,
+  });
+
+  bridge = installBridge({
+    getHost,
+    getDisplay,
+    input,
+    keySettings,
+    selectDisplay: (next) => selectDisplay(next, false),
+    setSilenced: session.setSilenced,
   });
 
   window.addEventListener('popstate', load);

@@ -1,0 +1,87 @@
+// Contract with the desktop and Android shells: DESIGN.md § Bridge. A plain browser has no
+// window.trNative; everything here then falls back to the page's own storage.
+import { readStorage, writeStorage } from './api.js';
+import { setLocale, t } from './i18n.js';
+import { KEYMAP_MODES } from './input-keymap.js';
+
+const $ = (id) => document.getElementById(id);
+export const nativeShell = () => window.trNative || null;
+
+export function createKeySettings() {
+  const swapped = readStorage('localStorage', 'tailremote.swapCtrlCmd') === '1';
+  const stored = {
+    keymap: readStorage('localStorage', 'tailremote.keymap') || (swapped ? 'swap' : 'smart'),
+    capsHangul: readStorage('localStorage', 'tailremote.capsHangul') === '1',
+  };
+  const settings = { keymap: 'smart', capsHangul: false };
+  const apply = (next) => {
+    if (KEYMAP_MODES.includes(next?.keymap)) settings.keymap = next.keymap;
+    if (typeof next?.capsHangul === 'boolean') settings.capsHangul = next.capsHangul;
+  };
+  apply(stored);
+  apply(nativeShell()?.settings);
+  return {
+    get: () => settings,
+    apply,
+    save(next) {
+      apply(next);
+      writeStorage('localStorage', 'tailremote.keymap', settings.keymap);
+      writeStorage('localStorage', 'tailremote.capsHangul', settings.capsHangul ? '1' : '0');
+    },
+  };
+}
+
+export function installBridge({ getHost, getDisplay, input, keySettings, selectDisplay, setSilenced }) {
+  const connection = $('connection');
+
+  function phase() {
+    if (connection.hidden) return getDisplay() ? 'connected' : 'connecting';
+    if (!$('authForm').hidden) return 'auth';
+    if (!$('unlockForm').hidden || $('connectionTitle').textContent === t('conn.sessionLocked')) return 'locked';
+    return connection.classList.contains('failed') ? 'failed' : 'connecting';
+  }
+  function state() {
+    const host = getHost();
+    const current = phase();
+    return {
+      phase: current,
+      hostName: host?.name,
+      hostPlatform: host?.platform,
+      displayId: getDisplay()?.id,
+      displays: host?.displays?.map(({ id, name, width, height, primary }) => ({ id, name, width, height, primary: Boolean(primary) })),
+      message: current === 'connected' ? undefined : $('connectionTitle').textContent,
+    };
+  }
+  let last = '';
+  function notify() {
+    const next = state();
+    const key = JSON.stringify(next);
+    if (key === last) return;
+    last = key;
+    try { nativeShell()?.state?.(next); } catch {}
+    window.dispatchEvent(new CustomEvent('trviewerstate', { detail: next }));
+  }
+  // The card is the single place every phase change already goes through.
+  new MutationObserver(notify).observe(connection, {
+    attributes: true, attributeFilter: ['hidden', 'class'], childList: true, characterData: true, subtree: true,
+  });
+
+  window.trViewer = {
+    nativeKey: input.nativeKey,
+    combo: input.combo,
+    releaseAll: () => input.releaseAll(),
+    selectDisplay(id) {
+      const next = getHost()?.displays?.find((d) => d.id === id);
+      if (next && next.id !== getDisplay()?.id) selectDisplay(next);
+    },
+    setSettings(next) {
+      input.releaseAll();
+      keySettings.apply(next);
+      if (next && 'lang' in next) setLocale(next.lang);
+    },
+    setMuted: (muted) => setSilenced(Boolean(muted)),
+    state,
+  };
+  notify();
+  return { notify };
+}

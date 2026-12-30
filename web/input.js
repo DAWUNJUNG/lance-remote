@@ -1,19 +1,34 @@
 import { setReliableChannelCloseHandler } from './input-sender.js';
-import { canSwapCtrlCmd, createKeyCodeResolver, isAndroidTouchDevice, isClipboardShortcut, isMetaCode, modifierBits, swapCodes, swapModBits } from './input-soft-keyboard.js';
+import { createKeymap, modifierBits, resolveCombo } from './input-keymap.js';
+import { createKeyCodeResolver, isAndroidTouchDevice, isClipboardShortcut } from './input-soft-keyboard.js';
 import { installTouchInput } from './input-touch.js';
 import { extractClipboardData } from './transfer-clipboard.js';
 
 export { inputSender } from './input-sender.js';
-export { canSwapCtrlCmd };
+
+export function detectClientOS() {
+  const native = window.trNative?.clientPlatform;
+  if (native) return native;
+  const ua = navigator.userAgent || '';
+  const platform = navigator.platform || ua;
+  if (/iPhone|iPad|iPod/i.test(ua)) return 'ios';
+  if (/Android/i.test(ua)) return 'android';
+  if (/Mac/i.test(platform)) return 'macos';
+  return /Win/i.test(platform) ? 'windows' : 'linux';
+}
 
 const buttonBits = [1, 4, 2, 8, 16];
 const clamp = (n) => Math.max(0, Math.min(1, n));
 
-export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getSwapCtrlCmd, onBeforePaste, onRemoteClipboardAction, pasteTimeoutMs = 10000 }) {
+export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getKeySettings, onBeforePaste, onRemoteClipboardAction, pasteTimeoutMs = 10000 }) {
   const rawTransmit = send;
   let wireButtons = 0;
   let flushPendingTapRef = null;
   function transmit(event) {
+    // Queued events outlive the moment they were made in; the wire state is what the host believes.
+    if (event?.type === 'pointer' || event?.type === 'wheel') {
+      event.modifiers = wireModMask() | (event.modifiers & 16);
+    }
     const ok = rawTransmit(event);
     if (event?.type === 'pointer') {
       if (ok === false) {
@@ -59,6 +74,9 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   }
   send = (event) => {
     if (event?.type === 'key' || event?.type === 'text') flushPendingTapRef?.();
+    if (event.type === 'wheel' || (event.type === 'pointer' && event.action === 'down')) {
+      runKeys(currentKeymap().settle());
+    }
     if (pendingInput && event.type === 'pointer' && event.action === 'move') {
       if (
         queuedMove &&
@@ -193,25 +211,22 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     androidFallback: isAndroidTouch,
     getHostPlatform: () => getHost?.()?.platform || '',
   });
-  const physicalToWire = new Map();
-  const metaChordKeys = new Set();
   const pendingModReleases = new Map();
   const { latched } = state;
-  const swapEnabled = () => Boolean(getSwapCtrlCmd?.() && canSwapCtrlCmd(getHost?.()?.platform, touchViewer));
-  const mapWireCode = (code) => (swapEnabled() ? (swapCodes[code] || code) : code);
-  const hasPhysicalMeta = () => held.has('MetaLeft') || held.has('MetaRight');
+  const clientOS = detectClientOS();
+  let keymap = createKeymap({ clientOS });
+  function currentKeymap() {
+    const hostOS = getHost?.()?.platform || '';
+    const { keymap: mode = 'smart', capsHangul = false } = getKeySettings?.() || {};
+    if (keymap.hostOS !== hostOS || keymap.mode !== mode || keymap.capsHangul !== capsHangul) {
+      releaseAll();
+      keymap = createKeymap({ clientOS, hostOS, mode, capsHangul });
+    }
+    return keymap;
+  }
   const hasPhysicalControl = () =>
     held.has('ControlLeft') || held.has('ControlRight') ||
     latched.has('ControlLeft') || latched.has('ControlRight');
-  function flushMetaChordKeys(mods) {
-    if (!metaChordKeys.size) return;
-    const codes = [...metaChordKeys];
-    metaChordKeys.clear();
-    for (const code of codes) {
-      held.delete(code);
-      key('up', code, mods, false);
-    }
-  }
   let onModifiersChange = null;
   function wireModMask() {
     let mask = 0;
@@ -229,18 +244,34 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       const ok = transmit({ type: 'key', action: 'up', code, modifiers: outMods, repeat: false });
       if (ok === false) {
         wireHeld.clear();
+        keymap.release();
         return false;
       }
       return true;
     }
-    const outMods = (bit ? (wireModMask() | bit) : (wireModMask() | (flags & 0x0f))) | caps;
+    const outMods = wireModMask() | bit | caps;
     const ok = transmit({ type: 'key', action: 'down', code, modifiers: outMods, repeat: Boolean(repeat) });
     if (ok === false) {
       wireHeld.clear();
+      keymap.release();
       return false;
     }
     wireHeld.add(code);
     return true;
+  }
+  function emitOps(ops, caps = 0) {
+    for (const { action, code, repeat } of ops) {
+      // A soft modifier may already hold this code down.
+      if (action === 'down' && modifierBits[code] && wireHeld.has(code)) continue;
+      if (action === 'up' && latched.delete(code)) onModifiersChange?.();
+      emitKey(action, code, caps, repeat);
+    }
+  }
+  function runKeys(ops, caps = 0) {
+    if (!ops.length) return;
+    flushPendingTapRef?.();
+    queuedMove = null;
+    enqueue(() => emitOps(ops, caps));
   }
   function rawEventModifiers(event) {
     return (
@@ -251,15 +282,15 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       (event?.getModifierState?.('CapsLock') ? 16 : 0)
     );
   }
-  function modifiers(event) {
-    let flags = rawEventModifiers(event);
-    if (swapEnabled()) flags = swapModBits(flags);
-    for (const code of latched) flags |= modifierBits[code];
-    return flags;
+  const capsBit = (event) => (keymap.capsHangul ? 0 : rawEventModifiers(event) & 16);
+  function latchedMask() {
+    let mask = 0;
+    for (const code of latched) mask |= modifierBits[code];
+    return mask;
   }
-  function eventModifiers(event) {
-    const flags = rawEventModifiers(event);
-    return swapEnabled() ? swapModBits(flags) : flags;
+  function modifiers(event) {
+    if (event) runKeys(currentKeymap().sync(rawEventModifiers(event) & 15));
+    return keymap.mask | latchedMask() | capsBit(event);
   }
   function key(action, code, flags = 0, repeat = false) {
     flushPendingTapRef?.();
@@ -281,7 +312,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       if (!n) continue;
       if (n === 1) pendingModReleases.delete(c);
       else pendingModReleases.set(c, n - 1);
-      if (!held.has(c)) active.push(c);
+      if (!keymap.holds(c)) active.push(c);
     }
     for (const c of active) {
       emit('up', c, 0);
@@ -309,7 +340,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     if (!modifierBits[code]) return;
     if (latched.has(code)) {
       latched.delete(code);
-      if (!held.has(code)) key('up', code, 0);
+      if (!keymap.holds(code)) key('up', code, 0);
     } else {
       latched.add(code);
       key('down', code, 0);
@@ -378,6 +409,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     event.preventDefault();
     stage.focus({ preventScroll: true });
     state.pos = p;
+    runKeys(currentKeymap().settle(rawEventModifiers(event) & 15));
     pointer('down', event.button, modifiers(event), event.detail);
   });
   window.addEventListener('mousemove', (event) => {
@@ -463,6 +495,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
         return;
       }
       if (pinch) endPinch();
+      runKeys(currentKeymap().settle(rawEventModifiers(event) & 15));
       send({
         type: 'wheel',
         ...p,
@@ -476,44 +509,44 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
 
   function hardwareKey(event) {
     const down = event.type === 'keydown';
+    const map = currentKeymap();
+    const flags = rawEventModifiers(event) & 15;
     const code = keyResolver.resolveEvent(event, (prev) => {
-      if (held.delete(prev)) {
-        const prevWire = physicalToWire.get(prev) || prev;
-        physicalToWire.delete(prev);
-        key('up', prevWire, eventModifiers(event), false);
-      }
+      if (held.delete(prev)) runKeys(map.up(prev), capsBit(event));
     });
     if (!code) return;
-    const rawMods = rawEventModifiers(event);
-    const mods = swapEnabled() ? swapModBits(rawMods) : rawMods;
-    if (down && getHost?.()?.platform === 'windows' &&
-        (mods & 2) && (mods & 4) && !(mods & 8) &&
-        (code === 'End' || code === 'Delete')) {
+    if (!down) {
       event.preventDefault();
-      if (!event.repeat) sendSas();
+      held.delete(code);
+      runKeys(map.up(code, { flags }), capsBit(event));
       return;
     }
-    const isMod = Boolean(modifierBits[code]);
-    if (down && isAppleClient) {
-      if (!isMod && !event.repeat && metaChordKeys.size) flushMetaChordKeys(mods);
-      if (!isMod && !held.has(code) && (event.metaKey || hasPhysicalMeta())) {
-        metaChordKeys.add(code);
-      }
+    const ops = map.down(code, { repeat: event.repeat, flags, altGraph: event.key === 'AltGraph' });
+    const pressed = ops.findLast((op) => op.action === 'down' && !modifierBits[op.code])?.code;
+    const sentMods = map.mask | latchedMask();
+    if (map.hostOS === 'windows' && (sentMods & 14) === 6 && (pressed === 'End' || pressed === 'Delete')) {
+      event.preventDefault();
+      if (event.repeat) releaseAll();
+      else sendSas();
+      return;
     }
-    const clipAction = down && !event.repeat ? isClipboardShortcut(code, rawMods) : null;
+    const clipAction = pressed && !event.repeat ? isClipboardShortcut(pressed, map.mask) : null;
     if (clipAction === 'paste' && onBeforePaste) {
-      const isNativePaste = isMacClient
+      const isNativePaste = !event.fromShell && (isMacClient
         ? (event.metaKey && !event.ctrlKey && !event.shiftKey)
-        : (event.ctrlKey && !event.metaKey);
+        : (event.ctrlKey && !event.metaKey));
       held.add(code);
+      const caps = capsBit(event);
+      const pasteKeys = () => emitOps(ops, caps);
+      // Cancelled: V never goes out, but the modifiers the keymap believes are down still must.
+      const skipPaste = () => {
+        held.delete(code);
+        emitOps(ops.filter((op) => modifierBits[op.code]), caps);
+      };
       clearPendingPaste();
       if (!isNativePaste) {
         event.preventDefault();
-        paste(
-          () => emitKey('down', 'KeyV', mods, false),
-          undefined,
-          () => { held.delete('KeyV'); metaChordKeys.delete('KeyV'); },
-        );
+        paste(pasteKeys, undefined, skipPaste);
         return;
       }
       let resolvePaste;
@@ -532,36 +565,15 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
         capturingPaste = true;
         pasteCatcher.focus({ preventScroll: true });
       }
-      paste(
-        () => emitKey('down', 'KeyV', mods, false),
-        payloadPromise,
-        () => { held.delete('KeyV'); metaChordKeys.delete('KeyV'); },
-      );
+      paste(pasteKeys, payloadPromise, skipPaste);
       return;
     }
     if (clipAction === 'copy' && onRemoteClipboardAction) {
       enqueue(() => onRemoteClipboardAction());
     }
     event.preventDefault();
-    let wireCode;
-    if (down) {
-      held.add(code);
-      wireCode = mapWireCode(code);
-      if (wireCode !== code) physicalToWire.set(code, wireCode);
-    } else {
-      held.delete(code);
-      wireCode = physicalToWire.get(code) || code;
-      physicalToWire.delete(code);
-      if (metaChordKeys.size) {
-        if (isMetaCode(code)) {
-          if (!hasPhysicalMeta()) flushMetaChordKeys(mods);
-        } else {
-          metaChordKeys.delete(code);
-        }
-      }
-      if (latched.delete(code)) onModifiersChange?.();
-    }
-    key(down ? 'down' : 'up', wireCode, mods, event.repeat);
+    held.add(code);
+    runKeys(ops, capsBit(event));
   }
   const connectionEl = document.getElementById?.('connection') || null;
   const panelEl = document.getElementById?.('panel') || null;
@@ -651,13 +663,13 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     endPinch();
     const hadLatched = latched.size > 0;
     if (emitWire) {
-      for (const code of [...wireHeld]) emitKey('up', code, 0);
+      const order = [...wireHeld].sort((a, b) => Boolean(modifierBits[a]) - Boolean(modifierBits[b]));
+      for (const code of order) emitKey('up', code, 0);
     }
     held.clear();
     wireHeld.clear();
     keyResolver.clear();
-    physicalToWire.clear();
-    metaChordKeys.clear();
+    keymap.release();
     latched.clear();
     pendingModReleases.clear();
     if (hadLatched) onModifiersChange?.();
@@ -673,6 +685,39 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   function sendSas() {
     releaseAll();
     return transmit({ type: 'sas' });
+  }
+  /** Keys captured by the app shell take the same path as DOM key events. */
+  function nativeKey(e) {
+    if (typeof e?.code !== 'string' || (e.type !== 'keydown' && e.type !== 'keyup')) return;
+    if (e.type === 'keydown' && ((connectionEl && !connectionEl.hidden) || panelEl?.open)) return;
+    hardwareKey({
+      type: e.type,
+      code: e.code,
+      key: e.key || '',
+      keyCode: 0,
+      location: 0,
+      repeat: Boolean(e.repeat),
+      shiftKey: Boolean(e.shiftKey),
+      ctrlKey: Boolean(e.ctrlKey),
+      altKey: Boolean(e.altKey),
+      metaKey: Boolean(e.metaKey),
+      getModifierState: (name) => name === 'CapsLock' && Boolean(e.capsLock),
+      preventDefault() {},
+      fromShell: true,
+    });
+  }
+  function combo(id) {
+    const codes = resolveCombo(id, getHost?.()?.platform);
+    if (!codes) return;
+    if (codes === 'sas') {
+      sendSas();
+      return;
+    }
+    releaseAll();
+    enqueue(() => {
+      for (const code of codes) emitKey('down', code);
+      for (const code of [...codes].reverse()) emitKey('up', code);
+    });
   }
   setReliableChannelCloseHandler(() => releaseAll(false));
   // Release device state on deactivation.
@@ -690,7 +735,8 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   });
   return {
     releaseAll,
-    sendSas,
+    nativeKey,
+    combo,
     openSoftKeyboard,
     closeSoftKeyboard,
     isSoftKeyboardOpen,

@@ -39,6 +39,20 @@ export function extractClipboardData(dt) {
 }
 
 export async function readClipboardPayload(clipboard) {
+  const payload = await readWebClipboard(clipboard);
+  if (payload && payload.kind !== 'empty') return payload;
+  // The shell can always read text; the page may lack focus or permission.
+  const text = await globalThis.trNative?.clipboardRead?.().catch(() => '');
+  return text ? { kind: 'text', text } : payload;
+}
+
+export const canWriteClipboard = () =>
+  Boolean(globalThis.trNative?.clipboardWrite || navigator.clipboard?.writeText);
+
+export const writeClipboardText = (text) =>
+  (globalThis.trNative?.clipboardWrite ? globalThis.trNative.clipboardWrite(text) : navigator.clipboard.writeText(text));
+
+async function readWebClipboard(clipboard) {
   if (!clipboard) return null;
   try {
     if (typeof clipboard.read === 'function') {
@@ -118,9 +132,9 @@ export function copyTextViaExecCommand(text) {
 }
 
 export async function copyTextToClipboard(text) {
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+  if (canWriteClipboard()) {
     try {
-      await navigator.clipboard.writeText(text);
+      await writeClipboardText(text);
       return true;
     } catch {}
   }

@@ -1,5 +1,5 @@
 import { codecName, createHevcFallbackTracker, createJitterBufferController, hasMain10HEVC, shouldPreferHdr, setViewerOffer, sortVideoCodecs, supportsEfficientHEVC } from './codec.js';
-import { api, getClientId } from './api.js';
+import { api } from './api.js';
 import { resolveOfferMaxSize } from './display-mode.js';
 import { t } from './i18n.js';
 import { inputSender } from './input.js';
@@ -55,6 +55,7 @@ export function initSession({
   let suppressAutoReconnect = false;
   let startupRecoveryAttempts = 0;
   let hevcAutoFallback = false;
+  let silenced = false;
   const hevcTracker = createHevcFallbackTracker();
   let foregroundWatchdog = null;
   let pauseResumeTimer = null;
@@ -195,20 +196,6 @@ export function initSession({
     resetRemoteCursor();
   };
 
-  const tabId = Math.random().toString(36).slice(2);
-  const tabChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('tailremote.sessions') : null;
-  const claimTab = (displayId) => tabChannel?.postMessage({ type: 'claim', tabId, displayId });
-  if (tabChannel) {
-    tabChannel.onmessage = ({ data }) => {
-      if (!data || data.type !== 'claim' || data.tabId === tabId) return;
-      const display = getDisplay();
-      if (!display || data.displayId !== display.id || !current) return;
-      suppressAutoReconnect = true;
-      stopSession();
-      ov()?.showConnection(t('conn.activeOtherTab'), true);
-    };
-  }
-
   const viewerHdr = window.matchMedia?.('(dynamic-range: high)');
   const localCodecs = typeof RTCRtpReceiver !== 'undefined'
     ? RTCRtpReceiver.getCapabilities?.('video')?.codecs || [] : [];
@@ -266,7 +253,6 @@ export function initSession({
       });
       return;
     }
-    claimTab(display.id);
     if (hadPicture) {
       connectOverlayTimer = setTimeout(() => {
         if (generation === version) ov()?.showConnection(t('conn.connectingTo', { name: host.name }));
@@ -514,6 +500,7 @@ export function initSession({
       pc.ontrack = ({ track, receiver }) => {
         if (current !== session) return;
         stream.addTrack(track);
+        if (track.kind === 'audio') track.enabled = !silenced;
         if (track.kind === 'video') {
           jb.setReceiver(receiver);
           video.srcObject = stream;
@@ -596,7 +583,6 @@ export function initSession({
         fps: requestFps,
         audio: prefs.audio,
         showCursor: false,
-        clientId: getClientId(),
       };
       if (prefs.dataSaver) request.maxBitrateMbps = 3;
       if (prefs.codec !== 'auto') request.codec = prefs.codec;
@@ -758,8 +744,15 @@ export function initSession({
   document.addEventListener('visibilitychange', recoverConnection);
   window.addEventListener('online', recoverConnection);
 
+  // Mutes this view without touching the saved sound preference or the autoplay logic.
+  function setSilenced(value) {
+    silenced = value;
+    for (const track of video.srcObject?.getAudioTracks?.() || []) track.enabled = !silenced;
+  }
+
   return {
     get current() { return current; },
+    setSilenced,
     getConnStates: () => ({ ice: lastIceState, conn: lastConnState }),
     getRtcStats: () => lastRtcStats,
     snapshotRtcStats,
@@ -769,7 +762,6 @@ export function initSession({
     setSuppressAutoReconnect,
     resetStartupRecovery,
     resetHevcAutoFallback,
-    claimTab,
     hdrChanged,
     onHdrChange,
     stopSession,
