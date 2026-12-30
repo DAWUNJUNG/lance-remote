@@ -39,6 +39,8 @@ export default {
   "conn.diagNoVideo": "Verbunden · Warten auf Video…",
   "conn.diagDecode": "Verbunden · Video wird gestartet…",
   "conn.slowPicture": "Die Verbindung ist langsam. Das Bild wird noch übertragen…",
+  "conn.oldPicture": "Langsame Verbindung: Dieses Bild ist alt. Klicks und Tasten kommen schon an.",
+  "conn.tooSlow": "Die Verbindung ist zu langsam für ein Bild.",
   "conn.addVirtual": "Virtuellen Bildschirm hinzufügen",
   "conn.sameDevice": "Das ist dein eigener Desktop. Wähle im TailRemote-Menü ein anderes Gerät.",
   "conn.displayGone": "Dieser Bildschirm ist nicht mehr verbunden.",

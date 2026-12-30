@@ -142,7 +142,18 @@ export function initSession({
       ov()?.showConnection(t('conn.connectingTo', { name: getHost()?.name || '' }));
     }, CALM_RECONNECT_MS);
   }
+  /** After a return over a slow link: what is on the screen is old, but the session works. */
+  let oldNote = '';
+  function markOld(on) {
+    if (video.classList.contains('old') === on) return;
+    video.classList.toggle('old', on);
+    if (on) {
+      oldNote = t('conn.oldPicture');
+      getTransfer?.()?.showToast(oldNote, { actionLabel: t('conn.reconnect'), onAction: () => $('reconnect').click() });
+    } else if ($('transferToastText').textContent === oldNote) getTransfer?.()?.hideToast();
+  }
   function healed() {
+    markOld(false);
     clearTimeout(connectOverlayTimer);
     video.removeAttribute('poster');
     if (!healing) return;
@@ -436,12 +447,7 @@ export function initSession({
             if (session.slowPicture) {
               waited = true;
               if (performance.now() < giveUpAt) return look(diagAfter);
-              // Not one of the failed attempts below, which end in "Connection lost".
-              clearAutoReconnect(false);
-              connect();
-              return;
-            }
-            if (waited && diagAfter?.framesReceived > (last?.framesReceived || 0)) {
+            } else if (waited && diagAfter?.framesReceived > (last?.framesReceived || 0)) {
               // It has only just come in whole: from here on it counts as one that cannot be decoded.
               waited = false;
               diagBefore = diagAfter;
@@ -471,13 +477,14 @@ export function initSession({
               return;
             }
             if (!diagAfter || !diagAfter.framesDecoded || !isStreamReady()) {
-              if (startupRecoveryAttempts < 2) {
+              const tooSlow = session.slowPicture;
+              if (startupRecoveryAttempts < 2 && !tooSlow) {
                 startupRecoveryAttempts++;
                 clearAutoReconnect(false);
                 connect();
               } else {
                 stopSession();
-                ov()?.showConnection(t('conn.lost'), true, {
+                ov()?.showConnection(t(tooSlow ? 'conn.tooSlow' : 'conn.lost'), true, {
                   context: 'WebRTC video stream',
                   error: 'No video frames decoded after recovery retries',
                 });
@@ -494,7 +501,7 @@ export function initSession({
                   });
                   $('dataSaverButton').hidden = !actions.showDataSaver;
                   $('fallbackH264Button').hidden = !actions.showFallbackH264;
-                  if (actions.showFallbackH264 || actions.showDataSaver) $('reconnect').hidden = true;
+                  if (!tooSlow && (actions.showFallbackH264 || actions.showDataSaver)) $('reconnect').hidden = true;
                 }
               }
             } else {
@@ -772,7 +779,7 @@ export function initSession({
   function probe(session) {
     if (probing === session) return;
     probing = session;
-    session.slowPicture = false;
+    markOld(false);
     session.sendRaw('request-keyframe');
     clearTimeout(foregroundWatchdog);
     const isOver = () => {
@@ -794,20 +801,14 @@ export function initSession({
           const stuck = after?.framesDecoded != null && after.framesDecoded <= before.framesDecoded;
           const arriving = stuck && isArriving(last, after);
           const waited = performance.now() - start;
-          if (arriving && waited > SLOW_NOTICE_MS && !session.slowPicture) {
-            session.slowPicture = true;
-            ov()?.showConnection(t('conn.connectingTo', { name: getHost()?.name || '' }));
-            ov()?.startSlowConnectDiag(session, 0);
-          } else if (!arriving && session.slowPicture) {
-            session.slowPicture = false;
-            // A video that never stopped playing does not say so again.
-            if (!stuck) video.onplaying();
-          }
+          if (!stuck) markOld(false);
+          else if (arriving && waited > SLOW_NOTICE_MS) markOld(true);
           if (stuck && (arriving ? waited < PICTURE_MAX_MS : looksLeft && after.packetsReceived > last.packetsReceived)) {
             return look(after, looksLeft - !arriving);
           }
           probing = null;
           if (!stuck || ov()?.hostUpdating || suppressAutoReconnect) return;
+          markOld(false);
           clearAutoReconnect(true);
           connect();
         }, 1200);

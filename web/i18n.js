@@ -1,4 +1,4 @@
-export const I18N_VERSION = '8613c9ecba19';
+export const I18N_VERSION = '8cc06ad2b6ed';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -56,6 +56,8 @@ const EN_DICT = {
   "conn.diagNoVideo": "Connected · waiting for video…",
   "conn.diagDecode": "Connected · starting video…",
   "conn.slowPicture": "The connection is slow. The picture is on its way…",
+  "conn.oldPicture": "Slow connection: this is an old picture. Clicks and keys already work.",
+  "conn.tooSlow": "The connection is too slow for a picture.",
   "conn.addVirtual": "Add virtual display",
   "conn.sameDevice": "This is your own desktop. Choose another desktop from the TailRemote menu.",
   "conn.displayGone": "This display is no longer connected.",

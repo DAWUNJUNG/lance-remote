@@ -156,6 +156,14 @@ body.view-mode {
   pointer-events: none;
   display: block;
 }
+/* The last picture of a session whose next one is still on its way. */
+#screen.old { filter: grayscale(1) brightness(0.6); }
+body:has(#screen.old) #transferToast { border-radius: 16px; }
+body:has(#screen.old) #transferToastText { white-space: normal; }
+@media (max-width: 480px) {
+  body:has(#screen.old) #transferToast { flex-wrap: wrap; justify-content: flex-end; }
+  body:has(#screen.old) #transferToastText { flex: 1 0 100%; }
+}
 #screen.kb-pan {
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
