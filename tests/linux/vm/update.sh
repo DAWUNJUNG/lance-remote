@@ -5,6 +5,7 @@ service=tailremote-headless rel=~/fake-release tls=/root/tr-fake-release
 unit=tailremote-autoupdate.service
 cleanup() {
     sudo pkill -f fake-release-server.mjs || true
+    pkill -f http.server || true
     sudo sed -i '/# tr-test$/d' /etc/hosts
     sudo systemctl revert "$unit" 2>/dev/null || true
     sed -i '/^TAILREMOTE_UPDATE_/d' ~/.config/tailremote/host.env
@@ -86,6 +87,26 @@ tailremote update </dev/null >"$out/update.log" 2>&1 && fail "tailremote update:
 undone "tailremote update"; grep 'was put back' "$out/update.log" || { cat "$out/update.log"; fail "tailremote update says nothing"; }
 sudo rm /var/lib/tailremote/failed-update
 cp "$new" "$file"; manifest ~/throwaway.pem
+
+# A stand-in for the host, to have somebody connect at the wrong moment
+stand_in() { # stand_in <status>...: one per question, the last one from then on
+    systemctl --user stop "$service"
+    python3 -c '
+import http.server, sys
+answers = sys.argv[1:]
+class Host(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = (answers.pop(0) if len(answers) > 1 else answers[0]).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+http.server.HTTPServer(("127.0.0.1", 7442), Host).serve_forever()' "$@" >"$out/stand-in.log" 2>&1 & fake=$!
+    sleep 1
+}
+free='{"connections":0}' busy='{"connections":1}'
+stand_in '{"connections":0,"restartAsksConsent":true}'
+sudo systemctl start "$unit" && fail "updated a host that would ask for consent afterwards"
+kill $fake; [[ $(version) == 2.5.101 ]] || fail "updated a host that would ask for consent afterwards"
+echo "PASS consent would be lost: $(said 'asks on its own screen')"
+install_package "$old"; systemctl --user start "$service"; wait_status
 
 bash "$vm/guest.sh" view 1 --stay 15 >"$out/view.log" 2>&1 & viewer=$!
 for _ in $(seq 30); do status | grep 'connections: [1-9]' >/dev/null && break; sleep 1; done

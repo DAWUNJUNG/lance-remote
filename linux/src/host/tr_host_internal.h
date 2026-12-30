@@ -230,6 +230,7 @@ bool tr_host_has_connected_x11_viewer(void *userdata);
 void tr_host_sync_session_x11_clipboard_watch(tr_session_t *s);
 void *tr_host_start_media(void *userdata);
 void *tr_host_ask_portal_consent(void *userdata);
+bool tr_host_restart_asks_consent(void);
 void tr_host_teardown_session_resources(tr_session_t *s);
 
 /* tr_host_offer.c */

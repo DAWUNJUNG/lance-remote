@@ -350,10 +350,11 @@ static int run_shell_command_sync(const char *cmd) {
     return 1;
 }
 
-enum { HOST_IDLE, HOST_BUSY, HOST_SILENT, HOST_NONE, HOST_OTHER };
+enum { HOST_IDLE, HOST_BUSY, HOST_ASKS, HOST_SILENT, HOST_NONE, HOST_OTHER };
 
 /* Asks as `uid`, whose settings hold the key the host wants. HOST_SILENT: it does not answer or this
- * user may not ask; HOST_OTHER: it runs another version than `version`, if given. */
+ * user may not ask; HOST_ASKS: after a restart somebody has to allow the sharing on its own screen.
+ * With `version` only: HOST_OTHER if it runs another one. */
 static int ask_host(uid_t uid, const char *version) {
     pid_t pid = fork();
     if (pid == 0) {
@@ -369,6 +370,7 @@ static int ask_host(uid_t uid, const char *version) {
         if (!status) _exit(err == TR_CLI_HTTP_NOT_RUNNING ? HOST_NONE : HOST_SILENT);
         const char *runs = tr_jv_str(tr_jv_get(tr_jv_get(status, "update"), "current"), "");
         if (version && strcmp(runs, version) != 0) _exit(HOST_OTHER);
+        if (!version && tr_jv_bool(tr_jv_get(status, "restartAsksConsent"), false)) _exit(HOST_ASKS);
         _exit(tr_jv_i64(tr_jv_get(status, "connections"), 1) > 0 ? HOST_BUSY : HOST_IDLE);
     }
     int status = 0;
@@ -443,6 +445,11 @@ static int install_update(const tr_update_info_t *next, bool unattended) {
         rc = 0;
         goto done;
     }
+    if (unattended && host == HOST_ASKS) {
+        tr_cli_fail("After a restart this desktop asks on its own screen before it is shared again. Not updating by itself. "
+                    "Run `tailremote update` while somebody is at this computer.");
+        goto done;
+    }
     if (unattended && tr_update_failed_before(next->latest)) {
         printf("Version %s did not start last time. Not installing it again by itself.\n", next->latest);
         rc = 0;
@@ -472,7 +479,7 @@ static int install_update(const tr_update_info_t *next, bool unattended) {
         goto done;
     }
     if (service) restart_hosts(dir);
-    if (!service || host > HOST_BUSY || host_answers(owner, next->latest)) {
+    if (!service || host > HOST_ASKS || host_answers(owner, next->latest)) {
         printf("Updated to %s.\n", next->latest);
         rc = 0;
         goto done;
@@ -568,6 +575,8 @@ int tr_cli_cmd_update(int argc, char **argv) {
     tr_update_info_t old;
     if (!tr_update_fetch_release(TAILREMOTE_VERSION, &old))
         printf("Note: the package of version %s is not available. If the update does not start, it cannot be undone.\n", TAILREMOTE_VERSION);
+    if (ask_host(geteuid(), NULL) == HOST_ASKS)
+        printf("Note: this desktop then asks on its own screen before it is shared again. Go on only if somebody is there to allow it.\n");
     printf("The host restarts at the end, which closes the connections to it for a moment.\n");
     fflush(stdout);
     ssize_t n = readlink("/proc/self/exe", self, sizeof(self) - 1);

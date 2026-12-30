@@ -25,10 +25,11 @@ void tr_portal_session_unref(tr_portal_session_t *ps) { assert(ps == session); }
 
 int main(void) {
     static tr_host_t host;
-    x11 = true; tr_host_ask_portal_consent(&host); assert(asked == 0); x11 = false;
+    x11 = true; tr_host_ask_portal_consent(&host); assert(asked == 0 && !tr_host_restart_asks_consent()); x11 = false;
     backend = TR_CAPTURE_BACKEND_WLR; tr_host_ask_portal_consent(&host); assert(asked == 0);
     backend = TR_CAPTURE_BACKEND_PORTAL;
-    token = true; tr_host_ask_portal_consent(&host); assert(asked == 0); token = false;
+    token = true; tr_host_ask_portal_consent(&host); assert(asked == 0 && !tr_host_restart_asks_consent()); token = false;
+    assert(tr_host_restart_asks_consent());
 
     tr_host_ask_portal_consent(&host); /* declined */
     assert(asked == 1 && released == 0 && waited == INT_MAX);

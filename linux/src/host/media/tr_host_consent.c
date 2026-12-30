@@ -2,6 +2,13 @@
 
 #include <limits.h>
 
+/* Nobody can answer the dialog of a restarted host from afar. */
+bool tr_host_restart_asks_consent(void) {
+    char token[512];
+    return !tr_capture_is_x11() && tr_capture_detect_backend() == TR_CAPTURE_BACKEND_PORTAL &&
+           !tr_portal_token_load(token, sizeof(token));
+}
+
 /* GNOME and KDE ask on their own screen before they share it. Ask when the host starts, while somebody
  * is at the machine, and leave the dialog up until it is answered: a viewer without a picture reconnects
  * every few seconds, and each attempt would close the dialog and open a new one. Viewers that connect
@@ -9,8 +16,7 @@
 void *tr_host_ask_portal_consent(void *userdata) {
     tr_host_t *host = userdata;
     char token[512];
-    if (tr_capture_is_x11() || tr_capture_detect_backend() != TR_CAPTURE_BACKEND_PORTAL ||
-        tr_portal_token_load(token, sizeof(token))) return NULL;
+    if (!tr_host_restart_asks_consent()) return NULL;
     tr_display_t outputs[16];
     int count = tr_capture_list_displays(outputs, 16);
     tr_portal_startup_t startup = {.cancel = &host->update_stop, .start_timeout_ms = INT_MAX};
