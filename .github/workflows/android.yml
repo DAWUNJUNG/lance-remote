@@ -86,9 +86,10 @@ jobs:
         run: |
           free -m
           sudo dmesg | tail -20
+          ls -la /tmp/core.* || exit 0
+          sudo apt-get update > /dev/null
           sudo apt-get install -y gdb > /dev/null
           for core in /tmp/core.*; do
-            ls -la "$core"
             sudo gdb -batch -ex bt -ex "info sharedlibrary" "$(find "$ANDROID_HOME/emulator" -name 'qemu-system-x86_64-headless' | head -1)" "$core" 2>&1 | grep -vE "^\[New LWP" | head -120
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
