@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, verify } from 'node:crypto';
 import { text } from './guard.js';
 
 export const REPO = 'https://github.com/DAWUNJUNG/tailremote';
@@ -41,10 +41,22 @@ export function pick(manifest, keys) {
   return null;
 }
 
-export async function readManifest(fetcher) {
+/** The key that signs our releases, the same one the hosts trust (shared/update_trust.h). */
+const PUBLIC_KEY = 'fRN5QJKO9UKBT0Q3J4rcqFbVE7h3aYNYtYhpv+EQLGA=';
+
+/** latest.json ends with `,"signature":"<base64>"}`; the signature covers every byte before that. */
+export function openManifest(raw, publicKey = PUBLIC_KEY) {
+  const [, body, signature] = /^(.*),"signature":"([A-Za-z0-9+/]{86}==)"\}\n?$/s.exec(raw) ?? [];
+  // 302a… is the fixed DER wrapping of a raw Ed25519 key.
+  const key = { key: Buffer.from('302a300506032b6570032100' + Buffer.from(publicKey, 'base64').toString('hex'), 'hex'), format: 'der', type: 'spki' };
+  if (!body || !verify(null, Buffer.from(body), key, Buffer.from(signature, 'base64'))) throw new Error('bad signature');
+  return JSON.parse(body + '}');
+}
+
+export async function readManifest(fetcher, publicKey) {
   const res = await fetcher(MANIFEST, { signal: AbortSignal.timeout(15000), cache: 'no-store', credentials: 'omit' });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return openManifest(await res.text(), publicKey);
 }
 
 export async function download(pkg, fetcher) {

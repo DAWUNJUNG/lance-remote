@@ -3,7 +3,7 @@
 import { app, BrowserWindow } from 'electron';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { certificate, fakeTailscale, serve } from './hosts.mjs';
@@ -57,6 +57,9 @@ async function run() {
   const shell = await until('the app', async () => (await targets()).find((x) => x.url.startsWith('file:') && x.url.includes('index.html')));
   await until('the list', async () => (await evaluate(shell, 'document.querySelectorAll(".card").length')) === 3);
   console.log('ok - packaged app lists the computers');
+  await evaluate(shell, 'app.do("go", "settings"); 1');
+  const { version } = JSON.parse(readFileSync(path.join(import.meta.dirname, '../../package.json'), 'utf8'));
+  await until('its own version', async () => (await evaluate(shell, 'document.querySelector("#page").innerText')).includes(process.env.VERSION || version));
   await evaluate(shell, 'app.do("openAll"); 1');
   const tiles = await until('four screens', async () => { const l = (await targets()).filter((x) => x.url.startsWith('https:')); return l.length === 4 && l; });
   for (const x of tiles) {

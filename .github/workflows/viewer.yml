@@ -8,6 +8,8 @@ on:
     paths: ['viewer/**', 'web/**', '.github/workflows/viewer.yml']
   workflow_dispatch:
   workflow_call:
+    inputs:
+      version: { type: string, description: Release version instead of the one in package.json }
 
 permissions:
   contents: read
@@ -19,6 +21,7 @@ defaults:
 
 env:
   CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+  VERSION: ${{ inputs.version }}
 
 jobs:
   helpers:
@@ -30,7 +33,7 @@ jobs:
       - run: node native/build.mjs mac win linux
       - run: tar -cf helpers.tar native/out # keeps the executable bits
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with: { name: viewer-helpers, path: viewer/helpers.tar, retention-days: 3 }
+        with: { name: helpers-viewer, path: viewer/helpers.tar, retention-days: 3 }
 
   package:
     needs: helpers
@@ -48,17 +51,17 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with: { name: viewer-helpers, path: viewer }
+        with: { name: helpers-viewer, path: viewer }
       - run: tar -xf helpers.tar
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb xdotool rpm fonts-noto-cjk
+        run: sudo apt-get update && sudo apt-get install -y xvfb xdotool openbox rpm fonts-noto-cjk
       - run: npm ci
       - name: Unit tests and key helper
         run: ${{ matrix.screen }} npm test
       - name: App against fake hosts
         run: ${{ matrix.screen }} npm run e2e -- shots
       - name: Build packages
-        run: npm run dist -- ${{ matrix.args }} --publish never
+        run: npm run dist -- ${{ matrix.args }} --publish never ${VERSION:+-c.extraMetadata.version=$VERSION}
       - if: runner.os == 'Linux'
         run: sudo apt-get install -y ./dist/*.deb
       - name: Smoke test of the built app
@@ -71,7 +74,7 @@ jobs:
           if-no-files-found: error
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with: { name: 'viewer-screenshots-${{ matrix.name }}', path: viewer/shots, retention-days: 7 }
+        with: { name: 'screenshots-${{ matrix.name }}', path: viewer/shots, retention-days: 7 }
 
   rpm:
     needs: package

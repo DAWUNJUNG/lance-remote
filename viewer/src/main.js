@@ -496,7 +496,7 @@ async function fetchPackage(pkg) {
 
 async function installHost() {
   try {
-    const pkg = U.pick(await U.readManifest(fetcher), U.hostKeys(me()));
+    const pkg = U.pick(await U.readManifest(fetcher, hooks.updateKey), U.hostKeys(me()));
     if (!pkg) return void shell.openExternal(`${U.REPO}/releases/latest`);
     say(t('upLoading'));
     await shell.openPath(await fetchPackage(pkg));
@@ -513,7 +513,7 @@ async function checkUpdate(asked) {
   if (['loading', 'ready', 'opened'].includes(update.phase)) return;
   if (asked) setUpdate('checking');
   try {
-    const pkg = U.pick(await U.readManifest(fetcher), [U.viewerKey(me())]);
+    const pkg = U.pick(await U.readManifest(fetcher, hooks.updateKey), [U.viewerKey(me())]);
     if (!pkg || !U.newer(pkg.version, app.getVersion())) return setUpdate(asked ? 'latest' : 'idle');
     package_ = pkg;
     setUpdate('found', pkg.version);
@@ -768,8 +768,8 @@ function secureSession() {
 
 // --- Start -------------------------------------------------------------------------------
 
-/** Tests replace this so that no window comes to the front of the owner's screen. */
-export const hooks = { reveal: (w) => { if (!app.commandLine.hasSwitch('background')) w.show(); } };
+/** Tests replace `reveal`, so that no window comes to the front, and the key that signs updates. */
+export const hooks = { updateKey: undefined, reveal: (w) => { if (!app.commandLine.hasSwitch('background')) w.show(); } };
 const reveal = (w) => hooks.reveal(w);
 export const inspect = () => ({ win, tabs, tiles, page, capture, target, settings, update, net: net_, keyboards });
 

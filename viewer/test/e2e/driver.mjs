@@ -1,6 +1,6 @@
 import { app, BrowserWindow, clipboard, nativeTheme, net, shell } from 'electron';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
@@ -40,6 +40,7 @@ app.commandLine.appendSwitch('host-resolver-rules', `MAP nas.fake.test:7443 127.
 app.setPath('userData', path.join(work, 'data'));
 app.setPath('downloads', work);
 app.commandLine.appendSwitch('lang', 'ko');
+app.getVersion = () => '1.0.0'; // started from this file, the app has no version of its own
 process.env.XDG_CONFIG_HOME = path.join(work, 'config');
 process.env.TAILREMOTE_VIEWER_TAILSCALE = fakeTailscale(work);
 
@@ -324,9 +325,12 @@ async function test() {
     const file = Buffer.from('new version');
     const url = 'https://github.com/DAWUNJUNG/tailremote/releases/download/v99.0.0/viewer.bin';
     const pkg = { version: '99.0.0', urls: [url], sha256: createHash('sha256').update('something else').digest('hex') };
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    main.hooks.updateKey = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64');
+    const signed = (m) => { const body = JSON.stringify(m).slice(0, -1); return `${body},"signature":"${sign(null, Buffer.from(body), privateKey).toString('base64')}"}\n`; };
     const keys = ['macos-arm64', 'macos-x64', 'windows-x64', 'windows-arm64', ...['x64', 'arm64'].flatMap((c) => ['deb', 'rpm'].map((k) => `linux-${c}-${k}`))];
-    net.fetch = async (u) => new Response(String(u).endsWith('latest.json') ? JSON.stringify({ version: '99.0.0', platforms: Object.fromEntries(keys.map((k) => [`viewer-${k}`, pkg])) }) : file);
-    const page = (text) => until(text, async () => (await ui('document.querySelector("#page").innerText')).includes(text));
+    net.fetch = async (u) => new Response(String(u).endsWith('latest.json') ? signed({ version: '99.0.0', platforms: Object.fromEntries(keys.map((k) => [`viewer-${k}`, pkg])) }) : file);
+    const page = (text) => until(text, async () => (await ui('document.querySelector("#page").innerText')).includes(text) || Promise.reject(new Error(JSON.stringify(S().update))));
     try {
       await ui(`app.do('go', 'settings')`);
       await click(act(['checkUpdate']));

@@ -198,3 +198,16 @@ test('both languages have the same sentences', async () => {
   assert.deepEqual([pickLang('auto', 'ko-KR'), pickLang('auto', 'de'), pickLang('en', 'ko')], ['ko', 'en', 'en']);
   assert.equal(translator('en')('openMonitors', { n: 2 }), 'Show all 2 monitors');
 });
+
+test('update manifest: only our signature opens it', async () => {
+  const { generateKeyPairSync, sign } = await import('node:crypto');
+  const { openManifest } = await import('../src/update.js');
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const raw = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64');
+  const body = JSON.stringify({ version: '3.0.0', notes: '한글', platforms: {} }).slice(0, -1);
+  const good = `${body},"signature":"${sign(null, Buffer.from(body), privateKey).toString('base64')}"}\n`;
+  assert.equal(openManifest(good, raw).version, '3.0.0');
+  assert.throws(() => openManifest(good), /bad signature/, 'signed by someone else');
+  assert.throws(() => openManifest(good.replace('3.0.0', '9.0.0'), raw), /bad signature/);
+  assert.throws(() => openManifest('{"version":"3.0.0"}', raw), /bad signature/);
+});
