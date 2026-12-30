@@ -29,6 +29,7 @@ const SHELL_PAGE = pathToFileURL(path.join(HERE, 'ui/index.html'));
 const TOP = 46;
 const HEAD = 30;
 const NOTICE = 44;
+const MENU_BAR = 38; // the tallest one without a camera housing, where full screen starts below it anyway
 
 app.setName('TailRemote Viewer');
 if (win32) app.setAppUserModelId('com.dawunjung.tailremote.viewer');
@@ -115,7 +116,9 @@ const visiblePlaces = (x) => {
   return only ? [only] : all;
 };
 const full = () => win.isFullScreen();
-const topInset = () => (full() && !hover && tab() ? 2 : TOP);
+const topInset = () => (full() && hover ? TOP + menuBar() : full() && tab() ? 2 : TOP);
+/** In full screen the menu bar of a Mac slides over the upper edge: our bar goes below it. */
+const menuBar = () => (mac ? MENU_BAR : 0);
 /** Accessibility was allowed to an older version: without an Apple certificate macOS takes the new one for another app. */
 let access = '';
 const accessLost = () => Boolean(access && access !== app.getVersion());
@@ -389,7 +392,7 @@ function layoutPopout(tile) {
   const w = tile.popout;
   if (!w || w.isDestroyed()) return;
   const [width, height] = w.getContentSize();
-  const top = w.isFullScreen() && !w.hover ? 2 : 34;
+  const top = !w.isFullScreen() ? 34 : !w.hover ? 2 : 34 + menuBar();
   tile.view.setBorderRadius(0);
   tile.view.setVisible(true);
   tile.view.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
@@ -610,7 +613,7 @@ function applyUpdate() {
     app.relaunch();
   } else {
     renameSync(ready, process.env.APPIMAGE);
-    app.relaunch({ execPath: process.env.APPIMAGE });
+    hooks.startAgain(process.env.APPIMAGE);
   }
   app.quit();
 }
@@ -781,15 +784,27 @@ function setLogin(on) {
   writeFileSync(autostart(), `[Desktop Entry]\nType=Application\nName=TailRemote Viewer\nExec="${process.env.APPIMAGE ?? process.execPath}"\nHidden=${!on}\n`);
 }
 
+function setHover(w, on) {
+  if (w === win) { if (hover !== on) { hover = on; if (full()) render(); } } else if (w.hover !== on) { w.hover = on; render(); }
+}
+/** The menu bar of a Mac also takes the pointer's events at the upper edge, so its place is asked for instead. */
+function watchEdge() {
+  const at = screen.getCursorScreenPoint();
+  for (const w of [win, ...[...tiles.values()].map((x) => x.popout)]) {
+    if (!w || w.isDestroyed() || !w.isFullScreen()) continue;
+    const b = w.getBounds();
+    const [x, y] = [at.x - b.x, at.y - b.y];
+    const shown = w === win ? hover : w.hover;
+    setHover(w, w.isFocused() && x >= 0 && x < b.width && y < (shown ? (w === win ? TOP : 34) + MENU_BAR : 3));
+  }
+}
+
 function listen() {
   ipcMain.on('shell:do', (e, name, ...args) => {
     const w = BrowserWindow.fromWebContents(e.sender);
     if (!w || e.senderFrame !== e.sender.mainFrame || !e.senderFrame.url.startsWith(SHELL_PAGE.href)) return;
     if (name === 'ready') return w === win ? render() : [...tiles.values()].forEach((x) => x.popout === w && layoutPopout(x));
-    if (name === 'hover' && is.bool(args[0])) {
-      if (w === win) { if (hover !== args[0]) { hover = args[0]; if (full()) render(); } } else { w.hover = args[0]; render(); }
-      return;
-    }
+    if (name === 'hover' && is.bool(args[0])) return void (mac || setHover(w, args[0]));
     if (name === 'full') return w.setFullScreen(!w.isFullScreen());
     const [types, fn] = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : [];
     if (fn && types.length === args.length && types.every((k, i) => is[k](args[i]))) fn(...args);
@@ -844,6 +859,9 @@ function secureSession() {
 
 /** Tests replace `reveal`, so that no window comes to the front, and the key that signs updates. */
 export const hooks = {
+  /** app.relaunch() starts its helper from the AppImage's mount, which is gone once this app has quit. */
+  startAgain: (file) => spawn('/bin/sh', ['-c', 'while kill -0 "$0" 2>/dev/null; do sleep 0.1; done; exec "$@"', String(process.pid), file, ...process.argv.slice(1)],
+    { cwd: '/', detached: true, stdio: 'ignore' }).unref(),
   updateKey: JSON.parse(readFileSync(path.join(HERE, '../package.json'), 'utf8')).updateKey,
   reveal: (w) => { if (!app.commandLine.hasSwitch('background')) w.show(); },
 };
@@ -892,6 +910,7 @@ function start() {
   setInterval(() => { const now = network(); if (now !== was) { was = now; nudge('network'); } }, 3000).unref();
   setInterval(() => { if (win.isVisible() && (page === 'home' || net_.state !== 'ok')) refresh(); }, 15000).unref();
   clearOldUpdate();
+  if (mac) setInterval(watchEdge, 120).unref();
   if (app.isPackaged) { setTimeout(checkUpdate, 20000); setInterval(checkUpdate, 12 * 3600e3).unref(); }
 }
 

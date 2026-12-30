@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, nativeTheme, net, powerMonitor, shell } from 'electron';
+import { app, BrowserWindow, clipboard, nativeTheme, net, powerMonitor, screen, shell } from 'electron';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
@@ -406,9 +406,9 @@ async function test() {
         const self = path.join(work, 'own.AppImage');
         writeFileSync(self, 'old version');
         process.env.APPIMAGE = self;
-        const { relaunch, quit } = app;
+        const { quit } = app;
         const asked = [];
-        app.relaunch = (o) => asked.push(o.execPath);
+        main.hooks.startAgain = (file) => asked.push(file);
         app.quit = () => asked.push('quit');
         S().update.phase = 'idle';
         await ui(`app.do('checkUpdate')`);
@@ -418,7 +418,7 @@ async function test() {
         await until('replaced', () => asked.length === 2);
         assert.deepEqual([asked, readFileSync(self, 'utf8')], [[self, 'quit'], 'new version']);
         delete process.env.APPIMAGE;
-        Object.assign(app, { relaunch, quit });
+        app.quit = quit;
       } else await until('ready to restart', () => S().update.phase === 'ready');
     } finally { net.fetch = real; }
     if (process.platform === 'linux') {
@@ -526,10 +526,16 @@ async function test() {
       await ui(`app.do('full')`);
       const size = () => win.getContentSize();
       await until('filled', () => win.isFullScreen() && x.view.getBounds().y === 2 && x.view.getBounds().height >= size()[1] - 4 && x.view.getBounds().width >= size()[0] - 4);
-      win.webContents.sendInputEvent({ type: 'mouseMove', x: 200, y: 1 });
+      // On a Mac the pointer's place is asked for; packaged.mjs moves the real one.
+      const real = screen.getCursorScreenPoint;
+      const point = (x, y) => { screen.getCursorScreenPoint = () => ({ x: win.getBounds().x + x, y: win.getBounds().y + y }); win.webContents.sendInputEvent({ type: 'mouseMove', x, y }); };
+      win.isFocused = () => true;
+      point(200, 1);
       await until('bar shown', () => x.view.getBounds().y > 40);
-      win.webContents.sendInputEvent({ type: 'mouseMove', x: 200, y: 300 });
+      point(200, 300);
       await until('bar gone', () => x.view.getBounds().y === 2);
+      screen.getCursorScreenPoint = real;
+      delete win.isFocused;
       await ui(`app.do('full')`);
       await until('window again', () => !win.isFullScreen());
       await ui(`app.do('maximize', '${x.id}')`);

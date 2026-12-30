@@ -140,6 +140,7 @@ function draw(state) {
   t = translator(s.lang);
   document.documentElement.lang = s.lang;
   const slim = s.top === 2;
+  $('top').style.setProperty('--menu-bar', `${s.full && s.mac && !slim ? s.top - (popout ? 34 : 46) : 0}px`);
   document.body.className = [popout && 'popout', s.mac ? 'mac' : s.platform === 'win32' ? 'win' : '', s.full && 'full', slim && 'slim', s.bare && 'bare', s.slots?.length && 'tiled'].filter(Boolean).join(' ');
   if (popout) {
     document.title = s.tile.name;

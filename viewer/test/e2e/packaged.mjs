@@ -88,11 +88,16 @@ async function handsOn({ shell, targets, inPeer }) {
   const middle = (sel) => ui(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [screenX + r.x + r.width / 2, screenY + outerHeight - innerHeight + r.y + r.height / 2]; })()`);
   const [host, name] = mac ? ['office', '사무실 맥'] : ['counter', '삼성 27인치']; // the same kind of keyboard as here
   const place = await ui(`[...document.querySelectorAll('.place')].find((n) => n.innerText.includes(${JSON.stringify(name)})).dataset.place`);
-  const tile = async () => input.click(...await middle(`[data-place="${place}"]`));
   const log = async () => (await inPeer('() => log')).filter((k) => k[3] !== 'mouse');
   const forget = () => inPeer('() => { log.length = 0; }');
   const page = async () => (await targets()).find((x) => x.url.startsWith(`https://${host}.`) && (mac || x.url.includes('w1')));
   const inFront = async () => evaluate(await page(), 'document.hasFocus()');
+  const tile = async () => {
+    const at = await middle(`[data-place="${place}"]`);
+    await input.click(...at);
+    await wait(400);
+    if (mac && !(await inFront())) await input.click(...at); // the first click on a Mac only brings the window to the front
+  };
 
   // Another program's window, to see what stays with this computer.
   const { workArea: a } = screen.getPrimaryDisplay();

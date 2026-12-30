@@ -93,7 +93,7 @@ const tls = certificate(work);
 const github = https.createServer(tls, (q, r) => { if (q.url.endsWith('/latest.json')) return r.end(latest); downloads++; send(r); });
 await new Promise((ok) => github.listen(0, '127.0.0.1', ok));
 const hosts = await serve(tls, { answer: () => { throw new Error('no picture here'); }, hang() {} }, []).then((s) => s);
-process.on('uncaughtException', (e) => { console.error('FAILED', e); finish(1); });
+process.on('uncaughtException', (e) => { console.error('FAILED', e); if (process.platform === 'linux') console.error(run('ps', 'axo', 'pid,ppid,stat,args').split('\n').filter((l) => /viewer/i.test(l)).map((l) => l.slice(0, 200)).join('\n')); finish(1); });
 process.on('unhandledRejection', (e) => { if (e?.message !== 'no picture here') { console.error('FAILED', e); finish(1); } });
 
 const port = 9300 + Math.floor(Math.random() * 600);
