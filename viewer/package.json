@@ -1,0 +1,16 @@
+{
+  "name": "tailremote-viewer",
+  "productName": "TailRemote Viewer",
+  "version": "2.5.1",
+  "private": true,
+  "description": "Watch and control several computers at once over Tailscale",
+  "homepage": "https://github.com/DAWUNJUNG/tailremote",
+  "author": "TailRemote fork contributors <noreply@users.noreply.github.com>",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "src/main.js",
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  }
+}
