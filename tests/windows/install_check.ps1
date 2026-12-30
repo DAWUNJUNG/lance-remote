@@ -43,13 +43,14 @@ $dir = (Get-ItemProperty $key).InstallLocation
 $service = Get-CimInstance Win32_Service -Filter "Name='TailRemote'"
 Check ($service.StartMode -eq 'Auto' -and $service.State -eq 'Running') 'the service runs and starts with Windows'
 $page = Page
-Check ($page.StatusCode -eq 200) "GET / answers $($page.StatusCode)"
+Check ($page.StatusCode -eq 403) "a local request without the key is refused: $($page.StatusCode)"
 Check ("$($page.Headers['X-Frame-Options'])" -eq 'SAMEORIGIN') 'pages may be framed by the same origin only'
 $version = & (Join-Path $dir 'tailremote.com') version
 Check ("$version" -match [regex]::Escape($env:VERSION)) "tailremote version: $version"
 & (Join-Path $dir 'tailremote.com') status
+Check ($LASTEXITCODE -eq 0) 'the host answers its own command line'
 Restart-Service TailRemote
-Check ((Page).StatusCode -eq 200) 'answers again after a service restart'
+Check ((Page).StatusCode -eq 403) 'answers again after a service restart'
 
 Check ((RunSetup '/S', '--uninstall') -eq 0) 'uninstalls'
 Start-Sleep 3

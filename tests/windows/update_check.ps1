@@ -39,11 +39,8 @@ try {
         Start-Sleep 1
     }
     Check ($now -match [regex]::Escape($env:VERSION)) "updated: $before -> $now"
-    foreach ($i in 1..60) {
-        $page = try { Invoke-WebRequest http://127.0.0.1:17581/ -SkipHttpErrorCheck -TimeoutSec 5 } catch { $null }
-        if ($page) { break }; Start-Sleep 1
-    }
-    Check ($page.StatusCode -eq 200 -and (Get-Service TailRemote).Status -eq 'Running') 'the updated host answers and its service runs'
+    foreach ($i in 1..60) { & $cli status *> $null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 1 }
+    Check ($LASTEXITCODE -eq 0 -and (Get-Service TailRemote).Status -eq 'Running') 'the updated host answers and its service runs'
 } finally {
     Stop-Process $server
 }
