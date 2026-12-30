@@ -570,7 +570,8 @@ async function test() {
 app.whenReady().then(test).then(
   () => {
     console.log(`# ${steps.length} steps passed${missing.length ? `, without pictures of ${missing}` : ''}`);
-    app.exit(missing.length && process.env.CI ? 1 : 0);
+    if (missing.length && process.env.CI) app.exit(1);
+    else app.quit(); // the way the app itself ends; exit() would leave the key helper running
   },
   async (e) => { console.error('FAILED', e); await shot('failed').catch(() => {}); app.exit(1); },
 );

@@ -48,12 +48,13 @@ async function run() {
   const seen = [];
   const srv = await serve(tls, { answer: (sdp, d) => inPeer('answer', { sdp, d }), hang: (x) => inPeer('hang', x).catch(() => {}) }, seen);
   const port = 9300 + Math.floor(Math.random() * 600);
-  child = spawn(exe, [
+  const start = () => { child = spawn(exe, [
     `--user-data-dir=${path.join(work, 'data')}`, `--remote-debugging-port=${port}`, `--ignore-certificate-errors-spki-list=${tls.spki}`,
     `--host-resolver-rules=MAP *.fake.test:7443 127.0.0.1:${srv.address().port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`,
     '--allow-loopback-in-peer-connection', '--lang=ko', ...(show ? [] : ['--background']),
   ], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, TAILREMOTE_VIEWER_TAILSCALE: fakeTailscale(work) } });
-  child.on('error', (e) => { console.error(e); app.exit(1); });
+  child.on('error', (e) => { console.error(e); app.exit(1); }); };
+  start();
 
   const targets = async () => (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   const shell = await until('the app', async () => (await targets()).find((x) => x.url.startsWith('file:') && x.url.includes('index.html')));
@@ -71,10 +72,26 @@ async function run() {
   assert.ok(!seen.some((r) => !r.path.startsWith('/api/')), 'the bundled viewer was used');
   console.log('ok - the bundled viewer was used');
   if (show) await handsOn({ shell, targets, inPeer });
-  child.removeAllListeners('exit');
-  const gone = new Promise((r) => child.once('exit', r));
-  child.kill();
-  await Promise.race([gone, wait(8000).then(() => { throw new Error('the app did not quit'); })]);
+  // Closing the window, as people do: kill() would end the process on Windows whatever state it is in.
+  let slowest = 0;
+  const rounds = process.env.CI ? 20 : 1;
+  for (let n = 1; n <= rounds; n++) {
+    if (n > 1) {
+      start();
+      await until(`four screens, start ${n}`, async () => {
+        const l = (await targets()).filter((x) => x.url.startsWith('https:'));
+        return l.length === 4 && (await Promise.all(l.map((x) => evaluate(x, 'trViewer.state().phase === "connected"')))).every(Boolean);
+      });
+    }
+    const gone = new Promise((r) => child.once('exit', (code, signal) => r({ code, signal })));
+    const page = (await targets()).find((x) => x.url.startsWith('file:') && x.url.includes('index.html'));
+    const asked = Date.now();
+    evaluate(page, 'window.close()').catch(() => {});
+    const how = await Promise.race([gone, wait(8000).then(() => { throw new Error(`the app did not quit, time ${n}`); })]);
+    assert.deepEqual(how, { code: 0, signal: null });
+    slowest = Math.max(slowest, Date.now() - asked);
+  }
+  console.log(`# quit ${rounds} times with four screens open, slowest ${slowest} ms`);
   console.log('ok - it quits');
 }
 
