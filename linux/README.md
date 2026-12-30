@@ -117,7 +117,8 @@ system's package manager. That step asks for your sudo password, so it cannot fi
 | X11 (Xorg, XRDP) | MIT-SHM, XTest | Tested on Ubuntu 24.04 and Rocky 9 |
 | Sway and other wlroots compositors | wlroots protocols | Sway tested on Ubuntu 24.04 |
 | Hyprland | Native | From upstream, not retested here |
-| GNOME, KDE Plasma 6 (Wayland) | `xdg-desktop-portal`, PipeWire | From upstream, not retested here |
+| GNOME (Wayland) | `xdg-desktop-portal`, PipeWire | Tested on Rocky 9 (GNOME 40) |
+| KDE Plasma 6 (Wayland) | `xdg-desktop-portal`, PipeWire | From upstream, not retested here |
 
 The `.rpm` and the `_compat.deb` are built without `libei`, which their base distributions lack. Portal
 input then uses the portal's D-Bus calls instead.
