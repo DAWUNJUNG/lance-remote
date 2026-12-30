@@ -231,8 +231,20 @@ export function initSession({
     }
   }
 
+  /** Tells the host which sessions are over, until it has answered: offline that takes until the next
+      connection, and meanwhile the host may hold down keys that were let go here. */
+  const ended = new Set();
+  let ending = null;
+  function endSessions(keepalive = false) {
+    ending?.abort();
+    ending = new AbortController();
+    for (const id of ended) {
+      fetch('/api/sessions/' + encodeURIComponent(id), { method: 'DELETE', keepalive, signal: ending.signal })
+        .then((response) => { if (response.status < 500) ended.delete(id); }, () => {});
+    }
+  }
   function retire(session, { pageExit = false, deleteRemote = true } = {}) {
-    if (!session) return;
+    if (!session) return endSessions(pageExit);
     const id = session.id;
     session.id = null;
     clearTimeout(session.reachTimer);
@@ -251,10 +263,8 @@ export function initSession({
     }
     session.pc.close();
     if (healing && session === current) video.srcObject = null;
-    if (deleteRemote && id) {
-      const path = '/api/sessions/' + encodeURIComponent(id);
-      fetch(path, { method: 'DELETE', keepalive: pageExit }).catch(() => {});
-    }
+    if (deleteRemote && id) ended.add(id);
+    endSessions(pageExit);
   }
   function stopSession({ deleteRemote = true } = {}) {
     ov()?.clearSlowConnect();
@@ -624,6 +634,7 @@ export function initSession({
         if (pc.connectionState === 'connected') {
           clearAutoReconnect(true);
           fullTriesLeft = FULL_TRIES;
+          endSessions();
           if (session.shown) healed();
           if (!video.srcObject && stream.getVideoTracks().length > 0) video.srcObject = stream;
           ensureVideoPlaying();
