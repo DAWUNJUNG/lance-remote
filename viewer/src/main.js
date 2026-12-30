@@ -144,12 +144,12 @@ function render() {
     if (place.tile && !tiles.has(s.id)) openTile(s.id, place.tile);
   }
   for (const [id, tile] of tiles) {
-    if (tile.popout) { layoutPopout(tile); tile.showBar(true); continue; }
+    if (tile.popout) { layoutPopout(tile); tile.setActive(true); continue; }
     const s = slots.find((r) => r.id === id);
     if (s) tile.view.setBounds({ x: s.x + 1, y: s.y + head, width: Math.max(0, s.w - 2), height: Math.max(0, s.h - head - 1) });
     tile.view.setBorderRadius(bare ? 0 : 8);
     tile.view.setVisible(Boolean(s));
-    tile.showBar(id === tab()?.active);
+    tile.setActive(id === tab()?.active);
   }
   mixSound(slots);
   const active = tab()?.active;

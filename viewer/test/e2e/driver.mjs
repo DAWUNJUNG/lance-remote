@@ -430,13 +430,21 @@ async function test() {
   await step('only the screen in use shows the toolbar, and may change the key settings', async () => {
     const [a, b] = [byDisplay('w1'), byDisplay('m1')];
     const bar = (x) => x.wc.mainFrame.executeJavaScript(`['#toolbar', '#revealBar'].some((q) => getComputedStyle(document.querySelector(q)).display !== 'none')`);
-    for (const [on, off] of [[a, b], [b, a], [a, b]]) {
+    for (const on of [a, b, a]) {
       focus(on);
       await until('toolbar here', () => bar(on));
       for (const y of tilesNow()) if (y !== on) await until('no toolbar there', async () => !(await bar(y)));
-      assert.ok(off);
     }
+    // The click that chooses a screen also reaches the remote computer.
     front(S().win);
+    await forget();
+    const { width, height } = b.view.getBounds();
+    const at = { x: width >> 1, y: height >> 1, button: 'left', clickCount: 1 };
+    b.wc.sendInputEvent({ type: 'mouseMove', ...at });
+    focus(b);
+    b.wc.sendInputEvent({ type: 'mouseDown', ...at });
+    b.wc.sendInputEvent({ type: 'mouseUp', ...at });
+    await until('the click', async () => { const l = (await inPeer('() => log')).filter((x) => x[1] === 'm1').map((x) => x[2]); return l.join() === 'press,release'; });
     focus(a);
     const set = (x, k, c) => x.wc.mainFrame.executeJavaScript(`window.trNative.settingsChanged({ keymap: ${JSON.stringify(k)}, capsHangul: ${JSON.stringify(c)} }); 0`);
     await set(b, 'raw', true);
