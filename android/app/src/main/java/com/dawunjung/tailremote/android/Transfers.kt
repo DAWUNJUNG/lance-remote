@@ -13,10 +13,23 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 object Transfers {
+    /** Computers a file is on its way to or from. Main thread only. */
+    val running = ArrayList<HostAddress>()
+
+    private suspend fun <T> during(address: HostAddress, work: suspend CoroutineScope.() -> T): T {
+        running += address
+        try {
+            return withContext(Dispatchers.IO, work)
+        } finally {
+            running -= address
+        }
+    }
+
     /** Name for a file offered by the computer: a plain name, never a path. */
     fun fileName(url: String, disposition: String?, mimeType: String?): String {
         val encoded = disposition?.let { Regex("""filename\*\s*=\s*UTF-8''([^;]+)""", RegexOption.IGNORE_CASE).find(it) }?.groupValues?.get(1)
@@ -30,7 +43,7 @@ object Transfers {
         .trim().trimStart('.').takeLast(150).ifEmpty { "download" }
 
     /** Saves to the phone's Downloads and returns where. */
-    suspend fun download(context: Context, address: HostAddress, url: String, name: String, mimeType: String?): Uri = withContext(Dispatchers.IO) {
+    suspend fun download(context: Context, address: HostAddress, url: String, name: String, mimeType: String?): Uri = during(address) {
         val connection = HostClient.open(url, 30_000)
         try {
             HostClient.addCookies(connection, address)
@@ -74,7 +87,7 @@ object Transfers {
         if (size >= 0 && copied != size) throw IOException("the file is incomplete")
     }
 
-    suspend fun upload(context: Context, address: HostAddress, file: Uri, transferId: String = UUID.randomUUID().toString()) = withContext(Dispatchers.IO) {
+    suspend fun upload(context: Context, address: HostAddress, file: Uri, transferId: String = UUID.randomUUID().toString()) = during(address) {
         val (name, size) = describe(context, file)
         if (size >= 0) {
             context.contentResolver.openInputStream(file)!!.use { HostClient.upload(address, name, size, transferId, it) }

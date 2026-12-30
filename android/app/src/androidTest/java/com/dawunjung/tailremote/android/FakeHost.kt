@@ -22,6 +22,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import org.json.JSONArray
+import org.junit.Assert.assertTrue
 import org.json.JSONObject
 import org.webrtc.DataChannel
 import org.webrtc.DefaultVideoDecoderFactory
@@ -41,7 +42,7 @@ import org.webrtc.VideoFrame
  * A computer that is not there: https on localhost with the host API the viewer needs, a real WebRTC peer
  * that streams a drawn desktop, and a record of everything typed and clicked on it.
  */
-class FakeHost(private val name: String, private val platform: String, private val monitors: Int = 1, private val color: Int = Color.rgb(28, 78, 120)) {
+class FakeHost(private val name: String, private val platform: String, private val monitors: Int = 1, private val sound: Boolean = false, port: Int = 0, private val color: Int = Color.rgb(28, 78, 120)) {
     val keys = CopyOnWriteArrayList<String>()
     val texts = CopyOnWriteArrayList<String>()
     val messages = CopyOnWriteArrayList<String>()
@@ -49,7 +50,12 @@ class FakeHost(private val name: String, private val platform: String, private v
     val offers = CopyOnWriteArrayList<String>()
     val uploads = CopyOnWriteArrayList<Pair<String, String>>()
     @Volatile var lastPointer = ""
+    @Volatile var refusing = false
+    val statusChecks = java.util.concurrent.atomic.AtomicInteger()
     @Volatile var wheel = 0
+
+    /** Uploads wait here until it is opened. */
+    @Volatile var uploadGate: CountDownLatch? = null
 
     private val server = MockWebServer()
     private val peers = CopyOnWriteArrayList<PeerConnection>()
@@ -69,7 +75,7 @@ class FakeHost(private val name: String, private val platform: String, private v
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = answer(request)
         }
-        server.start()
+        server.start(port)
     }
 
     fun save() {
@@ -82,6 +88,25 @@ class FakeHost(private val name: String, private val platform: String, private v
         server.close()
     }
 
+    /** The way to this computer is gone; it takes new connections unless [refuse] is set. */
+    fun drop(refuse: Boolean = false) {
+        refusing = refuse
+        peers.forEach { it.close() }
+        peers.clear()
+    }
+
+    /**
+     * The page connected again only after a connection had really gone. A machine under heavy load can stop
+     * for longer than WebRTC waits; connecting again is then right, and any other offer after [since] is a bug.
+     */
+    fun expectNoNeedlessOffer(since: Int = 1) {
+        val mine = diary.map { it.drop(8) }.filter { it.startsWith("$name OFFER") || it.startsWith("$name ice") }
+        for (number in since + 1..offers.size) assertTrue("offer $number came although connection ${number - 1} was fine",
+            mine.takeWhile { it != "$name OFFER $number" }.any { it == "$name ice ${number - 1} DISCONNECTED" || it == "$name ice ${number - 1} FAILED" })
+    }
+
+    private fun note(what: String) = Companion.note("$name $what")
+
     private fun json(value: Any, code: Int = 200) = MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(value.toString()).build()
 
     private fun answer(request: RecordedRequest): MockResponse {
@@ -89,11 +114,14 @@ class FakeHost(private val name: String, private val platform: String, private v
         Log.i("FakeHost", "$name ${request.method} $path")
         if (request.method != "GET" && request.headers["Origin"] != address.origin) return json(JSONObject().put("error", "Open this action from TailRemote."), 403)
         return when {
-            path == "/api/status" -> json(status())
+            path == "/api/trace" -> json(JSONObject()).also { note("page ${request.url.query}") }
+            refusing -> json(JSONObject().put("error", "busy"), 503)
+            path == "/api/status" -> json(status()).also { statusChecks.incrementAndGet() }
             path == "/api/device" -> json(JSONObject().put("service", "tailremote").put("name", name).put("viewing", false))
             path == "/api/peers" -> json(JSONArray())
             path == "/api/offer" -> offer(JSONObject(request.body!!.utf8()))
             path == "/api/files/upload" -> {
+                uploadGate?.await(60, TimeUnit.SECONDS)
                 uploads += java.net.URLDecoder.decode(request.headers["X-Filename"], "UTF-8") to request.body!!.utf8()
                 json(JSONObject().put("name", "x"))
             }
@@ -114,6 +142,8 @@ class FakeHost(private val name: String, private val platform: String, private v
     private fun offer(request: JSONObject): MockResponse {
         val display = request.get("displayID").toString()
         offers += display
+        val number = offers.size
+        note("OFFER $number")
         val picture = pictures.getValue(display)
         val gathered = CountDownLatch(1)
         val config = PeerConnection.RTCConfiguration(emptyList()).apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN }
@@ -127,7 +157,7 @@ class FakeHost(private val name: String, private val platform: String, private v
                 if (state == PeerConnection.IceGatheringState.COMPLETE) gathered.countDown()
             }
             override fun onSignalingChange(state: PeerConnection.SignalingState) = Unit
-            override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) { Log.i("FakeHost", "$name ice $state") }
+            override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) = note("ice $number $state")
             override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
             override fun onIceCandidate(candidate: IceCandidate) = Unit
             override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) = Unit
@@ -139,6 +169,7 @@ class FakeHost(private val name: String, private val platform: String, private v
         val source = factory.createVideoSource(false)
         wait { peer.setRemoteDescription(it, SessionDescription(SessionDescription.Type.OFFER, request.getString("sdp"))) }
         peer.addTrack(factory.createVideoTrack("screen", source))
+        if (sound) peer.addTrack(factory.createAudioTrack("sound", factory.createAudioSource(MediaConstraints())))
         wait { peer.createAnswer(object : SdpObserver by it {
             override fun onCreateSuccess(answer: SessionDescription) = peer.setLocalDescription(it, answer)
         }, MediaConstraints()) }
@@ -149,6 +180,11 @@ class FakeHost(private val name: String, private val platform: String, private v
             source.capturerObserver.onFrameCaptured(frame)
             frame.release()
         }, 0, 200, TimeUnit.MILLISECONDS)
+        painter.scheduleWithFixedDelay({
+            if (peer in peers) peer.getStats { report ->
+                report.statsMap.values.filter { it.type == "outbound-rtp" }.forEach { note("sent $number frames ${it.members["framesEncoded"]} packets ${it.members["packetsSent"]}") }
+            }
+        }, 1, 1, TimeUnit.SECONDS)
         return json(JSONObject().put("sessionID", "s${offers.size}").put("sdp", peer.localDescription.description))
     }
 
@@ -169,15 +205,15 @@ class FakeHost(private val name: String, private val platform: String, private v
         val bytes = ByteArray(data.remaining()).also(data::get)
         if (!binary) {
             messages += String(bytes, Charsets.UTF_8)
+            note("message ${messages.last().take(60)}")
             return
         }
         val view = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         fun text(from: Int, length: Int) = String(bytes, from, length, Charsets.UTF_8)
         when (bytes[0].toInt()) {
             0x01 -> lastPointer = "${view.getShort(2).toInt() and 0xffff},${view.getShort(4).toInt() and 0xffff}"
-            0x02 -> clicks += "+${bytes[2]}"
-            0x03 -> clicks += "-${bytes[2]}"
-            0x04 -> wheel++
+            0x02, 0x03 -> { clicks += (if (bytes[0].toInt() == 2) "+" else "-") + bytes[2]; note("button ${clicks.last()}") }
+            0x04 -> { wheel++; note("wheel") }
             0x05, 0x06 -> if (bytes[2].toInt() == 0) keys += (if (bytes[0].toInt() == 5) "+" else "-") + text(4, bytes[3].toInt() and 0xff)
             0x07 -> texts += text(3, view.getShort(1).toInt() and 0xffff)
         }
@@ -218,6 +254,13 @@ class FakeHost(private val name: String, private val platform: String, private v
     }
 
     companion object {
+        /** Everything that happened, in order, for the message of a failed test. */
+        val diary = CopyOnWriteArrayList<String>()
+        private var started = 0L
+
+        fun startDiary() { diary.clear(); started = SystemClock.elapsedRealtime() }
+        fun note(what: String) { diary += "%7.2f %s".format((SystemClock.elapsedRealtime() - started) / 1000.0, what) }
+
         private const val WIDTH = 960
         private const val HEIGHT = 540
         private val factory: PeerConnectionFactory by lazy {

@@ -38,8 +38,7 @@ The shell defines `window.trNative` before any page script runs (preload / docum
 interface TrNative {
   kind: 'desktop' | 'android';
   clientPlatform: 'macos' | 'windows' | 'linux' | 'android';
-  settings: { keymap: 'smart' | 'swap' | 'raw'; capsHangul: boolean; lang?: string;
-              shortcuts?: { label: string; codes: string[] }[] };  // for the touch key row, host key codes, not remapped
+  settings: { keymap: 'smart' | 'swap' | 'raw'; capsHangul: boolean; lang?: string };
   ownsKeyRow?: boolean;                       // shell draws the touch key row, page hides its own
   touch?: boolean;                            // decides whether the page is in touch mode; absent: the page asks the browser
   modifiers?(codes: string[]): void;          // all held modifiers after each change; not called on page load
@@ -139,7 +138,8 @@ menu, only those that mean something on the current host.
 ### System shortcuts
 
 ⌘Tab, Alt+Tab, Win, ⌘Space and friends are taken by the local OS before a page sees them. The
-desktop viewer captures them while a remote tile has focus and forwards them via `nativeKey`.
+desktop viewer captures them while a remote tile has focus and forwards them via `nativeKey`. Every press is an
+ordinary down and up, CapsLock too.
 Capture must stop the moment the window or tile loses focus, and there is always a local escape:
 **Ctrl+Alt+Shift+F12** (also ⌃⌥⇧⌘⎋ on macOS) toggles capture.
 
@@ -155,8 +155,8 @@ tailremote.com; locale packs are bundled.
 
 All products read the one signed `latest.json`; format and key in `shared/update_trust.h`. Verify
 the Ed25519 signature over the raw bytes before parsing, then URL prefix, strictly newer version
-and SHA-256; fail closed. Android instead requires the APK to carry the running app's signing
-certificate (and checks the manifest signature on API 33+). A failed update leaves the old
+and SHA-256; fail closed. Android and macOS also require the package to carry the running app's
+signing certificate. A failed update leaves the old
 version running: on a remote computer it may be the only way in.
 
 ## Rules

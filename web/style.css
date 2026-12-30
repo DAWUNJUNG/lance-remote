@@ -2041,15 +2041,6 @@ body:not(.touch-mode) .touch-only {
   border-color: rgba(96, 165, 250, 0.65);
   color: var(--blue-ink);
 }
-#keyBar .keyBarShortcuts {
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-#keyBar .keyBarShortcuts button {
-  flex: none;
-  min-width: 48px;
-  padding: 0 12px;
-}
 #keyBar .keyBarArrows {
   flex: 4.7 1 0;
   min-width: 0;
@@ -2074,14 +2065,7 @@ body:not(.touch-mode) .touch-only {
 }
 @media (orientation: landscape) and (min-width: 700px) {
   #keyBar {
-    flex-flow: row wrap;
-  }
-  .keyBarRow {
-    flex: 1 1 0;
-    width: auto;
-  }
-  .keyBarShortcuts {
-    flex-basis: 100%;
+    flex-direction: row;
   }
 }
 @media (max-width: 480px) {

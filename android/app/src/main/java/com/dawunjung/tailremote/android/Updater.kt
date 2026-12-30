@@ -5,104 +5,130 @@ import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.Signature
-import android.net.Uri
 import android.os.Build
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
+import androidx.core.net.toUri
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Finds, verifies and hands over a new version. Android itself asks before installing. */
-class Updater(private val activity: AppCompatActivity) {
-    private val daily = 24 * 60 * 60 * 1000L
+/**
+ * Finds, verifies and hands over a new version. It never comes up by itself: the list shows a card, and
+ * Android asks once more before it installs. Create it with the activity, for the permission's answer.
+ */
+class Updater(private val activity: AppCompatActivity, private val onFound: () -> Unit = {}) {
+    var found: Release? = null
+        private set
+    private var checking: Job? = null
 
-    /** At most once a day, and silent unless there is something to install. */
-    fun checkQuietly() {
-        if (System.currentTimeMillis() - Settings.lastUpdateCheck < daily) return
-        check { _, _ -> }
+    /** The download is not the update it claimed to be. */
+    private class Refused : IOException()
+
+    private val permission = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (activity.packageManager.canRequestPackageInstalls()) found?.let(::download)
     }
 
-    /** [done] hears whether the check worked and whether a new version was offered. */
-    fun check(done: (worked: Boolean, offered: Boolean) -> Unit) {
-        activity.lifecycleScope.launch {
+    /** Silent unless there is something to install. */
+    fun checkDaily() {
+        if (checking?.isActive != true && System.currentTimeMillis() - Settings.lastUpdateCheck > DAY) check()
+    }
+
+    fun check(done: (worked: Boolean) -> Unit = {}) {
+        checking = activity.lifecycleScope.launch {
             val manifest = runCatching { HostClient.manifest() }.getOrNull()
-            if (manifest == null || !Updates.isSigned(manifest)) return@launch done(false, false)
+            if (manifest == null || !Updates.isSigned(manifest)) return@launch done(false)
             Settings.lastUpdateCheck = System.currentTimeMillis()
-            val release = Updates.newer(manifest, BuildConfig.VERSION_NAME)
-            if (release != null) offer(release)
-            done(true, release != null)
+            found = Updates.newer(manifest, BuildConfig.VERSION_NAME, activity.resources.configuration.locales[0].language)
+            onFound()
+            done(true)
         }
     }
 
-    private fun offer(release: Release) {
-        MaterialAlertDialogBuilder(activity)
-            .setTitle(activity.getString(R.string.update_title, release.version))
-            .setMessage(R.string.update_body)
-            .setNegativeButton(R.string.later, null)
-            .setPositiveButton(R.string.update_now) { _, _ -> start(release) }
-            .show()
+    /** What is new, and the one button. */
+    fun offer() {
+        val release = found ?: return
+        val sheet = Sheet(activity, activity.getString(R.string.update_title, release.version))
+        if (release.notes.isNotEmpty()) sheet.note(release.notes)
+        val allowed = activity.packageManager.canRequestPackageInstalls()
+        if (!allowed) sheet.note(activity.getString(R.string.install_permission))
+        sheet.note(activity.getString(R.string.play_protect))
+        sheet.button(if (allowed) R.string.update_now else R.string.allow_and_update) {
+            sheet.dismiss()
+            if (allowed) download(release)
+            else permission.launch(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${activity.packageName}".toUri()))
+        }
+        sheet.show()
     }
 
-    private fun start(release: Release) {
-        if (!activity.packageManager.canRequestPackageInstalls()) {
-            android.widget.Toast.makeText(activity, R.string.install_permission, android.widget.Toast.LENGTH_LONG).show()
-            activity.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}")))
-            // Ask again on return instead of tomorrow.
-            Settings.lastUpdateCheck = 0
-            return
-        }
-        val progress = LinearProgressIndicator(activity).apply { isIndeterminate = true; setPadding(dp(24), dp(16), dp(24), dp(8)) }
-        lateinit var job: kotlinx.coroutines.Job
-        val dialog = MaterialAlertDialogBuilder(activity).setTitle(R.string.update_downloading).setView(progress)
-            .setCancelable(false).setNegativeButton(R.string.cancel) { _, _ -> job.cancel() }.show()
-        job = activity.lifecycleScope.launch {
+    private fun download(release: Release) {
+        val sheet = Sheet(activity, activity.getString(R.string.update))
+        val progress = sheet.add(LinearProgressIndicator(activity).apply { isIndeterminate = true }, side = 16, top = 8)
+        val message = sheet.note(activity.getString(R.string.update_downloading))
+        val job = activity.lifecycleScope.launch {
             try {
-                val apk = download(release)
+                val apk = fetch(release) { progress.setProgressCompat(it, true) }
                 val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.files", apk)
                 activity.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                sheet.dismiss()
             } catch (error: CancellationException) {
                 throw error
-            } catch (_: Exception) {
-                MaterialAlertDialogBuilder(activity).setMessage(R.string.update_failed).setPositiveButton(android.R.string.ok, null).show()
-            } finally {
-                dialog.dismiss()
+            } catch (error: Exception) {
+                progress.isVisible = false
+                message.setText(if (error is Refused) R.string.update_refused else R.string.update_failed)
+                Buzz.FAILED.on(message)
             }
         }
+        sheet.button(R.string.cancel, quiet = true) { sheet.dismiss() }
+        sheet.onClosed = { job.cancel() }
+        sheet.show()
     }
 
-    private suspend fun download(release: Release): File = withContext(Dispatchers.IO) {
+    private suspend fun fetch(release: Release, progress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
         val folder = File(activity.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
         val apk = File(folder, "TailRemote-Viewer-${release.version}.apk")
         val connection = HostClient.open(release.url, 30_000, redirects = true)
         try {
             if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
-            connection.inputStream.use { Updates.save(it, apk, release.sha256) }
+            val size = connection.contentLengthLong
+            var shown = 0
+            connection.inputStream.use { input ->
+                Updates.save(input, apk, release.sha256) { read ->
+                    val percent = if (size > 0) (read * 100 / size).toInt() else 0
+                    if (percent != shown) activity.runOnUiThread { progress(percent) }
+                    shown = percent
+                }
+            }
         } finally {
             connection.disconnect()
         }
-        if (!isSameApp(activity, apk)) {
+        if (!isUpdate(activity, apk)) {
             apk.delete()
-            throw IOException("update is not signed like this app")
+            throw Refused()
         }
         apk
     }
 
     companion object {
-        /** This app, signed with the same certificate as the copy that is running. */
-        fun isSameApp(context: Context, apk: File): Boolean {
+        private const val DAY = 24 * 60 * 60 * 1000L
+
+        /** This app, newer, and signed with the same certificate as the copy that is running. */
+        fun isUpdate(context: Context, apk: File, installed: Long = PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))): Boolean {
             val packages = context.packageManager
             val offered = packages.getPackageArchiveInfo(apk.path, SIGNATURES) ?: return false
             val signers = signers(offered)
-            return offered.packageName == context.packageName && signers.isNotEmpty() &&
-                signers == signers(packages.getPackageInfo(context.packageName, SIGNATURES))
+            return offered.packageName == context.packageName && PackageInfoCompat.getLongVersionCode(offered) > installed &&
+                signers.isNotEmpty() && signers == signers(packages.getPackageInfo(context.packageName, SIGNATURES))
         }
 
         // Android 9 leaves signingInfo empty for a file that is not installed.

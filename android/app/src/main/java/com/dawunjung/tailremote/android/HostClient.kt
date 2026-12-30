@@ -15,7 +15,9 @@ object HostClient {
     private const val MAX_BODY = 1_000_000
 
     suspend fun status(address: HostAddress): HostInfo? = withContext(Dispatchers.IO) {
-        runCatching { HostInfo.parseStatus(get("${address.origin}/api/status")) }.getOrNull()
+        val answer = runCatching { HostInfo.parseStatus(get("${address.origin}/api/status")) ?: throw IOException() }
+        ConnectionLog.add(if (answer.isSuccess) R.string.log_answered else R.string.log_no_answer, address, answer.exceptionOrNull()?.javaClass?.simpleName)
+        answer.getOrNull()
     }
 
     /** Android apps cannot ask Tailscale for the device list, but a computer already added can. */
