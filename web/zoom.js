@@ -607,6 +607,8 @@ export function createDesktopView(stage, video, extent, getHostScale) {
     const width = Math.max(0, bounds.width - scrollbarSize(bounds.width, offsetWidth, clientWidth));
     const height = Math.max(0, bounds.height - scrollbarSize(bounds.height, offsetHeight, clientHeight));
     viewport = { left: bounds.left, top: bounds.top, width, height };
+    // The last frame stands in as the poster while a dropped session is repaired.
+    if (video.poster && !videoWidth) return;
     if (!width || !height || !videoWidth || !videoHeight) {
       imageWidth = 0;
       imageHeight = 0;

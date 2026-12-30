@@ -33,11 +33,11 @@ export function createKeySettings() {
   };
 }
 
-export function installBridge({ getHost, getDisplay, input, keySettings, selectDisplay, setSilenced }) {
+export function installBridge({ getHost, getDisplay, input, keySettings, selectDisplay, setSilenced, isHealing, nudge }) {
   const connection = $('connection');
 
   function phase() {
-    if (connection.hidden) return getDisplay() ? 'connected' : 'connecting';
+    if (connection.hidden) return getDisplay() && !isHealing() ? 'connected' : 'connecting';
     if (!$('authForm').hidden) return 'auth';
     if (!$('unlockForm').hidden || $('connectionTitle').textContent === t('conn.sessionLocked')) return 'locked';
     return connection.classList.contains('failed') ? 'failed' : 'connecting';
@@ -47,11 +47,13 @@ export function installBridge({ getHost, getDisplay, input, keySettings, selectD
     const current = phase();
     return {
       phase: current,
+      // The drop is being repaired behind the last frame; a shell can stay as quiet as this page.
+      healing: connection.hidden && isHealing() ? true : undefined,
       hostName: host?.name,
       hostPlatform: host?.platform,
       displayId: getDisplay()?.id,
       displays: host?.displays?.map(({ id, name, width, height, primary }) => ({ id, name, width, height, primary: Boolean(primary) })),
-      message: current === 'connected' ? undefined : $('connectionTitle').textContent,
+      message: connection.hidden ? undefined : $('connectionTitle').textContent,
     };
   }
   let last = '';
@@ -81,6 +83,7 @@ export function installBridge({ getHost, getDisplay, input, keySettings, selectD
       keySettings.apply(next);
       if (next && 'lang' in next) setLocale(next.lang);
     },
+    nudge,
     setMuted: (muted) => setSilenced(Boolean(muted)),
     state,
   };

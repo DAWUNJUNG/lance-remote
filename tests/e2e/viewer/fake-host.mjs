@@ -13,10 +13,12 @@ const display = (id, name, primary) => ({
   id, name, primary, width: 1920, height: 1080, pixelWidth: 1920, pixelHeight: 1080, refreshRate: 60, isVirtual: false,
 });
 
-export async function startHost({ webDir, platform = 'windows', displays = 3, frameOptions = 'SAMEORIGIN' }) {
+export async function startHost({ webDir, platform = 'windows', displays = 3, frameOptions = 'SAMEORIGIN', statusCode = 0 }) {
   const host = {
     platform,
+    statusCode,
     offers: [],
+    statusCalls: 0,
     deleted: [],
     status: {},
     displays: ['Left', 'Center', 'Right', 'Side'].slice(0, displays).map((name, i) => display(`d${i + 1}`, name, i === 0)),
@@ -30,6 +32,8 @@ export async function startHost({ webDir, platform = 'windows', displays = 3, fr
     let body = '';
     for await (const chunk of req) body += chunk;
     if (url.pathname === '/api/status') {
+      host.statusCalls++;
+      if (host.statusCode) return json({ error: 'down' }, host.statusCode);
       if (host.locked) return json({ error: 'auth', authRequired: true }, 401);
       return json({
         name: 'Studio PC', platform: host.platform, displays: host.displays, codecs: ['H264'],
@@ -37,6 +41,7 @@ export async function startHost({ webDir, platform = 'windows', displays = 3, fr
       });
     }
     if (url.pathname === '/api/offer') {
+      if (host.offerStatus) return json({ error: host.offerError || 'unreachable' }, host.offerStatus);
       host.offers.push(JSON.parse(body));
       return json({ sessionID: `s${host.offers.length}` });
     }
