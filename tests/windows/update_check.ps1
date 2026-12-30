@@ -44,6 +44,12 @@ try {
     # The host may go on from its copy, but the next start uses the installation.
     function ServiceRestored {
         foreach ($i in 1..60) { if ((ServicePath) -notlike '*.previous\*') { return $true }; Start-Sleep 1 }
+        Write-Host "service: $(ServicePath)"
+        Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'TailRemote' } |
+            ForEach-Object { Write-Host "running: $($_.ProcessId) $($_.CommandLine)" }
+        foreach ($file in Get-ChildItem $dir -Recurse -File) {
+            try { [IO.File]::Open($file.FullName, 'Open', 'ReadWrite', 'None').Close() } catch { Write-Host "in use: $($file.FullName) $_" }
+        }
         $false
     }
     function WaitVersion([int]$seconds) { foreach ($i in 1..$seconds) { if ((Version) -eq $env:VERSION) { return $true }; Start-Sleep 1 }; $false }
@@ -75,7 +81,8 @@ try {
     $ended = $p.WaitForExit(180000)
     $lock.Close()
     Check ($ended -and $p.ExitCode -ne 0 -and (Version) -eq $before) "a failed installation puts version $before back"
-    Check ((Answers) -and (ServiceRestored)) 'the previous host answers again'
+    Check (Answers) 'the previous host answers again'
+    Check (ServiceRestored) 'its service starts from the installation again'
 
     # Setup is killed while it copies; then the same with the host gone too, as after a power loss.
     $whole = (Get-FileHash $page.FullName).Hash
