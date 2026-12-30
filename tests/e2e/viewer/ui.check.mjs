@@ -130,6 +130,26 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     await close();
   });
 
+  check('a touchscreen that also takes a pen is a phone, whatever it calls its pointer', async () => {
+    const usable = (page) => page.evaluate(() => [document.body.classList.contains('touch-mode'), document.getElementById('dockKeyboard').checkVisibility()]);
+    const plain = await open({ size: phone, client: 'linux' });
+    assert.deepEqual(await usable(plain.page), [false, false]);
+    // As Android 13's WebView 109 has it.
+    await plain.context.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: () => 5 });
+      const { matchMedia } = window;
+      window.matchMedia = (query) => (query === '(hover: none)' ? { matches: true } : matchMedia.call(window, query));
+    });
+    await plain.page.reload();
+    await connected(plain.page);
+    assert.deepEqual(await usable(plain.page), [true, true]);
+    await plain.close();
+    const native = { kind: 'android', clientPlatform: 'android', touch: true, settings: { keymap: 'smart', capsHangul: false } };
+    const shell = await open({ size: phone, native });
+    assert.deepEqual(await usable(shell.page), [true, true]);
+    await shell.close();
+  });
+
   check('the open source licences can be read in the page', async () => {
     const { page, close } = await open({ size: { width: 360, height: 740 }, touch: true, locale: 'ko-KR' });
     await page.waitForTimeout(400);
@@ -162,18 +182,22 @@ export default function ({ check, open, wire, shot, connected, assert }) {
 
   for (const [name, size] of [['360', { width: 360, height: 740 }], ['390', phone], ['430', { width: 430, height: 932 }], ['landscape', { width: 844, height: 390 }], ['landscape-small', { width: 740, height: 360 }]]) {
     check(`phone ${name}: every control is reachable and finger-sized`, async () => {
-      const { page, close } = await open({ size, touch: true, locale: 'ko-KR', scheme: name === '430' ? 'light' : 'dark' });
+      const { page, close } = await open({ size, touch: true, locale: 'ko-KR', scheme: name === '430' ? 'light' : 'dark', storage: { 'tailremote.pinBar': '1' } });
+      const panel = (open) => page.waitForFunction((is) => document.getElementById('panel').open === is, open);
       await page.waitForTimeout(400);
       assert.deepEqual(await touchTargets(page, '#toolbar button, #dockKeyboard'), []);
       await shot(page, `phone-${name}`);
       await page.locator('#keysButton').tap();
+      await panel(true);
       await page.waitForTimeout(450);
       await shot(page, `phone-${name}-keys`);
       assert.deepEqual((await touchTargets(page, '.keyCombo')).filter((t) => / \d+x([0-3]\d|4[0-2])$/.test(t)), []);
       await page.locator('[data-combo=win]').tap();
+      await panel(false);
       assert.equal(await wire(page), '+MetaLeft:8 -MetaLeft:0');
       await page.waitForTimeout(400); // a tap where the panel was counts as its second half until then
       await page.locator('#dockKeyboard').tap();
+      await page.locator('#keyBar').waitFor();
       await page.waitForTimeout(400);
       assert.deepEqual(await page.locator('#keyBar button').evaluateAll((all) => all.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent)), []);
       assert.deepEqual(await touchTargets(page, '#keyBar button'), []);

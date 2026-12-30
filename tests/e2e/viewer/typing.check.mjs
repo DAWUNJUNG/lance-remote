@@ -1,10 +1,10 @@
 // Text typed on a phone, through Blink's own composition events.
-export default function ({ check, open, shot, assert }) {
+export default function ({ check, open, arrived, shot, assert }) {
   const phone = { width: 390, height: 844 };
   const decode = (bytes) => new TextDecoder().decode(new Uint8Array(bytes.slice(3)));
   /** Text in quotes, keys by name, in the order the host got them. */
   const typed = async (page) => {
-    await page.waitForTimeout(60);
+    await arrived(page);
     return (await page.evaluate(() => window.__wire.splice(0)))
       .map((e) => (e.op === 'raw' ? (e.bytes[0] === 7 ? `'${decode(e.bytes)}'` : e.bytes[0] === 2 ? 'click' : null) : e.op === 'down' ? (e.mods ? `${e.mods}+${e.code}` : e.code) : null))
       .filter(Boolean).join(' ');
@@ -45,6 +45,15 @@ export default function ({ check, open, shot, assert }) {
     const { page, commit, held, close } = await start({
       agent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
     });
+    // The moment passes when the check says so, not when a busy machine lets it.
+    await page.evaluate((moment) => {
+      const { setTimeout: later, clearTimeout: never } = window;
+      let waiting = null;
+      window.setTimeout = (fn, ms, ...args) => { if (ms !== moment) return later(fn, ms, ...args); waiting = fn; return 'moment'; };
+      window.clearTimeout = (id) => { if (id === 'moment') waiting = null; else never(id); };
+      window.__moment = () => { const fn = waiting; waiting = null; fn(); };
+    }, 300);
+    const moment = () => page.evaluate(() => window.__moment());
     // iOS deletes the syllable and inserts the longer one.
     const replace = async (text) => { await page.evaluate(() => document.execCommand('delete')); await commit(text); };
     await commit('ㅎ');
@@ -52,12 +61,12 @@ export default function ({ check, open, shot, assert }) {
     await replace('한');
     assert.equal(await held(), '한');
     assert.equal(await typed(page), '');
-    await page.waitForTimeout(400);
+    await moment();
     assert.equal(await typed(page), "'한'");
     await replace('하');
     await commit('나');
     assert.equal(await typed(page), "Backspace '하'");
-    await page.waitForTimeout(400);
+    await moment();
     assert.equal(await typed(page), "'나'");
     await close();
   });
@@ -163,7 +172,7 @@ export default function ({ check, open, shot, assert }) {
       const call = (name, arg) => page.evaluate(([n, a]) => window.trViewer[n](a), [name, arg]);
       const latched = () => page.evaluate(() => window.__latched.splice(0));
       const ups = async () => {
-        await page.waitForTimeout(200); // the frames travel to the fake host first
+        await arrived(page);
         return page.evaluate(() => window.__wire.filter((e) => e.op === 'up').map((e) => e.code).join(' '));
       };
       const main = platform === 'macos' ? 'MetaLeft' : 'ControlLeft';

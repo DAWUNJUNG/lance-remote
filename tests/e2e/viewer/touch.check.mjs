@@ -174,6 +174,17 @@ export default function ({ check, open, wire, shot, assert }) {
     await close();
   });
 
+  check('the finger feels when a long press starts to drag', async () => {
+    const { page, tapAt, hold, close } = await start('windows');
+    await page.evaluate(() => { window.__buzzes = 0; navigator.vibrate = () => { window.__buzzes++; return true; }; });
+    await tapAt({ x: 195, y: 420 });
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => window.__buzzes), 0, 'a tap is no drag');
+    await hold(page.locator('#stage'), 800);
+    assert.equal(await page.evaluate(() => window.__buzzes), 1);
+    await close();
+  });
+
   check('a picture that gets sharper or coarser on the way keeps its place and size', async () => {
     const { page, tapAt, drag, close } = await start('windows');
     const frame = () => page.evaluate(() => {
