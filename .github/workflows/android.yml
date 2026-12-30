@@ -67,7 +67,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - run: ./gradlew assembleDebug assembleDebugAndroidTest
-      # Known problem: the emulator sometimes ends without a message, mostly while several remote screens play.
+      # Unexplained: the emulator's process ended without a message in 11 of 36 runs, mostly while several remote
+      # screens play. A red run whose log says "device offline" is that, not a failed test.
       # It does so with 36.1.6 and 37.3.10, with WebView's own video decoder, with free memory and no guest kernel error.
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
