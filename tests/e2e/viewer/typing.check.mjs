@@ -118,7 +118,10 @@ export default function ({ check, open, shot, assert }) {
       });
       const call = (name, arg) => page.evaluate(([n, a]) => window.trViewer[n](a), [name, arg]);
       const latched = () => page.evaluate(() => window.__latched.splice(0));
-      const ups = () => page.evaluate(() => window.__wire.filter((e) => e.op === 'up').map((e) => e.code).join(' '));
+      const ups = async () => {
+        await page.waitForTimeout(200); // the frames travel to the fake host first
+        return page.evaluate(() => window.__wire.filter((e) => e.op === 'up').map((e) => e.code).join(' '));
+      };
       const main = platform === 'macos' ? 'MetaLeft' : 'ControlLeft';
       const bit = platform === 'macos' ? 8 : 2;
 
