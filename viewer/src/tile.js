@@ -61,13 +61,16 @@ export class Tile {
     const { wc, info } = this;
     if (this.bundle && !this.#hostViewer) {
       try { await serveBundle(wc, info.host, this.bundle); } catch { this.#hostViewer = true; }
-      // A bundled viewer that never says a word is broken: show the host's own instead.
-      this.#timer = setTimeout(() => {
-        if (this.bridge || wc.isDestroyed()) return;
-        this.#hostViewer = true;
-        wc.debugger.detach();
-        wc.reloadIgnoringCache();
-      }, 12000);
+      // A bundled viewer that has loaded and says no word is broken: show the host's own instead.
+      // Loading itself may take long: on a busy computer a screen behind gets hardly any time.
+      wc.once('did-stop-loading', () => {
+        this.#timer = setTimeout(() => {
+          if (this.bridge || wc.isDestroyed()) return;
+          this.#hostViewer = true;
+          wc.debugger.detach();
+          wc.reloadIgnoringCache();
+        }, 5000);
+      });
     }
     if (!wc.isDestroyed()) wc.loadURL(displayUrl(info.host, info.display)).catch(() => {});
   }
