@@ -605,7 +605,8 @@ function appMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: app.name, submenu: [{ role: 'about', label: t('about') }, { label: t('settings'), accelerator: 'Cmd+,', click: () => go('settings') }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { type: 'separator' }, { role: 'quit', label: `${t('app')} ${t('quit')}` }] },
     { label: t('edit'), submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
-    { label: t('window'), role: 'window', submenu: [{ role: 'minimize' }, { role: 'togglefullscreen', label: t('fullscreen') }, { role: 'close' }] },
+    // No "Close" here: ⌘W is typed for the remote computer, and here it would end every connection.
+    { label: t('window'), role: 'window', submenu: [{ role: 'minimize' }, { role: 'togglefullscreen', label: t('fullscreen') }] },
   ]));
 }
 

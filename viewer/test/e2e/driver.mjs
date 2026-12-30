@@ -1,10 +1,11 @@
-import { app, BrowserWindow, clipboard, nativeTheme, shell } from 'electron';
+import { app, BrowserWindow, clipboard, nativeTheme, net, shell } from 'electron';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import * as L from '../../src/layout.js';
-import { certificate, fakeTailscale, serve } from './hosts.mjs';
+import { certificate, fakeTailscale, IMPOSTOR, serve } from './hosts.mjs';
 
 const { E2E_WORK: work, E2E_OUT: out } = process.env;
 const unix = process.platform !== 'win32';
@@ -32,11 +33,14 @@ const seen = [];
 let peerWin;
 const inPeer = (fn, ...a) => peerWin.webContents.executeJavaScript(`(${fn})(${a.map((x) => JSON.stringify(x)).join(',')})`);
 const srv = await serve(tls, { answer: (sdp, d) => inPeer('answer', { sdp, d }), hang: (id) => inPeer('hang', id).catch(() => {}) }, seen);
+const fooled = [];
+const impostor = await serve(certificate(path.join(work, 'tls2')), {}, fooled, IMPOSTOR);
 app.commandLine.appendSwitch('ignore-certificate-errors-spki-list', tls.spki);
-app.commandLine.appendSwitch('host-resolver-rules', `MAP *.fake.test:7443 127.0.0.1:${srv.address().port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`);
+app.commandLine.appendSwitch('host-resolver-rules', `MAP nas.fake.test:7443 127.0.0.1:${impostor.address().port}, MAP *.fake.test:7443 127.0.0.1:${srv.address().port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`);
 app.setPath('userData', path.join(work, 'data'));
 app.setPath('downloads', work);
 app.commandLine.appendSwitch('lang', 'ko');
+process.env.XDG_CONFIG_HOME = path.join(work, 'config');
 process.env.TAILREMOTE_VIEWER_TAILSCALE = fakeTailscale(work);
 
 const kb = { said: [], socket: null };
@@ -64,6 +68,7 @@ clipboard.readText = async () => copied;
 clipboard.writeText = async (x) => { copied = x; };
 const opened = [];
 shell.openExternal = async (u) => void opened.push(u);
+shell.openPath = async (u) => { opened.push(u); return ''; };
 
 const main = await import('../../src/main.js');
 main.hooks.reveal = (w) => { w.setOpacity(0); w.setIgnoreMouseEvents(true); w.showInactive(); front(w); };
@@ -111,6 +116,7 @@ async function test() {
     const text = await until('list settled', async () => { const x = await ui('document.querySelector("#page").innerText'); return x.includes('응답하지') && x; });
     for (const s of ['매장 계산대', '사무실 맥', '창고 리눅스', 'LG 세로', 'old-laptop', '꺼져 있어요', 'nas']) assert.ok(text.includes(s), s);
     assert.ok(!text.includes('phone') && !text.includes('this-computer'));
+    assert.equal(fooled.length, 0, 'nothing is sent to a host with an unknown certificate');
     await shot('1-list');
   });
 
@@ -145,7 +151,8 @@ async function test() {
     // Screens that were open already moved here with their connection.
     assert.equal(S().tabs.length, 1);
     assert.ok(before.every((id) => S().tiles.has(id)));
-    assert.equal(seen.filter((r) => r.path === '/api/offer').length, 4);
+    const offers = seen.filter((r) => r.path === '/api/offer').map((r) => r.screen);
+    assert.deepEqual(offers.toSorted(), ['m1', 'w1', 'w2', 'x1'], JSON.stringify(seen.filter((r) => r.method !== 'GET')));
     await shot('3-four-screens');
   });
   const byDisplay = (id) => tilesNow().filter((x) => x.info.display === id).at(-1);
@@ -278,7 +285,8 @@ async function test() {
     await wait(300);
     assert.equal(x.wc.getURL(), url);
     assert.deepEqual(opened, ['https://example.com/help']);
-    assert.equal(await x.wc.executeJavaScript('navigator.mediaDevices.getUserMedia({ audio: true }).then(() => "allowed", (e) => e.name)'), 'NotAllowedError');
+    assert.equal(await x.wc.executeJavaScript('navigator.mediaDevices.getUserMedia({ audio: true }).then(() => "allowed", () => "refused")'), 'refused');
+    assert.equal(await x.wc.executeJavaScript('new Promise((r) => navigator.geolocation.getCurrentPosition(() => r("allowed"), (e) => r(e.code)))'), 1);
     assert.equal(await x.wc.executeJavaScript('Notification.requestPermission()'), 'denied');
     assert.equal(await x.wc.executeJavaScript('fetch("https://counter.fake.test:7443/api/status").then(() => "reached", () => "blocked")'), 'blocked');
   });
@@ -310,6 +318,65 @@ async function test() {
     await ui(`app.do('set', 'lang', 'ko')`);
     nativeTheme.themeSource = 'light';
   });
+
+  await step('an update is offered, checked and opened; a changed file is not', async () => {
+    const real = net.fetch;
+    const file = Buffer.from('new version');
+    const url = 'https://github.com/DAWUNJUNG/tailremote/releases/download/v99.0.0/viewer.bin';
+    const pkg = { version: '99.0.0', urls: [url], sha256: createHash('sha256').update('something else').digest('hex') };
+    const keys = ['macos-arm64', 'macos-x64', 'windows-x64', 'windows-arm64', ...['x64', 'arm64'].flatMap((c) => ['deb', 'rpm'].map((k) => `linux-${c}-${k}`))];
+    net.fetch = async (u) => new Response(String(u).endsWith('latest.json') ? JSON.stringify({ version: '99.0.0', platforms: Object.fromEntries(keys.map((k) => [`viewer-${k}`, pkg])) }) : file);
+    const page = (text) => until(text, async () => (await ui('document.querySelector("#page").innerText')).includes(text));
+    try {
+      await ui(`app.do('go', 'settings')`);
+      await click(act(['checkUpdate']));
+      if (unix) {
+        await page('99.0.0');
+        await click(act(['getUpdate']));
+      }
+      await until('refused', () => S().update.phase === 'failed');
+      assert.ok(!existsSync(path.join(work, 'viewer.bin')));
+      pkg.sha256 = createHash('sha256').update(file).digest('hex');
+      await click(act(['checkUpdate']).replace('checkUpdate', 'getUpdate'));
+      await until('refused again: the old answer still stands', () => S().update.phase === 'failed');
+      await ui(`app.do('checkUpdate')`);
+      if (unix) {
+        await until('found', () => S().update.phase === 'found');
+        await ui(`app.do('getUpdate')`);
+        await until('opened', () => S().update.phase === 'opened');
+        assert.equal(opened.at(-1), path.join(work, 'viewer.bin'));
+        assert.deepEqual(readFileSync(path.join(work, 'viewer.bin')), file);
+      } else await until('ready to restart', () => S().update.phase === 'ready');
+    } finally { net.fetch = real; }
+    if (process.platform === 'linux') {
+      const entry = path.join(work, 'config/autostart/tailremote-viewer.desktop');
+      await ui(`app.do('login', true)`);
+      await until('starts at login', () => existsSync(entry) && /^Hidden=false$/m.test(readFileSync(entry, 'utf8')));
+      await ui(`app.do('login', false)`);
+      await until('does not start at login', () => /^Hidden=true$/m.test(readFileSync(entry, 'utf8')));
+    }
+    await ui(`app.do('go', '${S().tabs[0].id}')`);
+  });
+
+  // Takes the whole screen, so only where nobody is looking.
+  if (process.env.CI) {
+    await step('full screen: one picture fills the monitor and the bar comes when wanted', async () => {
+      const { win } = S();
+      const x = byDisplay('w1');
+      await ui(`app.do('maximize', '${x.id}')`);
+      await ui(`app.do('full')`);
+      const size = () => win.getContentSize();
+      await until('filled', () => win.isFullScreen() && x.view.getBounds().y === 2 && x.view.getBounds().height >= size()[1] - 4 && x.view.getBounds().width >= size()[0] - 4);
+      win.webContents.sendInputEvent({ type: 'mouseMove', x: 200, y: 1 });
+      await until('bar shown', () => x.view.getBounds().y > 40);
+      win.webContents.sendInputEvent({ type: 'mouseMove', x: 200, y: 300 });
+      await until('bar gone', () => x.view.getBounds().y === 2);
+      await ui(`app.do('full')`);
+      await until('window again', () => !win.isFullScreen());
+      await ui(`app.do('maximize', '${x.id}')`);
+      await until('four again', () => tilesNow().filter((y) => y.view.getVisible()).length === 4);
+    });
+  }
 
   await step('smaller layouts move screens to another tab, closing cleans up', async () => {
     await ui(`app.do('layout', '2h')`);

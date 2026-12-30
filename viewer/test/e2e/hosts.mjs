@@ -11,6 +11,8 @@ export const HOSTS = {
   office: { name: '사무실 맥', platform: 'macos', hue: 265, displays: [display('m1', 'Studio Display', 2560, 1440, true)] },
   storage: { name: '창고 리눅스', platform: 'linux', hue: 150, displays: [display('x1', 'HDMI-1', 1920, 1080, true)] },
 };
+/** Answers like the others, but with a certificate nobody vouches for. */
+export const IMPOSTOR = { nas: { name: 'NAS', platform: 'linux', hue: 0, displays: [display('n1', 'x', 800, 600, true)] } };
 const SUFFIX = 'fake.test';
 
 export function certificate(dir) {
@@ -24,14 +26,15 @@ export function certificate(dir) {
 }
 
 /** `answer(body, display)` and `hang(id)` reach the WebRTC peer; `seen` collects every request. */
-export function serve({ key, cert }, { answer, hang }, seen) {
+export function serve({ key, cert }, { answer, hang }, seen, hosts = HOSTS) {
   return new Promise((ok) => {
     const srv = https.createServer({ key, cert }, async (q, r) => {
       const id = (q.headers.host ?? '').split('.')[0];
-      const host = HOSTS[id];
+      const host = hosts[id];
       const chunks = [];
       for await (const c of q) chunks.push(c);
-      seen.push({ host: id, method: q.method, path: q.url, origin: q.headers.origin });
+      const body = Buffer.concat(chunks);
+      seen.push({ at: Date.now(), host: id, method: q.method, path: q.url, origin: q.headers.origin, screen: q.url === '/api/offer' ? JSON.parse(body).displayID : undefined });
       const json = (code, o) => { r.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-frame-options': 'DENY' }); r.end(JSON.stringify(o)); };
       if (!host) return json(404, { error: 'no such host' });
       if (q.url === '/api/status') {
@@ -40,9 +43,9 @@ export function serve({ key, cert }, { answer, hang }, seen) {
       // Real hosts refuse changes that do not come from their own page.
       if (q.method !== 'GET' && q.headers.origin !== `https://${q.headers.host}`) return json(403, { error: 'bad origin' });
       if (q.url === '/api/offer') {
-        const body = JSON.parse(Buffer.concat(chunks));
-        const d = host.displays.find((x) => x.id === body.displayID);
-        return d ? json(200, await answer(body.sdp, { ...d, host: id, hue: host.hue })) : json(404, { error: 'no display' });
+        const { displayID, sdp } = JSON.parse(body);
+        const d = host.displays.find((x) => x.id === displayID);
+        return d ? json(200, await answer(sdp, { ...d, host: id, hue: host.hue })) : json(404, { error: 'no display' });
       }
       const session = /^\/api\/sessions\/([\w-]+)$/.exec(q.url);
       if (session && q.method === 'DELETE') { hang(session[1]); return json(200, {}); }

@@ -20,11 +20,16 @@ function paint(ctx, d, n) {
 }
 async function answer({ sdp, d }) {
   const pc = new RTCPeerConnection();
-  const canvas = Object.assign(document.createElement('canvas'), { width: d.width / 2, height: d.height / 2 });
+  // Frames are written by hand: canvas.captureStream() stops when the display sleeps.
+  const canvas = new OffscreenCanvas(d.width / 2, d.height / 2);
+  const track = new MediaStreamTrackGenerator({ kind: 'video' });
+  const writer = track.writable.getWriter();
   const ctx = canvas.getContext('2d', { alpha: false });
   let n = 0;
-  paint(ctx, d, n);
-  const timer = setInterval(() => paint(ctx, d, ++n), 100);
+  const timer = setInterval(() => {
+    paint(ctx, d, ++n);
+    writer.write(new VideoFrame(canvas, { timestamp: performance.now() * 1000 })).catch(() => {});
+  }, 100);
   pc.ondatachannel = ({ channel }) => {
     channel.binaryType = 'arraybuffer';
     channel.onmessage = ({ data }) => {
@@ -35,7 +40,7 @@ async function answer({ sdp, d }) {
     };
   };
   await pc.setRemoteDescription({ type: 'offer', sdp });
-  for (const track of canvas.captureStream(10).getTracks()) pc.addTrack(track);
+  pc.addTrack(track);
   await pc.setLocalDescription();
   await new Promise((r) => { if (pc.iceGatheringState === 'complete') r(); pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && r(); setTimeout(r, 1500); });
   const id = crypto.randomUUID();
