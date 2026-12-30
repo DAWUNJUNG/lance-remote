@@ -72,6 +72,9 @@ const opened = [];
 shell.openExternal = async (u) => void opened.push(u);
 shell.openPath = async (u) => { opened.push(u); return ''; };
 
+const repeating = []; // what the app does again and again
+const { setInterval: every } = globalThis;
+globalThis.setInterval = (fn, ...a) => { repeating.push(fn); return every(fn, ...a); };
 const main = await import('../../src/main.js');
 main.hooks.reveal = (w) => { w.setOpacity(0); w.setIgnoreMouseEvents(true); w.showInactive(); front(w); };
 const S = () => main.inspect();
@@ -590,6 +593,15 @@ async function test() {
 app.whenReady().then(test).then(
   () => {
     console.log(`# ${steps.length} steps passed${missing.length ? `, without pictures of ${missing}` : ''}`);
+    // Between the closing of the window and the end of the app anything may still happen, and an error
+    // there would show a message that keeps the app from ending.
+    S().win.once('closed', () => {
+      try {
+        for (const fn of repeating) fn();
+        app.emit('activate');
+        app.emit('second-instance');
+      } catch (e) { console.error('FAILED after the window closed', e); app.exit(1); }
+    });
     // Shown only when the app does not end, by run.mjs.
     for (const e of ['before-quit', 'window-all-closed', 'will-quit', 'quit']) app.on(e, () => writeFileSync(path.join(work, 'ending'), `${new Date().toISOString()} ${e}\n`, { flag: 'a' }));
     process.on('exit', () => writeFileSync(path.join(work, 'ending'), `${new Date().toISOString()} exit, open: ${process.getActiveResourcesInfo()}\n`, { flag: 'a' }));
