@@ -1,0 +1,26 @@
+// Runs before the remote viewer page, in its own world. Only this small bridge is visible to
+// the page; main.js checks the sender and every argument again.
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('trNative', {
+  kind: 'desktop',
+  clientPlatform: { darwin: 'macos', win32: 'windows' }[process.platform] ?? 'linux',
+  settings: ipcRenderer.sendSync('tile:settings'),
+  clipboardRead: () => ipcRenderer.invoke('tile:clipboard-read'),
+  clipboardWrite: (text) => ipcRenderer.invoke('tile:clipboard-write', String(text)),
+  state: (s) => ipcRenderer.send('tile:state', JSON.stringify(s)),
+});
+
+// While a text field of the page itself has the focus (access code, password), typing belongs
+// there and system shortcuts stay with this computer.
+const editing = () => {
+  const el = document.activeElement;
+  return Boolean(el && el.matches('input:not([type=checkbox],[type=radio],[type=range],[type=button]), textarea, select') && el.offsetParent);
+};
+let last = false;
+const report = () => setTimeout(() => {
+  const now = editing();
+  if (now !== last) ipcRenderer.send('tile:editing', (last = now));
+});
+addEventListener('focusin', report, true);
+addEventListener('focusout', report, true);

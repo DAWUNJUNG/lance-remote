@@ -1,0 +1,339 @@
+import { app, BrowserWindow, clipboard, nativeTheme, shell } from 'electron';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import path from 'node:path';
+import * as L from '../../src/layout.js';
+import { certificate, fakeTailscale, serve } from './hosts.mjs';
+
+const { E2E_WORK: work, E2E_OUT: out } = process.env;
+const unix = process.platform !== 'win32';
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(what, fn, ms = 15000) {
+  const end = Date.now() + ms;
+  let last;
+  while (Date.now() < end) {
+    try { if ((last = await fn())) return last; } catch (e) { last = e; }
+    await wait(40);
+  }
+  throw new Error(`timed out: ${what} (last: ${last?.stack ?? JSON.stringify(last)})`);
+}
+const steps = [];
+async function step(name, fn) {
+  const t0 = Date.now();
+  await fn();
+  steps.push(name);
+  console.log(`ok ${steps.length} - ${name} (${Date.now() - t0} ms)`);
+}
+
+// --- Fakes, set up before the app starts. The hosts' certificate is trusted by its key only.
+const tls = certificate(path.join(work, 'tls'));
+const seen = [];
+let peerWin;
+const inPeer = (fn, ...a) => peerWin.webContents.executeJavaScript(`(${fn})(${a.map((x) => JSON.stringify(x)).join(',')})`);
+const srv = await serve(tls, { answer: (sdp, d) => inPeer('answer', { sdp, d }), hang: (id) => inPeer('hang', id).catch(() => {}) }, seen);
+app.commandLine.appendSwitch('ignore-certificate-errors-spki-list', tls.spki);
+app.commandLine.appendSwitch('host-resolver-rules', `MAP *.fake.test:7443 127.0.0.1:${srv.address().port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`);
+app.setPath('userData', path.join(work, 'data'));
+app.setPath('downloads', work);
+app.commandLine.appendSwitch('lang', 'ko');
+process.env.TAILREMOTE_VIEWER_TAILSCALE = fakeTailscale(work);
+
+const kb = { said: [], socket: null };
+if (unix) {
+  const sock = path.join(work, 'kb.sock');
+  createServer((s) => { kb.socket = s; s.on('data', (d) => kb.said.push(...String(d).trim().split('\n'))); s.on('error', () => {}); }).listen(sock);
+  process.env.FAKE_KEYBOARD = sock;
+  process.env.TAILREMOTE_VIEWER_KEYHELPER = path.join(import.meta.dirname, 'keyhelper.mjs');
+}
+const helper = (...lines) => kb.socket.write(lines.map((l) => l + '\n').join(''));
+const press = (...codes) => helper(...codes.map((c) => `k d ${c} 0`));
+const letGo = (...codes) => helper(...codes.map((c) => `k u ${c} 0`));
+
+// Never take the focus of the person using this computer: focus is only pretended.
+app.setActivationPolicy?.('accessory');
+const front = (w) => {
+  for (const o of BrowserWindow.getAllWindows()) if (o !== w && o !== peerWin) o.emit('blur');
+  w.emit('focus');
+};
+app.on('web-contents-created', (_e, wc) => { wc.focus = () => wc.emit('focus'); });
+app.on('browser-window-created', (_e, w) => { w.focus = () => front(w); });
+// The clipboard of the person using this computer is neither read nor changed.
+let copied = 'copied text';
+clipboard.readText = async () => copied;
+clipboard.writeText = async (x) => { copied = x; };
+const opened = [];
+shell.openExternal = async (u) => void opened.push(u);
+
+const main = await import('../../src/main.js');
+main.hooks.reveal = (w) => { w.setOpacity(0); w.setIgnoreMouseEvents(true); w.showInactive(); front(w); };
+const S = () => main.inspect();
+const ui = (js) => S().win.webContents.executeJavaScript(js);
+const click = (sel, n = 0) => ui(`(() => { const e = document.querySelectorAll(${JSON.stringify(sel)})[${n}]; if (!e) throw new Error('nothing at ' + ${JSON.stringify(sel)}); e.click(); return 1; })()`);
+const has = (sel) => ui(`Boolean(document.querySelector(${JSON.stringify(sel)}))`);
+const act = (cmd) => `[data-do^='${JSON.stringify(cmd).slice(0, -1).replace(/'/g, '&#39;')}']`;
+const tilesNow = () => [...S().tiles.values()];
+const connected = (n) => until(`${n} connected screens`, () => { const all = tilesNow(); return all.length === n && all.every((x) => x.phase === 'connected') && all; });
+const playing = (n) => until(`${n} moving pictures`, async () => {
+  const all = tilesNow().filter((x) => x.view.getVisible());
+  return all.length === n && (await Promise.all(all.map((x) => x.wc.executeJavaScript('document.querySelector("video").currentTime > 0.2')))).every(Boolean);
+});
+const received = async () => (await inPeer('() => log')).filter((x) => x[3] !== 'mouse');
+const forget = () => inPeer('() => { log.length = 0 }');
+const wire = (list) => list.map(([host, , dir, code]) => `${host}${dir === 'down' ? '+' : '-'}${code}`);
+const balanced = (list) => { const held = new Set(); for (const [h, d, dir, c] of list) { const k = h + d + c; if (dir === 'down') held.add(k); else held.delete(k); } return held.size === 0; };
+
+/** One picture of a whole window: each view is captured and put back at its place. */
+async function shot(name, w = S().win) {
+  await wait(350);
+  const [width, height] = w.getContentSize();
+  const views = w.contentView.children.filter((v) => v.webContents && v.getVisible() && v.webContents !== w.webContents);
+  const cap = async (wc, r) => { const i = await wc.capturePage(); return `<img src="${i.toDataURL()}" style="position:absolute;left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px;border-radius:${r.x ? 8 : 0}px">`; };
+  const html = (await Promise.all([cap(w.webContents, { x: 0, y: 0, width, height }), ...views.map((v) => cap(v.webContents, v.getBounds()))])).join('');
+  const sheet = new BrowserWindow({ width, height, useContentSize: true, frame: false, show: false, webPreferences: { sandbox: true } });
+  sheet.setOpacity(0);
+  sheet.setIgnoreMouseEvents(true);
+  writeFileSync(path.join(work, 'sheet.html'), `<body style="margin:0;overflow:hidden">${html}`);
+  await sheet.loadFile(path.join(work, 'sheet.html'));
+  sheet.showInactive();
+  await wait(300);
+  writeFileSync(path.join(out, `${name}.png`), (await sheet.webContents.capturePage()).toPNG());
+  sheet.destroy();
+}
+
+async function test() {
+  peerWin = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
+  await peerWin.loadFile(path.join(import.meta.dirname, 'peer.html'));
+  await until('main window', () => S().win?.webContents && !S().win.webContents.isLoading());
+
+  await step('the list shows reachable computers and why others are not', async () => {
+    await until('three computers', async () => (await ui('document.querySelectorAll(".card").length')) === 3);
+    const text = await until('list settled', async () => { const x = await ui('document.querySelector("#page").innerText'); return x.includes('응답하지') && x; });
+    for (const s of ['매장 계산대', '사무실 맥', '창고 리눅스', 'LG 세로', 'old-laptop', '꺼져 있어요', 'nas']) assert.ok(text.includes(s), s);
+    assert.ok(!text.includes('phone') && !text.includes('this-computer'));
+    await shot('1-list');
+  });
+
+  await step('one click opens a computer and shows its picture', async () => {
+    await click(act(['open', 'office.fake.test', 'm1']));
+    const [x] = await connected(1);
+    await playing(1);
+    assert.equal(new URL(x.wc.getURL()).href, 'https://office.fake.test:7443/display/m1');
+    assert.equal(await x.wc.executeJavaScript('window.trNative.kind + typeof require + typeof process + isSecureContext'), 'desktopundefinedundefinedtrue');
+    assert.ok(!seen.some((r) => !r.path.startsWith('/api/')), `the host was asked for a page or file: ${JSON.stringify(seen.find((r) => !r.path.startsWith('/api/')))}`);
+    assert.equal(seen.find((r) => r.path === '/api/offer').origin, 'https://office.fake.test:7443');
+  });
+
+  await step('another computer beside it', async () => {
+    await click(act(['go', 'home']));
+    await until('beside button', () => has(act(['beside', 'counter.fake.test'])));
+    await click(act(['beside', 'counter.fake.test']));
+    await connected(2);
+    await playing(2);
+    const [a, b] = tilesNow().map((x) => x.view.getBounds());
+    assert.ok(a.x + a.width < b.x && Math.abs(a.width - b.width) < 4 && a.height > 500, JSON.stringify([a, b]));
+    await shot('2-two-computers');
+  });
+
+  await step('all monitors of all computers, four at once', async () => {
+    await click(act(['go', 'home']));
+    await until('all button', () => has(act(['openAll'])));
+    const before = tilesNow().map((x) => x.id);
+    await click(act(['openAll']));
+    await connected(4);
+    await playing(4);
+    // Screens that were open already moved here with their connection.
+    assert.equal(S().tabs.length, 1);
+    assert.ok(before.every((id) => S().tiles.has(id)));
+    assert.equal(seen.filter((r) => r.path === '/api/offer').length, 4);
+    await shot('3-four-screens');
+  });
+  const byDisplay = (id) => tilesNow().filter((x) => x.info.display === id).at(-1);
+  const focus = (x) => x.wc.emit('focus');
+
+  await step('sound: one voice per computer', async () => {
+    focus(byDisplay('w1'));
+    await wait(50);
+    assert.deepEqual([byDisplay('w1').wc.isAudioMuted(), byDisplay('w2').wc.isAudioMuted(), byDisplay('m1').wc.isAudioMuted()], [false, true, false]);
+    focus(byDisplay('w2'));
+    await wait(50);
+    assert.deepEqual([byDisplay('w1').wc.isAudioMuted(), byDisplay('w2').wc.isAudioMuted()], [true, false]);
+  });
+
+  await step('ordinary typing reaches only the screen in use', async () => {
+    await forget();
+    const type = (x, keyCode) => { for (const t of ['keyDown', 'keyUp']) x.wc.sendInputEvent({ type: t, keyCode }); };
+    type(byDisplay('w1'), 'a');
+    type(byDisplay('m1'), 'b');
+    const list = await until('typed keys', async () => { const l = await received(); return l.length >= 4 && l; });
+    // The two connections are independent, so only the order within each is fixed.
+    const from = (h) => wire(list.filter((x) => x[0] === h));
+    assert.deepEqual([from('counter'), from('office')], [['counter+KeyA', 'counter-KeyA'], ['office+KeyB', 'office-KeyB']]);
+  });
+
+  await step('dividers, swapping and enlarging', async () => {
+    const before = byDisplay('w1').view.getBounds();
+    await ui(`app.do('ratio', '', 0.3)`);
+    await until('resized', () => byDisplay('w1').view.getBounds().height < before.height - 80);
+    await ui(`app.do('ratio', '', 0.5)`);
+    // A real drag through the page's own pointer handling.
+    const d = await ui(`(() => { const r = document.querySelector('.div.row').getBoundingClientRect(); return { x: Math.round(r.x + 3), y: Math.round(r.y + r.height / 2) }; })()`);
+    const mouse = (type, x, y) => S().win.webContents.sendInputEvent({ type, x, y, button: 'left', clickCount: 1, modifiers: type === 'mouseMove' ? ['leftButtonDown'] : [] });
+    const wide = byDisplay('w1').view.getBounds().width;
+    mouse('mouseDown', d.x, d.y); mouse('mouseMove', d.x + 60, d.y); mouse('mouseMove', d.x + 120, d.y); mouse('mouseUp', d.x + 120, d.y);
+    await until('dragged', () => Math.abs(byDisplay('w1').view.getBounds().width - wide - 120) < 4);
+    const [p, q] = [byDisplay('w1').id, byDisplay('m1').id];
+    const at = (id) => tilesNow().find((x) => x.id === id).view.getBounds();
+    const [bp, bq] = [at(p), at(q)];
+    await ui(`app.do('swap', '${p}', '${q}')`);
+    await until('swapped', () => at(p).x === bq.x && at(p).y === bq.y && at(q).x === bp.x);
+    await ui(`app.do('maximize', '${p}')`);
+    await until('enlarged', () => tilesNow().filter((x) => x.view.getVisible()).length === 1 && at(p).width > 1000);
+    await ui(`app.do('maximize', '${p}')`);
+    await until('back', () => tilesNow().filter((x) => x.view.getVisible()).length === 4);
+  });
+
+  if (unix) {
+    await step('system shortcuts: captured only for a connected screen in front', async () => {
+      await until('helper', () => kb.socket);
+      helper('trusted 1');
+      kb.said.length = 0;
+      focus(byDisplay('w1'));
+      await until('armed', () => kb.said.at(-1) === 'arm' || S().capture.armed);
+      await forget();
+      press('ShiftLeft', 'KeyC'); letGo('KeyC', 'ShiftLeft');
+      const list = await until('captured keys', async () => { const l = await received(); return l.length >= 4 && l; });
+      assert.deepEqual(wire(list), ['counter+ShiftLeft', 'counter+KeyC', 'counter-KeyC', 'counter-ShiftLeft']);
+      assert.ok(list[1][4] !== 0 && list[3][4] === 0, 'modifier mask');
+      await forget();
+      press('MetaLeft', 'Tab'); letGo('Tab', 'MetaLeft');
+      const alt = await until('app switch', async () => { const l = await received(); return l.length >= 4 && balanced(l) && l; });
+      assert.ok(wire(alt).includes('counter+Tab'), wire(alt).join(' '));
+    });
+
+    await step('losing the focus releases every key at once and ends capture', async () => {
+      await forget();
+      press('ShiftLeft', 'KeyX');
+      await until('held', async () => (await received()).length === 2);
+      S().win.emit('blur');
+      await until('released', async () => balanced(await received()) && (await received()).length === 4);
+      assert.equal(S().capture.armed, false);
+      await until('helper told', () => kb.said.at(-1) === 'disarm');
+      letGo('KeyX', 'ShiftLeft'); press('KeyQ');
+      await wait(150);
+      assert.equal((await received()).length, 4, 'nothing after the blur');
+      front(S().win);
+      await until('armed again', () => S().capture.armed);
+    });
+
+    await step('switching screens with the keyboard leaves nothing pressed', async () => {
+      await forget();
+      const from = S().target.id;
+      press('ControlLeft', 'AltLeft', 'ShiftLeft', 'ArrowRight');
+      const to = await until('moved', () => S().target && S().target.id !== from && S().target);
+      letGo('ArrowRight', 'ShiftLeft', 'AltLeft', 'ControlLeft');
+      press('KeyZ'); letGo('KeyZ');
+      const list = await until('typed in the new screen', async () => { const l = await received(); return l.at(-1)?.[2] === 'up' && l.at(-1)[3] === 'KeyZ' && l; });
+      assert.ok(balanced(list), wire(list).join(' '));
+      assert.deepEqual(list.filter((x) => x[1] === to.info.display).map((x) => x[3] + x[4]), ['KeyZ0', 'KeyZ0']);
+      assert.ok(!list.some((x) => x[3] === 'ArrowRight'));
+    });
+
+    await step('the escape chord gives the keyboard back, and again takes it', async () => {
+      helper('escape');
+      await until('off', () => !S().capture.armed && S().settings.capture === false);
+      const mods = ['control', 'alt', 'shift'];
+      S().target.wc.sendInputEvent({ type: 'keyDown', keyCode: 'F12', modifiers: mods });
+      await until('on', () => S().settings.capture && S().capture.armed);
+    });
+
+    await step('a crashed key helper frees the keyboard and comes back', async () => {
+      const old = kb.socket;
+      old.destroy();
+      await until('let go', () => !S().capture.armed);
+      await until('restarted', () => kb.socket !== old);
+      helper('trusted 1');
+      await until('armed', () => S().capture.armed);
+    });
+  }
+
+  await step('clipboard: only for the screen in use', async () => {
+    const [a, b] = [byDisplay('w1'), byDisplay('m1')];
+    const read = (x) => x.wc.executeJavaScript('window.trNative.clipboardRead().then((s) => "got:" + s, () => "refused")');
+    focus(a);
+    await wait(50);
+    assert.equal(await read(a), 'got:copied text');
+    assert.equal(await read(b), 'refused');
+    assert.equal(await b.wc.executeJavaScript('window.trNative.clipboardWrite("stolen").then(() => "ok", () => "refused")'), 'refused');
+    assert.equal(copied, 'copied text');
+    await a.wc.executeJavaScript('window.trNative.clipboardWrite("from remote")');
+    assert.equal(copied, 'from remote');
+  });
+
+  await step('a remote page cannot leave its host, open windows or get permissions', async () => {
+    const x = byDisplay('m1');
+    const url = x.wc.getURL();
+    await x.wc.executeJavaScript('location.href = "https://counter.fake.test:7443/display/w1"; 0');
+    await x.wc.executeJavaScript('window.open("https://example.com/help"); window.open("file:///etc/passwd"); 0');
+    await wait(300);
+    assert.equal(x.wc.getURL(), url);
+    assert.deepEqual(opened, ['https://example.com/help']);
+    assert.equal(await x.wc.executeJavaScript('navigator.mediaDevices.getUserMedia({ audio: true }).then(() => "allowed", (e) => e.name)'), 'NotAllowedError');
+    assert.equal(await x.wc.executeJavaScript('Notification.requestPermission()'), 'denied');
+    assert.equal(await x.wc.executeJavaScript('fetch("https://counter.fake.test:7443/api/status").then(() => "reached", () => "blocked")'), 'blocked');
+  });
+
+  await step('own window for one screen, and back', async () => {
+    const x = byDisplay('w2');
+    await ui(`app.do('popout', '${x.id}')`);
+    const w = await until('own window', () => x.popout);
+    await until('drawn', async () => (await w.webContents.executeJavaScript('document.querySelector("#top").innerText')).includes('매장 계산대'));
+    assert.ok(x.view.getBounds().width >= w.getContentSize()[0] - 2);
+    await until('keyboard follows', () => S().target?.id === x.id);
+    assert.equal(x.phase, 'connected', 'the connection survives the move');
+    await shot('4-own-window', w);
+    w.close();
+    await until('back in place', () => !x.popout && x.view.getVisible() && w.isDestroyed());
+    assert.equal(x.phase, 'connected');
+  });
+
+  await step('dark look, settings, and the narrow bar', async () => {
+    nativeTheme.themeSource = 'dark';
+    await click(act(['go', 'settings']));
+    await until('settings', async () => (await ui('document.querySelector("#page").innerText')).includes('단축키 맞추기'));
+    await shot('5-settings-dark');
+    await ui(`app.do('go', '${S().tabs[0].id}')`);
+    await playing(4);
+    await shot('6-four-dark');
+    await ui(`app.do('set', 'lang', 'en')`);
+    await until('English', async () => (await ui('document.querySelector("#top").innerText')).includes('My computers'));
+    await ui(`app.do('set', 'lang', 'ko')`);
+    nativeTheme.themeSource = 'light';
+  });
+
+  await step('smaller layouts move screens to another tab, closing cleans up', async () => {
+    await ui(`app.do('layout', '2h')`);
+    await until('two tabs', () => S().tabs.length === 2 && tilesNow().length === 4);
+    await ui(`app.do('split', 1)`); // unknown requests are ignored
+    await ui(`app.do('newTab')`);
+    await until('picker', async () => (await ui('document.querySelector("#stage").innerText')).includes('여기에 화면 넣기'));
+    await shot('7-picker');
+    await click(act(['fill']));
+    await until('moved here', () => L.leaves(S().tabs.at(-1).root)[0].tile && tilesNow().length === 4);
+    await connected(4);
+    await ui(`app.do('closeTab', '${S().page}')`);
+    await until('closed', () => tilesNow().length === 3);
+  });
+
+  await step('the workspace is saved for the next start', async () => {
+    await wait(600);
+    const saved = JSON.parse(readFileSync(path.join(work, 'data/workspace.json')));
+    assert.equal(saved.tabs.length, 2);
+    assert.ok(JSON.stringify(saved).includes('counter.fake.test'));
+  });
+}
+
+app.whenReady().then(test).then(
+  () => { console.log(`# ${steps.length} steps passed`); app.exit(0); },
+  async (e) => { console.error('FAILED', e); await shot('failed').catch(() => {}); app.exit(1); },
+);
