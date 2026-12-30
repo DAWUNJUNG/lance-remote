@@ -20,11 +20,15 @@ function paint(ctx, d, n) {
   ctx.font = `${h * .03}px system-ui`; ctx.fillText(String(n), w * .93, h * .98);
 }
 async function answer({ sdp, d }) {
+  const id = crypto.randomUUID();
   const pc = new RTCPeerConnection();
   const told = { screen: `${d.host}/${d.id}`, at: Date.now(), events: [] };
   story.push(told);
   const tell = (x) => told.events.push(`${Date.now() - told.at} ${x}`);
-  pc.onconnectionstatechange = () => tell(pc.connectionState);
+  pc.onconnectionstatechange = () => {
+    tell(pc.connectionState);
+    if (['disconnected', 'failed'].includes(pc.connectionState)) hang(id); // a real host does not go on for a viewer that left
+  };
   pc.oniceconnectionstatechange = () => tell(`ice ${pc.iceConnectionState}`);
   told.stats = async () => [...(await pc.getStats()).values()].filter((x) => x.type === 'outbound-rtp').map((x) => ({ encoded: x.framesEncoded, key: x.keyFramesEncoded, pli: x.pliCount, sent: x.packetsSent }))[0];
   // Frames are written by hand: canvas.captureStream() stops when the display sleeps.
@@ -51,7 +55,6 @@ async function answer({ sdp, d }) {
   await pc.setLocalDescription();
   await new Promise((r) => { if (pc.iceGatheringState === 'complete') r(); pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && r(); setTimeout(r, 1500); });
   tell(`answered, candidates: offer ${sdp.match(/^a=candidate/gm)?.length ?? 0}, answer ${pc.localDescription.sdp.match(/^a=candidate/gm)?.length ?? 0} (${pc.iceGatheringState})`);
-  const id = crypto.randomUUID();
   told.closed = () => tell('hung up');
   peers.set(id, { pc, timer, told });
   return { sessionID: id, sdp: pc.localDescription.sdp };

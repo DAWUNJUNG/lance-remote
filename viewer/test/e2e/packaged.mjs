@@ -43,6 +43,7 @@ let story = async () => [];
 
 async function run() {
   const peer = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
+  peer.webContents.on('render-process-gone', (_e, d) => console.error('# the fake hosts died:', JSON.stringify(d), `free memory ${Math.round(os.freemem() / 1e6)} MB`));
   await peer.loadFile(path.join(import.meta.dirname, 'peer.html'));
   const inPeer = (fn, ...a) => peer.webContents.executeJavaScript(`(${fn})(${a.map((x) => JSON.stringify(x)).join(',')})`);
   story = () => inPeer('tellAll');
