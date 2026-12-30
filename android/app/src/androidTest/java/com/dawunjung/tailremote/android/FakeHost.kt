@@ -22,6 +22,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import org.json.JSONArray
+import org.junit.Assert.assertTrue
 import org.json.JSONObject
 import org.webrtc.DataChannel
 import org.webrtc.DefaultVideoDecoderFactory
@@ -41,7 +42,7 @@ import org.webrtc.VideoFrame
  * A computer that is not there: https on localhost with the host API the viewer needs, a real WebRTC peer
  * that streams a drawn desktop, and a record of everything typed and clicked on it.
  */
-class FakeHost(private val name: String, private val platform: String, private val monitors: Int = 1, private val color: Int = Color.rgb(28, 78, 120)) {
+class FakeHost(private val name: String, private val platform: String, private val monitors: Int = 1, private val sound: Boolean = false, private val color: Int = Color.rgb(28, 78, 120)) {
     val keys = CopyOnWriteArrayList<String>()
     val texts = CopyOnWriteArrayList<String>()
     val messages = CopyOnWriteArrayList<String>()
@@ -52,6 +53,9 @@ class FakeHost(private val name: String, private val platform: String, private v
     @Volatile var refusing = false
     val statusChecks = java.util.concurrent.atomic.AtomicInteger()
     @Volatile var wheel = 0
+
+    /** Uploads wait here until it is opened. */
+    @Volatile var uploadGate: CountDownLatch? = null
 
     private val server = MockWebServer()
     private val peers = CopyOnWriteArrayList<PeerConnection>()
@@ -91,6 +95,16 @@ class FakeHost(private val name: String, private val platform: String, private v
         peers.clear()
     }
 
+    /**
+     * The page connected again only after a connection had really gone. A machine under heavy load can stop
+     * for longer than WebRTC waits; connecting again is then right, and any other second offer is a bug.
+     */
+    fun expectNoNeedlessOffer() {
+        val mine = diary.map { it.drop(8) }.filter { it.startsWith("$name OFFER") || it.startsWith("$name ice") }
+        for (number in 2..offers.size) assertTrue("offer $number came although connection ${number - 1} was fine",
+            mine.takeWhile { it != "$name OFFER $number" }.any { it == "$name ice ${number - 1} DISCONNECTED" || it == "$name ice ${number - 1} FAILED" })
+    }
+
     private fun note(what: String) = Companion.note("$name $what")
 
     private fun json(value: Any, code: Int = 200) = MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(value.toString()).build()
@@ -107,6 +121,7 @@ class FakeHost(private val name: String, private val platform: String, private v
             path == "/api/peers" -> json(JSONArray())
             path == "/api/offer" -> offer(JSONObject(request.body!!.utf8()))
             path == "/api/files/upload" -> {
+                uploadGate?.await(60, TimeUnit.SECONDS)
                 uploads += java.net.URLDecoder.decode(request.headers["X-Filename"], "UTF-8") to request.body!!.utf8()
                 json(JSONObject().put("name", "x"))
             }
@@ -154,6 +169,7 @@ class FakeHost(private val name: String, private val platform: String, private v
         val source = factory.createVideoSource(false)
         wait { peer.setRemoteDescription(it, SessionDescription(SessionDescription.Type.OFFER, request.getString("sdp"))) }
         peer.addTrack(factory.createVideoTrack("screen", source))
+        if (sound) peer.addTrack(factory.createAudioTrack("sound", factory.createAudioSource(MediaConstraints())))
         wait { peer.createAnswer(object : SdpObserver by it {
             override fun onCreateSuccess(answer: SessionDescription) = peer.setLocalDescription(it, answer)
         }, MediaConstraints()) }

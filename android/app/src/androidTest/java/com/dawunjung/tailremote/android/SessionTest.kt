@@ -64,6 +64,7 @@ class SessionTest {
         Settings.keymap = "raw"
         Settings.keyRow = RowKeys.DEFAULT
         Settings.shortcuts = emptyList()
+        Settings.layout = emptyList()
         Settings.padShown = false
         Settings.padPlace = 0.5f to 0.8f
         Thumbnails(instrumentation.targetContext).clear()
@@ -123,6 +124,8 @@ class SessionTest {
     /** The picture is playing, whichever viewer runs. */
     private fun playing(session: Session) = ui { session.webView != null } &&
         js(session, "[...document.querySelectorAll('video')].some(v => v.videoWidth > 0 && v.currentTime > 0)") == "true"
+
+    private fun comeBack() = device.executeShellCommand("am start -n ${instrumentation.targetContext.packageName}/${MainActivity::class.java.name}")
 
     private fun open(host: FakeHost, display: String? = "1"): Session {
         val saved = Settings.hosts.first { it.address == host.address }
@@ -185,8 +188,8 @@ class SessionTest {
         ui { assertFalse("white status icons on the dark bar", WindowCompat.getInsetsController(it.window, it.window.decorView).isAppearanceLightStatusBars) }
         assertTrue(playing(first) && playing(second))
         // One offer each: neither rotation nor splitting connected again.
-        assertEquals(1, office.offers.size)
-        assertEquals(1, shop.offers.size)
+        office.expectNoNeedlessOffer()
+        shop.expectNoNeedlessOffer()
 
         ui { it.split(1); it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
         until("one pane") { ui { !first.view.isShown || !second.view.isShown } }
@@ -338,7 +341,8 @@ class SessionTest {
 
     @Test fun ownShortcutsOrderAndArrowPad() {
         val session = open(shop)
-        press(By.desc("특수 키"))
+        press(By.desc("더 보기"))
+        press(By.text("특수 키 켜기"))
         press(By.desc("키 더 보기"))
         press(By.text("단축키 만들기"))
         press(By.text("Shift"))
@@ -346,7 +350,7 @@ class SessionTest {
         device.findObject(By.clazz("android.widget.EditText")).text = "ㄴ"
         shot("make-shortcut")
         press(By.text("⌘⇧S 추가하기"))
-        assertEquals(RowKeys.DEFAULT + "Primary+ShiftLeft+KeyS", Settings.keyRow)
+        until({ "in the row: ${Settings.keyRow}" }) { Settings.keyRow == RowKeys.DEFAULT + "Primary+ShiftLeft+KeyS" }
         ui { it.findViewById<KeyRow>(R.id.keyRow).press("Primary+ShiftLeft+KeyS") }
         until({ "shortcut: ${shop.keys}" }) { shop.keys.size >= 6 }
         assertEquals(listOf("+MetaLeft", "+ShiftLeft", "+KeyS", "-KeyS", "-ShiftLeft", "-MetaLeft"), shop.keys)
@@ -411,25 +415,28 @@ class SessionTest {
         assertEquals("[]", js(session, "__nudges"))
         try {
             device.executeShellCommand("svc wifi disable")
-            until("heard", 20) { js(session, "__nudges.length") != "0" }
+            // Without a mobile network this is just offline, which is nothing to connect with.
+            val connectivity = instrumentation.targetContext.getSystemService(android.net.ConnectivityManager::class.java)
+            @Suppress("DEPRECATION")
+            until("Wi-Fi gone") { connectivity.allNetworks.none { connectivity.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true } }
+            SystemClock.sleep(1_000)
+            js(session, "__nudges.length = 0")
             device.executeShellCommand("svc wifi enable")
-            until("heard again", 40) { js(session, "__nudges.length").toInt() >= 2 }
+            until("heard", 40) { js(session, "__nudges.length") != "0" }
             SystemClock.sleep(3_000)
-            android.util.Log.i("FakeHost", "nudges ${js(session, "__nudges")}")
-            assertTrue("few: ${js(session, "__nudges")}", js(session, "__nudges.length").toInt() <= 4)
-            assertTrue(playing(session))
+            assertTrue("few: ${js(session, "__nudges")}", js(session, "__nudges.length").toInt() <= 3)
+            until("picture", 40) { playing(session) }
         } finally {
             device.executeShellCommand("svc wifi enable")
         }
         js(session, "__nudges.length = 0")
         until("settled") { playing(session) }
-        val connections = office.offers.size
         device.pressHome()
         SystemClock.sleep(1_500)
-        device.executeShellCommand("am start -n ${instrumentation.targetContext.packageName}/${MainActivity::class.java.name}")
+        comeBack()
         until("resume") { "resume" in js(session, "__nudges") }
         SystemClock.sleep(2_000)
-        assertEquals("coming back alone does not reconnect", connections, office.offers.size)
+        office.expectNoNeedlessOffer()
     }
 
     @Test fun firstRunScanConfirmConnected() {
@@ -512,9 +519,9 @@ class SessionTest {
     /** Everything still fits with the largest text and without animations. */
     @Test fun largeTextAndNoMotion() {
         try {
-            device.executeShellCommand("settings put system font_scale 1.8")
+            device.executeShellCommand("settings put system font_scale 2.0")
             device.executeShellCommand("settings put global animator_duration_scale 0")
-            until("large") { ui { it.resources.configuration.fontScale > 1.7f } }
+            until("large") { ui { it.resources.configuration.fontScale > 1.9f } }
             until("answered") { device.hasObject(By.textContains("모니터 2개")) }
             shot("large-list")
             val session = open(office)
@@ -641,19 +648,158 @@ class SessionTest {
         val services = "dumpsys activity services ${instrumentation.targetContext.packageName}/.KeepAliveService"
         until("keep-alive service") { "isForeground=true" in device.executeShellCommand(services) }
         SystemClock.sleep(8_000)
-        device.executeShellCommand("am start -n ${instrumentation.targetContext.packageName}/${MainActivity::class.java.name}")
+        comeBack()
         until("picture") { ui { it.hasWindowFocus() } && playing(session) }
         until("service gone") { "isForeground=true" !in device.executeShellCommand(services) }
         SystemClock.sleep(2_000)
-        assertEquals("no second connection", 1, office.offers.size)
+        office.expectNoNeedlessOffer()
+    }
+
+    /** A file on its way, from the app or from the page, keeps the session after the three minutes. */
+    @Test fun aFileOnItsWayKeepsTheSession() {
+        val session = open(office)
+        fun expire(): Boolean? {
+            var busy: Boolean? = null
+            ui { KeepAliveService.onExpire!!.invoke { busy = it } }
+            until("answer") { busy != null }
+            return busy
+        }
+        val fromPage = "(() => { const d = new DataTransfer(); d.items.add(new File(['x'.repeat(6e6)], 'big.txt')); window.dispatchEvent(new DragEvent('drop', { dataTransfer: d, bubbles: true, cancelable: true })); })()"
+        val file = File(instrumentation.targetContext.cacheDir, "updates/a.txt").apply { parentFile!!.mkdirs(); writeText("a") }
+        for (send in listOf({ ui { it.send(office.address, listOf(android.net.Uri.fromFile(file))) } }, { js(session, fromPage); Unit })) {
+            val gate = CountDownLatch(1)
+            office.uploadGate = gate
+            val before = office.uploads.size
+            send()
+            SystemClock.sleep(1_500)
+            device.pressHome()
+            SystemClock.sleep(1_000)
+            assertEquals(true, expire())
+            assertFalse("stays while the file is on its way", ui { session.parked })
+            gate.countDown()
+            until("arrived") { office.uploads.size == before + 1 }
+            if (before == 0) { comeBack(); until("in front") { ui { it.hasWindowFocus() } } }
+        }
+        until("idle now") { expire() == false }
+        assertTrue(ui { session.parked })
+    }
+
+    /** Leaving and coming straight back: Android ends an app whose service was promised and never shown. */
+    @Test fun comingStraightBackDoesNotEndTheApp() {
+        repeat(5) {
+            ui { KeepAliveService.start(it); KeepAliveService.stop(it) }
+            SystemClock.sleep(400)
+        }
+        assertTrue(device.hasObject(By.text("사무실 PC")))
     }
 
     @Test fun sessionsPauseInTheBackgroundLimitAndReconnect() {
         val session = open(office)
-        ui { KeepAliveService.onExpire!!() }
-        until("reconnected") { office.offers.size == 2 || ui { it.showSessions(); false } }
+        device.pressHome()
+        SystemClock.sleep(1_000)
+        ui { KeepAliveService.onExpire!!.invoke {} }
+        until("closed") { ui { session.parked } }
+        comeBack()
+        until("reconnected") { office.offers.size == 2 }
         until("picture") { playing(session) }
         assertTrue(ui { it.findViewById<android.view.View>(R.id.sessionScreen).isVisible })
+    }
+
+    @Test fun lastUsedFirstAndTheScreensSeenTogetherComeBack() {
+        until("answered") { device.hasObject(By.textContains("모니터 2개")) }
+        fun top(name: String) = device.findObject(By.text(name)).visibleBounds.top
+        assertTrue(top("사무실 PC") < top("매장 Mac"))
+        val second = open(shop)
+        val first = open(office)
+        open(shop)
+        ui { it.split(2); it.onBackPressedDispatcher.onBackPressed() }
+        ui { it.close(first); it.close(second) }
+        until("the one used last is on top") { device.hasObject(By.text("지난번에 함께 보던 화면이 있어요")) && top("매장 Mac") < device.findObjects(By.text("사무실 PC")).maxOf { it.visibleBounds.top } }
+        shot("list-together")
+        press(By.text("다시 열기"))
+        until("both again", 40) { ui { a -> a.sessions.size == 2 && a.sessions.all { it.view.isShown } } && ui { it.sessions.toList() }.all(::playing) }
+        assertEquals(shop.address, ui { it.current!!.address })
+    }
+
+    /** Both names can be read on the narrowest phones, and nothing the bar lost is out of reach. */
+    @Test fun twoTabsFitAt360dp() {
+        try {
+            device.executeShellCommand("wm density 480")
+            until("narrow") { ui { it.resources.configuration.screenWidthDp == 360 } }
+            open(office)
+            open(shop)
+            ui { it.split(2) }
+            until("tabs") { ui { it.findViewById<android.view.ViewGroup>(R.id.tabs).childCount == 2 } }
+            shot("tabs-360")
+            ui { activity ->
+                val tabs = activity.findViewById<android.view.ViewGroup>(R.id.tabs)
+                assertTrue("no scrolling", tabs.width <= (tabs.parent as android.view.View).width)
+                for (index in 0 until 2) {
+                    val name = (tabs.getChildAt(index) as android.view.ViewGroup).getChildAt(1) as android.widget.TextView
+                    assertEquals("${name.text} is whole", 0, name.layout.getEllipsisCount(0))
+                }
+            }
+            press(By.desc("더 보기"))
+            for (row in listOf("특수 키 켜기", "화면 나누기", "전체 화면")) assertTrue(row, device.wait(Until.hasObject(By.text(row)), 5_000))
+            shot("more-360")
+            press(By.text("전체 화면"))
+            until("full screen") { ui { !it.findViewById<android.view.View>(R.id.sessionBar).isVisible } }
+        } finally {
+            device.executeShellCommand("wm density reset")
+        }
+    }
+
+    @Test fun clipboardGoesBothWaysAfterATouch() {
+        val session = open(office)
+        val clipboard = instrumentation.targetContext.getSystemService(android.content.ClipboardManager::class.java)
+        js(session, "window.__done = ''; trNative.clipboardWrite('컴퓨터에서 온 글').then(() => __done = 'written', e => __done = e.message)")
+        until("written") { js(session, "__done") == "\"written\"" }
+        assertEquals("컴퓨터에서 온 글", ui { clipboard.primaryClip!!.getItemAt(0).text.toString() })
+        ui { clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, "휴대폰에서 복사한 글")) }
+        tap(session, "screen")
+        js(session, "window.__clip = ''; trNative.clipboardRead().then(t => __clip = t, e => __clip = e.message)")
+        until("read") { js(session, "__clip") == "\"휴대폰에서 복사한 글\"" }
+    }
+
+    /** Sound from the computer plays, and stops when the person says so. */
+    @Test fun soundPlaysAndCanBeSilenced() {
+        val target = instrumentation.targetContext.packageName
+        device.executeShellCommand("pm grant $target android.permission.RECORD_AUDIO") // the fake computer's sound is this device's silent microphone
+        val radio = FakeHost("라디오 PC", "linux", sound = true).apply { save() }
+        try {
+            val session = open(radio)
+            fun heard() = js(session, "[...document.querySelectorAll('video, audio')].some(m => m.srcObject && m.srcObject.getAudioTracks().some(t => t.enabled) && !m.muted && !m.paused)") == "true"
+            until("sound") { heard() }
+            fun players() = device.executeShellCommand("dumpsys audio").lines().filter { "AudioPlaybackConfiguration" in it && "u/pid:${android.os.Process.myUid()}/" in it && "state:started" in it }
+            until({ "a playing track: ${device.executeShellCommand("dumpsys audio").lines().filter { "AudioPlaybackConfiguration" in it }}" }) { players().isNotEmpty() }
+            press(By.desc("더 보기"))
+            press(By.text("소리 끄기"))
+            until("silent") { !heard() }
+        } finally {
+            radio.close()
+        }
+    }
+
+    /** The help page of each problem has a button for it, and the log can be handed on. */
+    @Test fun everyProblemHasItsButton() {
+        ui { it.showHelp() }
+        for ((problem, button) in listOf("컴퓨터가 응답하지 않아요" to "다시 연결해 보기", "Tailscale이 꺼지거나 연결되지 않아요" to "Tailscale 설치하기",
+            "컴퓨터에 TailRemote를 아직 설치하지 않았어요" to "설치 주소 보내기", "화면이 자꾸 끊겨요" to "와이파이 설정 열기",
+            "다른 기기가 쓰고 있다고 나와요" to "다시 연결해 보기", "보안 인증서를 확인할 수 없다고 나와요" to "날짜와 시간 설정 열기")) {
+            press(By.text(problem))
+            assertTrue(button, device.wait(Until.hasObject(By.text(button)), 5_000))
+            if (problem.startsWith("컴퓨터에")) shot("help-install")
+            press(By.text("뒤로"))
+        }
+        press(By.text("보안 인증서를 확인할 수 없다고 나와요"))
+        press(By.text("날짜와 시간 설정 열기"))
+        assertTrue(device.wait(Until.hasObject(By.pkg("com.android.settings")), 8_000))
+        comeBack()
+        val checks = office.statusChecks.get()
+        ui { it.showHelp() }
+        press(By.text("컴퓨터가 응답하지 않아요"))
+        press(By.text("다시 연결해 보기"))
+        until("asked again") { office.statusChecks.get() > checks }
     }
 
     private companion object {

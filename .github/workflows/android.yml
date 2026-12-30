@@ -73,9 +73,12 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: medium_phone
+          cores: 4
+          ram-size: 4096M
           working-directory: android
           script: |
             adb logcat -v time > "$RUNNER_TEMP/logcat.txt" 2>&1 &
+            adb shell settings put global hide_error_dialogs 1 # a slow launcher's "isn't responding" box covers the app
             ./gradlew connectedDebugAndroidTest
       - name: What the machine was doing
         if: failure()
