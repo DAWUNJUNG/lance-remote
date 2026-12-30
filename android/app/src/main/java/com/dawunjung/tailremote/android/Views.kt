@@ -2,6 +2,7 @@ package com.dawunjung.tailremote.android
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.util.AttributeSet
 import android.view.KeyEvent
@@ -10,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.isVisible
@@ -90,7 +92,8 @@ class PaneLayout(context: Context, attrs: AttributeSet?) : ViewGroup(context, at
  * then pads its content for the system bars again, which would leave them white around a dark session.
  */
 fun ComponentActivity.fillWindow() {
-    enableEdgeToEdge()
+    // Without a scrim: before Android 10 it would stay light under the light icons of a session.
+    enableEdgeToEdge(navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT))
     var view = findViewById<View>(android.R.id.content)
     while (view !== window.decorView) {
         view.fitsSystemWindows = false

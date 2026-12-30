@@ -13,7 +13,7 @@
         android:hint="@string/address_hint"
         app:helperText="@string/address_help">
 
-        <com.google.android.material.textfield.TextInputEditText android:id="@+id/address" android:layout_width="match_parent" android:layout_height="wrap_content" android:imeOptions="actionDone" android:importantForAutofill="no" android:inputType="textUri" android:maxLines="2" />
+        <com.google.android.material.textfield.TextInputEditText android:id="@+id/address" android:layout_width="match_parent" android:layout_height="wrap_content" android:imeOptions="actionDone|flagForceAscii" android:importantForAutofill="no" android:inputType="textUri" android:maxLines="2" />
     </com.google.android.material.textfield.TextInputLayout>
 
     <LinearLayout android:id="@+id/helpers" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="horizontal">
