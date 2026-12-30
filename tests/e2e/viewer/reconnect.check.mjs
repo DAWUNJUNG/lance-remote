@@ -186,6 +186,19 @@ export default function ({ check, open, shot, connected, assert }) {
     return shown('connectionSub') && shown('reconnect') && document.getElementById('connectionSub').textContent;
   });
   const SLOW = 'The connection is slow. The picture is on its way…';
+  /** After a return the old picture stays in sight, marked as old, and what the person does already works. */
+  const oldNote = (page) => page.evaluate(() => document.getElementById('screen').classList.contains('old') &&
+    document.getElementById('transferToastAction').checkVisibility() && document.getElementById('transferToastText').textContent);
+  const OLD = 'Slow connection: this is an old picture. Clicks and keys already work.';
+  const inputWorks = async (page) => {
+    await page.evaluate(() => window.__wire.splice(0));
+    const box = await page.locator('#screen').boundingBox();
+    await page.mouse.click(box.x + box.width / 3, box.y + box.height / 3);
+    await page.keyboard.press('a');
+    await page.waitForTimeout(400);
+    const wire = await page.evaluate(() => window.__wire.map((e) => e.code || e.bytes[0]));
+    for (const it of [2, 3, 'KeyA']) assert.ok(wire.includes(it), `${it} is missing in ${wire}`);
+  };
   const RETURNS = {
     'fast link: the same session goes on, without the picture that stood in': [{}, async ({ page, after, offers, decoded, before }) => {
       await after(2500);
@@ -197,11 +210,13 @@ export default function ({ check, open, shot, connected, assert }) {
       await after(9000);
       assert.equal(offers(), 0);
       assert.equal(await decoded(), before, 'the link is not slow enough to tell');
-      assert.equal(await slowNote(page), SLOW);
+      assert.equal(await oldNote(page), OLD);
       await shot(page, 'return-slow');
+      await inputWorks(page);
       link.kbps = 0;
       await after(13000);
-      assert.equal(await card(page), false);
+      assert.equal(await oldNote(page), false);
+      assert.equal(await page.evaluate(() => document.getElementById('transferToast').hidden), true);
       assert.ok(await decoded() > before);
       assert.equal(offers(), 0);
       assert.equal(await page.evaluate(() => document.getElementById('screen').hasAttribute('poster')), false, 'an old picture could come back');
@@ -244,11 +259,11 @@ export default function ({ check, open, shot, connected, assert }) {
     assert.ok(await pixel(page, PICTURE) > 100, 'the last picture is gone');
     await shot(page, `return-${Object.keys(RETURNS).indexOf(name)}`);
     await look({ page, link, after, decoded, before, offers: () => server.offers.length - offers });
-    assert.deepEqual(await page.evaluate(() => window.__seen), { card: slow === CRAWL, blank: false });
+    assert.deepEqual(await page.evaluate(() => window.__seen), { card: false, blank: false });
     await close();
   });
 
-  check('return, slow, on a computer: the card goes when the picture comes', async () => {
+  check('return, slow, on a computer: the note goes when the picture comes', async () => {
     const link = {};
     const { page, server, close } = await open({ host: { link }, expectErrors: true });
     await until(page, () => document.getElementById('screen').getVideoPlaybackQuality().totalVideoFrames > 35);
@@ -258,9 +273,11 @@ export default function ({ check, open, shot, connected, assert }) {
     Object.assign(link, CRAWL);
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await page.waitForTimeout(8000);
-    assert.equal(await slowNote(page), SLOW);
+    assert.equal(await oldNote(page), OLD);
+    await shot(page, 'return-slow-computer');
+    await inputWorks(page);
     link.kbps = 0;
-    await until(page, () => document.getElementById('connection').hidden);
+    await until(page, () => !document.getElementById('screen').classList.contains('old') && document.getElementById('transferToast').hidden);
     assert.equal(server.offers.length, offers);
     await close();
   });
@@ -278,8 +295,15 @@ export default function ({ check, open, shot, connected, assert }) {
           this.addEventListener('connectionstatechange', () => {
             if (this !== window.__hostPeer || this.connectionState !== 'connected') return;
             window.__connected();
-            if (!video) this.getSenders().find((s) => s.track?.kind === 'video').replaceTrack(null);
           });
+        }
+        // Before anything is sent: parts that wait in the link would still arrive for a long time.
+        addTrack(track, ...rest) { const sender = super.addTrack(track, ...rest); if (!video && track.kind === 'video') sender.replaceTrack(null); return sender; }
+        // Empty packets that only probe the link are no picture. Chromium sends some now and then; here always.
+        async getStats(...args) {
+          const stats = await super.getStats(...args);
+          if (video) return stats;
+          return new Map([...stats].map(([id, r]) => [id, r.type === 'inbound-rtp' && r.kind === 'video' ? { ...r, packetsReceived: Math.round(performance.now()) } : r]));
         }
       };
     }, arrives);
@@ -294,22 +318,21 @@ export default function ({ check, open, shot, connected, assert }) {
     if (arrives) {
       assert.equal(await slowNote(page), SLOW);
       await shot(page, 'first-slow');
-      // Started again by hand, then given up again and again, but never called lost while it comes in.
-      for (let i = 0; i < 4; i++) {
-        const count = server.offers.length;
-        if (i) await skipAhead(page);
-        else await page.locator('#reconnect').click();
-        for (let t = 0; server.offers.length === count && t < 40; t++) await page.waitForTimeout(100);
-        assert.equal(server.offers.length, count + 1);
-        Object.assign(link, { kbps: 0 });
-        await until(page, () => window.__hostPeer?.connectionState === 'connected');
-        await page.waitForTimeout(5000);
-        assert.equal(await page.evaluate(() => document.getElementById('connection').classList.contains('failed')), false);
-      }
-      const count = server.offers.length;
+      const failed = () => page.evaluate(() => document.getElementById('connection').classList.contains('failed'));
+      await page.locator('#reconnect').click();
+      for (let t = 0; server.offers.length === before + 1 && t < 40; t++) await page.waitForTimeout(100);
+      assert.equal(server.offers.length, before + 2);
       link.kbps = 0;
-      await connected(page);
-      assert.equal(server.offers.length, count);
+      await until(page, () => window.__hostPeer?.connectionState === 'connected');
+      await page.waitForTimeout(5000);
+      assert.equal(await failed(), false);
+      // Minutes later it is still not whole: it is not lost, but too slow.
+      await skipAhead(page);
+      await until(page, () => document.getElementById('connection').classList.contains('failed'));
+      assert.equal(await card(page), 'The connection is too slow for a picture.');
+      assert.equal(await page.locator('#reconnect').isVisible(), true);
+      await shot(page, 'first-too-slow');
+      assert.equal(server.offers.length, before + 2);
     }
     await close();
   });

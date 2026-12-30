@@ -350,7 +350,10 @@ export function createZoom(stage, video) {
     lastPlacedX = NaN;
     lastPlacedY = NaN;
     const next = stage.getBoundingClientRect();
-    if (!next.width || !next.height || !video.videoWidth || !video.videoHeight) {
+    // While the last picture stands in as the poster it has the size it had, and takes input.
+    const videoWidth = video.videoWidth || (video.poster && sourceWidth);
+    const videoHeight = video.videoHeight || (video.poster && sourceHeight);
+    if (!next.width || !next.height || !videoWidth || !videoHeight) {
       frame = null;
       scale = maxScale = 1;
       onChange?.();
@@ -369,8 +372,8 @@ export function createZoom(stage, video) {
       pixelRatio = scale > 1 ? (frame.width / sourceWidth) * dpr : 0;
     } else if (
       savedZoom &&
-      savedZoom.sourceWidth === video.videoWidth &&
-      savedZoom.sourceHeight === video.videoHeight
+      savedZoom.sourceWidth === videoWidth &&
+      savedZoom.sourceHeight === videoHeight
     ) {
       ({ u, v, pixelRatio } = savedZoom);
     } else {
@@ -378,8 +381,8 @@ export function createZoom(stage, video) {
     }
     viewport = next;
     dpr = window.devicePixelRatio;
-    sourceWidth = video.videoWidth;
-    sourceHeight = video.videoHeight;
+    sourceWidth = videoWidth;
+    sourceHeight = videoHeight;
     const fit = Math.min(next.width / sourceWidth, next.height / sourceHeight);
     maxScale = Math.max(5, 2 / (fit * dpr));
     baseWidth = sourceWidth * fit;

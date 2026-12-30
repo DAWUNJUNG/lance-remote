@@ -39,6 +39,8 @@ export default {
   "conn.diagNoVideo": "Conectado · aguardando vídeo…",
   "conn.diagDecode": "Conectado · iniciando vídeo…",
   "conn.slowPicture": "A conexão está lenta. A imagem está a caminho…",
+  "conn.oldPicture": "Conexão lenta: esta imagem é antiga. Os cliques e as teclas já funcionam.",
+  "conn.tooSlow": "A conexão é lenta demais para mostrar a imagem.",
   "conn.addVirtual": "Adicionar tela virtual",
   "conn.sameDevice": "Este é o seu próprio computador. Escolha outro no menu do TailRemote.",
   "conn.displayGone": "Esta tela não está mais conectada.",
