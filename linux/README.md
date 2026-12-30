@@ -1,76 +1,132 @@
 # Linux host
 
-Native C11 Wayland host with PipeWire audio, Wayland/portal capture and input, hardware HEVC/H.264 encoding (NVENC, VA-API, and x264/OpenH264 software fallback), native Wayland Hub UI, clipboard sync (`wl-clipboard`), sleep inhibit, Wake-on-LAN, and in-app updates.
+One `.deb` and one `.rpm` for both Wayland and X11. The host looks at the running session and picks
+the backend itself; `TAILREMOTE_BACKEND=x11` or `=wayland` overrides that.
 
 ## Install
 
-- **Arch Linux / Omarchy (x86_64):**
-  ```sh
-  sudo pacman -U tailremote-*.pkg.tar.zst
-  systemctl --user enable --now tailremote-host.service
-  ```
-- **Ubuntu 22.04 LTS (ARM64) / Ubuntu 24.04+ / Debian (amd64 / arm64):**
-  ```sh
-  sudo apt install ./tailremotex11_*_amd64.deb   # or ./tailremotex11_*_arm64*.deb
-  systemctl --user enable --now tailremote-host.service
-  ```
+Take the package from the [latest release](https://github.com/DAWUNJUNG/tailremote/releases/latest)
+and check it against `SHA256SUMS`.
 
-Enable HTTPS Certificates in your [Tailscale Admin Console](https://login.tailscale.com/admin/dns) (or switch TailRemote to **LAN / VPN** mode), then run `tailremote status` or open the Hub UI (`tailremote`) to connect.
-
-## Support Matrix
-
-### Tested & Supported
-
-These environments are actively tested on real x86_64 and ARM64 (`.deb`) setups and receive full bugfix support:
-
-| Environment | Packaging | Capture & Input | Audio | Virtual Display | Hardware Video |
-| :--- | :--- | :--- | :---: | :---: | :--- |
-| **Hyprland** (Omarchy / Arch) | `.pkg.tar.zst` | Native Wayland / wlroots | **Yes** | **Yes** | NVENC / VA-API / SW |
-| **Sway** (Arch / Ubuntu / Debian) | `.pkg.tar.zst` / `.deb` | Native Wayland / wlroots | **Yes** | **Yes** | NVENC / VA-API / SW |
-| **GNOME Wayland** (Ubuntu 24.04+ / Arch) | `.deb` / `.pkg.tar.zst` | `xdg-desktop-portal` + PipeWire | **Yes** | **Yes**¹ | NVENC / VA-API / SW |
-| **KDE Plasma 6 Wayland** (Arch / Ubuntu / Debian) | `.pkg.tar.zst` / `.deb` | `xdg-desktop-portal` + PipeWire | **Yes** | **Yes**² | NVENC / VA-API / SW |
-
-<sub>¹ GNOME virtual displays use `xdg-desktop-portal` with live Match Screen resize; requires a one-time local approval (remembered automatically) and an active unlocked session.</sub><br />
-<sub>² KDE virtual displays require Plasma 6.5+ (live Match Screen resize requires Plasma 6.8+) and a one-time local approval (remembered automatically).</sub><br />
-<sub>System audio uses PipeWire across all supported sessions. Display wake (DPMS) works on Hyprland and Sway; sleep inhibit works everywhere.</sub>
-
-### Ubuntu 22.04 LTS on ARM64
-
-The Jammy ARM64 `.deb` is built on Ubuntu 22.04 and uses Jammy's glibc 2.35, OpenSSL 3, PipeWire, and system library packages. Install the release asset ending in `_arm64_ubuntu22.04.deb`:
+| System | File |
+| :--- | :--- |
+| Ubuntu 24.04+, Debian 13+ | `tailremote-host_VERSION_{amd64,arm64}.deb` |
+| Ubuntu 22.04, Debian 12 | `tailremote-host_VERSION_{amd64,arm64}_compat.deb` |
+| RHEL / Rocky / Alma 9+, Fedora | `tailremote-host-VERSION-1.{x86_64,aarch64}.rpm` |
+| Arch / Omarchy | `.pkg.tar.zst` (x86_64) |
 
 ```sh
-sudo apt install ./tailremotex11_VERSION_arm64_ubuntu22.04.deb
+sudo apt install ./tailremote-host_*.deb        # Debian, Ubuntu
+sudo dnf install ./tailremote-host-*.rpm        # RHEL family, Fedora
+
+systemctl --user enable --now tailremote-host.service    # as your desktop user, not root
+tailremote status
 ```
 
-Jammy does not provide the `libei` development/runtime package used for EIS portal input. The Jammy build therefore omits that optional integration: X11 and ordinary Wayland capture/input remain available, while GNOME portal virtual displays that require EIS input are unavailable. ARM64 does not imply NVIDIA encoder support; hardware encoding depends on the Jetson's driver/runtime exposing a supported VA-API or NVENC interface. Software H.264 is available when an x264/OpenH264 runtime is installed.
+The package does not install beside the upstream `tailremote` or the `tailremotex11` package, which
+own the same command and ports. It says so and leaves them alone.
 
-### Best-Effort
+**H.264 without a supported GPU.** Hardware encoding uses NVENC or VA-API. Without either, the host
+needs a software encoder: x264 or OpenH264, installed automatically on Debian and Ubuntu. On RHEL,
+Rocky and Alma, OpenH264 comes with EPEL:
+`sudo dnf install epel-release && sudo dnf install openh264`. Without any encoder there is no picture.
 
-May work via standard Wayland protocols, without per-compositor guarantees:
+### Network
 
-- Other Wayland compositors implementing `xdg-desktop-portal` (`ScreenCast` + `RemoteDesktop`) + PipeWire, or standard `wlroots` screencopy / virtual-pointer / virtual-keyboard protocols (e.g. Niri, River, COSMIC).
-- Other Linux distributions (e.g. Fedora, NixOS, openSUSE) built from source with CMake + Ninja.
+- **Tailscale** (recommended): install it, enable HTTPS certificates in the
+  [admin console](https://login.tailscale.com/admin/dns) and allow your user to publish the page:
+  `sudo tailscale set --operator=$USER`. The host then serves
+  `https://<machine>.<tailnet>.ts.net:7443` to your tailnet only. If something else already uses local
+  port 7442 or Serve port 7443, the host reports it and does not take it over.
+- **LAN / VPN (Direct)**: plain HTTP on port 7444, protected by a token. It is **on by default when
+  Tailscale is not installed**. Turn it off with `tailremote direct off`. Use it only on a network you
+  trust.
 
-### Not Supported
+### Firewall
 
-- **X11 sessions** (Wayland only; if you need X11, there is an unofficial community fork at [iamcheyan/tailremotex11](https://github.com/iamcheyan/tailremotex11), which is third-party and not maintained or endorsed by TailRemote).
-- Legacy distributions without PipeWire and `xdg-desktop-portal`.
+Packages never change the firewall. The page uses TCP; the picture uses UDP on a port the system picks.
 
-## Requesting New Distros or Compositors
+```sh
+# Tailscale: trust the tailnet interface
+sudo firewall-cmd --permanent --zone=trusted --add-interface=tailscale0   # firewalld
+sudo firewall-cmd --reload
+sudo ufw allow in on tailscale0                                           # ufw
 
-To keep issues organized, please upvote or comment on the pinned **[Linux Support Tracking Issue (#1)](https://github.com/LewisOrton/tailremote/issues/1)** for additional distributions, package formats (`.rpm`, Nix, Flatpak), Wayland compositors, or architectures. Open a separate issue only for concrete bugs on **Tested & Supported** setups above.
+# Direct mode: allow your own network only (replace the address range)
+NET=192.168.0.0/24
+sudo firewall-cmd --permanent --add-rich-rule="rule family=ipv4 source address=$NET port port=7444 protocol=tcp accept"
+sudo firewall-cmd --permanent --add-rich-rule="rule family=ipv4 source address=$NET port port=32768-60999 protocol=udp accept"
+sudo firewall-cmd --reload
+sudo ufw allow from $NET to any port 7444 proto tcp
+sudo ufw allow from $NET to any port 32768:60999 proto udp
+```
+
+If the page opens but the picture never arrives, the UDP rule is usually what is missing.
+
+## What works when nobody is logged in
+
+A desktop belongs to a login session, so what can be shown depends on that session.
+
+| Situation | Result |
+| :--- | :--- |
+| Logged in | Works. |
+| Reboot with automatic login | Works; the service starts with the session. |
+| Login screen (GDM, SDDM, LightDM) | **Not visible.** It belongs to another user, and your user services are not running yet. Log in at the machine or enable automatic login. |
+| Server, or no monitor | Use the headless service below. You get a separate, empty desktop, not the one of a logged-in user. |
+
+**Headless service**: a private virtual X11 desktop (Xvfb with XFWM4 and a terminal).
+
+```sh
+sudo apt install xvfb xfwm4 xterm dbus-x11             # Debian, Ubuntu
+sudo dnf install xorg-x11-server-Xvfb xfwm4 xterm      # Fedora, RHEL family (xfwm4 is in EPEL)
+
+systemctl --user disable --now tailremote-host.service
+systemctl --user enable --now tailremote-headless.service
+sudo loginctl enable-linger $USER      # start at boot, before any login
+```
+
+Programs left open on it end when the service stops.
+
+GNOME and KDE on **Wayland** ask once, on their own screen, whether to share the screen and allow
+input. Somebody has to accept that at the machine. X11, Sway and Hyprland do not ask.
+
+## Settings
+
+Extra options go in `~/.config/tailremote/host.env`, read by both services:
+
+```sh
+TAILREMOTE_UP_ARGS=--no-serve
+DISPLAY=:10
+```
+
+More about X11, XRDP and virtual desktops: [docs/X11.md](../docs/X11.md).
+
+## Updates
+
+`tailremote update` (or the button in the viewer, which opens a terminal on the host) reads the release
+manifest, checks its signature, downloads the package, checks its SHA-256 and installs it with the
+system's package manager. That step asks for your sudo password, so it cannot finish unattended.
+
+## Support
+
+| Environment | Capture and input | Status |
+| :--- | :--- | :--- |
+| X11 (Xorg, XRDP) | MIT-SHM, XTest | Tested on Ubuntu 24.04 and Rocky 9 |
+| Sway and other wlroots compositors | wlroots protocols | Sway tested on Ubuntu 24.04 |
+| Hyprland | Native | From upstream, not retested here |
+| GNOME, KDE Plasma 6 (Wayland) | `xdg-desktop-portal`, PipeWire | From upstream, not retested here |
+
+The `.rpm` and the `_compat.deb` are built without `libei`, which their base distributions lack. Portal
+input then uses the portal's D-Bus calls instead.
 
 ## Build from source
-
-Requires CMake 3.20+, Ninja, pkg-config, a C11 compiler, Wayland development headers (`wayland-protocols`), DRM headers (`libdrm-dev` / `libdrm`), OpenSSL (`libssl-dev` / `openssl`), and PAM headers (`libpam0g-dev` / `pam`). Install PipeWire (`libpipewire-0.3-dev`) for audio/portal capture and `libsystemd` (`libsystemd-dev`) for `xdg-desktop-portal` support, plus `libei` (`libei-dev`) for virtual display input (`libxkbcommon` and `wl-clipboard` are runtime dependencies):
 
 ```sh
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build linux/build
-```
-
-Run the C contract test suite with:
-
-```sh
 ctest --test-dir linux/build --output-on-failure
 ```
+
+The build dependencies per distribution are listed in
+[`build-linux.yml`](../.github/workflows/build-linux.yml). The packages are made by
+`linux/packaging/deb/build-deb.sh` and `linux/packaging/rpm/build-rpm.sh`.
