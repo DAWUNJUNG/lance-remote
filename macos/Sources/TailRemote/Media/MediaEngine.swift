@@ -219,6 +219,9 @@ final class MediaEngine {
 
     func answer(sdp: String, displayID: CGDirectDisplayID, fps: Int, maxBitrateMbps: Int? = nil, showCursor: Bool = false, codec: String?,
                 preferredCodec: String? = nil, hdr: Bool = false, hevcLevel: Int? = nil, maxCaptureSize: (width: Int, height: Int)? = nil, audio: Bool, hostIPs: [String], viewer: TSAccess.Node?, direct: Bool = false, ownerClientIP: String? = nil, switchDirection: Bool, clientID: String? = nil, trace: Bool = false) async throws -> (sessionID: String, sdp: String) {
+        guard Self.hasFreeSlot(among: sessions.values.map(\.clientID), for: clientID) else {
+            throw PlatformError("Host session limit reached", status: 429)
+        }
         let id = UUID().uuidString
         let transport = try backend.makeSession()
         let capture = MediaCapture(transport: transport)
@@ -377,6 +380,13 @@ final class MediaEngine {
         }
         #endif
         return result
+    }
+
+    /// Same limit as the other hosts. An offer that carries a client id ends the sessions of all
+    /// other clients, so only its own count.
+    nonisolated static func hasFreeSlot(among clientIDs: [String?], for clientID: String?) -> Bool {
+        guard let clientID, !clientID.isEmpty else { return clientIDs.count < 8 }
+        return clientIDs.filter { $0 == clientID }.count < 8
     }
 
     private func closeOtherClients(keeping clientID: String, excluding currentID: String) {

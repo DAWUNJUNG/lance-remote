@@ -60,6 +60,14 @@ final class SessionOwnershipTests: XCTestCase {
         return try XCTUnwrap(try parseJSON(resp.body)["sessionID"] as? String)
     }
 
+    func testHostHasEightSessionSlots() {
+        let seven: [String?] = [nil, "a", "a", "a", "a", "a", "a"]
+        XCTAssertTrue(MediaEngine.hasFreeSlot(among: seven, for: nil))
+        XCTAssertFalse(MediaEngine.hasFreeSlot(among: seven + [nil], for: nil))
+        XCTAssertTrue(MediaEngine.hasFreeSlot(among: seven + [nil], for: "b"), "it takes over from the others")
+        XCTAssertFalse(MediaEngine.hasFreeSlot(among: seven + ["a", "a"], for: "a"))
+    }
+
     @MainActor
     func testRemotePeerCannotAccessOrDeleteAnotherPeersSession() async throws {
         let host = HostController()
