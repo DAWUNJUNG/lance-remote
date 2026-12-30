@@ -325,6 +325,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     releaseLatchedCodes(codes, (action, code, flags) => key(action, code, flags));
   }
   function keyTap(code, shift = false) {
+    endText();
     const consumed = latched.size && !modifierBits[code] ? consumeLatched() : [];
     flushPendingTapRef?.();
     queuedMove = null;
@@ -339,6 +340,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   }
   function toggleModifier(code) {
     if (!modifierBits[code]) return;
+    endText();
     if (latched.has(code)) {
       latched.delete(code);
       if (!keymap.holds(code)) key('up', code, 0);
@@ -362,6 +364,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   }
   function pointer(action, button, flags = 0, detail = 0, direct = false) {
     if (action === 'down') {
+      endText();
       const now = performance.now();
       const frame = zoom.frame;
       const adjacent =
@@ -522,6 +525,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       runKeys(map.up(code, { flags }), capsBit(event));
       return;
     }
+    if (!modifierBits[code]) endText();
     const ops = map.down(code, { repeat: event.repeat, flags, altGraph: event.key === 'AltGraph' });
     const pressed = ops.findLast((op) => op.action === 'down' && !modifierBits[op.code])?.code;
     const sentMods = map.mask | latchedMask();
@@ -612,6 +616,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     flushPendingTap,
     cancelGesture,
     cancelSoftKeyboard,
+    endText,
     isTouchGestureActive,
     openSoftKeyboard,
     closeSoftKeyboard,
@@ -714,6 +719,10 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       sendSas();
       return;
     }
+    chord(codes);
+  }
+  function chord(codes) {
+    endText();
     releaseAll();
     enqueue(() => {
       for (const code of codes) emitKey('down', code);
@@ -738,6 +747,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     releaseAll,
     nativeKey,
     combo,
+    chord,
     openSoftKeyboard,
     closeSoftKeyboard,
     isSoftKeyboardOpen,
@@ -751,6 +761,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     },
     keyTap,
     keyCombo(modCode, keyCode) {
+      endText();
       const bit = modifierBits[modCode] || 0;
       const consumed = consumeLatched();
       const combo = () => {

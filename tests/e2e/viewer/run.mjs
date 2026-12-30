@@ -21,14 +21,14 @@ const browser = await chromium.launch({
 });
 const problems = [];
 
-async function open({ host = {}, client = 'macos', native, at = '/', size = { width: 1280, height: 800 }, touch = false, locale = 'en-US', scheme = 'dark', storage = {}, wait = true, expectErrors = false }) {
+async function open({ host = {}, client = 'macos', native, at = '/', size = { width: 1280, height: 800 }, touch = false, locale = 'en-US', scheme = 'dark', storage = {}, wait = true, expectErrors = false, agent }) {
   const server = await startHost({ webDir, ...host });
   const context = await browser.newContext({
     viewport: size, screen: size, locale, colorScheme: scheme, hasTouch: touch, isMobile: touch,
     deviceScaleFactor: touch ? 2 : 1,
-    userAgent: touch ? 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36' : undefined,
+    userAgent: agent || (touch ? 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36' : undefined),
   });
-  await context.addInitScript(pagePeer, { clientPlatform: touch ? 'Linux armv81' : CLIENTS[client] });
+  await context.addInitScript(pagePeer, { clientPlatform: agent ? 'iPhone' : touch ? 'Linux armv81' : CLIENTS[client] });
   await context.addInitScript((entries) => { for (const [k, v] of entries) localStorage.setItem(k, v); }, Object.entries(storage));
   if (native) {
     await context.addInitScript((shell) => {

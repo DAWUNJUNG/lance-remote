@@ -1940,13 +1940,40 @@ body:not(.touch-mode) .touch-only {
   flex-direction: column;
   gap: 5px;
   padding: 6px max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left));
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   background: rgb(var(--glass) / 0.88);
   -webkit-backdrop-filter: blur(12px) saturate(140%);
   backdrop-filter: blur(12px) saturate(140%);
   border-top: 1px solid rgb(var(--tint) / 0.14);
 }
+#keyBar.native { display: none; }
+/* The syllable still being composed: the remote does not have it yet. */
+#heldText {
+  position: fixed;
+  z-index: 6;
+  left: 50%;
+  bottom: calc(var(--kb-offset, 0px) + var(--keybar-height, 0px) + 10px);
+  transform: translateX(-50%);
+  max-width: 80vw;
+  padding: 5px 13px;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid rgb(var(--tint) / 0.16);
+  background: rgb(var(--glass) / 0.94);
+  color: rgb(var(--fg));
+  font-size: 20px;
+  line-height: 1.35;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+  pointer-events: none;
+}
 .keyBarRow {
   display: flex;
+  min-height: 46px;
   align-items: center;
   gap: 5px;
   width: 100%;
@@ -1992,7 +2019,7 @@ body:not(.touch-mode) .touch-only {
 #keyBar .keyBarArrows button + button {
   border-left: 1px solid rgb(var(--tint) / 0.1);
 }
-#keyBar .keyBarArrows button:active {
+#keyBar button:active {
   background: rgb(var(--tint) / 0.16);
 }
 @media (orientation: landscape) and (min-width: 700px) {

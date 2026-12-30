@@ -521,6 +521,7 @@ function startViewer() {
     },
     onDisplayChange: createDisplayConfigHandler,
     onSessionReady: applyViewerFps,
+    onHealing: () => bridge?.notify(),
     getInput: () => input,
     getTransfer: () => transfer,
     getOverlay: () => overlay,
@@ -676,6 +677,7 @@ function startViewer() {
     restoreStageFocus,
   });
 
+  let reloading = null;
   bridge = installBridge({
     getHost,
     getDisplay,
@@ -683,6 +685,14 @@ function startViewer() {
     keySettings,
     selectDisplay: (next) => selectDisplay(next, false),
     setSilenced: session.setSilenced,
+    isHealing: () => session.healing,
+    // A refusal that needs the person (sign-in, locked, direction) is left alone; repeated calls share one check.
+    nudge(reason) {
+      if (display) session.recoverConnection({ type: reason });
+      else if ($('connection').classList.contains('failed') && !$('reconnect').hidden) {
+        reloading ||= load().finally(() => { reloading = null; });
+      }
+    },
   });
 
   window.addEventListener('popstate', load);

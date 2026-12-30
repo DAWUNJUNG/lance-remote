@@ -64,6 +64,16 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     }
   });
 
+  check('a shell with its own key row gets no second one', async () => {
+    const native = { kind: 'android', clientPlatform: 'android', settings: { keymap: 'smart', capsHangul: false }, ownsKeyRow: true };
+    const { page, close } = await open({ native, size: phone, touch: true });
+    await page.locator('#dockKeyboard').tap();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'softKeyboard');
+    assert.equal(await page.locator('#keyBar').isVisible(), false);
+    assert.equal(await page.locator('#mouseDock').evaluate((n) => n.classList.contains('dock-hidden')), true);
+    await close();
+  });
+
   check('locale pack comes from the host and nothing leaves it', async () => {
     const { page, close } = await open({ locale: 'ko-KR' });
     assert.equal(await page.locator('#sound .btnLabel').textContent(), '소리');
@@ -77,11 +87,12 @@ export default function ({ check, open, wire, shot, connected, assert }) {
       assert.deepEqual(await touchTargets(page, '#toolbar button, #dockKeyboard'), []);
       await shot(page, `phone-${name}`);
       await page.locator('#keysButton').tap();
-      await page.waitForTimeout(250);
+      await page.waitForTimeout(450);
       await shot(page, `phone-${name}-keys`);
       assert.deepEqual((await touchTargets(page, '.keyCombo')).filter((t) => / \d+x([0-3]\d|4[0-2])$/.test(t)), []);
       await page.locator('[data-combo=win]').tap();
       assert.equal(await wire(page), '+MetaLeft:8 -MetaLeft:0');
+      await page.waitForTimeout(400); // a tap where the panel was counts as its second half until then
       await page.locator('#dockKeyboard').tap();
       await page.waitForTimeout(400);
       assert.deepEqual(await touchTargets(page, '#keyBar button'), []);

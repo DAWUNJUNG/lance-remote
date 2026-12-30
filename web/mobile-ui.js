@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { nativeShell } from './native-bridge.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -37,6 +38,9 @@ export function installMobileUI({
     node.setAttribute?.('aria-hidden', String(hidden));
     if ('inert' in node) node.inert = hidden;
   }
+
+  // An Android shell may draw this row natively and send its keys through the bridge.
+  const nativeRow = () => nativeShell()?.ownsKeyRow === true;
 
   let draggingCount = 0;
 
@@ -273,6 +277,7 @@ export function installMobileUI({
 
   function resetKeyboardUi({ closeInput = false, force = true } = {}) {
     cancelKbDismissTimer();
+    endHold();
     hadVisibleKeyboard = false;
     kbClosedAt = performance.now();
     if (closeInput) input.closeSoftKeyboard();
@@ -290,7 +295,8 @@ export function installMobileUI({
   function syncKeyBarPosition() {
     if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
     const { currentWidth, currentHeight, kbOffset } = currentKeyboardMetrics();
-    keyBar.style.setProperty('--kb-offset', kbOffset + 'px');
+    // On the shared parent: the composed syllable sits just above the keys.
+    keyBar.parentElement.style.setProperty('--kb-offset', kbOffset + 'px');
     if (keyBar.hidden) {
       cancelKbDismissTimer();
       fullViewportHeight = currentHeight;
@@ -350,9 +356,10 @@ export function installMobileUI({
         }, KB_DISMISS_DEBOUNCE_MS);
       }
     }
-    const barHeight = keyBar.offsetHeight || 82;
+    const barHeight = nativeRow() ? 0 : keyBar.offsetHeight || 82;
     const rowHeight = keyBar.firstElementChild?.offsetHeight || 32;
     const rowMargin = rowHeight + 4;
+    keyBar.parentElement.style.setProperty('--keybar-height', (keyBar.hidden ? 0 : barHeight) + 'px');
     const inset = keyBar.hidden ? 0 : kbOffset + barHeight;
     zoom?.setKeyboardInset?.(inset, input.getAnchorClientY?.(), rowMargin);
   }
@@ -365,6 +372,14 @@ export function installMobileUI({
     }, { capture: true, passive: true });
   }
 
+  const HOLD_MS = 400;
+  const REPEAT_MS = 45;
+  let keyHold = 0;
+  const endHold = () => clearTimeout(keyHold);
+  window.addEventListener('blur', endHold);
+  // A long press belongs to the key, not to the browser's own menu.
+  keyBar.addEventListener('contextmenu', (e) => e.preventDefault());
+
   const modButtons = new Map();
   input.onModifiersChange = () => {
     for (const [code, b] of modButtons) {
@@ -373,6 +388,7 @@ export function installMobileUI({
   };
 
   function buildKeyBar() {
+    endHold();
     keyBar.replaceChildren();
     modButtons.clear();
     const platform = getHost()?.platform;
@@ -414,12 +430,51 @@ export function installMobileUI({
       btn.addEventListener('mousedown', (e) => e.preventDefault());
     };
 
-    const addTap = (row, code, label) => {
+    const addTap = (row, code, label, onHold) => {
       const b = el('button', label);
       b.type = 'button';
       preventBlur(b);
-      b.onclick = () => input.keyTap(code);
+      let held = false;
+      b.addEventListener('pointerdown', () => {
+        held = false;
+        endHold();
+        keyHold = setTimeout(() => { held = true; onHold(code, label); }, HOLD_MS);
+      });
+      for (const end of ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave']) b.addEventListener(end, endHold);
+      b.onclick = () => {
+        if (!held) input.keyTap(code);
+        held = false;
+      };
       row.append(b);
+    };
+
+    const repeat = (code) => {
+      const on = mods.map(([mod]) => mod).filter((mod) => input.hasModifier(mod));
+      const press = () => (on.length ? input.chord([...on, code]) : input.keyTap(code));
+      press();
+      keyHold = setInterval(press, REPEAT_MS);
+    };
+
+    /** The same row offers the held key with each modifier, so the keyboard stays up. */
+    const offerModifiers = (code, label) => {
+      const offer = (text, css, press) => {
+        const b = el('button', text, css);
+        b.type = 'button';
+        preventBlur(b);
+        // The finger that held the key is still down; its click lands on whatever replaced the key.
+        let pressed = false;
+        b.addEventListener('pointerdown', () => { pressed = true; });
+        b.onclick = (e) => {
+          if (pressed || !e.detail) press();
+        };
+        return b;
+      };
+      const cancel = offer('✕', 'keyBarHide', buildKeyBar);
+      cancel.setAttribute('aria-label', t('toast.dismiss'));
+      topRow.replaceChildren(...mods.map(([mod, name]) => offer(`${name} ${label}`, '', () => {
+        input.chord([mod, code]);
+        buildKeyBar();
+      })), cancel);
     };
 
     const addMod = (row, code, label) => {
@@ -433,8 +488,8 @@ export function installMobileUI({
     };
 
     const topRow = el('div', null, 'keyBarRow');
-    addTap(topRow, 'Escape', 'Esc');
-    addTap(topRow, 'Tab', 'Tab');
+    addTap(topRow, 'Escape', 'Esc', offerModifiers);
+    addTap(topRow, 'Tab', 'Tab', offerModifiers);
     const arrowGroup = el('div', null, 'keyBarArrows');
     for (const [code, label] of [
       ['ArrowUp', '▲'],
@@ -442,10 +497,10 @@ export function installMobileUI({
       ['ArrowLeft', '◀'],
       ['ArrowRight', '▶'],
     ]) {
-      addTap(arrowGroup, code, label);
+      addTap(arrowGroup, code, label, repeat);
     }
     topRow.append(arrowGroup);
-    addTap(topRow, 'Delete', 'Del');
+    addTap(topRow, 'Delete', 'Del', repeat);
 
     const botRow = el('div', null, 'keyBarRow');
     for (const [code, label] of mods) addMod(botRow, code, label);
@@ -480,6 +535,7 @@ export function installMobileUI({
     kbMinHeight = currentHeight;
     kbBaselineHeight = unobstructedHeightByWidth.get(currentWidth) ?? (fullViewportHeight || currentHeight);
     buildKeyBar();
+    keyBar.classList.toggle('native', nativeRow());
     keyBar.hidden = false;
     refreshTouchMode();
     syncKeyBarPosition();
