@@ -5,7 +5,7 @@
 #include "ProtectedFs.h"
 #include "SetupError.h"
 #include "SmallContainers.h"
-#include "Updater.h"
+#include "updater/Updater.h"
 #include "WinFs.h"
 #include <windows.h>
 #include <aclapi.h>
