@@ -680,7 +680,7 @@ export function initSession({
       if (switchDirection) request.switchDirection = true;
       // Hosts close every session of another clientId for an offer that carries one; ordinary offers have none.
       if (takeOver) request.clientId = 'takeover-' + Math.random().toString(36).slice(2);
-      const maxSize = resolveOfferMaxSize(touchViewer, streamGeometry, Boolean(prefs.dataSaver));
+      const maxSize = resolveOfferMaxSize(touchViewer, streamGeometry, prefs);
       if (maxSize) {
         request.maxWidth = maxSize.maxWidth;
         request.maxHeight = maxSize.maxHeight;

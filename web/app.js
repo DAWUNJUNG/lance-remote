@@ -434,7 +434,7 @@ function startViewer() {
       prevCodec === prefs.codec &&
       !session.hdrChanged() &&
       !(prefs.audio && !prevSession.audio) &&
-      sameOfferMaxSize(prevSession.offerMaxSize, resolveOfferMaxSize(touchViewer, display, Boolean(prefs.dataSaver)))
+      sameOfferMaxSize(prevSession.offerMaxSize, resolveOfferMaxSize(touchViewer, display, prefs))
     ) {
       try {
         while (prevSession.switching) {
@@ -592,9 +592,7 @@ function startViewer() {
     if (!toolbar.classList.contains('collapsed') && !panel.open) collapse();
   });
 
-  const zoom = touchViewer ? createZoom(stage, video) : createDesktopView(stage, video, $('desktopExtent'), () => (
-    display && display.width > 0 ? display.pixelWidth / display.width : 1
-  ));
+  const zoom = touchViewer ? createZoom(stage, video) : createDesktopView(stage, video, $('desktopExtent'), getDisplay);
   transfer = installTransfer({
     stage,
     zoom,
