@@ -666,13 +666,12 @@ function startViewer() {
     restoreStageFocus,
     getMoreLabel: () => t('toolbar.displayTitle'),
   });
-  const { refreshTouchMode, refreshKeyBar, closeKeyboard } = installMobileUI({
+  const { refreshTouchMode, closeKeyboard } = installMobileUI({
     touchViewer,
     zoom,
     input,
     getHost,
     getPrefs,
-    getKeySettings: keySettings.get,
     save,
     closePanel: panels.closePanel,
     restoreStageFocus,
@@ -687,7 +686,6 @@ function startViewer() {
     selectDisplay: (next) => selectDisplay(next, false),
     setSilenced: session.setSilenced,
     isHealing: () => session.healing,
-    refreshKeyBar,
     // One of several panes: only the one in use has controls on its picture.
     setActive(active) {
       if (document.body.classList.toggle('idlePane', !active)) {

@@ -62,10 +62,42 @@ export default function ({ check, open, wire, assert }) {
     await close();
   });
 
+  check('CapsLock pressed once in a desktop app is pressed once on the host', async () => {
+    for (const [clientPlatform, platform, capsHangul, sent] of [
+      ['macos', 'windows', false, '+CapsLock:16 -CapsLock:16'], ['macos', 'linux', true, '+Lang1:0 -Lang1:0'],
+      ['macos', 'macos', true, '+HangulMode:0 -HangulMode:0'], ['windows', 'macos', true, '+HangulMode:0 -HangulMode:0'],
+    ]) {
+      const { page, close } = await open({ host: { platform }, native: { kind: 'desktop', clientPlatform, settings: { keymap: 'smart', capsHangul } } });
+      await wire(page);
+      await page.evaluate(() => { for (const type of ['keydown', 'keyup']) window.trViewer.nativeKey({ type, code: 'CapsLock', capsLock: true }); });
+      assert.equal(await wire(page), sent, `${clientPlatform} -> ${platform}`);
+      await close();
+    }
+  });
+
+  check('a Mac host is told whether CapsLock is on, however the desktop app knows it', async () => {
+    // What the key helpers report with: the press, its release, the next key. Twice: on, then off.
+    for (const [clientPlatform, reports] of Object.entries({
+      macos: [[1, 1, 1], [0, 0, 0]], windows: [[0, 0, 0], [0, 0, 0]], linux: [[0, 1, 1], [1, 1, 0]], android: [[0, 1, 1], [1, 0, 0]],
+    })) {
+      const { page, close } = await open({ host: { platform: 'macos' }, native: { kind: 'desktop', clientPlatform, settings: { keymap: 'smart', capsHangul: false } } });
+      await wire(page);
+      for (const [caps, [down, up, after]] of [[16, reports[0]], [0, reports[1]]]) {
+        await page.evaluate(([down, up, after]) => {
+          const send = (type, code, capsLock) => window.trViewer.nativeKey({ type, code, capsLock: Boolean(capsLock) });
+          send('keydown', 'CapsLock', down); send('keyup', 'CapsLock', up);
+          send('keydown', 'KeyA', after); send('keyup', 'KeyA', after);
+        }, [down, up, after]);
+        assert.equal(await wire(page), `+CapsLock:${caps} -CapsLock:${caps} +KeyA:${caps} -KeyA:${caps}`, `${clientPlatform}, ${caps ? 'on' : 'off'}`);
+      }
+      await close();
+    }
+  });
+
   check('losing focus releases everything', async () => {
     const { page, close } = await open({ host: { platform: 'windows' }, client: 'macos' });
     await page.locator('#stage').focus();
-    await page.keyboard.down('Meta');
+    await page.keyboard.down('Alt');
     await page.keyboard.down('Tab');
     await wire(page);
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));
