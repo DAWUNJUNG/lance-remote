@@ -47,7 +47,7 @@ process.env.TAILREMOTE_VIEWER_TAILSCALE = fakeTailscale(work);
 
 const kb = { said: [], socket: null };
 if (unix) {
-  const sock = path.join(work, 'kb.sock');
+  const sock = path.join(work, `kb${process.env.E2E_AGAIN ?? ''}.sock`);
   createServer((s) => { kb.socket = s; s.on('data', (d) => kb.said.push(...String(d).trim().split('\n'))); s.on('error', () => {}); }).listen(sock);
   process.env.FAKE_KEYBOARD = sock;
   process.env.TAILREMOTE_VIEWER_KEYHELPER = path.join(import.meta.dirname, 'keyhelper.mjs');
@@ -121,10 +121,29 @@ async function picture(name, w = S().win) {
   sheet.destroy();
 }
 
+const banner = () => ui('!document.querySelector("#notice").hidden');
+
 async function test() {
   peerWin = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
   await peerWin.loadFile(path.join(import.meta.dirname, 'peer.html'));
   await until('main window', () => S().win?.webContents && !S().win.webContents.isLoading());
+
+  if (process.env.E2E_AGAIN) {
+    await step('started again: the same screens, and the dismissed banner stays away', async () => {
+      await until('key helper', () => kb.socket);
+      helper('trusted 0');
+      await ui(`app.do('go', '${S().tabs[0].id}')`);
+      await connected(3);
+      await wait(1000);
+      assert.equal(S().capture.trusted, false);
+      assert.equal(await banner(), false);
+      assert.ok(await has('.keys'), 'the keyboard button is the way back');
+      S().settings.hideAccess = false; // had it not been dismissed, it would be here
+      await ui(`app.do('set', 'theme', 'light')`);
+      await until('banner', banner);
+    });
+    return;
+  }
 
   await step('the list shows reachable computers and why others are not', async () => {
     await until('three computers', async () => (await ui('document.querySelectorAll(".card").length')) === 3);
@@ -283,7 +302,6 @@ async function test() {
     });
 
     if (process.platform === 'darwin') await step('the permission banner stays away once dismissed; the keyboard button explains', async () => {
-      const banner = () => ui('!document.querySelector("#notice").hidden');
       helper('trusted 0');
       await until('banner', banner);
       await click('#notice [data-hide]');
