@@ -54,10 +54,10 @@ jobs:
     needs: meta
     uses: ./.github/workflows/viewer.yml
     with: { version: '${{ needs.meta.outputs.version }}' }
-  # The app takes its version from its own project file, which must name the same version.
   android:
     needs: meta
     uses: ./.github/workflows/android.yml
+    with: { version: '${{ needs.meta.outputs.version }}' }
     secrets: inherit
 
   publish:
