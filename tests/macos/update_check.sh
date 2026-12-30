@@ -23,6 +23,8 @@ ditto -x -k "$old" /Applications
 "$bin" >"$tls/host.log" 2>&1 &
 wait_for answers
 before=$(installed)
+# What macOS stores with a granted permission, to recognize the app again
+requirement=$(codesign -d -r- "$app" 2>/dev/null | sed -n 's/^.*designated => //p')
 
 cp "$release/latest.json" "$tls/latest.json"
 sed "s/\"$version\"/\"99.0.0\"/" "$tls/latest.json" >"$release/latest.json"
@@ -34,6 +36,10 @@ cp "$tls/latest.json" "$release/latest.json"
 is_new() { [[ "$(installed)" == "$version" ]]; }
 wait_for is_new
 codesign --verify --deep --strict "$app"
+new_requirement=$(codesign -d -r- "$app" 2>/dev/null | sed -n 's/^.*designated => //p')
+[[ "$requirement" == *"certificate leaf"* && "$new_requirement" == "$requirement" ]] || { echo "FAIL: $requirement became $new_requirement"; exit 1; }
+codesign --verify -R="$requirement" "$app"
+echo "PASS: the identity that permissions are tied to stays the same: $requirement"
 wait_for answers
 running() { pgrep -f "$bin" >/dev/null; }
 wait_for running

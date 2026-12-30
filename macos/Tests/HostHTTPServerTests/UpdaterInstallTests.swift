@@ -398,7 +398,12 @@ extension UpdaterMenuTests {
         let validZip = fixtureRoot.appendingPathComponent("archive-test/valid.zip")
         try zipDirectory(validApp, to: validZip)
         let validHex = try sha256Hex(of: validZip)
-        let staged = try AppUpdater.verifyAndStageUpdate(zipURL: validZip, expectedHex: validHex, installedApp: installed)
+        // It is signed, but not with our certificate
+        XCTAssertThrowsError(try AppUpdater.verifyAndStageUpdate(zipURL: validZip, expectedHex: validHex, installedApp: installed)) {
+            XCTAssertEqual(($0 as NSError).code, 8)
+        }
+        let anySigner = "identifier \"com.dawunjung.tailremote\""
+        let staged = try AppUpdater.verifyAndStageUpdate(zipURL: validZip, expectedHex: validHex, installedApp: installed, requirement: anySigner)
         defer { try? fm.removeItem(at: staged.stageDir) }
         XCTAssertEqual(InstalledAppBundle.validate(appBundleURL: staged.extractedApp)?.version, "2.1.0")
 

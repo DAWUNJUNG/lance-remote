@@ -159,16 +159,22 @@ extension AppUpdater {
         return task
     }
 
+    /// Our own signing certificate. macOS ties the privacy permissions to it, so an update signed
+    /// with anything else would lose them.
+    nonisolated static let signingRequirement =
+        "identifier \"com.dawunjung.tailremote\" and certificate leaf = H\"ca0783660efa00471d2c961cc7211a9c8dc463d7\""
+
     @inline(never)
     nonisolated static func verifyAndStageUpdate(
-        zipURL: URL, expectedHex: String, installedApp: InstalledAppBundle
+        zipURL: URL, expectedHex: String, installedApp: InstalledAppBundle, requirement: String = signingRequirement
     ) throws -> (stageDir: URL, extractedApp: URL) {
         try verifySHA256(fileURL: zipURL, expectedHex: expectedHex)
         let stageDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("TailRemote-Update-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: stageDir, withIntermediateDirectories: true)
         do {
-            let extractedApp = try extractAndVerifyApp(zipURL: zipURL, into: stageDir, installedApp: installedApp)
+            let extractedApp = try extractAndVerifyApp(
+                zipURL: zipURL, into: stageDir, installedApp: installedApp, requirement: requirement)
             return (stageDir, extractedApp)
         } catch {
             try? FileManager.default.removeItem(at: stageDir)
@@ -202,7 +208,7 @@ extension AppUpdater {
     }
 
     private nonisolated static func extractAndVerifyApp(
-        zipURL: URL, into stageDir: URL, installedApp: InstalledAppBundle
+        zipURL: URL, into stageDir: URL, installedApp: InstalledAppBundle, requirement: String
     ) throws -> URL {
         let unzip = Process()
         if zipURL.lastPathComponent.hasSuffix(".tar.xz") {
@@ -248,19 +254,16 @@ extension AppUpdater {
             ])
         }
 
-        // With a stable signature the permissions follow the update, unless it is signed by another key.
-        if let requirement = designatedRequirement(of: installedApp.bundleURL), !requirement.contains("cdhash") {
-            let check = Process()
-            check.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
-            check.arguments = ["--verify", "-R=\(requirement)", newApp.path]
-            check.standardError = Pipe()
-            try check.run()
-            check.waitUntilExit()
-            guard check.terminationStatus == 0 else {
-                throw NSError(domain: "TailRemoteUpdater", code: 8, userInfo: [
-                    NSLocalizedDescriptionKey: "The update is signed by a different key than the installed app, so macOS would withdraw its permissions."
-                ])
-            }
+        let check = Process()
+        check.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        check.arguments = ["--verify", "-R=\(requirement)", newApp.path]
+        check.standardError = Pipe()
+        try check.run()
+        check.waitUntilExit()
+        guard check.terminationStatus == 0 else {
+            throw NSError(domain: "TailRemoteUpdater", code: 8, userInfo: [
+                NSLocalizedDescriptionKey: "The update is not signed with the TailRemote certificate."
+            ])
         }
 
         // If the running app has a real Apple Team ID, require the downloaded update to match it.
