@@ -39,11 +39,13 @@ app.commandLine.appendSwitch('allow-loopback-in-peer-connection');
 app.commandLine.appendSwitch('disable-accelerated-video-encode'); // see run.mjs
 app.setActivationPolicy?.('accessory');
 let child;
+let story = async () => [];
 
 async function run() {
   const peer = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
   await peer.loadFile(path.join(import.meta.dirname, 'peer.html'));
   const inPeer = (fn, ...a) => peer.webContents.executeJavaScript(`(${fn})(${a.map((x) => JSON.stringify(x)).join(',')})`);
+  story = () => inPeer('tellAll');
   const tls = certificate(path.join(work, 'tls'));
   const seen = [];
   const srv = await serve(tls, { answer: (sdp, d) => inPeer('answer', { sdp, d }), hang: (x) => inPeer('hang', x).catch(() => {}) }, seen);
@@ -215,4 +217,4 @@ function picture(name) {
   } catch (e) { console.log(`# no picture ${name}: ${e.message.split('\n')[0]}`); }
 }
 
-app.whenReady().then(run).then(() => app.exit(0), (e) => { console.error('FAILED', e); if (show) picture('full-failed'); child?.kill('SIGKILL'); app.exit(1); });
+app.whenReady().then(run).then(() => app.exit(0), async (e) => { console.error('FAILED', e); console.error((await story().catch(String)).toString().replaceAll('},', '}\n')); if (show) picture('full-failed'); child?.kill('SIGKILL'); app.exit(1); });

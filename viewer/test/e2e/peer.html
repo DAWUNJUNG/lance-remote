@@ -2,6 +2,7 @@
 // The other end of a fake host: streams a drawn desktop and records the input it receives.
 const peers = new Map();
 window.log = [];
+window.story = []; // what became of every connection, printed when a picture does not come
 function paint(ctx, d, n) {
   const { width: w, height: h } = ctx.canvas;
   const g = ctx.createLinearGradient(0, 0, w, h);
@@ -20,6 +21,12 @@ function paint(ctx, d, n) {
 }
 async function answer({ sdp, d }) {
   const pc = new RTCPeerConnection();
+  const told = { screen: `${d.host}/${d.id}`, at: Date.now(), events: [] };
+  story.push(told);
+  const tell = (x) => told.events.push(`${Date.now() - told.at} ${x}`);
+  pc.onconnectionstatechange = () => tell(pc.connectionState);
+  pc.oniceconnectionstatechange = () => tell(`ice ${pc.iceConnectionState}`);
+  told.stats = async () => [...(await pc.getStats()).values()].filter((x) => x.type === 'outbound-rtp').map((x) => ({ encoded: x.framesEncoded, key: x.keyFramesEncoded, pli: x.pliCount, sent: x.packetsSent }))[0];
   // Frames are written by hand: canvas.captureStream() stops when the display sleeps.
   const canvas = new OffscreenCanvas(d.width / 2, d.height / 2);
   const track = new MediaStreamTrackGenerator({ kind: 'video' });
@@ -43,9 +50,12 @@ async function answer({ sdp, d }) {
   pc.addTrack(track);
   await pc.setLocalDescription();
   await new Promise((r) => { if (pc.iceGatheringState === 'complete') r(); pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && r(); setTimeout(r, 1500); });
+  tell(`answered, candidates: offer ${sdp.match(/^a=candidate/gm)?.length ?? 0}, answer ${pc.localDescription.sdp.match(/^a=candidate/gm)?.length ?? 0} (${pc.iceGatheringState})`);
   const id = crypto.randomUUID();
-  peers.set(id, { pc, timer });
+  told.closed = () => tell('hung up');
+  peers.set(id, { pc, timer, told });
   return { sessionID: id, sdp: pc.localDescription.sdp };
 }
-function hang(id) { const p = peers.get(id); if (p) { clearInterval(p.timer); p.pc.close(); peers.delete(id); } }
+function hang(id) { const p = peers.get(id); if (p) { p.told.closed(); clearInterval(p.timer); p.pc.close(); peers.delete(id); } }
+async function tellAll() { return Promise.all(story.slice(-16).map(async ({ screen, at, events, stats }) => `${new Date(at).toISOString().slice(11, 23)} ${screen}: ${events.join(', ')} ${JSON.stringify(await stats())}`)); }
 </script>
