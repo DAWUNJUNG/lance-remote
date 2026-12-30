@@ -1,6 +1,7 @@
 #include "Updater.h"
 #include "UpdaterInternal.h"
 #include "HttpClient.h"
+#include "OtherBuild.h"
 #include "ProtectedFs.h"
 #include "WinFs.h"
 #include "../../third_party/tweetnacl/ed25519_verify.h"
@@ -156,10 +157,10 @@ bool isInstalledBuild() {
     if (dir.empty()) return false;
     if (fs::exists(fs::join(dir, L"Uninstall.exe"))) return true;
     for (HKEY root : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
-        auto loc = regReadString(root, L"Software\\TailRemote", L"InstallLocation");
-        if (!loc.empty() && detail::pathsEquivalent(loc, dir)) return true;
-        auto uninst = regReadString(root, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\TailRemote", L"InstallLocation");
-        if (!uninst.empty() && detail::pathsEquivalent(uninst, dir)) return true;
+        auto loc = regReadString(root, kInstallKey, L"InstallLocation");
+        // After an interrupted update the service runs from the copy beside the installation.
+        if (!loc.empty() && (detail::pathsEquivalent(loc, dir) ||
+                             detail::pathsEquivalent(loc + fs::kPreviousSuffix, dir))) return true;
     }
     return false;
 }

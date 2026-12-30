@@ -115,23 +115,32 @@ int testInstallRollback() {
     const auto exe = fs::join(dir, L"TailRemote.exe"), page = fs::join(fs::join(dir, L"web"), L"index.html");
     CHECK(fs::createDirectories(fs::parentPath(page)));
     {
-        fs::InstallRollback firstInstall(dir);
+        fs::InstallRollback firstInstall(dir, false);
         CHECK(firstInstall.ready());
         CHECK(writeText(exe, "old") && writeText(page, "old page"));
     }
     CHECK(readText(exe) == "old");
     {
-        fs::InstallRollback previous(dir);
+        fs::InstallRollback previous(dir, false);
         CHECK(previous.ready());
         CHECK(writeText(exe, "new") && DeleteFileW(page.c_str()));
     }
     CHECK(readText(exe) == "old" && readText(page) == "old page");
     {
-        fs::InstallRollback previous(dir);
+        fs::InstallRollback previous(dir, false);
         CHECK(writeText(exe, "new") && DeleteFileW(page.c_str()));
         previous.keep();
     }
     CHECK(readText(exe) == "new" && readText(page) == "(missing)");
+    CHECK(!fs::exists(dir + fs::kPreviousSuffix));
+    // A killed setup runs no destructor: the copy stays whole, and the next update makes a new one.
+    CHECK(writeText(page, "page"));
+    auto* killed = new fs::InstallRollback(dir, false);
+    CHECK(killed->ready() && writeText(exe, "half") && DeleteFileW(page.c_str()));
+    CHECK(fs::copyTree(dir + fs::kPreviousSuffix, dir, false) && readText(exe) == "new" && readText(page) == "page");
+    CHECK(writeText(exe, "newer"));
+    { fs::InstallRollback previous(dir, false); CHECK(writeText(exe, "bad")); }
+    CHECK(readText(exe) == "newer" && !fs::exists(dir + fs::kPreviousSuffix));
     fs::removeAll(dir);
     return 0;
 }

@@ -78,7 +78,8 @@ std::wstring otherBuildPath() {
 std::wstring otherBuildMessage(const std::wstring& path) {
     return L"Another TailRemote build is on this PC:\r\n" + path +
            L"\r\n\r\nBoth use the same service, settings and port, so only one can be used. "
-           L"Close or uninstall it first. Nothing was changed.";
+           L"Close or uninstall it first. If it was installed after this build, run this build's setup "
+           L"again afterwards.";
 }
 
 } // namespace tv

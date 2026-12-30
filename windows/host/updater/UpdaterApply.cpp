@@ -233,7 +233,7 @@ bool copyDirectoryWithRetry(const std::wstring& src, const std::wstring& dst, bo
         fs::createDirectories(fs::parentPath(target));
         bool copied = false;
         for (int attempt = 0; attempt < 15; ++attempt) {
-            if (CopyFileW(entry.path.c_str(), target.c_str(), FALSE)) {
+            if (fs::replaceFile(entry.path, target)) {
                 copied = true;
                 break;
             }
@@ -625,7 +625,7 @@ int runApplyUpdate(const std::vector<std::wstring>& args) {
         ok = fs::applyProtectedInstallSecurity(targetDir, true);
     }
     if (ok) {
-        fs::InstallRollback previous(targetDir);
+        fs::InstallRollback previous(targetDir, hardenForService);
         ok = previous.ready() && copyDirectoryWithRetry(sourceDir, targetDir, hardenForService);
         if (ok) previous.keep();
     }

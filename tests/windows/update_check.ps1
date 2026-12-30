@@ -19,13 +19,13 @@ try {
     $p = Start-Process $OldSetup -ArgumentList '/S', '--remote-unlock' -PassThru
     $null = $p.Handle
     Check ($p.WaitForExit(180000) -and $p.ExitCode -eq 0) 'the older version installs'
-    $dir = (Get-ItemProperty 'HKLM:\Software\TailRemote').InstallLocation
+    $dir = (Get-ItemProperty 'HKLM:\Software\TailRemote DAWUNJUNG').InstallLocation
     $cli = Join-Path $dir 'tailremote.com'
     function Version { (Get-Item (Join-Path $dir 'TailRemote.exe') -ErrorAction SilentlyContinue).VersionInfo.ProductVersion }
     function Answers { foreach ($i in 1..60) { & $cli status *> $null; if ($LASTEXITCODE -eq 0) { return $true }; Start-Sleep 1 }; $false }
     function Api([string]$path, [hashtable]$body) {
         $key = Get-ChildItem "$env:ProgramData\*TailRemote*" -Recurse -Filter local.key | Select-Object -First 1 | Get-Content -Raw
-        $request = @{ Uri = "http://127.0.0.1:17581$path"; Headers = @{ 'X-TailRemote-Local' = $key.Trim() } }
+        $request = @{ Uri = "http://127.0.0.1:17581$path"; Headers = @{ 'X-TailRemote-Local' = $key.Trim(); Origin = 'http://127.0.0.1:17581' } }
         if ($body) { $request += @{ Method = 'Post'; ContentType = 'application/json'; Body = ($body | ConvertTo-Json) } }
         Invoke-RestMethod @request
     }
@@ -58,6 +58,29 @@ try {
     $lock.Close()
     Check ($ended -and $p.ExitCode -ne 0 -and (Version) -eq $before) "a failed installation puts version $before back"
     Check ((Answers) -and (Get-Service TailRemote).Status -eq 'Running') 'the previous host answers again'
+
+    # Setup is killed while it copies; then the same with the host gone too, as after a power loss.
+    $whole = (Get-FileHash $page.FullName).Hash
+    function ServicePath { (Get-CimInstance Win32_Service -Filter "Name='TailRemote'").PathName }
+    foreach ($powerLoss in $false, $true) {
+        Restart-Service TailRemote
+        $lock = [IO.File]::Open($page.FullName, 'Open', 'Read', 'Read')
+        $p = Start-Process $newSetup -ArgumentList '/S' -PassThru
+        foreach ($i in 1..600) { if ((ServicePath) -like '*.previous\*') { break }; Start-Sleep -Milliseconds 100 }
+        Start-Sleep 1
+        & taskkill /F /T /PID $p.Id *> $null
+        if ($powerLoss) { Get-Process TailRemote* | Stop-Process -Force }
+        $lock.Close()
+        Check ((ServicePath) -like '*.previous\*') 'setup was killed while it copied'
+        if ($powerLoss) {
+            Remove-Item $page.FullName # what a half finished copy may leave
+            Start-Sleep 2; Start-Service TailRemote # as Windows does when it starts
+        }
+        Check (Answers) "the previous host answers (power loss: $powerLoss)"
+        foreach ($i in 1..60) { if ((ServicePath) -notlike '*.previous\*') { break }; Start-Sleep 1 }
+        Check ((ServicePath) -notlike '*.previous\*' -and (Version) -eq $before -and (Get-FileHash $page.FullName).Hash -eq $whole) `
+            'and has put its installation back'
+    }
 
     $null = Api /api/settings @{ autoUpdate = $true }
     & $cli update
