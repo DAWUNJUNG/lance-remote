@@ -2,33 +2,12 @@
 #include "WinFs.h"
 #include <windows.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <cwchar>
 #include <vector>
 
 namespace tv {
 namespace {
-
-std::wstring serviceExecutable() {
-    std::wstring exe;
-    SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
-    if (!scm) return exe;
-    if (SC_HANDLE svc = OpenServiceW(scm, L"TailRemote", SERVICE_QUERY_CONFIG)) {
-        DWORD size = 0;
-        QueryServiceConfigW(svc, nullptr, 0, &size);
-        std::vector<BYTE> buffer(size);
-        auto* config = reinterpret_cast<QUERY_SERVICE_CONFIGW*>(buffer.data());
-        if (size && QueryServiceConfigW(svc, config, size, &size) && config->lpBinaryPathName) {
-            int argc = 0;
-            if (LPWSTR* argv = CommandLineToArgvW(config->lpBinaryPathName, &argc)) {
-                if (argc > 0) exe = argv[0];
-                LocalFree(argv);
-            }
-        }
-        CloseServiceHandle(svc);
-    }
-    CloseServiceHandle(scm);
-    return exe;
-}
 
 std::wstring installedExecutable(HKEY root) {
     wchar_t dir[MAX_PATH]{};
@@ -55,6 +34,36 @@ std::wstring trayExecutable() {
 
 } // namespace
 
+std::wstring serviceExecutable() {
+    std::wstring exe;
+    SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+    if (!scm) return exe;
+    if (SC_HANDLE svc = OpenServiceW(scm, L"TailRemote", SERVICE_QUERY_CONFIG)) {
+        DWORD size = 0;
+        QueryServiceConfigW(svc, nullptr, 0, &size);
+        std::vector<BYTE> buffer(size);
+        auto* config = reinterpret_cast<QUERY_SERVICE_CONFIGW*>(buffer.data());
+        if (size && QueryServiceConfigW(svc, config, size, &size) && config->lpBinaryPathName) {
+            int argc = 0;
+            if (LPWSTR* argv = CommandLineToArgvW(config->lpBinaryPathName, &argc)) {
+                if (argc > 0) exe = argv[0];
+                LocalFree(argv);
+            }
+        }
+        CloseServiceHandle(svc);
+    }
+    CloseServiceHandle(scm);
+    return exe;
+}
+
+std::wstring installLockPath() {
+    std::wstring dir = L"C:\\Program Files";
+    PWSTR programFiles = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramFiles, 0, nullptr, &programFiles)) && programFiles) dir = programFiles;
+    CoTaskMemFree(programFiles);
+    return fs::join(dir, kInstallName) + L".installing";
+}
+
 bool isOtherBuild(const std::wstring& exe) {
     if (exe.empty() || !fs::exists(exe)) return false;
     DWORD ignored = 0;
@@ -78,7 +87,8 @@ std::wstring otherBuildPath() {
 std::wstring otherBuildMessage(const std::wstring& path) {
     return L"Another TailRemote build is on this PC:\r\n" + path +
            L"\r\n\r\nBoth use the same service, settings and port, so only one can be used. "
-           L"Close or uninstall it first. Nothing was changed.";
+           L"Close or uninstall it first. If it was installed after this build, run this build's setup "
+           L"again afterwards.";
 }
 
 } // namespace tv

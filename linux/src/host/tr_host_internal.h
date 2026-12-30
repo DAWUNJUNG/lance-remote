@@ -191,6 +191,7 @@ bool tr_host_detach_session_locked(tr_host_t *host, tr_session_t *s);
 void tr_host_wake_reaper(tr_host_t *host);
 bool tr_host_update_idle_state_locked(tr_host_t *host);
 void tr_host_reap_stale_sessions(tr_host_t *host);
+void tr_host_free_vanished_session(tr_host_t *host);
 
 /* tr_host_http.c */
 void tr_host_get_caller_ip(const tr_host_t *host, const tailhttp_req_t *req, bool is_direct_req,

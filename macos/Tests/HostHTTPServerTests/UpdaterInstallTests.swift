@@ -40,6 +40,42 @@ extension UpdaterMenuTests {
         XCTAssertFalse(SemVer.isNewer("garbage", than: "2.0.0"))
     }
 
+    func testAutomaticInstallWaitsUntilNobodyIsConnectedAndNeedsAStableSignature() async throws {
+        let manifest = manifestJSON(version: "9.0.0")
+        StubUpdaterURLProtocol.installHandler { request, proto in
+            guard request.url == UpdateTrust.manifestURL else { return } // the download never ends
+            proto.respond(headers: ["Content-Type": "application/json"], data: manifest)
+        }
+        let clock = Locked(Date())
+        func isWaiting(_ updater: AppUpdater) -> Bool { if case .available = updater.state { return true } else { return false } }
+
+        let updater = makeTestUpdater(executableURL: defaultExecutableURL, now: { clock.value })
+        await updater.checkForUpdates(manual: false, showAlerts: false)
+        updater.installIfIdle(connections: 1, autoUpdate: true)
+        clock.value += 59
+        updater.installIfIdle(connections: 0, autoUpdate: true)
+        XCTAssertTrue(isWaiting(updater))
+        clock.value += 1
+        updater.installIfIdle(connections: 0, autoUpdate: false)
+        XCTAssertTrue(isWaiting(updater))
+        updater.installIfIdle(connections: 0, autoUpdate: true)
+        let started = await waitUntil { !isWaiting(updater) }
+        XCTAssertTrue(started)
+
+        // macOS would drop the permissions of an ad-hoc signed app, and with them the remote screen.
+        let adHoc = try createAppBundle(
+            at: fixtureRoot.appendingPathComponent("AdHoc/TailRemote.app", isDirectory: true), version: "2.0.0", adHocSign: true)
+        let losing = makeTestUpdater(executableURL: adHoc.appendingPathComponent("Contents/MacOS/TailRemote"), now: { clock.value })
+        await losing.checkForUpdates(manual: false, showAlerts: false)
+        losing.installIfIdle(connections: 1, autoUpdate: true)
+        clock.value += 3600
+        losing.installIfIdle(connections: 0, autoUpdate: true)
+        XCTAssertTrue(losing.updateLosesPermissions)
+        XCTAssertTrue(isWaiting(losing))
+        let notes = try XCTUnwrap(losing.remoteStatusPayload()["notes"] as? String)
+        XCTAssertTrue(notes.hasPrefix(AppLanguage.t("update.permissionsLost")))
+    }
+
     func testExecutableSymlinkResolutionAndEqualVersionRejection() async throws {
         let fm = FileManager.default
         let realAppsDir = fixtureRoot.appendingPathComponent("RealApps", isDirectory: true)
@@ -362,9 +398,19 @@ extension UpdaterMenuTests {
         let validZip = fixtureRoot.appendingPathComponent("archive-test/valid.zip")
         try zipDirectory(validApp, to: validZip)
         let validHex = try sha256Hex(of: validZip)
-        let staged = try AppUpdater.verifyAndStageUpdate(zipURL: validZip, expectedHex: validHex, installedApp: installed)
+        // It is signed, but not with our certificate
+        XCTAssertThrowsError(try AppUpdater.verifyAndStageUpdate(zipURL: validZip, expectedHex: validHex, installedApp: installed)) {
+            XCTAssertEqual(($0 as NSError).code, 8)
+        }
+        let anySigner = "identifier \"com.dawunjung.tailremote\""
+        let staged = try AppUpdater.verifyAndStageUpdate(zipURL: validZip, expectedHex: validHex, installedApp: installed, requirement: anySigner)
         defer { try? fm.removeItem(at: staged.stageDir) }
         XCTAssertEqual(InstalledAppBundle.validate(appBundleURL: staged.extractedApp)?.version, "2.1.0")
+
+        // A truncated download must be rejected
+        let truncatedZip = fixtureRoot.appendingPathComponent("archive-test/truncated.zip")
+        try Data(contentsOf: validZip).dropLast(100).write(to: truncatedZip)
+        XCTAssertThrowsError(try AppUpdater.verifyAndStageUpdate(zipURL: truncatedZip, expectedHex: validHex, installedApp: installed))
 
         // Wrong bundle ID archive must be rejected
         let wrongIDApp = try createAppBundle(

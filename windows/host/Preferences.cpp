@@ -116,6 +116,9 @@ std::string skippedUpdateVersion() {
         return v.str();
     return {};
 }
+bool autoUpdate() {
+    return settings::read()["autoUpdate"].boolean();
+}
 bool saveSettings(JsonVal settings, std::string* err) {
     if (auto login = settings["launchAtLogin"]; login.isBool()) {
         if (login.boolean()) {
@@ -140,6 +143,9 @@ bool saveSettings(JsonVal settings, std::string* err) {
         }, err)) {
             return false;
         }
+    }
+    if (auto autoVal = settings["autoUpdate"]; autoVal.isBool()) {
+        return settings::update([&](MutJsonVal root) { root.set("autoUpdate", autoVal.boolean()); }, err);
     }
     return true;
 }

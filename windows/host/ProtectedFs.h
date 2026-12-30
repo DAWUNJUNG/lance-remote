@@ -597,4 +597,120 @@ inline bool isTrustedServiceExecutable(const std::wstring& exePath) {
     return isTrustedSecurityObject(norm, false, kFileWriteMask, false);
 }
 
+// Replaces dst as a whole, so that a killed process or a power loss leaves the old or the new file.
+inline bool replaceFile(const std::wstring& src, const std::wstring& dst) {
+    const auto incoming = dst + L".incoming";
+    bool ok = CopyFileW(src.c_str(), incoming.c_str(), FALSE) != FALSE;
+    if (ok) {
+        HANDLE file = CreateFileW(incoming.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file != INVALID_HANDLE_VALUE) {
+            FlushFileBuffers(file);
+            CloseHandle(file);
+        }
+        ok = MoveFileExW(incoming.c_str(), dst.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
+    }
+    if (!ok) {
+        const DWORD error = GetLastError();
+        DeleteFileW(incoming.c_str());
+        SetLastError(error);
+    }
+    return ok;
+}
+
+inline bool sameContent(const std::wstring& a, const std::wstring& b) {
+    HANDLE files[2]{};
+    const std::wstring* paths[2]{&a, &b};
+    bool same = true;
+    for (int i = 0; i < 2; ++i) {
+        files[i] = CreateFileW(paths[i]->c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                               nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+        same = same && files[i] != INVALID_HANDLE_VALUE;
+    }
+    std::vector<uint8_t> bufA(1 << 16), bufB(1 << 16);
+    for (DWORD readA = 1, readB = 1; same && readA;) {
+        same = ReadFile(files[0], bufA.data(), static_cast<DWORD>(bufA.size()), &readA, nullptr) &&
+               ReadFile(files[1], bufB.data(), static_cast<DWORD>(bufB.size()), &readB, nullptr) && readA == readB &&
+               std::equal(bufA.begin(), bufA.begin() + readA, bufB.begin());
+    }
+    for (HANDLE file : files)
+        if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+    return same;
+}
+
+// Copies every file of `src` over `dst`; keeps going after a failure and returns false then.
+// Leaves equal files alone: a program that runs, such as the tray, cannot be replaced.
+inline bool copyTree(const std::wstring& src, const std::wstring& dst, bool harden) {
+    bool ok = createDirectories(dst) && (!harden || applyProtectedInstallSecurity(dst, true));
+    const bool enumOk = forEachRecursive(src, [&](const DirEntry& entry) {
+        const auto target = join(dst, entry.relPath);
+        if (entry.isReparsePoint() ||
+            !(entry.isDirectory() ? createDirectories(target)
+                                  : sameContent(entry.path, target) || replaceFile(entry.path, target)) ||
+            (harden && !applyProtectedInstallSecurity(target, entry.isDirectory()))) {
+            ok = false;
+        }
+        return true;
+    });
+    return enumOk && ok;
+}
+
+// Holds a copy of an installed version beside it while an update replaces it, and puts it back
+// unless keep() was called: the host may be the only way into a remote computer. The setup lets the
+// service run from that copy meanwhile, so that it also survives a killed setup or a power loss;
+// see finishInterruptedInstall(). Does nothing for a new install.
+inline constexpr wchar_t kPreviousSuffix[] = L".previous";
+
+// One setup or repair at a time. An open file instead of a named mutex: any user can create and keep a
+// mutex, but only administrators can create this file. It goes away with the process that holds it.
+inline HANDLE lockInstallation(const std::wstring& path, DWORD waitMs) {
+    const ULONGLONG end = GetTickCount64() + waitMs;
+    for (;;) {
+        HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE | DELETE, 0, nullptr, OPEN_ALWAYS,
+                                  FILE_ATTRIBUTE_HIDDEN | FILE_FLAG_DELETE_ON_CLOSE | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        if (file != INVALID_HANDLE_VALUE || GetTickCount64() >= end) return file;
+        Sleep(250);
+    }
+}
+
+class InstallRollback {
+public:
+    // interrupted: the service runs from the copy that an earlier, unfinished update left. That copy is
+    // then the last whole version, and the installation may be a mix of two.
+    InstallRollback(std::wstring installDir, bool harden, bool interrupted = false)
+        : dir_(std::move(installDir)), harden_(harden) {
+        const auto copy = dir_ + kPreviousSuffix;
+        if (interrupted && isRegularFile(join(copy, L"TailRemote.exe"))) {
+            copy_ = copy;
+            return;
+        }
+        if (!isRegularFile(join(dir_, L"TailRemote.exe"))) return;
+        copy_ = copy;
+        removeAll(copy_);
+        ready_ = !exists(copy_) && copyTree(dir_, copy_, harden_);
+        done_ = !ready_; // a partial copy must not be put back
+    }
+    ~InstallRollback() {
+        if (copy_.empty() || !restore()) return;
+        for (int i = 0; i < 20 && exists(copy_); ++i) { // a host that ran from there may still be closing
+            if (i) Sleep(250);
+            removeAll(copy_);
+        }
+    }
+    InstallRollback(const InstallRollback&) = delete;
+    InstallRollback& operator=(const InstallRollback&) = delete;
+
+    bool ready() const { return ready_; }
+    // The copy's program, or empty for a new install.
+    std::wstring executable() const { return copy_.empty() ? copy_ : join(copy_, L"TailRemote.exe"); }
+    void keep() { done_ = true; }
+    bool restore() {
+        if (!done_ && !copy_.empty()) done_ = copyTree(copy_, dir_, harden_);
+        return done_ || copy_.empty();
+    }
+
+private:
+    std::wstring dir_, copy_;
+    bool harden_, ready_ = true, done_ = false;
+};
+
 } // namespace tv::fs

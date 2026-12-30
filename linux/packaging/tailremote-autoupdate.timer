@@ -1,0 +1,11 @@
+# Off unless you turn it on: sudo systemctl enable --now tailremote-autoupdate.timer
+[Unit]
+Description=Look for a TailRemote update every few hours
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=3h
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target

@@ -11,9 +11,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static bool g_tailscale_installed = false;
-
-bool tr_tailscale_is_installed(void) { return g_tailscale_installed; }
 int tr_tailscale_query(tr_ts_status_t *out, uint16_t https_port) {
     (void)out; (void)https_port; return -1;
 }
@@ -51,7 +48,9 @@ tailhttp_server_t *tr_host_start_direct_listener(tr_host_t *host, uint16_t port)
     (void)host; (void)port; return NULL;
 }
 bool tr_host_refresh_tailscale_state(tr_host_t *host, bool force) { (void)host; (void)force; return false; }
-void tr_host_teardown_session_resources(tr_session_t *s) { (void)s; }
+static tr_session_t *torn_down;
+void tr_host_teardown_session_resources(tr_session_t *s) { torn_down = s; }
+uint64_t tailrtc_silent_ms(const tailrtc_t *rtc) { return (uint64_t)(uintptr_t)rtc; }
 void *tr_host_ask_portal_consent(void *host) { (void)host; return NULL; }
 void tr_host_peers_cancel(tr_host_t *host) { (void)host; }
 void tr_host_peers_stop(tr_host_t *host) { (void)host; }
@@ -79,7 +78,7 @@ static void cleanup_settings_dir(const char *dir, const char *cfg_dir, const cha
     (void)rmdir(dir);
 }
 
-static void test_fresh_normal_mode_persists_token_across_restarts(void) {
+static void test_fresh_install_keeps_direct_off(void) {
     char tmpl[] = "/tmp/tr-direct-tok-XXXXXX";
     char *dir = mkdtemp(tmpl);
     assert(dir != NULL);
@@ -90,46 +89,29 @@ static void test_fresh_normal_mode_persists_token_across_restarts(void) {
     snprintf(settings_path, sizeof(settings_path), "%s/settings.json", cfg_dir);
     assert(setenv("TAILREMOTE_SETTINGS_PATH", settings_path, 1) == 0);
 
-    g_tailscale_installed = false;
-
     tr_host_config_t cfg;
     memset(&cfg, 0, sizeof(cfg));
     cfg.port = 7442;
     cfg.https_port = TR_TS_DEFAULT_HTTPS_PORT;
 
+    /* Tailscale is missing here (see the stub above): that alone must not open a port. */
     tr_host_t *h1 = tr_host_create(&cfg);
     assert(h1 != NULL);
-    char tok1[65];
-    snprintf(tok1, sizeof(tok1), "%s", tr_host_direct_token(h1));
-    assert(tr_host_is_short_direct_token(tok1));
+    assert(!h1->direct_want_enabled);
     tr_host_destroy(h1);
-
     struct stat st;
-    assert(lstat(settings_path, &st) == 0);
-    assert((st.st_mode & 0777) == 0600);
+    assert(lstat(settings_path, &st) != 0);
 
-    tr_direct_settings_t ds;
-    tr_settings_load_direct(&ds);
-    assert(ds.has_enabled && ds.enabled);
-    assert(ds.port == TR_DIRECT_DEFAULT_PORT);
-    assert(strcmp(ds.token, tok1) == 0);
-
-    tr_host_t *h2 = tr_host_create(&cfg);
-    assert(h2 != NULL);
-    assert(strcmp(tr_host_direct_token(h2), tok1) == 0);
-    tr_host_destroy(h2);
-
-    /* Ephemeral --direct mode must not overwrite the saved settings.json token. */
+    /* Ephemeral --direct mode must not turn it on for later starts either. */
     tr_host_config_t direct_cfg = cfg;
     direct_cfg.direct_mode = true;
-    tr_host_t *h3 = tr_host_create(&direct_cfg);
-    assert(h3 != NULL);
-    assert(tr_host_is_short_direct_token(tr_host_direct_token(h3)));
-    tr_host_destroy(h3);
-
+    tr_host_t *h2 = tr_host_create(&direct_cfg);
+    assert(h2 != NULL);
+    assert(tr_host_is_short_direct_token(tr_host_direct_token(h2)));
+    tr_host_destroy(h2);
+    tr_direct_settings_t ds;
     tr_settings_load_direct(&ds);
-    assert(ds.has_enabled && ds.enabled);
-    assert(strcmp(ds.token, tok1) == 0);
+    assert(!ds.enabled);
 
     unsetenv("TAILREMOTE_SETTINGS_PATH");
     cleanup_settings_dir(dir, cfg_dir, settings_path);
@@ -149,8 +131,6 @@ static void test_enabled_without_token_preserves_port_and_persists_token(void) {
     const char *seed = "{\"directNetwork\":{\"enabled\":true,\"port\":7455},\"shareTab\":\"direct\"}";
     assert(tr_settings_write_atomic_0600(settings_path, seed, strlen(seed)));
 
-    g_tailscale_installed = true;
-
     tr_host_config_t cfg;
     memset(&cfg, 0, sizeof(cfg));
     cfg.port = 7442;
@@ -158,11 +138,15 @@ static void test_enabled_without_token_preserves_port_and_persists_token(void) {
 
     tr_host_t *h1 = tr_host_create(&cfg);
     assert(h1 != NULL);
+    assert(h1->direct_want_enabled);
     char tok1[65];
     snprintf(tok1, sizeof(tok1), "%s", tr_host_direct_token(h1));
     assert(tr_host_is_short_direct_token(tok1));
     tr_host_destroy(h1);
 
+    struct stat st;
+    assert(lstat(settings_path, &st) == 0);
+    assert((st.st_mode & 0777) == 0600);
     tr_direct_settings_t ds;
     tr_settings_load_direct(&ds);
     assert(ds.has_enabled && ds.enabled);
@@ -191,7 +175,6 @@ static void test_preconfigured_token_and_ephemeral_fresh_setup(void) {
     assert(setenv("TAILREMOTE_SETTINGS_PATH", settings_path, 1) == 0);
 
     /* Fresh --direct ephemeral mode must not create settings.json. */
-    g_tailscale_installed = false;
     tr_host_config_t direct_cfg;
     memset(&direct_cfg, 0, sizeof(direct_cfg));
     direct_cfg.port = 7442;
@@ -253,8 +236,44 @@ static void test_preconfigured_token_and_ephemeral_fresh_setup(void) {
     cleanup_settings_dir(dir, cfg_dir, settings_path);
 }
 
+/* Eight places, one viewer that keeps vanishing: only the one that is gone longest makes room. */
+static void test_vanished_viewer_gives_up_its_place(void) {
+    tr_host_t *host = calloc(1, sizeof(*host));
+    tr_session_t *sessions = calloc(TR_MAX_SESSIONS, sizeof(*sessions));
+    assert(host && sessions);
+    pthread_mutex_init(&host->mu, NULL);
+    for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
+        atomic_store(&sessions[i].connected, true);
+        sessions[i].rtc = (tailrtc_t *)(uintptr_t)2500; /* silent for that long */
+        host->sessions[i] = &sessions[i];
+    }
+    tr_host_free_vanished_session(host);
+    assert(!torn_down); /* everybody is there */
+    sessions[2].rtc = (tailrtc_t *)(uintptr_t)7000;
+    sessions[5].rtc = (tailrtc_t *)(uintptr_t)9000;
+    tr_host_free_vanished_session(host);
+    assert(torn_down == &sessions[5] && !host->sessions[5] && host->sessions[2]);
+    torn_down = NULL;
+    tr_host_free_vanished_session(host);
+    assert(!torn_down); /* a place is free: nobody has to go */
+    host->sessions[5] = &sessions[5];
+    atomic_store(&sessions[5].connected, true); /* the removal had cleared it */
+    sessions[2].rtc = sessions[5].rtc = NULL;
+    atomic_store(&sessions[3].connected, false);
+    sessions[3].created_ms = tr_host_now_ms() - 12000;
+    tr_host_free_vanished_session(host);
+    assert(!torn_down); /* still connecting over a slow link */
+    sessions[3].created_ms -= 4000;
+    tr_host_free_vanished_session(host);
+    assert(torn_down == &sessions[3]);
+    pthread_mutex_destroy(&host->mu);
+    free(sessions);
+    free(host);
+}
+
 int main(void) {
-    test_fresh_normal_mode_persists_token_across_restarts();
+    test_vanished_viewer_gives_up_its_place();
+    test_fresh_install_keeps_direct_off();
     test_enabled_without_token_preserves_port_and_persists_token();
     test_preconfigured_token_and_ephemeral_fresh_setup();
     printf("test_direct_token_persistence: PASS\n");

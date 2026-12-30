@@ -38,9 +38,8 @@ Rocky and Alma, OpenH264 comes with EPEL:
   `sudo tailscale set --operator=$USER`. The host then serves
   `https://<machine>.<tailnet>.ts.net:7443` to your tailnet only. If something else already uses local
   port 7442 or Serve port 7443, the host reports it and does not take it over.
-- **LAN / VPN (Direct)**: plain HTTP on port 7444, protected by a token. It is **on by default when
-  Tailscale is not installed**. Turn it off with `tailremote direct off`. Use it only on a network you
-  trust.
+- **LAN / VPN (Direct)**: plain HTTP on port 7444, protected by a token. It is **off** and the port is
+  closed until you run `tailremote direct on`. Use it only on a network you trust.
 
 ### Firewall
 
@@ -108,7 +107,17 @@ More about X11, XRDP and virtual desktops: [docs/X11.md](../docs/X11.md).
 
 `tailremote update` (or the button in the viewer, which opens a terminal on the host) reads the release
 manifest, checks its signature, downloads the package, checks its SHA-256 and installs it with the
-system's package manager. That step asks for your sudo password, so it cannot finish unattended.
+system's package manager. That step asks for your sudo password.
+
+To let it happen by itself, turn on the system timer. Every few hours it does the same as root, but only
+while nobody is connected, and restarts the host afterwards:
+
+```sh
+sudo systemctl enable --now tailremote-autoupdate.timer    # off again: disable --now
+journalctl -u tailremote-autoupdate                        # what it did
+```
+
+If a download, a signature or the installation fails, the running version stays.
 
 ## Support
 

@@ -290,6 +290,28 @@ void tr_host_reap_stale_sessions(tr_host_t *host) {
     }
 }
 
+/* One device that keeps losing its connection must not fill every place with viewers that are gone. */
+void tr_host_free_vanished_session(tr_host_t *host) {
+    tr_session_t *gone = NULL;
+    uint64_t longest = TAILRTC_VANISHED_MS, now = tr_host_now_ms();
+    pthread_mutex_lock(&host->mu);
+    for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
+        tr_session_t *s = host->sessions[i];
+        if (!s) {
+            gone = NULL;
+            break;
+        }
+        uint64_t connecting_until = s->created_ms + TAILRTC_CONNECTING_MS;
+        uint64_t silent = atomic_load(&s->connected) ? tailrtc_silent_ms(s->rtc) : now > connecting_until ? now - connecting_until : 0;
+        if (silent >= longest) {
+            longest = silent;
+            gone = s;
+        }
+    }
+    if (gone) tr_host_detach_session_locked(host, gone);
+    pthread_mutex_unlock(&host->mu);
+    if (gone) tr_host_teardown_session_resources(gone);
+}
 
 static void cleanup_idle_virtual_display(tr_host_t *host) {
     if (!host) return;
@@ -440,7 +462,7 @@ tr_host_t *tr_host_create(const tr_host_config_t *cfg) {
     if (!cfg->direct_mode) {
         tr_direct_settings_t ds;
         tr_settings_load_direct(&ds);
-        host->direct_want_enabled = tr_settings_resolve_direct_enabled(&ds, tr_tailscale_is_installed());
+        host->direct_want_enabled = ds.enabled;
         if (tr_settings_is_valid_direct_port((int)ds.port, cfg->port)) {
             host->direct_port = ds.port;
         }

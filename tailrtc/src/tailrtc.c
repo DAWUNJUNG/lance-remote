@@ -204,7 +204,7 @@ tailrtc_t *tailrtc_create(const tailrtc_config_t *config)
     rtc->wake_pipe[1] = -1;
 #endif
     rtc->rtx_seq = 1u;
-    rtc->twcc_seq = 1u;
+    rtc->twcc_seq = rtc->reported_seq = 1u;
 
     if (config) rtc->config = *config;
     if (rtc->config.mtu == 0) rtc->config.mtu = 1200u;
@@ -770,6 +770,12 @@ void tailrtc_get_stats(tailrtc_t *rtc, tailrtc_stats_t *out)
            sizeof(out->negotiated_fmtp));
     out->negotiated_h265_profile_id = rtc->negotiated_h265_profile_id;
     tailrtc_mutex_unlock(&rtc->stats_lock);
+}
+
+uint64_t tailrtc_silent_ms(const tailrtc_t *rtc)
+{
+    uint64_t last = rtc ? rtc->last_consent_ms : 0u, now = tailrtc_now_ms();
+    return last && now > last ? now - last : 0u;
 }
 
 uint16_t tailrtc_local_port(const tailrtc_t *rtc)

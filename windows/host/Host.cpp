@@ -504,6 +504,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         if (!test && !stop.stop_requested() && !quitting) refresh();
         unsigned ticks = 0;
         bool powerActive = false;
+        auto lastBusy = Clock::now();
         while (!stop.stop_requested() && !quitting) {
             Sleep(200);
             bool hasSessions = false;
@@ -581,6 +582,12 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
             }
             if (!test && (ticks == 50 || ticks % 108000 == 0)) {
                 updaterMgr.checkAsync(resolvedLanguage(), skippedUpdateVersion());
+            }
+            if (hasSessions) lastBusy = Clock::now();
+            if (!test && ticks % 50 == 0 && Clock::now() - lastBusy >= std::chrono::minutes(1) &&
+                updaterMgr.snapshot().phase == updater::RemotePhase::Available &&
+                updater::canInstallUnattended() && autoUpdate()) {
+                updaterMgr.installAvailable();
             }
             if (hasSessions && ticks % 2 == 0) {
                 if (auto event = transfer.pollClipboard()) {
