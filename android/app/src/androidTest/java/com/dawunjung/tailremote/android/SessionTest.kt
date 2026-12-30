@@ -5,10 +5,16 @@ import android.graphics.Color
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.view.inspector.WindowInspector
+import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.children
 import androidx.core.view.isVisible
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -48,6 +54,8 @@ class SessionTest {
             override fun evaluate() = try {
                 FakeHost.startDiary()
                 test.evaluate()
+            } catch (skipped: org.junit.AssumptionViolatedException) {
+                throw skipped
             } catch (failure: Throwable) {
                 throw AssertionError("${failure.message}\n--- what happened, in seconds\n${FakeHost.diary.joinToString("\n")}\n---", failure)
             }
@@ -577,9 +585,31 @@ class SessionTest {
 
         /** Returns when everything has happened; the devices are unplugged then. */
         fun play() {
-            val script = File(shots, "input.json").apply { writeText(lines.joinToString("\n", postfix = "\n")) }
+            val script = File(shots, "input-${lines.hashCode()}.json").apply { writeText(lines.joinToString("\n", postfix = "\n")) }
             device.executeShellCommand("uinput ${script.path}")
             script.delete()
+        }
+    }
+
+    /**
+     * A finger on something with this text or description. [press] finds things through accessibility, and
+     * a WebView with accessibility on stops reporting a hovering mouse.
+     */
+    private fun finger(name: String) {
+        fun find(view: View): View? = view.takeIf { it.isShown && ((it as? TextView)?.text?.toString() == name || it.contentDescription == name) }
+            ?: (view as? ViewGroup)?.children?.firstNotNullOfOrNull(::find)
+        fun place() = ui {
+            WindowInspector.getGlobalWindowViews().firstNotNullOfOrNull(::find)?.let { view ->
+                val at = IntArray(2).also(view::getLocationOnScreen)
+                at[0] + view.width / 2f to at[1] + view.height / 2f
+            }
+        }
+        until("$name on screen") { place() != null }
+        SystemClock.sleep(700) // the sheet comes to rest
+        val (x, y) = place()!!
+        val down = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            instrumentation.sendPointerSync(MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN })
         }
     }
 
@@ -587,13 +617,18 @@ class SessionTest {
     @Test fun realKeyboardAndMouseReachTheComputer() {
         val session = open(office)
         until("viewer takes keys") { ui { session.takesKeys } }
+        // A page must keep following the mouse after a menu was open over it.
+        finger("더 보기")
+        until("menu") { ui { !session.webView!!.hasWindowFocus() } }
+        instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        until("menu gone") { ui { session.webView!!.hasWindowFocus() && session.webView!!.isFocused } }
         val (ctrl, a, c, hangul) = listOf(29, 30, 46, 122)
         val (left, right, middle) = listOf(0x110, 0x111, 0x112)
         Plugged().run {
             device(1, "Test keyboard", 100 to listOf(1), 101 to (1..127).toList())
             for ((key, value) in listOf(a to 1, a to 0, ctrl to 1, c to 1, c to 0, ctrl to 0, hangul to 1, hangul to 0)) event(1, 1, key, value)
             mouse(2)
-            repeat(5) { event(2, 2, 1, -40) } // from the middle up to the picture
+            repeat(8) { event(2, 2, 1, -40) } // from the middle up to the picture
             for (button in listOf(left, right, middle)) for (value in listOf(1, 0)) event(2, 1, button, value)
             event(2, 2, 8, -1)
             pause(2, 500)
@@ -610,28 +645,29 @@ class SessionTest {
     @Test fun aCapturedMouseDrivesTheComputer() {
         val session = open(office)
         until("viewer takes keys") { ui { session.takesKeys } }
-        // The menu offers it only while a mouse is there, so the plug stays in during the whole visit.
-        val plugged = Plugged().apply {
-            mouse(2)
-            pause(2, 9_000)
-            repeat(8) { event(2, 2, 1, -30) } // from the middle up to the picture
-            repeat(4) { event(2, 2, 0, 20) }
-            for (button in listOf(0x110, 0x111)) for (value in listOf(1, 0)) event(2, 1, button, value)
-            event(2, 2, 8, -1)
-            pause(2, 6_000)
-        }
-        val player = Thread { plugged.play() }.apply { start() }
+        // The menu offers it only while a mouse is there; a second one moves once the first is captured.
+        val waiting = Thread { Plugged().run { mouse(2); pause(2, 120_000); play() } }.apply { start() }
         until("a mouse") { android.view.InputDevice.getDeviceIds().any { InputDevice.getDevice(it)?.supportsSource(InputDevice.SOURCE_MOUSE) == true && !InputDevice.getDevice(it)!!.isVirtual } }
-        press(By.desc("더 보기"))
-        press(By.text("마우스를 이 화면에 가두기"))
+        finger("더 보기")
+        finger("마우스를 이 화면에 가두기")
         until("captured") { ui { it.findViewById<android.view.View>(R.id.panes).hasPointerCapture() && it.findViewById<android.view.View>(R.id.pointer).isVisible } }
+        Plugged().run {
+            mouse(3)
+            repeat(14) { event(3, 2, 1, -30) } // from the middle up to the picture
+            repeat(4) { event(3, 2, 0, 20) }
+            for (button in listOf(0x110, 0x111)) for (value in listOf(1, 0)) event(3, 1, button, value)
+            event(3, 2, 8, -1)
+            pause(3, 1_000)
+            play()
+        }
         until({ "clicks ${office.clicks} wheel ${office.wheel} pointer ${office.lastPointer}" }) { office.clicks.size >= 4 && office.wheel > 0 && office.lastPointer.isNotEmpty() }
         shot("captured-mouse")
         assertEquals(listOf("+0", "-0", "+2", "-2"), office.clicks)
         device.pressBack()
         until("free again") { ui { !it.findViewById<android.view.View>(R.id.panes).hasPointerCapture() } }
         assertTrue("Back only let the mouse go", ui { it.findViewById<android.view.View>(R.id.sessionScreen).isVisible })
-        player.join(20_000)
+        device.executeShellCommand("pkill uinput")
+        waiting.join(20_000)
     }
 
     /** Only with `-e qr <port>`: the emulator's camera looks at a code for https://localhost:<port>. */

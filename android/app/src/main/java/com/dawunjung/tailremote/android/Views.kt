@@ -40,6 +40,8 @@ class ReadableColumn(context: Context, attrs: AttributeSet?) : LinearLayout(cont
  */
 class PaneLayout(context: Context, attrs: AttributeSet?) : ViewGroup(context, attrs) {
     var onPaneTouched: (Int) -> Unit = {}
+    /** Asked before the focused page: a page that holds the focus would keep the captured mouse to itself. */
+    var onCapturedPointer: (MotionEvent) -> Boolean = { false }
     private var panes: List<View> = emptyList()
     private var active = 0
     private val border = Paint().apply {
@@ -47,6 +49,8 @@ class PaneLayout(context: Context, attrs: AttributeSet?) : ViewGroup(context, at
         style = Paint.Style.STROKE
         strokeWidth = dp(2).toFloat()
     }
+
+    override fun dispatchCapturedPointerEvent(event: MotionEvent) = onCapturedPointer(event) || super.dispatchCapturedPointerEvent(event)
 
     fun show(views: List<View>, activePane: Int) {
         panes = views

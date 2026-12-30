@@ -307,7 +307,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
         for (session in sessions) session.applyPane(audible = session in visible, active = session === active)
 
         binding.panes.show(space.panes.mapIndexed { index, session -> session?.view ?: placeholder(index) }, space.active)
-        if (showing) active?.webView?.let { if (!it.isFocused) it.requestFocus() }
+        if (showing && !binding.panes.isFocused) active?.webView?.let { if (!it.isFocused) it.requestFocus() }
         renderTabs()
         binding.keyRow.platform = active?.platform
         renderPad()
@@ -561,7 +561,22 @@ class MainActivity : AppCompatActivity(), SessionHost {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) return
+        // A WebView that holds the focus while the window gets it back never reports a hovering mouse again
+        // (seen in WebView 124, also with an empty page), so it gives the focus away for that moment.
+        val web = current?.webView
+        if (hasFocus) {
+            // The views hear of it only after this.
+            binding.panes.post {
+                if (binding.panes.isFocused) current?.webView?.requestFocus()
+                binding.panes.isFocusableInTouchMode = false
+                mouse.windowFocused()
+            }
+            return
+        }
+        if (web?.isFocused == true) {
+            binding.panes.isFocusableInTouchMode = true
+            binding.panes.requestFocus()
+        }
         current?.releaseKeys()
         binding.keyRow.clear()
     }
