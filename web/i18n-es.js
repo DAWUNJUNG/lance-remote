@@ -38,6 +38,7 @@ export default {
   "conn.diagIce": "Conectando al host…",
   "conn.diagNoVideo": "Conectado · esperando vídeo…",
   "conn.diagDecode": "Conectado · iniciando vídeo…",
+  "conn.slowPicture": "La conexión es lenta. La imagen está en camino…",
   "conn.addVirtual": "Añadir pantalla virtual",
   "conn.sameDevice": "Este es tu propio escritorio. Elige otro equipo en el menú de TailRemote.",
   "conn.displayGone": "Esta pantalla ya no está conectada.",

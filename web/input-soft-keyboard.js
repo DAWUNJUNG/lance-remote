@@ -48,6 +48,10 @@ const softShiftedCodes = {
   '?': 'Slash',
 };
 
+// The two-set layout: which key a Korean letter is on. As with capitals, the doubled ones count as their key.
+const jamo = 'ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔㅁㄴㅇㄹㅎㅗㅓㅏㅣㅋㅌㅊㅍㅠㅜㅡㅃㅉㄸㄲㅆㅒㅖ';
+const jamoKeys = 'QWERTYUIOPASDFGHJKLZXCVBNMQWERTOP';
+
 export function resolveSoftShortcut(value, mods) {
   if (typeof value !== 'string' || value.length !== 1 || !mods) return null;
   if (/^[a-z]$/i.test(value)) return { code: 'Key' + value.toUpperCase(), shift: false };
@@ -58,6 +62,8 @@ export function resolveSoftShortcut(value, mods) {
     if (value === '\u2018' || value === '\u2019') return { code: 'Quote', shift: false };
     const shifted = softShiftedCodes[value];
     if (shifted) return { code: shifted, shift: true };
+    const key = jamoKeys[jamo.indexOf(value)];
+    if (key) return { code: 'Key' + key, shift: false };
   }
   return null;
 }
@@ -581,6 +587,8 @@ export function installSoftKeyboard({
         ) {
           return;
         }
+        // Clearing the field here would leave the keyboard with another text than the page.
+        if (event.key === 'Backspace' && !hasShortcutMod && !latched.size && fieldText()) return;
       }
       onHardwareKey(event);
       if (event.type === 'keydown' && !isModKey && !event.repeat && event.defaultPrevented && latched.size) {

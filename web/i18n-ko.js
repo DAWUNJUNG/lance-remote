@@ -38,6 +38,7 @@ export default {
   "conn.diagIce": "호스트에 연결 중…",
   "conn.diagNoVideo": "연결됨 · 비디오 대기 중…",
   "conn.diagDecode": "연결됨 · 비디오 시작 중…",
+  "conn.slowPicture": "연결이 느려요. 화면을 받고 있으니 잠시만 기다려 주세요…",
   "conn.addVirtual": "가상 디스플레이 추가",
   "conn.sameDevice": "지금 쓰고 있는 컴퓨터예요. TailRemote 메뉴에서 다른 기기를 골라 주세요.",
   "conn.displayGone": "이 디스플레이의 연결이 끊겼어요.",
