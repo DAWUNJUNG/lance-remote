@@ -9,6 +9,7 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "main": "src/main.js",
+  "updateKey": "fRN5QJKO9UKBT0Q3J4rcqFbVE7h3aYNYtYhpv+EQLGA=",
   "desktopName": "tailremote-viewer.desktop",
   "devDependencies": {
     "electron": "45.8.3",

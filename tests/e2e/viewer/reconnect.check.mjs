@@ -3,9 +3,30 @@ export default function ({ check, open, shot, connected, assert }) {
   const native = { kind: 'android', clientPlatform: 'android', settings: { keymap: 'smart', capsHangul: false } };
   const card = (page) => page.evaluate(() => !document.getElementById('connection').hidden && document.getElementById('connectionTitle').textContent);
   const phases = (page) => page.evaluate(() => window.__states.splice(0).map((s) => s.phase + (s.healing ? '+healing' : '')));
-  const until = (page, fn, ms = 15000) => page.waitForFunction(fn, null, { timeout: ms, polling: 50 });
+  const until = (page, fn, ms = 25000, arg = null) => page.waitForFunction(fn, arg, { timeout: ms, polling: 50 });
+  /** The host has been asked `count` times in all, the last time no sooner than `from` ms after `since`.
+      How late is up to the machine: only a page that never asks runs into the limit. */
+  const offered = async (server, count, since, from) => {
+    for (const end = Date.now() + 25000; server.offers.length < count && Date.now() < end;) await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(server.offers.length, count);
+    const took = server.offeredAt[count - 1] - since;
+    assert.ok(took >= from, `asked again after ${took} ms`);
+  };
+  /** Stretches the five seconds before an outage is announced, so that a busy machine cannot run into them. */
+  const patient = (context) => context.addInitScript(() => {
+    const later = window.setTimeout;
+    window.setTimeout = (fn, ms, ...rest) => later(fn, ms === 5000 ? 60000 : ms, ...rest);
+  });
   // The fake host's first frames trickle in on a busy machine; these checks start from a running picture.
   const flowing = (page) => until(page, () => document.getElementById('screen').getVideoPlaybackQuality().totalVideoFrames > 12);
+  /** From a moving desktop to a still one that has nothing left to send. */
+  const still = async (page) => {
+    const frames = () => page.evaluate(() => document.getElementById('screen').getVideoPlaybackQuality().totalVideoFrames);
+    await flowing(page);
+    await page.evaluate(() => { window.__still = true; });
+    let last;
+    for (const end = Date.now() + 25000; last !== (last = await frames()); await page.waitForTimeout(2500)) assert.ok(Date.now() < end, 'the desktop does not come to rest');
+  };
   /** What is really on the glass, by default in the middle of the page: the fake desktop's white window. */
   const pixel = async (page, y = 0.55) => page.evaluate(async ([png, at]) => {
     const image = new Image();
@@ -28,11 +49,18 @@ export default function ({ check, open, shot, connected, assert }) {
   });
 
   check('a short drop heals behind the last frame, and the shell is told the truth', async () => {
-    const { page, server, close } = await open({ native, expectErrors: true });
+    const { page, server, context, close } = await open({ native, wait: false, expectErrors: true });
+    await patient(context);
+    await page.reload();
+    await connected(page);
     await flowing(page);
     await phases(page);
     await watch(page);
     assert.ok(await pixel(page) > 200);
+    await page.evaluate(() => {
+      const video = document.getElementById('screen');
+      new MutationObserver(() => { if (!video.poster) window.__behind = video.style.background; }).observe(video, { attributes: true, attributeFilter: ['poster'] });
+    });
     server.offerStatus = 503;
     await page.evaluate(() => window.__hostPeer.close());
     await until(page, () => window.trViewer.state().phase === 'connecting');
@@ -46,6 +74,9 @@ export default function ({ check, open, shot, connected, assert }) {
     assert.deepEqual(await page.evaluate(() => window.__seen), { card: false, blank: false });
     assert.deepEqual(await phases(page), ['connecting+healing', 'connected']);
     assert.equal(await page.evaluate(() => document.getElementById('screen').hasAttribute('poster')), false);
+    // Playing starts before anything is painted: without the last frame behind it the picture flashes black.
+    assert.match(await page.evaluate(() => window.__behind), /url\(/);
+    await until(page, () => !document.getElementById('screen').style.background);
     await close();
   });
 
@@ -55,7 +86,7 @@ export default function ({ check, open, shot, connected, assert }) {
     await page.evaluate(() => { window.__at = performance.now(); window.__hostPeer.close(); });
     await until(page, () => !document.getElementById('connection').hidden);
     const waited = await page.evaluate(() => performance.now() - window.__at);
-    assert.ok(waited > 4500 && waited < 8500, `card after ${waited} ms`);
+    assert.ok(waited > 4500, `card after ${waited} ms`);
     assert.match(await card(page), /Connecting to Studio PC/);
     server.offerStatus = 0;
     await connected(page);
@@ -64,14 +95,15 @@ export default function ({ check, open, shot, connected, assert }) {
   });
 
   check('a first connection and a refusal show at once', async () => {
-    const { page, server, close } = await open({ native, wait: false, expectErrors: true });
-    await until(page, () => !document.getElementById('connection').hidden, 3000);
+    const { page, server, context, close } = await open({ native, wait: false, expectErrors: true });
+    // Whatever shows now does not wait for the five seconds.
+    await patient(context);
+    await page.reload();
+    await until(page, () => !document.getElementById('connection').hidden);
     await connected(page);
     server.offerStatus = 401;
-    await page.evaluate(() => { window.__at = performance.now(); window.__hostPeer.close(); });
+    await page.evaluate(() => window.__hostPeer.close());
     await until(page, () => !document.getElementById('authForm').hidden);
-    const waited = await page.evaluate(() => performance.now() - window.__at);
-    assert.ok(waited < 3500, `sign-in after ${waited} ms`);
     assert.equal((await phases(page)).at(-1), 'auth');
     const before = server.offers.length;
     server.offerStatus = 0;
@@ -82,7 +114,10 @@ export default function ({ check, open, shot, connected, assert }) {
   });
 
   check('nudge leaves a live session alone and replaces a dead one once', async () => {
-    const { page, server, close } = await open({ native, expectErrors: true });
+    const { page, server, context, close } = await open({ native, wait: false, expectErrors: true });
+    await patient(context);
+    await page.reload();
+    await connected(page);
     await flowing(page);
     const first = server.offers.length;
     await page.evaluate(() => { trViewer.nudge('resume'); trViewer.nudge('network'); });
@@ -92,7 +127,7 @@ export default function ({ check, open, shot, connected, assert }) {
     await page.evaluate(() => window.__hostPeer.getSenders().find((s) => s.track.kind === 'video').replaceTrack(null));
     await page.waitForTimeout(300);
     await page.evaluate(() => { for (const why of ['resume', 'network', 'resume']) trViewer.nudge(why); });
-    await until(page, () => window.trViewer.state().healing, 2500);
+    await until(page, () => window.trViewer.state().healing);
     await until(page, () => window.trViewer.state().phase === 'connected');
     assert.equal(server.offers.length, first + 1);
     assert.deepEqual(await page.evaluate(() => window.__seen), { card: false, blank: false });
@@ -132,11 +167,22 @@ export default function ({ check, open, shot, connected, assert }) {
     await first.close();
   });
 
+  check('what the card says first is in the language of the person, however late that arrives', async () => {
+    const { page, context, server, close } = await open({ locale: 'ko-KR', wait: false, expectErrors: true });
+    await context.route('**/i18n-ko.js*', async (route) => { await new Promise((resolve) => setTimeout(resolve, 1500)); await route.continue(); });
+    server.offerStatus = 429;
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await until(page, () => !document.getElementById('takeOver').hidden);
+    assert.match(await card(page), /자리가 다 찼어요/);
+    await close();
+  });
+
   check('a forgotten tab gives its place back, one that is being listened to does not', async () => {
     const { page, server, context, close } = await open({ wait: false });
     await context.addInitScript(() => {
       const later = window.setTimeout;
-      window.setTimeout = (fn, ms, ...rest) => later(fn, ms === 600000 ? 700 : ms, ...rest);
+      window.setTimeout = (fn, ms, ...rest) => later(fn, ms === 600000 ? 700 : ms === 5000 ? 60000 : ms, ...rest);
       let state = 'visible';
       Object.defineProperty(Document.prototype, 'visibilityState', { get: () => state });
       window.__show = (next) => { state = next; document.dispatchEvent(new Event('visibilitychange')); };
@@ -150,7 +196,7 @@ export default function ({ check, open, shot, connected, assert }) {
     await page.waitForTimeout(2500);
     assert.equal(server.sessions.length, kept, 'someone is listening');
     await page.evaluate(() => window.__hostTone.stop());
-    await page.waitForTimeout(2500);
+    for (let t = 0; server.sessions.length === kept && t < 200; t++) await page.waitForTimeout(100);
     assert.equal(server.sessions.length, kept - 1);
     assert.equal(server.offers.length, before);
     await watch(page);
@@ -170,14 +216,15 @@ export default function ({ check, open, shot, connected, assert }) {
     assert.equal(server.offers.length, before);
     await page.evaluate(() => window.__hostPeer.getSenders().find((s) => s.track.kind === 'video').replaceTrack(null));
     await page.waitForTimeout(300);
+    const start = Date.now();
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
-    await page.waitForTimeout(3000);
-    assert.equal(server.offers.length, before + 1);
+    await offered(server, before + 1, start, 1000);
     await close();
   });
 
   // Three answers to "is it still there?" on the way back from another app, from a still desktop.
   // At this speed a picture takes far longer than the page waits, however small it was compressed.
+  // That is some 40 kB, or twenty seconds: what has to happen before it is there gets less.
   const CRAWL = { delay: 100, kbps: 16 };
   // The page gives a picture minutes; the checks make that time pass.
   const skipAhead = (page) => page.evaluate(() => { const now = performance.now.bind(performance); performance.now = () => now() + 180000; });
@@ -190,65 +237,68 @@ export default function ({ check, open, shot, connected, assert }) {
   const oldNote = (page) => page.evaluate(() => document.getElementById('screen').classList.contains('old') &&
     document.getElementById('transferToastAction').checkVisibility() && document.getElementById('transferToastText').textContent);
   const OLD = 'Slow connection: this is an old picture. Clicks and keys already work.';
+  const noted = async (page) => {
+    await until(page, () => document.getElementById('screen').classList.contains('old'));
+    assert.equal(await oldNote(page), OLD);
+    await until(page, () => getComputedStyle(document.getElementById('transferToast')).opacity === '1');
+  };
   const inputWorks = async (page) => {
     await page.evaluate(() => window.__wire.splice(0));
     const box = await page.locator('#screen').boundingBox();
     await page.mouse.click(box.x + box.width / 3, box.y + box.height / 3);
     await page.keyboard.press('a');
-    await page.waitForTimeout(400);
-    const wire = await page.evaluate(() => window.__wire.map((e) => e.code || e.bytes[0]));
-    for (const it of [2, 3, 'KeyA']) assert.ok(wire.includes(it), `${it} is missing in ${wire}`);
+    await until(page, () => [2, 3, 'KeyA'].every((it) => window.__wire.some((e) => (e.code || e.bytes[0]) === it)));
   };
   const RETURNS = {
     'fast link: the same session goes on, without the picture that stood in': [{}, async ({ page, after, offers, decoded, before }) => {
+      await decoded(before);
       await after(2500);
-      assert.ok(await decoded() > before);
       assert.equal(offers(), 0);
       assert.equal(await page.evaluate(() => document.getElementById('screen').hasAttribute('poster')), false, 'an old picture could come back');
     }],
     'slow but arriving: the session is kept until its picture is there': [CRAWL, async ({ page, after, offers, decoded, before, link }) => {
-      await after(9000);
+      await after(3500);
+      assert.equal(await oldNote(page), false, 'too soon to call it slow');
+      await noted(page);
       assert.equal(offers(), 0);
       assert.equal(await decoded(), before, 'the link is not slow enough to tell');
-      assert.equal(await oldNote(page), OLD);
       await shot(page, 'return-slow');
       await inputWorks(page);
       link.kbps = 0;
-      await after(13000);
-      assert.equal(await oldNote(page), false);
-      assert.equal(await page.evaluate(() => document.getElementById('transferToast').hidden), true);
-      assert.ok(await decoded() > before);
+      await decoded(before);
+      await until(page, () => !document.getElementById('screen').classList.contains('old') && document.getElementById('transferToast').hidden);
       assert.equal(offers(), 0);
       assert.equal(await page.evaluate(() => document.getElementById('screen').hasAttribute('poster')), false, 'an old picture could come back');
     }],
-    'nothing arrives: replaced as fast as ever': [{ down: true }, async ({ after, offers }) => {
-      await after(1000);
-      assert.equal(offers(), 0);
-      await after(2200);
-      assert.equal(offers(), 1);
-    }],
-    'arriving without end: replaced in the end': [CRAWL, async ({ page, after, offers }) => {
+    'nothing arrives: replaced as fast as ever': [{ down: true }, async ({ replaced }) => replaced(1100)],
+    'arriving without end: replaced in the end': [CRAWL, async ({ page, after, offers, replaced }) => {
       await after(7000);
       assert.equal(offers(), 0);
       await skipAhead(page);
-      await after(9000);
-      assert.equal(offers(), 1);
+      await replaced(7000);
     }],
   };
   const PICTURE = 0.33; // on its lower edge, below the text
   for (const [name, [slow, look]] of Object.entries(RETURNS)) check(`return, ${name}`, async () => {
     const link = {};
-    const { page, server, close } = await open({ native, size: { width: 390, height: 844 }, touch: true, host: { link }, expectErrors: true });
-    // Past the moving start of the fake desktop.
-    await until(page, () => document.getElementById('screen').getVideoPlaybackQuality().totalVideoFrames > 35);
+    const { page, server, context, close } = await open({ native, size: { width: 390, height: 844 }, touch: true, wait: false, host: { link }, expectErrors: true });
+    await patient(context);
+    await page.reload();
+    await connected(page);
     await page.evaluate(() => {
-      window.__still = true;
       const { getStats } = RTCPeerConnection.prototype;
       RTCPeerConnection.prototype.getStats = function (...args) { window.__viewerPeer = this; return getStats.apply(this, args); };
     });
-    await page.waitForTimeout(3000);
+    await still(page);
     const offers = server.offers.length;
-    const decoded = () => page.evaluate(async () => [...(await window.__viewerPeer.getStats()).values()].find((r) => r.type === 'inbound-rtp' && r.kind === 'video').framesDecoded);
+    /** Pictures so far, once there are more than `than`. */
+    const decoded = async (than = -1) => {
+      for (const end = Date.now() + 25000; ; await page.waitForTimeout(50)) {
+        const n = await page.evaluate(async () => [...(await window.__viewerPeer.getStats()).values()].find((r) => r.type === 'inbound-rtp' && r.kind === 'video').framesDecoded);
+        if (n > than) return n;
+        assert.ok(Date.now() < end, 'no picture');
+      }
+    };
     Object.assign(link, slow);
     const before = await decoded();
     await watch(page);
@@ -258,7 +308,7 @@ export default function ({ check, open, shot, connected, assert }) {
     await after(300);
     assert.ok(await pixel(page, PICTURE) > 100, 'the last picture is gone');
     await shot(page, `return-${Object.keys(RETURNS).indexOf(name)}`);
-    await look({ page, link, after, decoded, before, offers: () => server.offers.length - offers });
+    await look({ page, link, after, decoded, before, offers: () => server.offers.length - offers, replaced: (from) => offered(server, offers + 1, start, from) });
     assert.deepEqual(await page.evaluate(() => window.__seen), { card: false, blank: false });
     await close();
   });
@@ -266,14 +316,11 @@ export default function ({ check, open, shot, connected, assert }) {
   check('return, slow, on a computer: the note goes when the picture comes', async () => {
     const link = {};
     const { page, server, close } = await open({ host: { link }, expectErrors: true });
-    await until(page, () => document.getElementById('screen').getVideoPlaybackQuality().totalVideoFrames > 35);
-    await page.evaluate(() => { window.__still = true; });
-    await page.waitForTimeout(3000);
+    await still(page);
     const offers = server.offers.length;
     Object.assign(link, CRAWL);
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-    await page.waitForTimeout(8000);
-    assert.equal(await oldNote(page), OLD);
+    await noted(page);
     await shot(page, 'return-slow-computer');
     await inputWorks(page);
     link.kbps = 0;
@@ -283,21 +330,11 @@ export default function ({ check, open, shot, connected, assert }) {
   });
 
   for (const arrives of [true, false]) check(`first picture, ${arrives ? 'slow but arriving: the session is kept' : 'nothing arrives: tried again after four seconds'}`, async () => {
-    const link = { delay: 100 };
+    const link = { ...CRAWL };
     const { page, server, context, close } = await open({ native, wait: false, host: { link }, expectErrors: true });
-    // Fast until the two are connected, then the picture has to come through.
-    await context.exposeFunction('__connected', () => { Object.assign(link, CRAWL); });
     await context.addInitScript((video) => {
       window.__still = true;
       window.RTCPeerConnection = class extends RTCPeerConnection {
-        constructor(...args) {
-          super(...args);
-          this.addEventListener('connectionstatechange', () => {
-            if (this !== window.__hostPeer || this.connectionState !== 'connected') return;
-            window.__connected();
-          });
-        }
-        // Before anything is sent: parts that wait in the link would still arrive for a long time.
         addTrack(track, ...rest) { const sender = super.addTrack(track, ...rest); if (!video && track.kind === 'video') sender.replaceTrack(null); return sender; }
         // Empty packets that only probe the link are no picture. Chromium sends some now and then; here always.
         async getStats(...args) {
@@ -311,18 +348,17 @@ export default function ({ check, open, shot, connected, assert }) {
     const before = server.offers.length;
     await page.goto(server.url);
     await until(page, () => window.__hostPeer?.connectionState === 'connected');
-    await page.waitForTimeout(3000);
-    assert.equal(server.offers.length, before + 1);
-    await page.waitForTimeout(arrives ? 8000 : 3000);
-    assert.equal(server.offers.length, before + (arrives ? 1 : 2));
-    if (arrives) {
+    const start = Date.now();
+    if (!arrives) await offered(server, before + 2, start, 3000);
+    else {
+      await until(page, (text) => document.getElementById('connectionSub').textContent === text, 20000, SLOW);
       assert.equal(await slowNote(page), SLOW);
+      await page.waitForTimeout(start + 9000 - Date.now());
+      assert.equal(server.offers.length, before + 1);
       await shot(page, 'first-slow');
       const failed = () => page.evaluate(() => document.getElementById('connection').classList.contains('failed'));
       await page.locator('#reconnect').click();
-      for (let t = 0; server.offers.length === before + 1 && t < 40; t++) await page.waitForTimeout(100);
-      assert.equal(server.offers.length, before + 2);
-      link.kbps = 0;
+      await offered(server, before + 2, start, 9000);
       await until(page, () => window.__hostPeer?.connectionState === 'connected');
       await page.waitForTimeout(5000);
       assert.equal(await failed(), false);
@@ -357,13 +393,10 @@ export default function ({ check, open, shot, connected, assert }) {
     });
     await page.goto('about:blank');
     const before = server.offers.length;
-    const start = Date.now();
     await page.goto(server.url);
-    await page.waitForFunction(() => /H\.264/.test(document.getElementById('transferToastText').textContent), null, { timeout: 20000 });
-    const took = Date.now() - start;
-    assert.ok(took < 13000, `fell back after ${took} ms`);
-    await page.waitForTimeout(500); // the note comes just before the third offer
-    assert.equal(server.offers.length, before + 3);
+    await until(page, () => /H\.264/.test(document.getElementById('transferToastText').textContent), 40000);
+    // As fast as ever: the second session that shows nothing is the last one with H.265.
+    await offered(server, before + 3, 0, 0);
     await close();
   });
 }

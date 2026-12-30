@@ -1,8 +1,11 @@
 import { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, net, powerMonitor, screen, session, shell } from 'electron';
 import { spawn, execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
+import { rmSync } from 'original-fs'; // Electron's own fs takes the app.asar inside a bundle for a folder
 import { loadBundle } from './assets.js';
 import { Capture } from './capture.js';
 import * as G from './guard.js';
@@ -26,6 +29,7 @@ const SHELL_PAGE = pathToFileURL(path.join(HERE, 'ui/index.html'));
 const TOP = 46;
 const HEAD = 30;
 const NOTICE = 44;
+const MENU_BAR = 52; // menu bar (24) and the title bar macOS slides in below it (28), as measured on macOS 15
 
 app.setName('TailRemote Viewer');
 if (win32) app.setAppUserModelId('com.dawunjung.tailremote.viewer');
@@ -60,7 +64,7 @@ let page = 'home'; // 'home' | 'settings' | tab id
 const tiles = new Map(); // place id -> Tile
 let net_ = { state: 'searching', suffix: '', self: null, computers: [] };
 let hostHere = 'none'; // none | installed | running
-let update = { phase: 'idle', version: '' };
+let update = { phase: 'idle', version: '', notes: '' };
 let toast = null;
 let win;
 let hover = false;
@@ -69,6 +73,7 @@ const router = new KeyRouter();
 let menusOpen = 0;
 let quitting = false;
 let t = translator('ko');
+const lang = () => pickLang(settings.lang, app.getLocale());
 
 const tabOf = (id) => tabs.find((x) => L.leaves(x.root).some((l) => l.id === id));
 const tab = () => tabs.find((x) => x.id === page);
@@ -111,7 +116,12 @@ const visiblePlaces = (x) => {
   return only ? [only] : all;
 };
 const full = () => win.isFullScreen();
-const topInset = () => (full() && !hover && tab() ? 2 : TOP);
+const topInset = () => (full() && hover ? TOP + menuBar() : full() && tab() ? 2 : TOP);
+/** In full screen the menu bar and title bar of a Mac slide over the upper edge: our bar goes below them. */
+const menuBar = () => (mac ? MENU_BAR : 0);
+/** Accessibility was allowed to an older version: without an Apple certificate macOS takes the new one for another app. */
+let access = '';
+const accessLost = () => Boolean(access && access !== app.getVersion());
 const noticeOn = () => Boolean(tab() && mac && capture && !capture.trusted && settings.capture && !settings.hideAccess && !full());
 
 function geometry() {
@@ -137,17 +147,18 @@ function render() {
     if (place.tile && !tiles.has(s.id)) openTile(s.id, place.tile);
   }
   for (const [id, tile] of tiles) {
-    if (tile.popout) { layoutPopout(tile); continue; }
+    if (tile.popout) { layoutPopout(tile); tile.setActive(true); continue; }
     const s = slots.find((r) => r.id === id);
     if (s) tile.view.setBounds({ x: s.x + 1, y: s.y + head, width: Math.max(0, s.w - 2), height: Math.max(0, s.h - head - 1) });
     tile.view.setBorderRadius(bare ? 0 : 8);
     tile.view.setVisible(Boolean(s));
+    tile.setActive(id === tab()?.active);
   }
   mixSound(slots);
   const active = tab()?.active;
   win.webContents.send('shell:state', {
-    lang: pickLang(settings.lang, app.getLocale()), platform: process.platform, mac, full: full(), page, settings,
-    login: opensAtLogin(), version: app.getVersion(), wayland, notice: noticeOn(), bare, top: topInset(),
+    lang: lang(), platform: process.platform, mac, full: full(), page, settings,
+    login: opensAtLogin(), version: app.getVersion(), wayland, notice: noticeOn(), accessLost: accessLost(), bare, top: topInset(),
     keys: { capture: settings.capture, able: capture?.trusted ?? false, armed: capture?.armed ?? false },
     net: net_, hostHere, update, toast,
     tabs: tabs.map((x) => ({ id: x.id, name: tabName(x), n: L.leaves(x.root).filter((l) => l.tile).length })),
@@ -229,10 +240,17 @@ const placeOf = ({ host, display }) => tabs.flatMap((x) => L.leaves(x.root)).fin
 });
 
 /** A screen is open only once (a second view would end the first one's session), so asking for it
- *  again moves it, connection and all. */
+ *  again moves it, connection and all. Whoever asks says so with `sayMoved`. */
+let moved = [];
+function sayMoved() {
+  if (moved.length) say(t('moved', { names: moved.join(', ') }));
+  moved = [];
+}
+const screenName = ({ name, displayName }) => [name, displayName].filter(Boolean).join(' · ');
 function take(info) {
   const place = placeOf(info);
   if (!place) return L.leaf(info);
+  moved.push(screenName(info));
   const x = tabOf(place.id);
   bringBack(tiles.get(place.id));
   x.root = L.removeLeaf(x.root, place.id);
@@ -245,11 +263,15 @@ function take(info) {
 }
 
 function newTab(infos) {
+  // All of them are together in one tab already: go there instead of taking that tab apart.
+  const at = infos.map(placeOf).map((p) => p && tabOf(p.id));
+  if (at[0] && at.every((x) => x === at[0])) { at[0].max = null; go(at[0].id); return say(t('already')); }
   const cells = infos.map(take);
   const root = cells.length ? L.applyPreset(cells.reduce((a, b) => ({ dir: 'row', ratio: 0.5, a, b })), L.presetFor(cells.length)).root : L.leaf();
   const x = { id: L.leaf().id, root, max: null, active: L.leaves(root)[0].id };
   tabs.push(x);
   go(x.id);
+  sayMoved();
 }
 
 function go(where) {
@@ -272,7 +294,7 @@ function show(info) {
 function addBeside(info) {
   const x = tab() ?? tabs.at(-1);
   const there = placeOf(info);
-  if (!x || (there && tabOf(there.id) === x)) return show(info);
+  if (!x || (there && tabOf(there.id) === x)) { show(info); return there && say(t('already')); }
   const added = take(info);
   const all = L.leaves(x.root);
   const empty = all.find((l) => !l.tile);
@@ -282,6 +304,7 @@ function addBeside(info) {
   x.max = null;
   x.active = added.id;
   go(x.id);
+  sayMoved();
 }
 
 function removePlace(id) {
@@ -369,13 +392,13 @@ function layoutPopout(tile) {
   const w = tile.popout;
   if (!w || w.isDestroyed()) return;
   const [width, height] = w.getContentSize();
-  const top = w.isFullScreen() && !w.hover ? 2 : 34;
+  const top = !w.isFullScreen() ? 34 : !w.hover ? 2 : 34 + menuBar();
   tile.view.setBorderRadius(0);
   tile.view.setVisible(true);
   tile.view.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
   w.setTitle([tile.info.name, tile.info.displayName, t('app')].filter(Boolean).join(' · '));
   w.webContents.send('shell:state', {
-    popout: tile.id, lang: pickLang(settings.lang, app.getLocale()), full: w.isFullScreen(), mac, top,
+    popout: tile.id, lang: lang(), full: w.isFullScreen(), mac, top,
     keys: { capture: settings.capture, able: capture?.trusted ?? false, armed: capture?.armed ?? false }, tile: describe(tile.id),
   });
 }
@@ -496,7 +519,7 @@ async function fetchPackage(pkg) {
 
 async function installHost() {
   try {
-    const pkg = U.pick(await U.readManifest(fetcher, hooks.updateKey), U.hostKeys(me()));
+    const pkg = U.pick(await U.readManifest(fetcher, hooks.updateKey), U.hostKeys(me()), lang());
     if (!pkg) return void shell.openExternal(`${U.REPO}/releases/latest`);
     say(t('upLoading'));
     await shell.openPath(await fetchPackage(pkg));
@@ -506,22 +529,50 @@ async function installHost() {
 // --- Updates of this app -----------------------------------------------------------------
 
 let package_ = null;
-const setUpdate = (phase, version = update.version) => { update = { phase, version }; render(); };
-const selfInstalls = () => win32 || Boolean(process.env.APPIMAGE);
+const setUpdate = (phase, pkg = update) => { update = { phase, version: pkg.version, notes: pkg.notes }; render(); };
+
+/** This app's bundle on a Mac, if it may replace itself there (not from a disk image or a shared folder). */
+const bundle = () => {
+  if (!mac || !app.isPackaged) return null;
+  const dir = path.resolve(process.execPath, '../../..');
+  try { accessSync(path.dirname(dir), constants.W_OK); return dir; } catch { return null; }
+};
+const beside = (name) => path.join(path.dirname(bundle()), `.tailremote-viewer-${name}.app`);
+const selfInstalls = () => win32 || Boolean(process.env.APPIMAGE || bundle());
+const run = promisify(execFile);
+
+/** Copy the app out of a disk image to a place next to the running one. */
+async function unpack(dmg, dest) {
+  rmSync(dest, { recursive: true, force: true });
+  const mount = mkdtempSync(path.join(os.tmpdir(), 'tailremote-'));
+  await run('/usr/bin/hdiutil', ['attach', dmg, '-nobrowse', '-noautoopen', '-readonly', '-mountpoint', mount]);
+  try { await run('/usr/bin/ditto', [path.join(mount, 'TailRemote Viewer.app'), dest]); } finally {
+    await run('/usr/bin/hdiutil', ['detach', mount, '-force']).catch(() => {});
+    rmSync(mount, { recursive: true, force: true });
+  }
+}
+
+function clearOldUpdate() {
+  for (const p of [file('update'), ...(bundle() ? [beside('old'), beside('new')] : [])]) {
+    try { rmSync(p, { recursive: true, force: true }); } catch { /* the Windows installer may still be closing */ }
+  }
+}
 
 async function checkUpdate(asked) {
   if (['loading', 'ready', 'opened'].includes(update.phase)) return;
   if (asked) setUpdate('checking');
   try {
-    const pkg = U.pick(await U.readManifest(fetcher, hooks.updateKey), [U.viewerKey(me())]);
-    if (!pkg || !U.newer(pkg.version, app.getVersion())) return setUpdate(asked ? 'latest' : 'idle');
+    const pkg = U.pick(await U.readManifest(fetcher, hooks.updateKey), [U.viewerKey(me())], lang());
+    if (!pkg) throw new Error('nothing for this computer');
+    if (!U.newer(pkg.version, app.getVersion())) return setUpdate(asked ? 'latest' : 'idle');
     package_ = pkg;
-    setUpdate('found', pkg.version);
+    setUpdate('found', pkg);
     if (selfInstalls()) await getUpdate();
   } catch { setUpdate(asked ? 'error' : 'idle'); }
 }
 
 let ready = null;
+let installer = null;
 async function getUpdate() {
   if (!package_ || update.phase === 'loading') return;
   setUpdate('loading');
@@ -531,8 +582,10 @@ async function getUpdate() {
       mkdirSync(dir, { recursive: true });
       const data = await U.download(package_, fetcher);
       // The new AppImage is written next to the old one so that the swap is a single rename.
-      ready = win32 ? path.join(dir, package_.file) : `${process.env.APPIMAGE}.new`;
-      writeFileSync(ready, data, { mode: 0o755 });
+      installer = process.env.APPIMAGE ? `${process.env.APPIMAGE}.new` : path.join(dir, package_.file);
+      writeFileSync(installer, data, { mode: 0o755 });
+      ready = bundle() ? beside('new') : installer;
+      if (bundle()) await unpack(installer, ready);
       setUpdate('ready');
     } else {
       await shell.openPath(await fetchPackage(package_));
@@ -541,12 +594,26 @@ async function getUpdate() {
   } catch { setUpdate('failed'); }
 }
 
+function swapBundle() {
+  const [now, old] = [bundle(), beside('old')];
+  rmSync(old, { recursive: true, force: true });
+  renameSync(now, old);
+  try { renameSync(ready, now); } catch (e) { renameSync(old, now); throw e; }
+}
+
 function applyUpdate() {
   if (!ready) return;
   if (win32) spawn(ready, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
-  else {
+  else if (bundle()) {
+    try { swapBundle(); } catch {
+      // macOS may forbid an app to change what is in Applications: then the person does it.
+      shell.openPath(installer);
+      return setUpdate('opened');
+    }
+    app.relaunch();
+  } else {
     renameSync(ready, process.env.APPIMAGE);
-    app.relaunch({ execPath: process.env.APPIMAGE });
+    hooks.startAgain(process.env.APPIMAGE);
   }
   app.quit();
 }
@@ -603,7 +670,7 @@ function tileMenu(id) {
 function appMenu() {
   if (!mac) return Menu.setApplicationMenu(null);
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: app.name, submenu: [{ role: 'about', label: t('about') }, { label: t('settings'), accelerator: 'Cmd+,', click: () => go('settings') }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { type: 'separator' }, { role: 'quit', label: `${t('app')} ${t('quit')}` }] },
+    { label: app.name, submenu: [{ role: 'about', label: t('about') }, { label: t('check'), click: () => { go('settings'); checkUpdate(true); } }, { label: t('settings'), accelerator: 'Cmd+,', click: () => go('settings') }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { type: 'separator' }, { role: 'quit', label: `${t('app')} ${t('quit')}` }] },
     { label: t('edit'), submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
     // No "Close" here: ⌘W is typed for the remote computer, and here it would end every connection.
     { label: t('window'), role: 'window', submenu: [{ role: 'minimize' }, { role: 'togglefullscreen', label: t('fullscreen') }] },
@@ -615,12 +682,12 @@ function change(key, value) {
   settings[key] = value;
   writeJson('settings.json', settings);
   if (key === 'theme') nativeTheme.themeSource = value;
-  if (key === 'lang') { t = translator(pickLang(value, app.getLocale())); appMenu(); }
+  if (key === 'lang') { t = translator(lang()); appMenu(); }
   if (['keymap', 'capsHangul', 'lang'].includes(key)) for (const x of tiles.values()) x.call('setSettings', bridgeSettings());
   if (key === 'capture') updateCapture();
   render();
 }
-const bridgeSettings = () => ({ keymap: settings.keymap, capsHangul: settings.capsHangul, lang: pickLang(settings.lang, app.getLocale()) });
+const bridgeSettings = () => ({ keymap: settings.keymap, capsHangul: settings.capsHangul, lang: lang() });
 
 // --- What the shell page may ask for -----------------------------------------------------
 
@@ -646,11 +713,12 @@ const COMMANDS = {
     const x = tabOf(id);
     if (leafOf(id).tile) return;
     const there = placeOf(openInfo(host, display));
-    if (there && tabOf(there.id) === x) { x.root = L.swapLeaves(x.root, id, there.id); return setActive(there.id); }
+    if (there && tabOf(there.id) === x) { x.root = L.swapLeaves(x.root, id, there.id); setActive(there.id); return say(t('moved', { names: screenName(openInfo(host, display)) })); }
     const added = take(openInfo(host, display));
     x.root = L.putLeaf(x.root, id, added);
     render();
     setActive(added.id);
+    sayMoved();
   }],
   layout: [['preset'], (key) => {
     const x = tab();
@@ -662,6 +730,7 @@ const COMMANDS = {
     if (!L.leaves(root).some((l) => l.id === x.active)) x.active = L.leaves(root)[0].id;
     // Screens that do not fit move to a tab of their own instead of being closed.
     if (overflow.length) tabs.splice(tabs.indexOf(x) + 1, 0, { id: L.leaf().id, max: null, active: overflow[0].id, root: L.applyPreset(overflow.reduce((a, b) => ({ dir: 'row', ratio: 0.5, a, b })), L.presetFor(overflow.length)).root });
+    if (overflow.length) say(t('overflow', { n: overflow.length }));
     render();
     focusActive(x);
   }],
@@ -694,6 +763,9 @@ const COMMANDS = {
   hostInstall: [[], installHost],
   hostOpen: [[], openHost],
   source: [[], () => shell.openExternal(U.REPO)],
+  // Ships with Electron: beside the program, on a Mac among its resources.
+  chromium: [[], () => shell.openPath(path.join(mac && app.isPackaged ? process.resourcesPath : app.isPackaged ? path.dirname(process.execPath) : path.join(HERE, '../node_modules/electron/dist'), 'LICENSES.chromium.html'))],
+  keyHelp: [[], () => { win.show(); win.focus(); go('settings'); }],
   checkUpdate: [[], () => checkUpdate(true)],
   getUpdate: [[], getUpdate],
   applyUpdate: [[], applyUpdate],
@@ -712,15 +784,27 @@ function setLogin(on) {
   writeFileSync(autostart(), `[Desktop Entry]\nType=Application\nName=TailRemote Viewer\nExec="${process.env.APPIMAGE ?? process.execPath}"\nHidden=${!on}\n`);
 }
 
+function setHover(w, on) {
+  if (w === win) { if (hover !== on) { hover = on; if (full()) render(); } } else if (w.hover !== on) { w.hover = on; render(); }
+}
+/** The menu bar of a Mac also takes the pointer's events at the upper edge, so its place is asked for instead. */
+function watchEdge() {
+  const at = screen.getCursorScreenPoint();
+  for (const w of [win, ...[...tiles.values()].map((x) => x.popout)]) {
+    if (!w || w.isDestroyed() || !w.isFullScreen()) continue;
+    const b = w.getBounds();
+    const [x, y] = [at.x - b.x, at.y - b.y];
+    const shown = w === win ? hover : w.hover;
+    setHover(w, w.isFocused() && x >= 0 && x < b.width && y < (shown ? (w === win ? TOP : 34) + MENU_BAR : 3));
+  }
+}
+
 function listen() {
   ipcMain.on('shell:do', (e, name, ...args) => {
     const w = BrowserWindow.fromWebContents(e.sender);
     if (!w || e.senderFrame !== e.sender.mainFrame || !e.senderFrame.url.startsWith(SHELL_PAGE.href)) return;
     if (name === 'ready') return w === win ? render() : [...tiles.values()].forEach((x) => x.popout === w && layoutPopout(x));
-    if (name === 'hover' && is.bool(args[0])) {
-      if (w === win) { if (hover !== args[0]) { hover = args[0]; if (full()) render(); } } else { w.hover = args[0]; render(); }
-      return;
-    }
+    if (name === 'hover' && is.bool(args[0])) return void (mac || setHover(w, args[0]));
     if (name === 'full') return w.setFullScreen(!w.isFullScreen());
     const [types, fn] = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : [];
     if (fn && types.length === args.length && types.every((k, i) => is[k](args[i]))) fn(...args);
@@ -734,6 +818,11 @@ function listen() {
     let s;
     try { s = G.parseViewerState(JSON.parse(json)); } catch { return; }
     if (s) x.report(s);
+  });
+  // Changed in the menu of a page. Only the screen in use may do that.
+  ipcMain.on('tile:settings-changed', (e, keymap, capsHangul) => {
+    if (!target || tileFrom(e) !== target) return;
+    for (const [k, v] of Object.entries({ keymap, capsHangul })) if (v !== settings[k]) change(k, v);
   });
   ipcMain.on('tile:editing', (e, on) => { const x = tileFrom(e); if (x) { x.editing = on === true; updateCapture(); } });
   // The clipboard is open only to the screen in use.
@@ -769,20 +858,32 @@ function secureSession() {
 // --- Start -------------------------------------------------------------------------------
 
 /** Tests replace `reveal`, so that no window comes to the front, and the key that signs updates. */
-export const hooks = { updateKey: undefined, reveal: (w) => { if (!app.commandLine.hasSwitch('background')) w.show(); } };
+export const hooks = {
+  /** app.relaunch() never brought an AppImage back: its helper runs from the mount that goes away with
+   *  this app. bash is what an AppImage starts with anyway; it lets go of our sockets and files first. */
+  startAgain: (file) => spawn('/usr/bin/env', ['bash', '-c', 'for f in /proc/$$/fd/*; do n=${f##*/}; ((n > 2)) && eval "exec $n>&-"; done; while kill -0 "$0" 2>/dev/null; do sleep 0.1; done; exec "$@"',
+    String(process.pid), file, ...process.argv.slice(1)], { cwd: '/', detached: true, stdio: 'ignore' }).unref(),
+  updateKey: JSON.parse(readFileSync(path.join(HERE, '../package.json'), 'utf8')).updateKey,
+  reveal: (w) => { if (!app.commandLine.hasSwitch('background')) w.show(); },
+};
 const reveal = (w) => hooks.reveal(w);
-export const inspect = () => ({ win, tabs, tiles, page, capture, target, settings, update, net: net_, keyboards });
+export const inspect = () => ({ toast, win, tabs, tiles, page, capture, target, settings, update, net: net_, keyboards });
 
 function start() {
   const bounds = restore();
-  t = translator(pickLang(settings.lang, app.getLocale()));
+  t = translator(lang());
   nativeTheme.themeSource = settings.theme;
   secureSession();
   listen();
   appMenu();
   capture = new Capture(HELPER);
   capture.on('key', onKey);
-  capture.on('trusted', () => { updateCapture(); render(); });
+  access = String(readJson('state.json').access ?? '');
+  capture.on('trusted', (on) => {
+    if (on && access !== app.getVersion()) writeJson('state.json', { access: (access = app.getVersion()) });
+    updateCapture();
+    render();
+  });
   capture.on('lost', () => { target?.releaseAll(); router.drop(); render(); });
   capture.on('escape', () => { target?.releaseAll(); router.drop(); change('capture', false); });
 
@@ -802,9 +903,15 @@ function start() {
   nativeTheme.on('updated', render);
   refresh();
   checkHostHere();
-  // After sleep the connections may be dead without the pages knowing it yet.
-  powerMonitor.on('resume', () => { refresh(); for (const x of tiles.values()) x.call('nudge', 'resume'); });
+  // After sleep or on another network the connections may be dead without the pages knowing it yet.
+  const nudge = (why) => { refresh(); for (const x of tiles.values()) x.call('nudge', why); };
+  for (const e of ['resume', 'unlock-screen']) powerMonitor.on(e, () => nudge('resume'));
+  const network = () => JSON.stringify(Object.values(os.networkInterfaces()).flat().filter((a) => !a.internal && !a.address.startsWith('fe80')).map((a) => a.address).sort());
+  let was = network();
+  setInterval(() => { const now = network(); if (now !== was) { was = now; nudge('network'); } }, 3000).unref();
   setInterval(() => { if (win.isVisible() && (page === 'home' || net_.state !== 'ok')) refresh(); }, 15000).unref();
+  clearOldUpdate();
+  if (mac) setInterval(watchEdge, 120).unref();
   if (app.isPackaged) { setTimeout(checkUpdate, 20000); setInterval(checkUpdate, 12 * 3600e3).unref(); }
 }
 

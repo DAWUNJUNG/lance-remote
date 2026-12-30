@@ -57,14 +57,16 @@ else startViewer();
 function startViewer() {
   const shellLang = nativeShell()?.settings?.lang;
   if (shellLang) setLocale(shellLang);
-  initLanguage();
+  const language = initLanguage();
   const codecQuery = new URLSearchParams(location.search).get('codec')?.toLowerCase();
   const debugCodec = codecQuery === 'h264' ? 'H264' : codecQuery === 'h265' ? 'H265' : 'auto';
   document.body.classList.add('view-mode');
   const video = $('screen');
-  const touchViewer =
+  // A touchscreen that also takes a pen calls itself a fine pointer, but nothing can hover over it.
+  const touchViewer = nativeShell()?.touch ?? (
     matchMedia('(pointer: coarse)').matches ||
-    (navigator.maxTouchPoints > 0 && matchMedia('(max-width: 1024px)').matches && !matchMedia('(pointer: fine)').matches);
+    (navigator.maxTouchPoints > 0 && (matchMedia('(hover: none)').matches ||
+      (matchMedia('(max-width: 1024px)').matches && !matchMedia('(pointer: fine)').matches))));
   const phoneViewer = touchViewer && Math.min(screen.width, screen.height) < 600;
   document.body.classList.toggle('touch-mode', touchViewer);
   document.body.classList.toggle('pane', isPane());
@@ -726,5 +728,6 @@ function startViewer() {
     setLabel('full', activeFS ? t('toolbar.exitFullscreen') : t('toolbar.fullscreen'));
     if (panel.open) panels.closePanel();
   });
-  load();
+  // What the connection card says is not translated again later.
+  Promise.race([language, new Promise((resolve) => setTimeout(resolve, 3000))]).then(load);
 }

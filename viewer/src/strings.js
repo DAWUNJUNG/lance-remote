@@ -20,6 +20,8 @@ const ko = {
   connecting: '연결하는 중', connected: '연결됨', auth: '접속 코드 필요', failed: '연결 안 됨',
   keysRemote: '키보드: 원격 컴퓨터', keysLocal: '키보드: 이 컴퓨터', keysPartly: '키보드: 일부 단축키는 이 컴퓨터', keysHint: '눌러서 바꾸기 · Ctrl+Alt+Shift+F12',
   axTitle: '⌘Tab, ⌘Space 같은 단축키까지 원격 컴퓨터로 보내려면 ‘손쉬운 사용’ 허용이 필요해요.', axOpen: '허용하러 가기',
+  axLost: '업데이트하면서 ‘손쉬운 사용’ 허용이 풀렸어요. 다시 허용하면 ⌘Tab 같은 단축키도 원격 컴퓨터로 가요.',
+  axAgain: '열린 설정 화면의 목록에서 TailRemote Viewer를 껐다가 다시 켜 주세요. 그래도 안 되면 목록에서 지운(−) 뒤 다시 추가(+)해 주세요.',
   axHelp: '열린 설정 화면의 목록에서 TailRemote Viewer를 켜 주세요. 켜는 즉시 적용돼요. 허용하지 않아도 나머지 키는 모두 원격 컴퓨터로 가요. 앱을 업데이트하면 다시 켜야 할 수 있어요.',
   waylandHelp: '지금 화면 방식(Wayland)에서는 전체 화면일 때만 시스템 단축키를 보낼 수 있어요.',
   sKeyboard: '키보드', sKeymap: '단축키 맞추기', kSmart: '자동으로 맞추기 (추천)', kSwap: 'Ctrl과 ⌘만 바꾸기', kRaw: '누른 그대로 보내기',
@@ -32,7 +34,9 @@ const ko = {
   sUpdate: '업데이트', version: '버전 {v}', check: '업데이트 확인', checking: '확인하고 있어요…', upToDate: '최신 버전이에요.', upError: '업데이트를 확인하지 못했어요. 인터넷 연결을 확인해 주세요.',
   upFound: '새 버전 {v}이 나왔어요.', upGet: '받기', upLoading: '받고 있어요…', upRestart: '다시 시작하고 업데이트', upReady: '새 버전 {v}을 받았어요. 다시 시작하면 바로 바뀌어요.',
   upOpened: '설치 파일을 열었어요. 이 앱을 끄고, 열린 창에서 설치해 주세요.', upMac: '설치 파일을 열었어요. 이 앱을 끄고, 열린 창에서 앱을 Applications 폴더로 옮겨 주세요.', dlFailed: '받지 못했어요. 잠시 뒤 다시 해 주세요.',
-  saved: '다운로드 폴더에 저장했어요: {f}', saveFailed: '파일을 저장하지 못했어요: {f}', quit: '끝내기', about: '정보', edit: '편집', window: '창', source: '소스 코드 보기 (AGPL-3.0)',
+  saved: '다운로드 폴더에 저장했어요: {f}', saveFailed: '파일을 저장하지 못했어요: {f}', quit: '끝내기', about: '정보', edit: '편집', window: '창', source: '소스 코드 보기 (AGPL-3.0)', licenses: '오픈소스 라이선스', chromium: 'Chromium 라이선스 보기',
+  moved: '이미 열려 있던 화면을 이리로 옮겼어요: {names}', already: '이미 열려 있는 화면이라 그 자리로 왔어요', overflow: '다 들어가지 않는 화면 {n}개는 옆 탭으로 옮겼어요',
+  keysWhy: '눌러서 이유와 해결 방법을 볼 수 있어요',
 };
 const en = {
   app: 'TailRemote Viewer', home: 'My computers', settings: 'Settings', close: 'Close', cancel: 'Cancel', ok: 'OK', later: 'Later',
@@ -55,6 +59,8 @@ const en = {
   connecting: 'Connecting', connected: 'Connected', auth: 'Needs access code', failed: 'Not connected',
   keysRemote: 'Keyboard: remote computer', keysLocal: 'Keyboard: this computer', keysPartly: 'Keyboard: some shortcuts stay here', keysHint: 'Click to change · Ctrl+Alt+Shift+F12',
   axTitle: 'To send shortcuts like ⌘Tab and ⌘Space to the remote computer, allow Accessibility.', axOpen: 'Allow…',
+  axLost: 'The update reset the Accessibility permission. Allow it again to send shortcuts like ⌘Tab to the remote computer.',
+  axAgain: 'In the list that opens, turn TailRemote Viewer off and on again. If that does not help, remove it (−) and add it again (+).',
   axHelp: 'Turn on TailRemote Viewer in the list that opens. It takes effect at once. Without it, all other keys still go to the remote computer. After an update you may have to turn it on again.',
   waylandHelp: 'On this desktop (Wayland), system shortcuts can only be sent in full screen.',
   sKeyboard: 'Keyboard', sKeymap: 'Match shortcuts', kSmart: 'Automatically (recommended)', kSwap: 'Only swap Ctrl and ⌘', kRaw: 'Send keys as pressed',
@@ -67,7 +73,9 @@ const en = {
   sUpdate: 'Updates', version: 'Version {v}', check: 'Check for updates', checking: 'Checking…', upToDate: 'You have the latest version.', upError: 'Could not check for updates. Check your internet connection.',
   upFound: 'Version {v} is available.', upGet: 'Download', upLoading: 'Downloading…', upRestart: 'Restart and update', upReady: 'Version {v} is ready. Restart to use it.',
   upOpened: 'The installer is open. Quit this app and install from there.', upMac: 'The disk image is open. Quit this app, then drag the new one to Applications.', dlFailed: 'The download failed. Try again in a moment.',
-  saved: 'Saved to Downloads: {f}', saveFailed: 'Could not save the file: {f}', quit: 'Quit', about: 'About', edit: 'Edit', window: 'Window', source: 'View source code (AGPL-3.0)',
+  saved: 'Saved to Downloads: {f}', saveFailed: 'Could not save the file: {f}', quit: 'Quit', about: 'About', edit: 'Edit', window: 'Window', source: 'View source code (AGPL-3.0)', licenses: 'Open source licences', chromium: 'Chromium licences',
+  moved: 'Moved here, it was already open: {names}', already: 'Already open, here it is', overflow: 'Screens that did not fit moved to the next tab: {n}',
+  keysWhy: 'Click to see why and what to do',
 };
 export const dicts = { ko, en };
 export const pickLang = (setting, locale) => (dicts[setting] ? setting : /^ko\b/i.test(locale) ? 'ko' : 'en');

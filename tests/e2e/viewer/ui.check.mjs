@@ -64,6 +64,62 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     }
   });
 
+  check('buttons of the connection card can be read, and only a harmless one stands out', async () => {
+    for (const scheme of ['dark', 'light']) {
+      const { page, server, close } = await open({ scheme, expectErrors: true });
+      server.status = { displays: [] };
+      await page.evaluate(() => document.getElementById('reconnect').click());
+      await page.waitForFunction(() => document.getElementById('connection').classList.contains('failed'));
+      const shown = (ids, failed = true) => page.evaluate(([ids, failed]) => {
+        document.getElementById('connection').classList.toggle('failed', failed);
+        for (const b of document.querySelectorAll('.connectionActions button')) b.hidden = !ids.includes(b.id) && ids !== 'all';
+      }, [ids, failed]);
+      /** Of the label on what is behind it, layer by layer. */
+      const contrast = (id) => page.evaluate((id) => {
+        const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+        const layers = [];
+        for (let el = document.getElementById(id); el; el = el.parentElement) layers.unshift(getComputedStyle(el));
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, 1, 1);
+        const read = () => [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+          .map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+          .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const paint = (color, opacity) => { ctx.globalAlpha = Number(opacity); ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1); };
+        for (const s of layers) paint(s.backgroundColor, s.opacity);
+        const behind = read();
+        paint(layers.at(-1).color, layers.at(-1).opacity);
+        const [low, high] = [behind, read()].sort((a, b) => a - b);
+        return (high + 0.05) / (low + 0.05);
+      }, id);
+      await shown('all');
+      await page.waitForTimeout(300);
+      await shot(page, `card-buttons-${scheme}`);
+      for (const id of await page.evaluate(() => [...document.querySelectorAll('.connectionActions button')].map((b) => b.id))) {
+        for (const hover of [false, true]) {
+          await (hover ? page.locator(`#${id}`).hover() : page.mouse.move(5, 5));
+          await page.waitForTimeout(250);
+          const ratio = await contrast(id);
+          assert.ok(ratio >= 4.5, `${id}, ${scheme}${hover ? ', hover' : ''}: ${ratio.toFixed(1)}`);
+        }
+      }
+      await page.mouse.move(5, 5);
+      const loud = () => page.evaluate(() => [...document.querySelectorAll('.connectionActions button')]
+        .filter((b) => b.checkVisibility() && getComputedStyle(b).backgroundColor === 'rgb(37, 99, 235)').map((b) => b.id).join());
+      for (const [ids, failed, expected] of [
+        [['reconnect'], true, 'reconnect'],
+        [['takeOver', 'reconnect'], true, 'reconnect'],
+        [['reconnect', 'dataSaverButton'], true, 'dataSaverButton'],
+        [['reconnect', 'dataSaverButton'], false, 'dataSaverButton'],
+        [['reconnect'], false, ''],
+      ]) {
+        await shown(ids, failed);
+        await page.waitForTimeout(250);
+        assert.equal(await loud(), expected, `${ids}${failed ? ', failed' : ''}`);
+      }
+      await close();
+    }
+  });
+
   check('a shell with its own key row gets no second one', async () => {
     const native = { kind: 'android', clientPlatform: 'android', settings: { keymap: 'smart', capsHangul: false }, ownsKeyRow: true };
     const { page, close } = await open({ native, size: phone, touch: true });
@@ -72,6 +128,26 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     assert.equal(await page.locator('#keyBar').isVisible(), false);
     assert.equal(await page.locator('#mouseDock').evaluate((n) => n.classList.contains('dock-hidden')), true);
     await close();
+  });
+
+  check('a touchscreen that also takes a pen is a phone, whatever it calls its pointer', async () => {
+    const usable = (page) => page.evaluate(() => [document.body.classList.contains('touch-mode'), document.getElementById('dockKeyboard').checkVisibility()]);
+    const plain = await open({ size: phone, client: 'linux' });
+    assert.deepEqual(await usable(plain.page), [false, false]);
+    // As Android 13's WebView 109 has it.
+    await plain.context.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: () => 5 });
+      const { matchMedia } = window;
+      window.matchMedia = (query) => (query === '(hover: none)' ? { matches: true } : matchMedia.call(window, query));
+    });
+    await plain.page.reload();
+    await connected(plain.page);
+    assert.deepEqual(await usable(plain.page), [true, true]);
+    await plain.close();
+    const native = { kind: 'android', clientPlatform: 'android', touch: true, settings: { keymap: 'smart', capsHangul: false } };
+    const shell = await open({ size: phone, native });
+    assert.deepEqual(await usable(shell.page), [true, true]);
+    await shell.close();
   });
 
   check('the open source licences can be read in the page', async () => {
@@ -106,18 +182,22 @@ export default function ({ check, open, wire, shot, connected, assert }) {
 
   for (const [name, size] of [['360', { width: 360, height: 740 }], ['390', phone], ['430', { width: 430, height: 932 }], ['landscape', { width: 844, height: 390 }], ['landscape-small', { width: 740, height: 360 }]]) {
     check(`phone ${name}: every control is reachable and finger-sized`, async () => {
-      const { page, close } = await open({ size, touch: true, locale: 'ko-KR', scheme: name === '430' ? 'light' : 'dark' });
+      const { page, close } = await open({ size, touch: true, locale: 'ko-KR', scheme: name === '430' ? 'light' : 'dark', storage: { 'tailremote.pinBar': '1' } });
+      const panel = (open) => page.waitForFunction((is) => document.getElementById('panel').open === is, open);
       await page.waitForTimeout(400);
       assert.deepEqual(await touchTargets(page, '#toolbar button, #dockKeyboard'), []);
       await shot(page, `phone-${name}`);
       await page.locator('#keysButton').tap();
+      await panel(true);
       await page.waitForTimeout(450);
       await shot(page, `phone-${name}-keys`);
       assert.deepEqual((await touchTargets(page, '.keyCombo')).filter((t) => / \d+x([0-3]\d|4[0-2])$/.test(t)), []);
       await page.locator('[data-combo=win]').tap();
+      await panel(false);
       assert.equal(await wire(page), '+MetaLeft:8 -MetaLeft:0');
       await page.waitForTimeout(400); // a tap where the panel was counts as its second half until then
       await page.locator('#dockKeyboard').tap();
+      await page.locator('#keyBar').waitFor();
       await page.waitForTimeout(400);
       assert.deepEqual(await page.locator('#keyBar button').evaluateAll((all) => all.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent)), []);
       assert.deepEqual(await touchTargets(page, '#keyBar button'), []);

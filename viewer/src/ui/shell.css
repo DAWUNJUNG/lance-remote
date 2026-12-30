@@ -41,6 +41,8 @@ h2 { font-size: 16px; line-height: 1.4; font-weight: 650; }
 #top { position: fixed; inset: 0 0 auto; height: 46px; display: flex; align-items: center; gap: 4px; padding: 0 10px; z-index: 3; background: var(--bg); -webkit-app-region: drag; overflow: hidden; }
 #top button { -webkit-app-region: no-drag; }
 .mac:not(.full) #top { padding-left: 84px; }
+.mac.full:not(.slim) #top { height: calc(46px + var(--menu-bar)); padding-top: var(--menu-bar); }
+.mac.full:not(.slim).popout #top { height: calc(34px + var(--menu-bar)); }
 .win:not(.full) #top { padding-right: 146px; }
 .tab { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; color: var(--dim); font-weight: 550; max-width: 230px; min-width: 0; }
 .tab.on { background: var(--raised); color: var(--text); box-shadow: 0 1px 2px #0002, 0 0 0 1px var(--line); }
@@ -133,3 +135,8 @@ dialog input { width: 100%; margin-bottom: 18px; }
 .slim #top { height: 2px; background: #000; padding: 0; }
 .slim #top > * { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+.notes { white-space: pre-line; }
+.set > details { padding: 14px 0; border-top: 1px solid var(--line); }
+.set summary { cursor: pointer; }
+.set pre { max-height: 300px; overflow: auto; margin: 12px 0; padding: 12px; border-radius: 10px; background: var(--soft); font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; user-select: text; }

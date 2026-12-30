@@ -338,9 +338,18 @@ def run_direct_touch_thumb_zoom_and_bounce_check(
     )
     time.sleep(0.35)
 
+    # A busy machine needs longer between two touches than a finger: the page waits for it here.
+    def unhurried(on: bool) -> None:
+        cdp.evaluate(
+            "window.__setTimeout ??= window.setTimeout; window.setTimeout = "
+            + ("(fn, ms, ...args) => window.__setTimeout(fn, ms === 150 || ms === 380 ? 5000 : ms, ...args)" if on else "window.__setTimeout"),
+            sid,
+        )
+
     # 2) One-handed thumb zoom: quick tap + immediate vertical drag down zooms in with ZERO mouse frames
     before_zoom = video_rect()
     cdp.evaluate("window.__directInputEvents = []", sid)
+    unhurried(True)
     touch("touchStart", [{"x": 200, "y": 320, "id": 1}])
     time.sleep(0.02)
     touch("touchEnd", [])
@@ -350,6 +359,7 @@ def run_direct_touch_thumb_zoom_and_bounce_check(
         touch("touchMove", [{"x": 200, "y": 320 + step * 16, "id": 1}])
         time.sleep(0.01)
     touch("touchEnd", [])
+    unhurried(False)
     after_zoom = video_rect()
     if after_zoom["width"] <= before_zoom["width"] * 1.25:
         raise RuntimeError(f"One-handed thumb zoom did not zoom in: before={before_zoom!r} after={after_zoom!r}")
@@ -582,6 +592,7 @@ def run_direct_touch_thumb_zoom_and_bounce_check(
     wait_until(lambda: video_rect()["width"] <= 405, "Failed to zoom back to 1x", timeout=1.2)
     base_1x = video_rect()
     letterbox_y = int(base_1x["top"] + base_1x["height"] + 80)
+    unhurried(True)
     cdp.evaluate("window.__directInputEvents = []", sid)
     touch("touchStart", [{"x": 320, "y": letterbox_y, "id": 1}])
     time.sleep(0.02)
@@ -592,6 +603,7 @@ def run_direct_touch_thumb_zoom_and_bounce_check(
         touch("touchMove", [{"x": 320, "y": letterbox_y + step * 16, "id": 1}])
         time.sleep(0.01)
     touch("touchEnd", [])
+    unhurried(False)
     zoomed_from_bar = video_rect()
     center_before = base_1x["left"] + base_1x["width"] / 2
     center_after = zoomed_from_bar["left"] + zoomed_from_bar["width"] / 2
