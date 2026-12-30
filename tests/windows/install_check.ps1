@@ -53,6 +53,14 @@ Check ($LASTEXITCODE -eq 0) 'the host answers its own command line'
 Restart-Service TailRemote
 Check ((Page).StatusCode -eq 403) 'answers again after a service restart'
 
+# A phone that keeps losing its network: each killed browser leaves a viewer behind that is gone.
+$urls = & (Join-Path $dir 'tailremote.com') direct on | Out-String
+Check ($urls -match 'http://(?!127\.)\S+token=\S+') 'Direct mode opens on request'
+python -B "$PSScriptRoot/../linux/vm/observe.py" $Matches[0] 14 --vanish
+Check ($LASTEXITCODE -eq 0) 'fourteen lost connections in a row leave a place for the next one'
+& (Join-Path $dir 'tailremote.com') direct off | Out-Null
+Check (-not (Get-NetTCPConnection -State Listen -LocalPort 7444 -ErrorAction SilentlyContinue)) 'the Direct port is closed again'
+
 # The upstream setup does not know this build: it registers its own folder and takes the service.
 $ours = (Get-CimInstance Win32_Service -Filter "Name='TailRemote'").PathName
 Stop-Service TailRemote
