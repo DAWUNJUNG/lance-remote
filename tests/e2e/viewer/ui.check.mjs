@@ -64,6 +64,16 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     }
   });
 
+  check('a shell with its own key row gets no second one', async () => {
+    const native = { kind: 'android', clientPlatform: 'android', settings: { keymap: 'smart', capsHangul: false }, ownsKeyRow: true };
+    const { page, close } = await open({ native, size: phone, touch: true });
+    await page.locator('#dockKeyboard').tap();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'softKeyboard');
+    assert.equal(await page.locator('#keyBar').isVisible(), false);
+    assert.equal(await page.locator('#mouseDock').evaluate((n) => n.classList.contains('dock-hidden')), true);
+    await close();
+  });
+
   check('locale pack comes from the host and nothing leaves it', async () => {
     const { page, close } = await open({ locale: 'ko-KR' });
     assert.equal(await page.locator('#sound .btnLabel').textContent(), '소리');

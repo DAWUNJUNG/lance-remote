@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { nativeShell } from './native-bridge.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -37,6 +38,9 @@ export function installMobileUI({
     node.setAttribute?.('aria-hidden', String(hidden));
     if ('inert' in node) node.inert = hidden;
   }
+
+  // An Android shell may draw this row natively and send its keys through the bridge.
+  const nativeRow = () => nativeShell()?.ownsKeyRow === true;
 
   let draggingCount = 0;
 
@@ -350,7 +354,7 @@ export function installMobileUI({
         }, KB_DISMISS_DEBOUNCE_MS);
       }
     }
-    const barHeight = keyBar.offsetHeight || 82;
+    const barHeight = nativeRow() ? 0 : keyBar.offsetHeight || 82;
     const rowHeight = keyBar.firstElementChild?.offsetHeight || 32;
     const rowMargin = rowHeight + 4;
     const inset = keyBar.hidden ? 0 : kbOffset + barHeight;
@@ -480,6 +484,7 @@ export function installMobileUI({
     kbMinHeight = currentHeight;
     kbBaselineHeight = unobstructedHeightByWidth.get(currentWidth) ?? (fullViewportHeight || currentHeight);
     buildKeyBar();
+    keyBar.classList.toggle('native', nativeRow());
     keyBar.hidden = false;
     refreshTouchMode();
     syncKeyBarPosition();
