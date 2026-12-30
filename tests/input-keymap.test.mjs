@@ -384,6 +384,28 @@ test('one press from a shell, reported as down and up, is one press for every pa
   }
 });
 
+test('the 한/영 and 한자 keys, which Windows never reports as released, leave nothing down', () => {
+  for (const mode of KEYMAP_MODES) {
+    for (const hostOS of ['macos', 'windows', 'linux']) {
+      for (const clientOS of ['macos', 'windows', 'linux', 'android']) {
+        for (const code of ['Lang1', 'Lang2', 'HangulMode']) {
+          const label = `${clientOS}->${hostOS} ${mode} ${code}`;
+          const keymap = createKeymap({ clientOS, hostOS, mode });
+          const host = fakeHost(keymap);
+          host.apply(keymap.down(code, { flags: 0 }));
+          assert.equal(host.down.size, 0, label);
+          host.apply(keymap.down(code, { flags: 0, repeat: true }));
+          assert.equal(host.chords.length, 1, `${label}: held, it switches once`);
+          host.apply(keymap.down(code, { flags: 0 }));
+          assert.equal(host.chords.length, 2, label);
+          host.apply(keymap.up(code, { flags: 0 }));
+          assert.deepEqual([host.chords.length, host.down.size], [2, 0], label);
+        }
+      }
+    }
+  }
+});
+
 test('PrintScreen reported only as keyup still arrives', () => {
   const toMac = keyboard({ clientOS: 'windows', hostOS: 'macos' });
   toMac.host.apply(toMac.keymap.up('PrintScreen'));

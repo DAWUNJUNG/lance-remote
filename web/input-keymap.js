@@ -48,6 +48,8 @@ export function validShortcuts(list) {
 
 const isApple = (os) => os === 'macos' || os === 'ios';
 const codeWithBit = (code, bit) => code.replace(/^(Shift|Control|Alt|Meta)/, leftCodes[bit].slice(0, -4));
+// Windows reports the 한/영 and 한자 keys of Korean keyboards only as pressed.
+const noKeyup = (code) => code === 'Lang1' || code === 'Lang2' || code === 'HangulMode';
 const hangulCode = (hostOS) => (hostOS === 'macos' ? 'HangulMode' : 'Lang1');
 
 // 'held modifiers' + ' ' + key -> [wire modifiers, wire key, option]. Letters: C ctrl, A alt, M meta,
@@ -314,7 +316,7 @@ export function createKeymap({ clientOS = '', hostOS = '', mode = 'smart', capsH
       apply(wanted(), out);
       // macOS reports CapsLock as down when it turns on and up when it turns off; other hosts
       // toggle on every press, so each report is one full press.
-      sendKey(code, code, cross && appleClient && code === 'CapsLock' ? 'once' : tap, out);
+      sendKey(code, code, cross && appleClient && code === 'CapsLock' || noKeyup(code) ? 'once' : tap, out);
       return;
     }
     const [letters, wireCode, option] = rule;
@@ -324,8 +326,9 @@ export function createKeymap({ clientOS = '', hostOS = '', mode = 'smart', capsH
       out.push({ action: 'down', code: 'Home' }, { action: 'up', code: 'Home' });
     }
     apply(forBits(toBits(letters) | (letters.endsWith('s') ? mask & SHIFT : 0)), out);
-    sendKey(code, wireCode, option === 'line' ? 'once' : tap, out);
-    chord = option === 'hold' ? null : { key: code, from: mask };
+    sendKey(code, wireCode, option === 'line' || noKeyup(code) ? 'once' : tap, out);
+    chord = option === 'hold' || noKeyup(code) ? null : { key: code, from: mask };
+    if (noKeyup(code)) trim(out);
   }
 
   function keyUp(code, native, out) {
