@@ -1,0 +1,58 @@
+appId: com.dawunjung.tailremote.viewer
+productName: TailRemote Viewer
+copyright: AGPL-3.0-only. See the source at https://github.com/DAWUNJUNG/tailremote
+artifactName: TailRemote-Viewer-${version}-${os}-${arch}.${ext}
+files: [src/**, package.json]
+electronLanguages: [ko, en, en-US]
+publish: null
+extraResources:
+  - { from: ../web, to: web }
+  - { from: 'native/out/${os}-${arch}', to: native }
+  - { from: ../LICENSE, to: LICENSE.txt }
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  resetAdHocDarwinSignature: true
+mac:
+  category: public.app-category.utilities
+  icon: build/icon.png
+  target: [dmg]
+  # Ad-hoc signature: there is no Apple developer certificate for this fork.
+  identity: '-'
+  hardenedRuntime: false
+  extendInfo:
+    LSHasLocalizedDisplayName: true
+    NSLocalNetworkUsageDescription: To connect to your own computers.
+  extraResources:
+    - { from: build/ko.lproj, to: ko.lproj }
+win:
+  icon: build/icon-tight.png
+  target: [nsis]
+dmg:
+  writeUpdateInfo: false
+nsis:
+  differentialPackage: false
+  oneClick: true
+  perMachine: false
+  buildUniversalInstaller: false
+  shortcutName: 테일리모트
+  uninstallDisplayName: TailRemote Viewer
+linux:
+  icon: build/icon-tight.png
+  executableName: tailremote-viewer
+  category: Network
+  maintainer: TailRemote fork contributors <noreply@users.noreply.github.com>
+  synopsis: Watch and control several computers at once over Tailscale
+  syncDesktopName: true
+  target: [AppImage, deb, rpm]
+  desktop:
+    entry:
+      Name[ko]: 테일리모트
+      Categories: Network;RemoteAccess;
+      Keywords: remote;desktop;tailscale;원격;
+rpm:
+  # xz takes minutes for a slightly smaller file
+  compression: gzip

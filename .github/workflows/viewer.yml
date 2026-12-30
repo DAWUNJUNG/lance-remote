@@ -1,0 +1,89 @@
+name: Desktop viewer
+
+on:
+  push:
+    branches: [main]
+    paths: ['viewer/**', 'web/**', '.github/workflows/viewer.yml']
+  pull_request:
+    paths: ['viewer/**', 'web/**', '.github/workflows/viewer.yml']
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: viewer
+
+env:
+  CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+jobs:
+  helpers:
+    name: Key helpers for all systems
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: brew install zig
+      - run: node native/build.mjs mac win linux
+      - run: tar -cf helpers.tar native/out # keeps the executable bits
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: viewer-helpers, path: viewer/helpers.tar, retention-days: 3 }
+
+  package:
+    needs: helpers
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS, runner: macos-15, args: --mac --arm64 --x64, app: dist/mac-arm64/TailRemote Viewer.app/Contents/MacOS/TailRemote Viewer }
+          - { name: Windows, runner: windows-latest, args: --win --x64 --arm64, app: dist/win-unpacked/TailRemote Viewer.exe }
+          - { name: Linux x64, runner: ubuntu-latest, args: --linux --x64, app: /opt/TailRemote Viewer/tailremote-viewer, screen: xvfb-run -a -s "-screen 0 1600x1000x24" }
+          - { name: Linux arm64, runner: ubuntu-24.04-arm, args: --linux --arm64, app: /opt/TailRemote Viewer/tailremote-viewer, screen: xvfb-run -a -s "-screen 0 1600x1000x24" }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: viewer-helpers, path: viewer }
+      - run: tar -xf helpers.tar
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb xdotool rpm fonts-noto-cjk
+      - run: npm ci
+      - name: Unit tests and key helper
+        run: ${{ matrix.screen }} npm test
+      - name: App against fake hosts
+        run: ${{ matrix.screen }} npm run e2e -- shots
+      - name: Build packages
+        run: npm run dist -- ${{ matrix.args }} --publish never
+      - if: runner.os == 'Linux'
+        run: sudo apt-get install -y ./dist/*.deb
+      - name: Smoke test of the built app
+        run: ${{ matrix.screen }} npx electron ${{ runner.os == 'Linux' && '--no-sandbox' || '' }} test/e2e/packaged.mjs "${{ matrix.app }}" --show
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: viewer-${{ matrix.name }}
+          path: |
+            viewer/dist/TailRemote-Viewer-*.*
+          if-no-files-found: error
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: 'viewer-screenshots-${{ matrix.name }}', path: viewer/shots, retention-days: 7 }
+
+  rpm:
+    needs: package
+    name: Install on Rocky Linux
+    runs-on: ubuntu-latest
+    container: rockylinux/rockylinux:9
+    defaults:
+      run: { working-directory: / }
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: viewer-Linux x64, path: rpm }
+      - run: dnf install -y "$GITHUB_WORKSPACE"/rpm/*.rpm
+      - run: |
+          ldd "/opt/TailRemote Viewer/tailremote-viewer" | tee /tmp/libs
+          ! grep "not found" /tmp/libs
