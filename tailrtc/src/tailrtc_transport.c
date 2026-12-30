@@ -259,6 +259,8 @@ int tailrtc_fire_request_keyframe(tailrtc_t *rtc)
         double way_ms = 12000.0 * atomic_load_explicit(&rtc->last_kf_bytes, memory_order_relaxed) / rtc->slow_bps +
                         2.0 * rtc->io_rtt_ms + 500.0;
         if ((double)(now - atomic_load_explicit(&rtc->last_kf_sent_ms, memory_order_relaxed)) < way_ms) return 0;
+    } else if (rtc->held_back) { /* it has not even left */
+        return 0;
     }
     uint64_t prev = atomic_load_explicit(&rtc->last_kf_req_ms, memory_order_relaxed);
     while (prev == 0 || (now >= prev && (now - prev) >= 300ULL)) {

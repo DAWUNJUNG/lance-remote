@@ -583,7 +583,8 @@ struct tailrtc_s {
     unsigned slow_reports;
     int link_proven;              /* has carried more than TAILRTC_SLOW_LINK_BPS */
     uint16_t reported_seq;        /* transport-wide sequence number after the last one reported */
-    uint64_t reported_ms;
+    uint64_t probe_ms;
+    int held_back;                /* video waited for reports since the last one */
     unsigned rtx_wanted_count;
     int tx_mid_frame;
     uint32_t tx_mid_frame_ts;

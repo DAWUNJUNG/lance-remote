@@ -202,7 +202,9 @@ static void update_slow_link(tailrtc_t *rtc)
     int impaired = is_path_actively_impaired(rtc);
     if (rtc->slow_bps <= 0.0) {
         /* Not one lost packet of a still screen, nor a burst whose reports are still under way */
-        int flooded = impaired && acked > 0.0 && acked < TAILRTC_SLOW_LINK_BPS && sent > 300000.0 && acked < 0.5 * sent;
+        int flooded = acked > 0.0 && acked < TAILRTC_SLOW_LINK_BPS &&
+                      (rtc->held_back || (impaired && sent > 300000.0 && acked < 0.5 * sent));
+        rtc->held_back = 0;
         rtc->slow_reports = flooded ? rtc->slow_reports + 1u : 0u;
         if (rtc->slow_reports < 3u) return;
         rtc->slow_reports = 0;
@@ -216,15 +218,19 @@ static void update_slow_link(tailrtc_t *rtc)
     if (rtc->slow_bps > 1.5 * TAILRTC_SLOW_LINK_BPS) rtc->slow_bps = 0.0;
 }
 
-/* A link of unknown speed gets about 48 kB until reports show what it carries. A whole key frame can sit
- * in its queue for half a minute, and with it the ICE answers: the browser then gives up. */
-static int is_waiting_for_reports(tailrtc_t *rtc, uint64_t now_us)
+/* A link of unknown speed gets about 48 kB until reports show what it carries, and then one packet every
+ * half second. A whole key frame can sit in its queue for half a minute, and with it the ICE answers: the
+ * browser then gives up. */
+static int is_waiting_for_reports(tailrtc_t *rtc)
 {
-    uint64_t now_ms = now_us / 1000u;
-    unsigned unreported = (uint16_t)(rtc->twcc_seq - rtc->reported_seq);
-    if (unreported == 0u) rtc->reported_ms = now_ms;
+    uint64_t now_us = tailrtc_now_us(), now_ms = now_us / 1000u;
     if (rtc->link_proven || is_clean_lan_path(rtc, now_us)) return 0;
-    return unreported >= 40u + (unsigned)(rtc->bwe.acked_bps / 9600.0) && now_ms - rtc->reported_ms < 3000u;
+    unsigned unreported = (uint16_t)(rtc->twcc_seq - rtc->reported_seq);
+    if (unreported < 40u + (unsigned)(rtc->bwe.acked_bps / 9600.0)) return 0;
+    rtc->held_back = 1;
+    if (now_ms - rtc->probe_ms < 500u) return 1;
+    rtc->probe_ms = now_ms;
+    return 0;
 }
 
 static void refill_pacer_tokens(tailrtc_t *rtc,
@@ -301,7 +307,7 @@ static void count_rtx(tailrtc_t *rtc, uint64_t pkts, uint64_t bytes)
 /* Slow link: lost packets take their turn before new ones, oldest first. */
 static void drain_wanted_rtx(tailrtc_t *rtc, tailrtc_srtp_t *srtp)
 {
-    while (rtc->rtx_wanted_count > 0u && rtc->pacer_tokens_bytes >= 0.0) {
+    while (rtc->rtx_wanted_count > 0u && rtc->pacer_tokens_bytes >= 0.0 && !is_waiting_for_reports(rtc)) {
         tailrtc_rtp_hist_entry_t *oldest = NULL;
         for (unsigned i = 0; i < TAILRTC_HISTORY_SLOTS; i++) { /* a few dozen times a second at most */
             tailrtc_rtp_hist_entry_t *e = &rtc->rtp_history[i];
@@ -460,7 +466,6 @@ void tailrtc_handle_rtcp_packet(tailrtc_t *rtc, uint8_t *rx_buf, size_t len)
                 (int64_t)now_us, &new_bps);
             if (notify >= 0) {
                 rtc->reported_seq = (uint16_t)(tailrtc_rd_be16(ev.twcc_pkt + 12) + tailrtc_rd_be16(ev.twcc_pkt + 14));
-                rtc->reported_ms = tailrtc_now_ms();
                 if (rtc->bwe.acked_bps > TAILRTC_SLOW_LINK_BPS) rtc->link_proven = 1;
                 update_slow_link(rtc);
                 tailrtc_mutex_lock(&rtc->stats_lock);
@@ -687,7 +692,7 @@ int tailrtc_drain_tx_slab(tailrtc_t *rtc)
             }
         }
 
-        if (is_waiting_for_reports(rtc, now_us)) {
+        if (is_waiting_for_reports(rtc)) {
             rtc->pacer_next_wait_us = 5000ULL;
             backpressure = 3;
             break;

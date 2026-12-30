@@ -37,8 +37,8 @@ static void send_feedback(tailrtc_srtp_t *srtp, uint8_t *buf, int len, uint64_t 
 
 /* lose_every: also lose every n-th packet. limit_ms: the picture must be there by then, unless nothing is
  * lost: then the link only may not hold back what follows, or the viewer takes the connection for dead.
- * A fast link starts out taken for a slow one. */
-static void run_link(uint32_t link_bps, unsigned queue_pkts, int lose_every, unsigned limit_ms, int fast)
+ * busy_ms: what an earlier connection left in the queue. A fast link starts out taken for a slow one. */
+static void run_link(uint32_t link_bps, unsigned queue_pkts, int lose_every, unsigned limit_ms, unsigned busy_ms, int fast)
 {
     memset(&down, 0, sizeof(down));
     memset(&up, 0, sizeof(up));
@@ -115,12 +115,13 @@ static void run_link(uint32_t link_bps, unsigned queue_pkts, int lose_every, uns
     int has_seq = 0, has_twcc = 0;
     uint16_t next_seq = 0, first_seq = 0, twcc_base = 0, twcc_next = 0;
     uint8_t fb_count = 0;
-    uint64_t start = tailrtc_now_ms(), now = start, link_free = 0, picture_ms = 0, longest_wait = 0;
+    uint64_t start = tailrtc_now_ms(), now = start, link_free = (start + busy_ms) * 1000u, picture_ms = 0, longest_wait = 0;
     uint64_t next_delta = start, next_fb = start, key_part_ms = start, pli_ms = start;
 
     while ((!complete || (fast && rtc->slow_bps > 0.0)) && (now = tailrtc_now_ms()) < start + limit_ms) {
         /* The host: a new key frame for every request, small changes in between */
         int wanted = atomic_load(&cb_state.keyframe_req_count);
+        rtc->last_consent_ms = now; /* the link carries no ICE */
         frame.rtp_timestamp_90khz = (uint32_t)(now * 90u);
         if (wanted != requests && keyframes < 256) {
             requests = wanted;
@@ -239,7 +240,7 @@ static void run_link(uint32_t link_bps, unsigned queue_pkts, int lose_every, uns
     }
     printf("%u kbit/s: first picture %s after %d ms; %d key frames sent, %d packets delivered, %d lost, %d ms in the queue\n",
            link_bps / 1000u, complete ? "whole" : "NOT whole", (int)((complete ? picture_ms : now) - start), keyframes, delivered, lost, (int)longest_wait);
-    CHECK(longest_wait < 10000u && (complete || !lost) && (!fast || rtc->slow_bps <= 0.0));
+    CHECK(longest_wait < 15000u && (complete || !lost) && (!fast || rtc->slow_bps <= 0.0));
 
     tailrtc_destroy(rtc);
     tailrtc_srtp_destroy(srtp);
@@ -249,7 +250,7 @@ static void run_link(uint32_t link_bps, unsigned queue_pkts, int lose_every, uns
 
 void run_slow_link_first_picture_scenario(void)
 {
-    run_link(300000u, 60u, 0, 15000u, 0);
-    run_link(60000u, 1000u, 0, 4000u, 0);
-    run_link(20000000u, 60u, 10, 15000u, 1);
+    run_link(300000u, 60u, 0, 15000u, 0, 0);
+    run_link(60000u, 1000u, 0, 7000u, 5000u, 0);
+    run_link(20000000u, 60u, 10, 15000u, 0, 1);
 }
