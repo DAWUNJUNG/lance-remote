@@ -424,6 +424,7 @@ void tailrtc_handle_rtcp_packet(tailrtc_t *rtc, uint8_t *rx_buf, size_t len)
     tailrtc_srtp_t *srtp = atomic_load_explicit(&rtc->srtp, memory_order_acquire);
     int urc = srtp ? tailrtc_srtp_unprotect_rtcp(srtp, rx_buf, &rtcp_len) : -1;
     if (urc == 0) {
+        rtc->last_heard_ms = tailrtc_now_ms();
         tailrtc_rtcp_events_t ev;
         tailrtc_rtcp_parse_compound(rx_buf, (size_t)rtcp_len,
                                     rtc->video_ssrc, tailrtc_now_unix_us(),

@@ -175,7 +175,7 @@ int tailrtc_send_video_frame_ex(tailrtc_t *rtc, const tailrtc_video_frame_t *fra
 void tailrtc_get_stats(tailrtc_t *rtc, tailrtc_stats_t *out);
 
 /*
- * Milliseconds since the remote side last answered (0 before it was connected). A viewer that vanished
+ * Milliseconds since the remote side was last heard of (0 before it was connected). A viewer that vanished
  * is only given up after 30 s; a host whose places are all taken can go by this instead. Thread-safe.
  */
 uint64_t tailrtc_silent_ms(const tailrtc_t *rtc);
