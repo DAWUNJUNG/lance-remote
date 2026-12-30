@@ -36,16 +36,6 @@ export function validChord(list) {
   return [...codes.filter((c) => modifierBits[c]), ...codes.filter((c) => !modifierBits[c])];
 }
 
-/** The usable part of a shell's own shortcuts, in its order. */
-export function validShortcuts(list) {
-  if (!Array.isArray(list)) return [];
-  return list.flatMap((entry) => {
-    const label = typeof entry?.label === 'string' ? entry.label.trim() : '';
-    const codes = validChord(entry?.codes);
-    return label && label.length <= 20 && codes ? [{ label, codes }] : [];
-  }).slice(0, 24);
-}
-
 const isApple = (os) => os === 'macos' || os === 'ios';
 const codeWithBit = (code, bit) => code.replace(/^(Shift|Control|Alt|Meta)/, leftCodes[bit].slice(0, -4));
 // Windows reports the 한/영 and 한자 keys of Korean keyboards only as pressed.

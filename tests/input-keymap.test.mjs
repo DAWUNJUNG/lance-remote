@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KEYMAP_MODES, comboIds, createKeymap, modifierBits, resolveCombo } from '../web/input-keymap.js';
+import { KEYMAP_MODES, comboIds, createKeymap, modifierBits, resolveCombo, validChord } from '../web/input-keymap.js';
 
 const LEFT = { Ctrl: 'ControlLeft', Alt: 'AltLeft', Meta: 'MetaLeft', Shift: 'ShiftLeft' };
 const RIGHT = { Ctrl: 'ControlRight', Alt: 'AltRight', Meta: 'MetaRight', Shift: 'ShiftRight' };
@@ -492,4 +492,17 @@ test('special keys resolve per host and unknown ones are refused', () => {
   assert.equal(resolveCombo('ctrl-alt-del', 'macos'), null);
   assert.equal(resolveCombo('constructor', 'windows'), null);
   for (const host of ['windows', 'linux', 'macos']) for (const id of comboIds(host)) assert.ok(resolveCombo(id, host));
+});
+
+test('a chord puts modifiers first and refuses anything that is no key', () => {
+  assert.deepEqual(validChord(['KeyS', 'ControlLeft', 'KeyS']), ['ControlLeft', 'KeyS']);
+  for (const list of [undefined, null, 'KeyA', { length: 1 }, [], ['KeyAA'], ['F25'], [7], ['KeyA', 'KeyB', 'KeyC', 'KeyD', 'KeyE', 'KeyF']]) {
+    assert.equal(validChord(list), null, JSON.stringify(list));
+  }
+  for (const os of ['macos', 'windows', 'linux']) {
+    for (const id of comboIds(os)) {
+      const codes = resolveCombo(id, os);
+      if (Array.isArray(codes)) assert.deepEqual(validChord(codes), codes, `${os} ${id}`);
+    }
+  }
 });
