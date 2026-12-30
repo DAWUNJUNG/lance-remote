@@ -1,4 +1,5 @@
 import { translator } from '../strings.js';
+import { LICENSES } from './licenses.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -38,7 +39,7 @@ function put(el, html) {
 function keysChip() {
   const { capture, able } = s.keys;
   const label = !capture ? t('keysLocal') : able ? t('keysRemote') : t('keysPartly');
-  return `<button class="keys ${capture ? 'on' : ''}" data-do='["capture"]' aria-pressed="${capture}" title="${esc(`${label}\n${s.wayland ? t('waylandHelp') : t('keysHint')}`)}">${I.keys}<span>${esc(label)}</span></button>`;
+  return `<button class="keys ${capture ? 'on' : ''}" data-do='${s.mac && capture && !able ? '["keyHelp"]' : '["capture"]'}' aria-pressed="${capture}" title="${esc(`${label}\n${s.wayland ? t('waylandHelp') : t(s.mac && capture && !able ? 'keysWhy' : 'keysHint')}`)}">${I.keys}<span>${esc(label)}</span></button>`;
 }
 
 function top() {
@@ -113,7 +114,8 @@ function settings() {
     ${toggle('login', t('sLogin'), '', s.login)}
   </div>
   <h2>${esc(t('sChords'))}</h2><div class="set">${[['chordFocus', '← → ↑ ↓'], ['chordNumber', '1–9'], ['chordMax', 'Enter'], ['chordTab', 'Tab'], ['chordFull', 'F'], ['chordEsc', 'F12']].map(([k, v]) => `<div><span class="grow">${esc(t(k))}</span><kbd>${C}${v}</kbd></div>`).join('')}</div>
-  <h2>${esc(t('sUpdate'))}</h2><div class="set"><div><div class="grow">${esc(t('version', { v: s.version }))}${up ? `<p>${esc(t(up, { v: version }))}</p>` : ''}</div>${upButton}</div><div><span class="grow"></span>${btn(['source'], t('source'), 'quiet')}</div></div></div>`;
+  <h2>${esc(t('sUpdate'))}</h2><div class="set"><div><div class="grow">${esc(t('version', { v: s.version }))}${up ? `<p>${esc(t(up, { v: version }))}</p>` : ''}</div>${upButton}</div><div><span class="grow"></span>${btn(['source'], t('source'), 'quiet')}</div>
+    <details><summary>${esc(t('licenses'))}</summary><pre tabindex="0">${esc(LICENSES)}</pre>${btn(['chromium'], t('chromium'), 'soft')}</details></div></div>`;
 }
 
 function picker(id) {

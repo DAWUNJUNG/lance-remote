@@ -159,7 +159,19 @@ async function test() {
     assert.ok(before.every((id) => S().tiles.has(id)));
     const offers = seen.filter((r) => r.path === '/api/offer').map((r) => r.screen);
     assert.deepEqual(offers.toSorted(), ['m1', 'w1', 'w2', 'x1'], JSON.stringify(seen.filter((r) => r.method !== 'GET')));
+    assert.match(S().toast, /옮겼어요: .*사무실 맥/, 'and the person is told');
     await shot('3-four-screens');
+    // Asked for again, they are shown where they are.
+    const tab = S().tabs[0].id;
+    await click(act(['go', 'home']));
+    await click(act(['openMonitors', 'counter.fake.test']));
+    await until('back at the same tab', () => S().page === tab && S().tabs.length === 1);
+    assert.match(S().toast, /이미 열려 있는/);
+    await click(act(['go', 'home']));
+    await click(act(['beside', 'office.fake.test', 'm1']));
+    await until('that screen is in use', () => S().page === tab && S().tiles.get(S().tabs[0].active).info.display === 'm1');
+    assert.equal(tilesNow().length, 4);
+    await connected(4);
   });
   const byDisplay = (id) => tilesNow().filter((x) => x.info.display === id).at(-1);
   const focus = (x) => x.wc.emit('focus');
@@ -260,6 +272,27 @@ async function test() {
       await until('on', () => S().settings.capture && S().capture.armed);
     });
 
+    if (process.platform === 'darwin') await step('the permission banner stays away once dismissed; the keyboard button explains', async () => {
+      const banner = () => ui('!document.querySelector("#notice").hidden');
+      helper('trusted 0');
+      await until('banner', banner);
+      await click('#notice [data-hide]');
+      await until('gone', async () => !(await banner()));
+      const tab = S().page;
+      helper('trusted 1');
+      await wait(150);
+      helper('trusted 0');
+      await wait(300);
+      assert.equal(await banner(), false, 'also after it was allowed and lost again');
+      assert.equal(JSON.parse(readFileSync(path.join(work, 'data/settings.json'))).hideAccess, true, 'and at the next start');
+      await click('.keys');
+      await until('explained', async () => S().page === 'settings' && (await has(act(['permission']))));
+      assert.equal(S().settings.capture, true, 'nothing is switched off by asking');
+      helper('trusted 1');
+      await ui(`app.do('go', '${tab}')`);
+      await until('captured again', () => kb.said.at(-1) === 'arm');
+    });
+
     await step('a crashed key helper frees the keyboard and comes back', async () => {
       const old = kb.socket;
       old.destroy();
@@ -316,6 +349,10 @@ async function test() {
     await click(act(['go', 'settings']));
     await until('settings', async () => (await ui('document.querySelector("#page").innerText')).includes('단축키 맞추기'));
     await shot('5-settings-dark');
+    await click('#page details summary');
+    assert.match(await ui('document.querySelector("#page details").innerText'), /AGPL|Affero[^]*Electron contributors[^]*mingw-w64/);
+    await click(act(['chromium']));
+    await until('the Chromium licences', () => opened.at(-1)?.endsWith('LICENSES.chromium.html') && existsSync(opened.pop()));
     await ui(`app.do('go', '${S().tabs[0].id}')`);
     await playing(4);
     await shot('6-four-dark');
@@ -493,12 +530,14 @@ async function test() {
   await step('smaller layouts move screens to another tab, closing cleans up', async () => {
     await ui(`app.do('layout', '2h')`);
     await until('two tabs', () => S().tabs.length === 2 && tilesNow().length === 4);
+    assert.match(S().toast, /2개는 옆 탭/);
     await ui(`app.do('split', 1)`); // unknown requests are ignored
     await ui(`app.do('newTab')`);
     await until('picker', async () => (await ui('document.querySelector("#stage").innerText')).includes('여기에 화면 넣기'));
     await shot('7-picker');
     await click(act(['fill']));
     await until('moved here', () => L.leaves(S().tabs.at(-1).root)[0].tile && tilesNow().length === 4);
+    assert.match(S().toast, /이리로 옮겼어요/);
     await connected(4);
     await ui(`app.do('closeTab', '${S().page}')`);
     await until('closed', () => tilesNow().length === 3);

@@ -237,10 +237,17 @@ const placeOf = ({ host, display }) => tabs.flatMap((x) => L.leaves(x.root)).fin
 });
 
 /** A screen is open only once (a second view would end the first one's session), so asking for it
- *  again moves it, connection and all. */
+ *  again moves it, connection and all. Whoever asks says so with `sayMoved`. */
+let moved = [];
+function sayMoved() {
+  if (moved.length) say(t('moved', { names: moved.join(', ') }));
+  moved = [];
+}
+const screenName = ({ name, displayName }) => [name, displayName].filter(Boolean).join(' · ');
 function take(info) {
   const place = placeOf(info);
   if (!place) return L.leaf(info);
+  moved.push(screenName(info));
   const x = tabOf(place.id);
   bringBack(tiles.get(place.id));
   x.root = L.removeLeaf(x.root, place.id);
@@ -253,11 +260,15 @@ function take(info) {
 }
 
 function newTab(infos) {
+  // All of them are together in one tab already: go there instead of taking that tab apart.
+  const at = infos.map(placeOf).map((p) => p && tabOf(p.id));
+  if (at[0] && at.every((x) => x === at[0])) { at[0].max = null; go(at[0].id); return say(t('already')); }
   const cells = infos.map(take);
   const root = cells.length ? L.applyPreset(cells.reduce((a, b) => ({ dir: 'row', ratio: 0.5, a, b })), L.presetFor(cells.length)).root : L.leaf();
   const x = { id: L.leaf().id, root, max: null, active: L.leaves(root)[0].id };
   tabs.push(x);
   go(x.id);
+  sayMoved();
 }
 
 function go(where) {
@@ -280,7 +291,7 @@ function show(info) {
 function addBeside(info) {
   const x = tab() ?? tabs.at(-1);
   const there = placeOf(info);
-  if (!x || (there && tabOf(there.id) === x)) return show(info);
+  if (!x || (there && tabOf(there.id) === x)) { show(info); return there && say(t('already')); }
   const added = take(info);
   const all = L.leaves(x.root);
   const empty = all.find((l) => !l.tile);
@@ -290,6 +301,7 @@ function addBeside(info) {
   x.max = null;
   x.active = added.id;
   go(x.id);
+  sayMoved();
 }
 
 function removePlace(id) {
@@ -698,11 +710,12 @@ const COMMANDS = {
     const x = tabOf(id);
     if (leafOf(id).tile) return;
     const there = placeOf(openInfo(host, display));
-    if (there && tabOf(there.id) === x) { x.root = L.swapLeaves(x.root, id, there.id); return setActive(there.id); }
+    if (there && tabOf(there.id) === x) { x.root = L.swapLeaves(x.root, id, there.id); setActive(there.id); return say(t('moved', { names: screenName(openInfo(host, display)) })); }
     const added = take(openInfo(host, display));
     x.root = L.putLeaf(x.root, id, added);
     render();
     setActive(added.id);
+    sayMoved();
   }],
   layout: [['preset'], (key) => {
     const x = tab();
@@ -714,6 +727,7 @@ const COMMANDS = {
     if (!L.leaves(root).some((l) => l.id === x.active)) x.active = L.leaves(root)[0].id;
     // Screens that do not fit move to a tab of their own instead of being closed.
     if (overflow.length) tabs.splice(tabs.indexOf(x) + 1, 0, { id: L.leaf().id, max: null, active: overflow[0].id, root: L.applyPreset(overflow.reduce((a, b) => ({ dir: 'row', ratio: 0.5, a, b })), L.presetFor(overflow.length)).root });
+    if (overflow.length) say(t('overflow', { n: overflow.length }));
     render();
     focusActive(x);
   }],
@@ -746,6 +760,9 @@ const COMMANDS = {
   hostInstall: [[], installHost],
   hostOpen: [[], openHost],
   source: [[], () => shell.openExternal(U.REPO)],
+  // Ships with Electron: beside the program, on a Mac among its resources.
+  chromium: [[], () => shell.openPath(path.join(mac && app.isPackaged ? process.resourcesPath : app.isPackaged ? path.dirname(process.execPath) : path.join(HERE, '../node_modules/electron/dist'), 'LICENSES.chromium.html'))],
+  keyHelp: [[], () => { win.show(); win.focus(); go('settings'); }],
   checkUpdate: [[], () => checkUpdate(true)],
   getUpdate: [[], getUpdate],
   applyUpdate: [[], applyUpdate],
@@ -831,7 +848,7 @@ export const hooks = {
   reveal: (w) => { if (!app.commandLine.hasSwitch('background')) w.show(); },
 };
 const reveal = (w) => hooks.reveal(w);
-export const inspect = () => ({ win, tabs, tiles, page, capture, target, settings, update, net: net_, keyboards });
+export const inspect = () => ({ toast, win, tabs, tiles, page, capture, target, settings, update, net: net_, keyboards });
 
 function start() {
   const bounds = restore();
@@ -845,7 +862,6 @@ function start() {
   access = String(readJson('state.json').access ?? '');
   capture.on('trusted', (on) => {
     if (on && access !== app.getVersion()) writeJson('state.json', { access: (access = app.getVersion()) });
-    if (on && settings.hideAccess) change('hideAccess', false); // so that losing it later is said again
     updateCapture();
     render();
   });
