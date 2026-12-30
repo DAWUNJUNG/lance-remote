@@ -12,9 +12,9 @@ on:
         description: Release notes
         default: ''
       publish:
-        description: Publish the release (off = rehearsal, builds and checks everything only)
+        description: Publish to every installed copy (off = rehearsal, builds and checks everything only)
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read

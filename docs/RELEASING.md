@@ -3,7 +3,7 @@
 One action makes a release. Every product gets the same version and is described by one signed `latest.json`, which all installed copies read.
 
 1. Pick the version: `MAJOR.MINOR.PATCH`, where `PATCH` is the upstream patch number times 100 plus the number of this fork's release. Based on upstream 2.5.1: `2.5.101`, `2.5.102`; after merging upstream 2.5.2: `2.5.201`.
-2. Run the **Release** workflow (`release.yml`) with that version. For a rehearsal turn `publish` off: it builds, tests, signs and checks everything, and leaves the files as the artifact `release-files`.
+2. Run the **Release** workflow (`release.yml`) with that version. By default that is a rehearsal: it builds, tests, signs and checks everything, and leaves the files as the artifact `release-files`. Turn `publish` on to release; that reaches every installed copy.
 
 ```sh
 gh workflow run release.yml -f version=2.5.101 -f publish=false                          # rehearsal
@@ -45,3 +45,9 @@ NOTARY_PROFILE=tailremote ./macos/release.sh
 ```
 
 It is another certificate, so `signingRequirement` must change with it.
+
+## Notes for the first release
+
+Put this into the notes of the first release, as well as what changed:
+
+> **Linux: look at Direct mode once.** Development builds switched Direct mode (LAN / VPN, plain HTTP on port 7444) on by themselves when Tailscale was missing, and saved that. It is off by default now, but an update cannot tell that saved setting from your own choice and leaves it alone. The panel says “Open to LAN” while it is on. If you only use Tailscale, run `tailremote direct off`.
