@@ -114,14 +114,19 @@ export function initSession({
   // A working picture that drops stays on screen while it is repaired; only an outage longer than
   // CALM_RECONNECT_MS is announced. A first connection and a refusal are always shown at once.
   function heal() {
-    if (healing || !$('connection').hidden || !video.srcObject || !video.videoWidth) return;
+    if (healing || !$('connection').hidden || !keepPicture()) return;
     healing = true;
+    startCalm();
+    onHealing?.();
+  }
+  /** The last picture stands in until the next one comes; false when there never was one. */
+  function keepPicture() {
+    if (!video.srcObject || !video.videoWidth) return Boolean(video.poster);
     const frame = Object.assign(document.createElement('canvas'), { width: video.videoWidth, height: video.videoHeight });
     frame.getContext('2d').drawImage(video, 0, 0);
     // Synchronous: the picture turns black the moment its peer closes.
     video.poster = frame.toDataURL('image/jpeg', 0.9);
-    startCalm();
-    onHealing?.();
+    return true;
   }
   function startCalm() {
     clearTimeout(connectOverlayTimer);
@@ -132,9 +137,9 @@ export function initSession({
   }
   function healed() {
     clearTimeout(connectOverlayTimer);
+    video.removeAttribute('poster');
     if (!healing) return;
     healing = false;
-    video.removeAttribute('poster');
     onHealing?.();
   }
 
@@ -742,21 +747,31 @@ export function initSession({
     probing = session;
     session.sendRaw('request-keyframe');
     clearTimeout(foregroundWatchdog);
+    const isOver = () => {
+      if (current === session && document.visibilityState === 'visible') return false;
+      if (probing === session) probing = null;
+      return true;
+    };
     readSessionVideoDiag(session.pc).then((before) => {
       if (before?.framesDecoded == null || current !== session) {
         if (probing === session) probing = null;
         return;
       }
-      foregroundWatchdog = setTimeout(async () => {
-        probing = null;
-        if (current !== session || document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
-        const after = await readSessionVideoDiag(session.pc);
-        if (current !== session || document.visibilityState !== 'visible') return;
-        if (after?.framesDecoded != null && after.framesDecoded <= before.framesDecoded) {
+      // A slow link needs seconds for a whole picture; as long as parts of it arrive the session is alive.
+      const look = (packets, looksLeft) => {
+        foregroundWatchdog = setTimeout(async () => {
+          if (isOver()) return;
+          const after = await readSessionVideoDiag(session.pc);
+          if (isOver()) return;
+          const stuck = after?.framesDecoded != null && after.framesDecoded <= before.framesDecoded;
+          if (stuck && looksLeft && after.packetsReceived > packets) return look(after.packetsReceived, looksLeft - 1);
+          probing = null;
+          if (!stuck || ov()?.hostUpdating || suppressAutoReconnect) return;
           clearAutoReconnect(true);
           connect();
-        }
-      }, 1200);
+        }, 1200);
+      };
+      look(before.packetsReceived, 3);
     });
   }
 
@@ -784,6 +799,7 @@ export function initSession({
       if (event?.type === 'visibilitychange') {
         if (touchViewer) {
           const activeStream = video.srcObject;
+          keepPicture();
           video.srcObject = null;
           requestAnimationFrame(() => {
             if (current !== session || document.visibilityState !== 'visible') return;
