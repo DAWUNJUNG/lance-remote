@@ -73,7 +73,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                     }}
                     fire('keydown', key, 'AltRight');
                     fire('keyup', key, 'AltRight');
-                    check(key + '/AltRight', pair(key === 'HangulMode' ? hangulCode : 'AltRight'));
+                    check(key + '/AltRight', pair({{HangulMode: hangulCode, HanjaMode: 'Lang2'}}[key] || 'AltRight'));
                   }}
                   fire('keydown', 'HangulMode', 'Lang1', {{keyCode: 21}});
                   fire('keyup', 'HangulMode', 'Lang1', {{keyCode: 21}});
@@ -121,8 +121,9 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                   fire('keydown', 'Shift', '', {{location: 2, shiftKey: true}});
                   fire('keydown', 'Shift', '', {{location: 0, repeat: true, shiftKey: true}});
                   fire('keyup', 'Shift', '', {{location: 0, shiftKey: false}});
+                  // A held modifier's own auto-repeat means nothing to a host and is not sent.
                   checkKeys('empty-code Right Shift degraded repeat and release', [
-                    {{op: 5, mods: 1, code: 'ShiftRight'}}, {{op: 5, mods: 1, code: 'ShiftRight'}},
+                    {{op: 5, mods: 1, code: 'ShiftRight'}},
                     {{op: 6, mods: 0, code: 'ShiftRight'}},
                   ]);
                   fire('keydown', 'Shift', '', {{location: 1, shiftKey: true}});
@@ -160,7 +161,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                   field.blur();
                   await settle();
                   field.dispatchEvent(new InputEvent('input', {{inputType: 'insertFromComposition', bubbles: true}}));
-                  check('blur cancels committed text', []);
+                  check('blur keeps committed text, once', [{{op: 7, text: '取消'}}]);
                   stage.focus();
                   return failures;
                 }})()""",

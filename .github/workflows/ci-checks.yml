@@ -11,6 +11,7 @@ on:
       - 'tests/clipboard-harness.mjs'
       - 'tests/web_smoke.py'
       - 'tests/e2e/smoke/*'
+      - 'tests/e2e/viewer/**'
       - 'tests/e2e/datachannel-recovery.test.mjs'
       - 'tests/linux/**'
       - 'tests/media/**'
@@ -97,7 +98,7 @@ jobs:
                 linux=true
                 macos=true
                 ;;
-              tests/*.test.mjs|tests/web_smoke.py|tests/e2e/smoke/*|tests/e2e/datachannel-recovery.test.mjs)
+              tests/*.test.mjs|tests/web_smoke.py|tests/e2e/smoke/*|tests/e2e/viewer/*|tests/e2e/datachannel-recovery.test.mjs)
                 web=true
                 ;;
               tailrtc/*)
@@ -147,6 +148,27 @@ jobs:
         env:
           WEB_E2E_CHROME: /usr/bin/google-chrome
         run: node --test tests/e2e/datachannel-recovery.test.mjs
+
+  viewer-checks:
+    name: Viewer Checks (${{ matrix.shard }}/3)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install playwright-core
+        run: npm ci --ignore-scripts --prefix tests/e2e/viewer
+
+      - name: Run viewer checks in Chrome
+        env:
+          SHARD: ${{ matrix.shard }}/3
+        run: node tests/e2e/viewer/run.mjs
 
   tailrtc-tests:
     name: TailRTC C Unit Tests (ASan/UBSan)

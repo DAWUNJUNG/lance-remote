@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { copyTextViaExecCommand, extractClipboardData, readClipboardPayload } from './clipboard-data.js';
+import { canWriteClipboard, copyTextViaExecCommand, extractClipboardData, readClipboardPayload, writeClipboardText } from './clipboard-data.js';
 import { t } from './i18n.js';
 import { formatBytes, uploadPastedFiles } from './transfer-queue.js';
 
@@ -536,7 +536,7 @@ export function installClipboard({
             return;
           }
           cancelPendingClipboardWrite();
-          if (!navigator.clipboard?.writeText) {
+          if (!canWriteClipboard()) {
             if (copyTextViaExecCommand(text)) {
               markCopied();
               clipboardToastActive = false;
@@ -554,7 +554,7 @@ export function installClipboard({
       });
     };
     if (
-      !navigator.clipboard?.writeText ||
+      !canWriteClipboard() ||
       (!fromUserGesture && (document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus())))
     ) {
       snapshotLocalForRemoteOwnership(version);
@@ -562,7 +562,7 @@ export function installClipboard({
       return;
     }
     try {
-      await navigator.clipboard.writeText(text);
+      await writeClipboardText(text);
       if (activeSessionKey() === cur && version === remoteClipboardVersion) {
         markCopied();
         if (fromUserGesture) {

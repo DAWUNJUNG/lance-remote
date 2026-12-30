@@ -85,7 +85,12 @@ def main() -> int:
         proc: subprocess.Popen[bytes] | None = None
         cdp: CDPClient | None = None
         try:
-            proc, ws_url = launch_chrome(chrome_path, profile_dir)
+            proc, ws_url = launch_chrome(
+                chrome_path, profile_dir,
+                # A fresh Chrome's first hardware H.264 encoder takes 5-6 s to deliver on macOS, longer
+                # than the viewer waits for a picture. Only the page standing in for the host encodes.
+                extra_flags=["--disable-accelerated-video-encode"],
+            )
             cdp = CDPClient(ws_url, timeout=15.0, handshake_timeout=15.0)
             diag = Diagnostics()
             cdp.on_event(diag.handle_event)

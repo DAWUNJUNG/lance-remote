@@ -1,4 +1,4 @@
-export const I18N_VERSION = '6f046e375764';
+export const I18N_VERSION = '95d19c7871b4';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -13,8 +13,6 @@ export const SUPPORTED_LOCALES = [
 ];
 
 const SUPPORTED_SET = new Set(SUPPORTED_LOCALES);
-const DEFAULT_CDN_BASE = 'https://dl.tailremote.com/i18n';
-const DEFAULT_FETCH_TIMEOUT_MS = 4000;
 const STORAGE_PREFIX = 'tailremote.i18n.';
 
 const EN_DICT = {
@@ -64,7 +62,6 @@ const EN_DICT = {
   "conn.noDisplay": "No display connected on this device.",
   "conn.desktopUnavailable": "Sign in to your Linux desktop to start streaming.",
   "conn.desktopRoot": "Sign in to your Linux desktop and run TailRemote as your regular user instead of root.",
-  "conn.activeOtherTab": "This display is active in another tab.",
   "conn.noWebRTC": "This browser cannot show the remote desktop. Try another browser.",
   "conn.directionSwitched": "Control switched to the other desktop.",
   "conn.lost": "Connection lost.",
@@ -108,19 +105,16 @@ const EN_DICT = {
   "panel.addingVirtualDriver": "Setting up virtual display… approve any Windows driver prompt if shown",
   "panel.addVirtualTitle": "Create a virtual display matched 1:1 to this screen",
   "panel.streamMode": "Mode",
-  "panel.auto": "Maxxing",
   "panel.dataSaver": "Data Saver",
   "panel.streamModeDesc": "Sharp image with best smoothness when possible. Data Saver uses less bandwidth.",
   "panel.statsHud": "Stats HUD",
   "panel.off": "Off",
   "panel.on": "On",
-  "panel.sendCad": "Send Ctrl+Alt+Del",
   "sas.requiresUnlock": "Enable Remote Unlock in the Windows TailRemote app to send Ctrl+Alt+Del.",
   "panel.advanced": "Advanced & diagnostics",
-  "panel.swapCtrlCmd": "Swap Ctrl / Cmd",
   "panel.relayFixAction": "Copy AI fix prompt",
   "panel.relayFixCopied": "Copied",
-  "panel.relayFixPrompt": "Read https://tailremote.com/SKILL.md and diagnose why TailRemote on {host} is relayed via {path}{detail}, then help me switch to a direct P2P connection.",
+  "panel.relayFixPrompt": "Read https://github.com/DAWUNJUNG/tailremote/blob/main/SKILL.md and diagnose why TailRemote on {host} is relayed via {path}{detail}, then help me switch to a direct P2P connection.",
   "mode.retina": "Retina",
   "mode.retinaAria": "Retina scaling",
   "mode.retinaNote": "macOS uses 1× or 2× scaling.",
@@ -175,6 +169,38 @@ const EN_DICT = {
   "update.reconnectingSub": "Reconnecting automatically once the host restarts.",
   "update.completedToast": "Host updated to v{version}",
   "update.failed": "Host update failed.",
+  "keys.button": "Keys",
+  "keys.mode": "Shortcuts",
+  "keys.mode.smart": "Translate",
+  "keys.mode.swap": "Swap Ctrl/⌘",
+  "keys.mode.raw": "As pressed",
+  "keys.modeDesc.smart": "Shortcuts you know do the same thing on the other computer. For example, copy is copy everywhere.",
+  "keys.modeDesc.swap": "Only Ctrl and ⌘ change places.",
+  "keys.modeDesc.raw": "Every key is sent exactly as you press it.",
+  "keys.capsHangul": "Caps Lock as 한/영",
+  "combo.hangul": "Korean/English",
+  "combo.hanja": "Hanja",
+  "combo.esc": "Escape",
+  "combo.win": "Start menu",
+  "combo.app-switch": "Previous app",
+  "combo.show-desktop": "Show desktop",
+  "combo.close-window": "Close window",
+  "combo.screenshot": "Screenshot",
+  "combo.screenshot-area": "Capture area",
+  "combo.task-manager": "Task Manager",
+  "combo.force-quit": "Force quit",
+  "combo.lock": "Lock screen",
+  "combo.ctrl-alt-del": "Security options",
+  "combo.spotlight": "Spotlight",
+  "combo.mission-control": "Mission Control",
+  "split.title": "Split view",
+  "split.panes": "{count} displays at once",
+  "split.single": "One display",
+  "split.refused": "This computer’s TailRemote doesn’t allow split view in a browser. Update TailRemote on it, or use the TailRemote desktop app to see several screens at once.",
+  "panel.auto": "Auto",
+  "conn.full": "This computer can’t take another connection. Try again in a moment, or disconnect the others.",
+  "conn.takeOver": "Disconnect the others and connect",
+  "conn.takenOver": "Another device connected and ended this connection.",
 };
 
 const packs = Object.create(null);
@@ -235,41 +261,15 @@ function writeCachedPack(lang, pack) {
   } catch {}
 }
 
-function resolveBaseUrl() {
-  const custom = typeof globalThis !== 'undefined' ? globalThis.__TAILREMOTE_I18N_BASE__ : null;
-  if (typeof custom === 'string' && custom.trim()) {
-    return custom.trim().replace(/\/+$/, '');
-  }
-  return DEFAULT_CDN_BASE;
-}
-
-function resolveTimeoutMs() {
-  const custom = typeof globalThis !== 'undefined' ? globalThis.__TAILREMOTE_I18N_TIMEOUT_MS__ : null;
-  return Number.isFinite(custom) && custom > 0 ? custom : DEFAULT_FETCH_TIMEOUT_MS;
-}
-
+// Packs are flat .js files next to this one because every host serves those, old ones included.
+// The specifier is computed so that the bundler leaves them as separate files.
 function fetchPack(lang) {
-  if (typeof fetch !== 'function') return Promise.resolve(null);
   const existing = inFlight.get(lang);
   if (existing) return existing;
-  const url = resolveBaseUrl() + '/' + encodeURIComponent(lang) + '.json?v=' + encodeURIComponent(I18N_VERSION);
-  const controller = typeof AbortController === 'function' ? new AbortController() : null;
-  let timer = null;
-  const promise = (async () => {
-    try {
-      if (controller) {
-        timer = setTimeout(() => controller.abort(), resolveTimeoutMs());
-      }
-      const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
-      if (!res || !res.ok) return null;
-      return validatePack(await res.json());
-    } catch {
-      return null;
-    } finally {
-      if (timer !== null) clearTimeout(timer);
-      inFlight.delete(lang);
-    }
-  })();
+  const url = './i18n-' + lang + '.js?v=' + I18N_VERSION;
+  const promise = import(url)
+    .then((module) => validatePack(module.default), () => null)
+    .finally(() => inFlight.delete(lang));
   inFlight.set(lang, promise);
   return promise;
 }

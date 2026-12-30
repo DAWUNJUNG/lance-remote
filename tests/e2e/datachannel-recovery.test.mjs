@@ -209,8 +209,8 @@ test('real DataChannel loss recovers input while RTP stays connected', { timeout
         window.closedPeer.channels.input.close();
         return window.peers.length;
       })()`);
-      await cdp.wait(`window.closedPeer.channels.input.readyState === 'closed' &&
-        !document.getElementById('connection').hidden`);
+      await cdp.wait(`window.closedPeer.channels.input.readyState === 'closed' && window.trViewer.state().healing`);
+      assert.equal(await cdp.evaluate(`document.getElementById('connection').hidden`), true, 'a short drop heals silently');
       assert.equal(await cdp.evaluate(`window.closedPeer.pc.connectionState`), 'connected');
       assert.equal(await cdp.evaluate(`document.getElementById('screen').paused`), true);
       await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 });

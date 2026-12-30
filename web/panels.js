@@ -1,7 +1,9 @@
 import { api } from './api.js';
 import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
 import { localizeError, onLanguageChange, t } from './i18n.js';
+import { renderKeysPanel } from './panel-keys.js';
 import { el, formatNetworkPath, renderStreamPanel, segmentedField } from './panel-stream.js';
+import { MAX_PANES, chooseDisplays, isPane, splitUrl } from './split.js';
 
 export { formatNetworkPath };
 
@@ -35,14 +37,14 @@ export function installPanels({
   toolbar,
   zoom,
   touchViewer,
+  phoneViewer,
   input,
   getHost,
   setHost,
   getDisplay,
   setDisplay,
   getPrefs,
-  getSwapCtrlCmd,
-  setSwapCtrlCmd,
+  keySettings,
   getCurrent,
   save,
   streamMode,
@@ -66,6 +68,9 @@ export function installPanels({
 }) {
   const content = $('panelContent');
   let activeTrigger = null;
+  let movedAt = -Infinity;
+  let closedRect = null;
+  let closingTap = false;
   let disposeStream = null;
   let streamUpdates = Promise.resolve();
   let disposeModes = () => {};
@@ -136,6 +141,8 @@ export function installPanels({
   function closePanel() {
     if (!panel.open) return;
     disposeModes();
+    closedRect = panel.getBoundingClientRect();
+    movedAt = performance.now();
     panel.close();
   }
 
@@ -158,10 +165,40 @@ export function installPanels({
     panel.setAttribute('aria-label', title);
     activeTrigger = trigger || null;
     if (activeTrigger) activeTrigger.setAttribute('aria-expanded', 'true');
-    if (!panel.open) panel.show();
+    if (!panel.open) {
+      panel.show();
+      movedAt = performance.now();
+    }
     clearHideTimer();
     return true;
   }
+
+  // The second half of a double tap must not pick a row that just appeared under the finger, nor
+  // reach the remote through a panel that just closed.
+  const SECOND_TAP_MS = 400;
+  let secondTap = false;
+  const settling = () => performance.now() - movedAt < SECOND_TAP_MS;
+  const onPanel = ({ target, clientX: x, clientY: y }) => (panel.open
+    ? panel.contains(target) || activeTrigger?.contains(target)
+    : x >= closedRect.left && x <= closedRect.right && y >= closedRect.top && y <= closedRect.bottom);
+  const swallow = (event) => {
+    event.stopImmediatePropagation();
+    if (event.cancelable) event.preventDefault();
+  };
+  window.addEventListener('pointerdown', (event) => {
+    secondTap = event.pointerType === 'touch' && settling() && onPanel(event);
+    if (secondTap) swallow(event);
+  }, true);
+  window.addEventListener('touchstart', (event) => {
+    // Also the very tap outside that closed the panel: it was not meant for the remote.
+    if (secondTap || closingTap) swallow(event);
+    closingTap = false;
+  }, { capture: true, passive: false });
+  window.addEventListener('click', (event) => {
+    if (!secondTap) return;
+    secondTap = false;
+    swallow(event);
+  }, true);
 
   panel.addEventListener('close', () => {
     if (panel.open) return;
@@ -185,6 +222,7 @@ export function installPanels({
     if (panel.contains(e.target) || toolbar.contains(e.target)) return;
     if (panel.querySelector('details[open]')) return;
     closePanel();
+    closingTap = e.pointerType === 'touch' && $('stage').contains(e.target);
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && panel.open) {
@@ -318,6 +356,7 @@ export function installPanels({
     const showModes =
       hostSnapshot.displayModes !== false &&
       (hostSnapshot.platform !== 'linux' || Boolean(getDisplay()?.isVirtual));
+    renderSplitChoice(hostSnapshot);
     let modeHost = null;
     const geometryChanged = (a, b) =>
       !a || !b || a.width !== b.width || a.height !== b.height || a.pixelWidth !== b.pixelWidth || a.pixelHeight !== b.pixelHeight;
@@ -434,6 +473,33 @@ export function installPanels({
       renderModeControls(latestHost);
     }
   }
+  /** Only in a plain browser with room for it: the apps have their own tiles. */
+  function renderSplitChoice(hostData) {
+    const most = Math.min(MAX_PANES, hostData.displays?.length || 0);
+    if (most < 2 || phoneViewer || window.trNative) return;
+    const open = (count) => {
+      const id = getDisplay()?.id;
+      window.top.location.href = count === 1
+        ? '/display/' + encodeURIComponent(id)
+        : splitUrl(count, chooseDisplays(hostData.displays, [id], count));
+    };
+    const current = isPane() ? window.top.document.getElementById('split')?.dataset.count : '1';
+    const choices = Array.from({ length: most }, (_, i) => [String(i + 1), String(i + 1)]);
+    const row = segmentedField(content, t('split.title'), choices, current, (value) => {
+      if (value !== current) open(Number(value));
+    });
+    row.classList.add('splitChoice');
+    row.querySelectorAll('button').forEach((button, i) => {
+      const label = i ? t('split.panes', { count: i + 1 }) : t('split.single');
+      button.title = label;
+      button.setAttribute('aria-label', label);
+    });
+  }
+
+  $('keysButton').onclick = () => {
+    if (!openPanel(t('keys.special'), $('keysButton'), 'keys')) return;
+    renderKeysPanel({ content, hostOS: getHost()?.platform, keySettings, input, closePanel });
+  };
   $('displayButton').onclick = () => openDisplayPanel($('displayButton'));
 
   function updateLiveStream(payload, onSuccess) {
@@ -492,19 +558,14 @@ export function installPanels({
     const streamPanel = renderStreamPanel({
       panel,
       content,
-      touchViewer,
-      input,
       getHost,
       getPrefs,
-      getSwapCtrlCmd,
-      setSwapCtrlCmd,
       getCurrent,
       save,
       setDataSaver,
       refreshHud,
       subscribeRtcStats,
       getLatestRtcStats,
-      closePanel,
     });
     syncDataSaverUi = streamPanel.syncDataSaverUi;
     disposeStream = streamPanel.dispose;
