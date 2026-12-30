@@ -38,7 +38,8 @@ The shell defines `window.trNative` before any page script runs (preload / docum
 interface TrNative {
   kind: 'desktop' | 'android';
   clientPlatform: 'macos' | 'windows' | 'linux' | 'android';
-  settings: { keymap: 'smart' | 'swap' | 'raw'; capsHangul: boolean; lang?: string };
+  settings: { keymap: 'smart' | 'swap' | 'raw'; capsHangul: boolean; lang?: string;
+              shortcuts?: { label: string; codes: string[] }[] };  // for the touch key row, host key codes, not remapped
   ownsKeyRow?: boolean;                       // shell draws the touch key row, page hides its own
   settingsChanged?(s: { keymap: string; capsHangul: boolean }): void;  // user changed it in the page: shell saves it
   clipboardRead(): Promise<string>;           // text
@@ -65,12 +66,13 @@ interface TrViewer {
   selectDisplay(id: string): void;
   setSettings(s: Partial<TrNative['settings']>): void;
   nudge(reason: 'resume' | 'network'): void;  // check now, reconnect at once if dead
+  setActive(active: boolean): void;  // default true; false = only the picture, releases keys
   setMuted(muted: boolean): void;  // transient, does not change the saved sound preference
   state(): ViewerState;
 }
 ```
 
-Members marked `?` and `nudge` may be missing on older hosts' own pages: guard for that.
+Members marked `?`, `nudge` and `setActive` may be missing on older hosts' own pages: guard for that.
 Absent `trNative` = plain browser; everything still works.
 
 Mobile UX benchmark: Orca Mobile (MIT). Short drops heal silently with the last frame kept;
