@@ -117,7 +117,11 @@ sudo systemctl enable --now tailremote-autoupdate.timer    # off again: disable 
 journalctl -u tailremote-autoupdate                        # what it did
 ```
 
-If a download, a signature or the installation fails, the running version stays.
+If a download, a signature or the installation fails, the running version stays. If the new version does
+not answer within a minute, the previous one is installed again from its own signed release, and the viewer
+says so. The timer does not try such a version twice, and it updates nothing when the running version's
+package is not among the releases. The work happens in a system service (`journalctl -u tailremote-update`),
+so it also finishes when the terminal it started from ends with the host.
 
 ## Support
 

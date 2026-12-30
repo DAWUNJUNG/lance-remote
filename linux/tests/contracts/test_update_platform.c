@@ -137,11 +137,11 @@ static void test_unsupported_manifest_and_commands(void) {
 
         char cmd[1024];
         memset(cmd, 'X', sizeof(cmd));
-        PCHECK(!tr_update_format_command_for_platform("2.5.0", NULL, NULL,
-                                                      k_unsupported[i], cmd, sizeof(cmd)));
+        PCHECK(!tr_update_format_download("2.5.0", NULL, NULL,
+                                                      k_unsupported[i], "/tmp/d", cmd, sizeof(cmd)));
         PCHECK(cmd[0] == '\0');
-        PCHECK(!tr_update_format_command_for_platform("2.5.0", trusted_arch_url, good_sha,
-                                                      k_unsupported[i], cmd, sizeof(cmd)));
+        PCHECK(!tr_update_format_download("2.5.0", trusted_arch_url, good_sha,
+                                                      k_unsupported[i], "/tmp/d", cmd, sizeof(cmd)));
         PCHECK(cmd[0] == '\0');
     }
 }

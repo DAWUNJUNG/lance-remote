@@ -348,6 +348,10 @@ static uint64_t run_update_check(tr_host_t *host, uint64_t now) {
             snprintf(host->notified_update_version, sizeof(host->notified_update_version),
                      "%s", info.latest);
             snprintf(notify_ver, sizeof(notify_ver), "%s", info.latest);
+            host->update_error[0] = '\0';
+            if (tr_update_failed_before(info.latest))
+                snprintf(host->update_error, sizeof(host->update_error),
+                         "Version %.32s did not start, so the previous version was put back.", info.latest);
         }
     }
     pthread_mutex_unlock(&host->mu);
