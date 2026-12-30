@@ -1041,3 +1041,10 @@ if(XDAMAGE_FOUND)
     endif()
   endforeach()
 endif()
+
+# Two Xvfb that start at the same moment fight over the display number and one of them gives up.
+get_property(X11_TESTS DIRECTORY PROPERTY TESTS)
+list(FILTER X11_TESTS INCLUDE REGEX x11)
+if(X11_TESTS)
+  set_tests_properties(${X11_TESTS} PROPERTIES RESOURCE_LOCK Xvfb)
+endif()

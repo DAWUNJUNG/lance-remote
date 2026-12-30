@@ -422,7 +422,8 @@ int tr_x11_virtual_ensure(int width, int height, int fps, float scale,
     close(pipefd[1]);
     struct pollfd ready = {.fd = pipefd[0], .events = POLLIN};
     char number[24] = {0};
-    ssize_t n = poll(&ready, 1, 5000) > 0 ? read(pipefd[0], number, sizeof(number) - 1) : -1;
+    /* Xvfb waits in steps of 2 s for another server that is starting; a booting machine is slow too. */
+    ssize_t n = poll(&ready, 1, 15000) > 0 ? read(pipefd[0], number, sizeof(number) - 1) : -1;
     close(pipefd[0]);
     if (desktop.server < 0 || n <= 0) goto fail;
     char *end = NULL;
