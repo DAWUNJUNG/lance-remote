@@ -183,5 +183,6 @@ export default {
   "split.refused": "这台电脑上的 TailRemote 不允许在浏览器中分屏。请更新该电脑上的 TailRemote，或使用 TailRemote 桌面应用同时查看多个屏幕。",
   "conn.full": "这台电脑的连接数已满。请稍后再试，或断开其他连接。",
   "conn.takeOver": "断开其他连接并连接",
-  "conn.takenOver": "另一台设备已连接，并断开了此连接。"
+  "conn.takenOver": "另一台设备已连接，并断开了此连接。",
+  "panel.licenses": "开源许可"
 };

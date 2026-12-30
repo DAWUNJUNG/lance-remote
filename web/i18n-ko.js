@@ -183,5 +183,6 @@ export default {
   "split.refused": "이 컴퓨터의 TailRemote는 브라우저에서 화면 나눠 보기를 허용하지 않아요. 그 컴퓨터의 TailRemote를 업데이트하거나, TailRemote 데스크톱 앱에서 여러 화면을 함께 보세요.",
   "conn.full": "이 컴퓨터에 연결할 수 있는 자리가 다 찼어요. 잠시 뒤 다시 시도하거나, 다른 연결을 끊고 연결해 주세요.",
   "conn.takeOver": "다른 연결 끊고 연결",
-  "conn.takenOver": "다른 기기가 연결하면서 이 연결을 끊었어요."
+  "conn.takenOver": "다른 기기가 연결하면서 이 연결을 끊었어요.",
+  "panel.licenses": "오픈소스 라이선스"
 };

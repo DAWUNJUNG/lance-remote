@@ -74,6 +74,30 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     await close();
   });
 
+  check('the open source licences can be read in the page', async () => {
+    const { page, close } = await open({ size: { width: 360, height: 740 }, touch: true, locale: 'ko-KR' });
+    await page.waitForTimeout(400);
+    await page.locator('#qualityButton').tap();
+    await page.waitForTimeout(450);
+    const entry = page.locator('.licenses summary');
+    assert.equal(await entry.textContent(), '오픈소스 라이선스');
+    await entry.tap();
+    const text = page.locator('.licenses pre');
+    assert.match(await text.textContent(), /Affero[^]*Lovecast Inc\.[^]*Xiph\.Org/);
+    await text.evaluate((pre) => { pre.scrollTop = pre.scrollHeight; });
+    const box = await text.evaluate((pre) => {
+      const { top, bottom, left, right } = pre.getBoundingClientRect();
+      return { inside: top >= 0 && bottom <= innerHeight && left >= 0 && right <= innerWidth, end: pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 1, wide: pre.scrollWidth > pre.clientWidth };
+    });
+    assert.deepEqual(box, { inside: true, end: true, wide: false });
+    await text.evaluate((pre) => { pre.scrollTop = 0; });
+    await shot(page, 'phone-licences');
+    await page.touchscreen.tap(30, 720);
+    await page.waitForTimeout(100);
+    assert.equal(await page.locator('#panel').evaluate((panel) => panel.open), false, 'a tap outside closes it');
+    await close();
+  });
+
   check('locale pack comes from the host and nothing leaves it', async () => {
     const { page, close } = await open({ locale: 'ko-KR' });
     assert.equal(await page.locator('#sound .btnLabel').textContent(), '소리');

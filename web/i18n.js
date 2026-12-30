@@ -1,4 +1,4 @@
-export const I18N_VERSION = '95d19c7871b4';
+export const I18N_VERSION = 'd8bb7aa4d720';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -201,6 +201,7 @@ const EN_DICT = {
   "conn.full": "This computer can’t take another connection. Try again in a moment, or disconnect the others.",
   "conn.takeOver": "Disconnect the others and connect",
   "conn.takenOver": "Another device connected and ended this connection.",
+  "panel.licenses": "Open source licences",
 };
 
 const packs = Object.create(null);

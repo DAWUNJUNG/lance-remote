@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
 import { localizeError, onLanguageChange, t } from './i18n.js';
+import { LICENSES } from './licenses.js';
 import { renderKeysPanel } from './panel-keys.js';
 import { el, formatNetworkPath, renderStreamPanel, segmentedField } from './panel-stream.js';
 import { MAX_PANES, chooseDisplays, isPane, splitUrl } from './split.js';
@@ -220,7 +221,7 @@ export function installPanels({
   document.addEventListener('pointerdown', (e) => {
     if (!panel.open) return;
     if (panel.contains(e.target) || toolbar.contains(e.target)) return;
-    if (panel.querySelector('details[open]')) return;
+    if (panel.querySelector('details[open]:not(.licenses)')) return;
     closePanel();
     closingTap = e.pointerType === 'touch' && $('stage').contains(e.target);
   });
@@ -569,6 +570,12 @@ export function installPanels({
     });
     syncDataSaverUi = streamPanel.syncDataSaverUi;
     disposeStream = streamPanel.dispose;
+    const licenses = el('details', null, 'licenses');
+    const text = el('pre', LICENSES);
+    text.tabIndex = 0;
+    licenses.append(el('summary', t('panel.licenses')), text);
+    licenses.ontoggle = () => { if (licenses.open) licenses.scrollIntoView({ block: 'nearest' }); };
+    content.append(licenses);
   };
 
   return { closePanel, openDisplayPanel, refreshUpdate, setDataSaver };
