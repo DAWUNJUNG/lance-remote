@@ -17,8 +17,10 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,6 +47,11 @@ class SessionTest {
         Settings.hosts = emptyList()
         Settings.lastUpdateCheck = System.currentTimeMillis()
         Settings.keymap = "raw"
+        Settings.keyRow = RowKeys.DEFAULT
+        Settings.shortcuts = emptyList()
+        Settings.padShown = false
+        Settings.padPlace = 0.5f to 0.8f
+        Thumbnails(instrumentation.targetContext).clear()
         office = FakeHost("사무실 PC", "windows", monitors = 2).apply { save() }
         shop = FakeHost("매장 Mac", "macos", color = Color.rgb(112, 58, 78)).apply { save() }
         scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -111,6 +118,22 @@ class SessionTest {
         it.dispatchKeyEvent(KeyEvent(now, now, action, keyCode, 0, meta, 7, scanCode, KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_KEYBOARD))
     }
 
+    /** A person's tap: the first moment after something appears or goes away belongs to the tap before it. */
+    private fun press(selector: androidx.test.uiautomator.BySelector) {
+        if (!device.wait(Until.hasObject(selector), 8_000)) { shot("failed"); throw AssertionError("not on screen: $selector") }
+        SystemClock.sleep(500)
+        device.findObject(selector).click()
+    }
+
+    private val keyboardShown get() = ui { ViewCompat.getRootWindowInsets(it.window.decorView)!!.isVisible(WindowInsetsCompat.Type.ime()) }
+
+    private fun openKeyboard(session: Session) {
+        tap(session, "dockKeyboard")
+        until("keyboard") { keyboardShown }
+        until("key row") { ui { it.findViewById<android.view.View>(R.id.keyRow).isShown } }
+        SystemClock.sleep(600)
+    }
+
     @Test fun listShowsWhatEachComputerAnswers() {
         until("both computers answered") { device.hasObject(By.textContains("모니터 2개")) }
         shot("list")
@@ -162,8 +185,8 @@ class SessionTest {
             device.executeShellCommand("wm density 240")
             until("large screen") { ui { it.resources.configuration.smallestScreenWidthDp >= 600 } }
             until("both computers answered") { device.hasObject(By.textContains("모니터 2개")) }
-            device.findObject(By.textContains("모니터 2개")).click()
-            device.wait(Until.findObject(By.text("모니터 모두 열기")), 5000).click()
+            press(By.textContains("모니터 2개"))
+            press(By.text("모니터 모두 열기"))
             until("both monitors") { office.offers.sorted() == listOf("1", "2") }
             ui { it.split(4) }
             open(shop)
@@ -196,10 +219,10 @@ class SessionTest {
         assertEquals(emptyList<String>(), shop.keys)
 
         office.keys.clear()
-        ui { it.findViewById<KeyRow>(R.id.keyRow).onKeys(listOf("ControlLeft", "ShiftLeft", "F5")) }
+        ui { it.findViewById<KeyRow>(R.id.keyRow).press("ControlLeft+ShiftLeft+F5") }
         until("key row") { office.keys.size >= 6 }
         assertEquals(listOf("+ControlLeft", "+ShiftLeft", "+F5", "-F5", "-ShiftLeft", "-ControlLeft"), office.keys)
-        ui { it.findViewById<KeyRow>(R.id.keyRow).onKeys(listOf("ControlLeft", "AltLeft", "Delete")) }
+        ui { it.findViewById<KeyRow>(R.id.keyRow).press("ControlLeft+AltLeft+Delete") }
         until("Ctrl+Alt+Del") { "sas" in office.messages }
 
         // The row is labelled like the computer's keyboard: on a Mac its ⌘ is ⌘, whatever the key mode.
@@ -207,7 +230,7 @@ class SessionTest {
         val mac = ui { activity -> activity.open(Settings.hosts.first { it.address == shop.address }, "1"); activity.current!! }
         ui { Settings.keymap = "smart"; mac.applySettings() }
         until("viewer takes keys") { ui { mac.takesKeys } }
-        ui { it.findViewById<KeyRow>(R.id.keyRow).onKeys(listOf("MetaLeft", "ArrowLeft")) }
+        ui { it.findViewById<KeyRow>(R.id.keyRow).press("MetaLeft+ArrowLeft") }
         until("row on the Mac: ${shop.keys}") { shop.keys.size >= 4 }
         assertEquals(listOf("+MetaLeft", "+ArrowLeft", "-ArrowLeft", "-MetaLeft"), shop.keys)
         shop.keys.clear()
@@ -225,6 +248,266 @@ class SessionTest {
         hardware(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT, 42, KeyEvent.META_SHIFT_ON)
         ui { activity -> activity.open(Settings.hosts.first { it.address == shop.address }, "1") }
         until("release") { "-ShiftLeft" in office.keys }
+    }
+
+    /** Orca's benchmark: the row sits on the phone's keyboard, never closes it, and knows holds, locks and repeats. */
+    @Test fun keyRowAboveTheKeyboard() {
+        val session = open(office)
+        openKeyboard(session)
+        shot("key-row")
+        val row = ui { it.findViewById<KeyRow>(R.id.keyRow) }
+        ui {
+            val corner = IntArray(2)
+            fun top(view: android.view.View) = view.getLocationOnScreen(corner).let { corner[1] }
+            val keyboard = ViewCompat.getRootWindowInsets(it.window.decorView)!!.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            assertEquals("the page ends above the row", top(row), top(session.webView!!) + session.webView!!.height)
+            assertEquals("the row ends above the keyboard", it.window.decorView.height - keyboard, top(row) + row.height)
+        }
+        assertEquals("the page draws no second row", "true", js(session, "document.getElementById('keyBar').hidden || !document.getElementById('keyBar').getClientRects().length"))
+
+        fun expect(vararg keys: String) {
+            until("$keys: ${office.keys}") { office.keys.size >= keys.size }
+            assertEquals(keys.toList(), office.keys)
+            office.keys.clear()
+            assertTrue("the keyboard stays", keyboardShown)
+        }
+        device.findObject(By.text("Esc")).click()
+        expect("+Escape", "-Escape")
+        // Hold a key: the same place offers it with each modifier, named as on a PC.
+        device.findObject(By.text("Tab")).click(700)
+        assertEquals("the finger that held it presses nothing", emptyList<String>(), office.keys)
+        shot("key-row-hold")
+        assertTrue(device.hasObject(By.text("Win+Tab")))
+        assertFalse(device.hasObject(By.textContains("⌘")))
+        device.findObject(By.text("Alt+Tab")).click()
+        expect("+AltLeft", "+Tab", "-Tab", "-AltLeft")
+        // One tap: the next key only. Two: until tapped again.
+        device.findObject(By.text("Ctrl")).click()
+        until("page holds Ctrl") { office.keys.toList() == listOf("+ControlLeft") }
+        device.findObject(By.text("Tab")).click()
+        expect("+ControlLeft", "+Tab", "-ControlLeft", "-Tab")
+        ui { fun ctrl(at: android.view.View): android.view.View? = if (at is android.widget.TextView && at.text == "Ctrl") at else (at as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { i -> ctrl(g.getChildAt(i)) } }
+            ctrl(row)!!.run { performClick(); performClick() } }
+        repeat(2) { device.findObject(By.text("Tab")).click(); SystemClock.sleep(300) }
+        until("still held: ${office.keys}") { office.keys.count { it == "+Tab" } == 2 && office.keys.last() == "+ControlLeft" }
+        shot("key-row-locked")
+        device.findObject(By.text("Ctrl")).click()
+        until("let go: ${office.keys}") { office.keys.last() == "-ControlLeft" }
+        office.keys.clear()
+        // Arrows repeat while held.
+        device.findObject(By.text("←")).click(1_200)
+        until("repeats: ${office.keys.size}") { office.keys.count { it == "+ArrowLeft" } >= 5 }
+        SystemClock.sleep(300)
+        val count = office.keys.size
+        SystemClock.sleep(500)
+        assertEquals("stops with the finger", count, office.keys.size)
+
+        // The sheet with the other keys leaves the keyboard and the page's focus alone.
+        press(By.desc("키 더 보기"))
+        device.wait(Until.hasObject(By.text("F5")), 5_000)
+        shot("more-keys")
+        office.keys.clear()
+        press(By.text("F5"))
+        expect("+F5", "-F5")
+        device.pressBack()
+        until("sheet gone") { !device.hasObject(By.text("F5")) }
+        assertTrue(keyboardShown)
+        device.findObject(By.desc("키보드 내리기")).click()
+        until("keyboard gone") { !keyboardShown && ui { !row.isShown } }
+        assertTrue(ui { session.takesKeys })
+    }
+
+    @Test fun ownShortcutsOrderAndArrowPad() {
+        val session = open(shop)
+        press(By.desc("특수 키"))
+        press(By.desc("키 더 보기"))
+        press(By.text("단축키 만들기"))
+        press(By.text("Shift"))
+        press(By.text("⌘"))
+        device.findObject(By.clazz("android.widget.EditText")).text = "ㄴ"
+        shot("make-shortcut")
+        press(By.text("⌘⇧S 추가하기"))
+        assertEquals(RowKeys.DEFAULT + "Primary+ShiftLeft+KeyS", Settings.keyRow)
+        ui { it.findViewById<KeyRow>(R.id.keyRow).press("Primary+ShiftLeft+KeyS") }
+        until("shortcut: ${shop.keys}") { shop.keys.size >= 6 }
+        assertEquals(listOf("+MetaLeft", "+ShiftLeft", "+KeyS", "-KeyS", "-ShiftLeft", "-MetaLeft"), shop.keys)
+
+        press(By.desc("키 더 보기"))
+        press(By.text("키 순서 바꾸기"))
+        device.wait(Until.hasObject(By.text("Tab")), 5_000)
+        SystemClock.sleep(600)
+        shot("arrange-keys")
+        // Drag Esc below Tab by its handle.
+        val esc = device.findObjects(By.text("Esc")).last().visibleCenter
+        val tab = device.findObjects(By.text("Tab")).last().visibleCenter
+        device.swipe(device.displayWidth - 90, esc.y, device.displayWidth - 90, tab.y + 20, 40)
+        until("moved: ${Settings.keyRow}") { Settings.keyRow.take(2) == listOf("Tab", "Escape") }
+        device.pressBack()
+        SystemClock.sleep(600)
+
+        press(By.desc("키 더 보기"))
+        press(By.text("방향 패드 켜기"))
+        until("pad") { ui { it.findViewById<android.view.View>(R.id.keyPad).isShown } }
+        shop.keys.clear()
+        SystemClock.sleep(500)
+        shot("arrow-pad")
+        val pad = ui { it.findViewById<KeyPad>(R.id.keyPad) }
+        val before = ui { pad.x to pad.y }
+        val at = IntArray(2).also { ui { _ -> pad.getLocationOnScreen(it) } }
+        device.swipe(at[0] + ui { pad.width } / 2, at[1] + 30, 40, at[1] - 300, 30)
+        until("pad moved") { ui { pad.x < before.first && pad.y < before.second } }
+        ui { assertTrue("stays inside", pad.x >= 0 && pad.y >= 0) }
+        assertEquals(emptyList<String>(), shop.keys)
+        assertTrue(playing(session))
+    }
+
+    /** A short drop heals behind the last picture; a real one is said at once. */
+    @Test fun aShortDropStaysCalm() {
+        val session = open(office)
+        val seen = CopyOnWriteArrayList<String>()
+        fun status() = ui { it.findViewById<android.view.ViewGroup>(R.id.tabs).getChildAt(0).contentDescription.toString() }
+        assertTrue(status().endsWith("연결됨"))
+        val done = java.util.concurrent.atomic.AtomicBoolean()
+        val watching = Thread { while (!done.get()) { seen += status(); Thread.sleep(50) } }.apply { start() }
+        office.drop()
+        ui { session.nudge("network") }
+        until("connected again", 30) { office.offers.size >= 2 && ui { session.state?.phase == Phase.CONNECTED } }
+        done.set(true)
+        watching.join()
+        assertEquals("nothing but connected was shown", setOf("사무실 PC · 1, 연결됨"), seen.toSet())
+        until("picture") { playing(session) }
+        assertTrue(ConnectionLog.all().any { it.what == R.string.log_dropped })
+
+        office.drop(refuse = true)
+        until("told after a while", 40) { !status().endsWith("연결됨") }
+        shot("dropped")
+        office.refusing = false
+        until("back", 60) { status().endsWith("연결됨") }
+    }
+
+    @Test fun networkChangesAreHeardOnce() {
+        val session = open(office)
+        js(session, "window.__nudges = []; const n = trViewer.nudge; trViewer.nudge = (why) => { __nudges.push(why); n(why); }")
+        SystemClock.sleep(2_000)
+        assertEquals("[]", js(session, "__nudges"))
+        try {
+            device.executeShellCommand("svc wifi disable")
+            until("heard", 20) { js(session, "__nudges.length") != "0" }
+            device.executeShellCommand("svc wifi enable")
+            until("heard again", 40) { js(session, "__nudges.length").toInt() >= 2 }
+            SystemClock.sleep(3_000)
+            android.util.Log.i("FakeHost", "nudges ${js(session, "__nudges")}")
+            assertTrue("few: ${js(session, "__nudges")}", js(session, "__nudges.length").toInt() <= 4)
+            assertTrue(playing(session))
+        } finally {
+            device.executeShellCommand("svc wifi enable")
+        }
+        js(session, "__nudges.length = 0")
+        until("settled") { playing(session) }
+        val connections = office.offers.size
+        device.pressHome()
+        SystemClock.sleep(1_500)
+        device.executeShellCommand("am start -n ${instrumentation.targetContext.packageName}/${MainActivity::class.java.name}")
+        until("resume") { "resume" in js(session, "__nudges") }
+        SystemClock.sleep(2_000)
+        assertEquals("coming back alone does not reconnect", connections, office.offers.size)
+    }
+
+    @Test fun firstRunScanConfirmConnected() {
+        ui { Settings.hosts = emptyList(); it.recreate() }
+        assertTrue(device.wait(Until.hasObject(By.text("첫 컴퓨터를 연결해 볼까요?")), 8_000))
+        shot("welcome")
+        // What the camera would hand over.
+        lateinit var list: ComputerList
+        ui { list = MainActivity::class.java.getDeclaredField("computers").apply { isAccessible = true }.get(it) as ComputerList; list.showAdd("https://203.0.113.7:7443") }
+        assertTrue(device.wait(Until.hasObject(By.textContains("숫자로 된 주소")), 8_000))
+        shot("add-refused")
+        ui { list.showAdd("TailRemote ${office.address.origin}/") }
+        assertTrue(device.wait(Until.hasObject(By.text("이 컴퓨터가 맞나요?")), 8_000))
+        shot("confirm")
+        assertEquals("nothing is saved before the person agrees", emptyList<SavedHost>(), Settings.hosts)
+        press(By.text("연결하기"))
+        until("open") { ui { it.current != null } }
+        val session = ui { it.current!! }
+        until("picture", 40) { playing(session) }
+        assertEquals("사무실 PC", Settings.hosts.single().name)
+    }
+
+    @Test fun aSecondTapDoesNotHitWhatIsUnderneath() {
+        until("answered") { device.hasObject(By.textContains("모니터 2개")) }
+        val name = device.findObject(By.text("사무실 PC")).visibleCenter
+        SystemClock.sleep(500)
+        device.executeShellCommand("input tap ${name.x} ${name.y}")
+        // The first tap opened the screen. The rest of a double tap would click on the computer.
+        val down = SystemClock.uptimeMillis()
+        val swallowed = ui { activity ->
+            val event = android.view.MotionEvent.obtain(down, down, android.view.MotionEvent.ACTION_DOWN, name.x.toFloat(), name.y.toFloat(), 0)
+            activity.findViewById<android.view.View>(R.id.sessionScreen).isVisible && TapGuard.swallows(event)
+        }
+        assertTrue(swallowed)
+        SystemClock.sleep(600)
+        val later = SystemClock.uptimeMillis()
+        assertFalse(ui { TapGuard.swallows(android.view.MotionEvent.obtain(later, later, android.view.MotionEvent.ACTION_DOWN, 1f, 1f, 0)) })
+    }
+
+    @Test fun listKeepsTheLastPictureAndMonitor() {
+        val session = open(office, "2")
+        assertEquals("2", ui { session.displayId })
+        device.pressBack()
+        until("picture in the list") { ui { Thumbnails(it).load(office.address) != null } }
+        until("monitor remembered") { Settings.hosts.first { it.address == office.address }.display == "2" }
+        until("shown") { ui { a -> a.findViewById<android.view.ViewGroup>(R.id.list).let { l -> (0 until l.childCount).any { l.getChildAt(it).findViewById<android.view.View>(R.id.picture)?.isShown == true } } } }
+        shot("list-pictures")
+        val picture = ui { Thumbnails(it).load(office.address)!! }
+        assertEquals(480, picture.width)
+        assertEquals("the computer's own colour", 120, Color.blue(picture.getPixel(5, 5)), 12)
+        ui { it.close(session) }
+        press(By.text("사무실 PC"))
+        until("same monitor") { office.offers.size == 2 }
+        assertEquals("2", office.offers.last())
+    }
+
+    private fun assertEquals(what: String, expected: Int, actual: Int, tolerance: Int) = assertTrue("$what: $actual", kotlin.math.abs(expected - actual) <= tolerance)
+
+    @Test fun helpAndLogNameNobody() {
+        open(office)
+        val dead = HostAddress("gone.tail0000.ts.net", 7443)
+        runBlocking { HostClient.status(dead) }
+        ui { it.showHelp() }
+        assertTrue(device.wait(Until.hasObject(By.text("컴퓨터가 응답하지 않아요")), 8_000))
+        SystemClock.sleep(500)
+        shot("help")
+        press(By.text("컴퓨터가 응답하지 않아요"))
+        assertTrue(device.wait(Until.hasObject(By.textStartsWith("1. ")), 8_000))
+        shot("help-steps")
+        press(By.text("뒤로"))
+        press(By.text("연결 기록"))
+        assertTrue(device.wait(Until.hasObject(By.textContains("컴퓨터 이름과 주소, 암호는")), 8_000))
+        shot("log")
+        val report = ui { Help.report(it) }
+        android.util.Log.i("FakeHost", report)
+        assertTrue(report, "연결됨" in report && "UnknownHostException" in report)
+        for (secret in listOf("gone", "ts.net", "localhost", "사무실", "${office.address.port}")) assertFalse(secret, secret in report)
+    }
+
+    /** Everything still fits with the largest text and without animations. */
+    @Test fun largeTextAndNoMotion() {
+        try {
+            device.executeShellCommand("settings put system font_scale 1.8")
+            device.executeShellCommand("settings put global animator_duration_scale 0")
+            until("large") { ui { it.resources.configuration.fontScale > 1.7f } }
+            until("answered") { device.hasObject(By.textContains("모니터 2개")) }
+            shot("large-list")
+            val session = open(office)
+            openKeyboard(session)
+            shot("large-session")
+            press(By.desc("더 보기"))
+            assertTrue(device.wait(Until.hasObject(By.text("이 화면 닫기")), 8_000))
+            shot("large-sheet")
+        } finally {
+            device.executeShellCommand("settings put system font_scale 1.0")
+            device.executeShellCommand("settings put global animator_duration_scale 1")
+        }
     }
 
     @Test fun koreanFromTheSoftKeyboardArrivesComposed() {
@@ -264,7 +547,7 @@ class SessionTest {
         device(1, "Test keyboard", 100 to listOf(1), 101 to (1..127).toList())
         for ((key, value) in listOf(a to 1, a to 0, ctrl to 1, c to 1, c to 0, ctrl to 0, hangul to 1, hangul to 0)) event(1, 1, key, value)
         device(2, "Test mouse", 100 to listOf(1, 2), 101 to listOf(left, right, middle), 102 to listOf(0, 1, 8))
-        repeat(3) { event(2, 2, 0, 10) }
+        repeat(5) { event(2, 2, 1, -40) } // from the middle up to the picture
         for (button in listOf(left, right, middle)) for (value in listOf(1, 0)) event(2, 1, button, value)
         event(2, 2, 8, -1)
         lines += """{"id":2,"command":"delay","duration":500}"""
@@ -308,9 +591,11 @@ class SessionTest {
 
     @Test fun onlyThisAppSignedTheSameWayCanUpdateIt() {
         val context = instrumentation.targetContext
-        assertTrue(Updater.isSameApp(context, File(context.applicationInfo.sourceDir)))
-        assertFalse(Updater.isSameApp(context, File(instrumentation.context.applicationInfo.sourceDir)))
-        assertFalse(Updater.isSameApp(context, File(context.packageManager.getApplicationInfo("com.android.settings", 0).sourceDir)))
+        val same = File(context.applicationInfo.sourceDir)
+        assertTrue(Updater.isUpdate(context, same, installed = BuildConfig.VERSION_CODE - 1L))
+        assertFalse("the version that is running", Updater.isUpdate(context, same))
+        assertFalse("another app", Updater.isUpdate(context, File(instrumentation.context.applicationInfo.sourceDir), installed = 0))
+        assertFalse("another certificate", Updater.isUpdate(context, File(context.packageManager.getApplicationInfo("com.android.settings", 0).sourceDir), installed = 0))
         // A made-up signature: this Android really checks Ed25519 instead of skipping it.
         assertFalse(Updates.isSigned("{\"a\":1,\"signature\":\"${"A".repeat(86)}==\"}"))
     }

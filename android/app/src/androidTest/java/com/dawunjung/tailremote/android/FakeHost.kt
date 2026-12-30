@@ -49,6 +49,8 @@ class FakeHost(private val name: String, private val platform: String, private v
     val offers = CopyOnWriteArrayList<String>()
     val uploads = CopyOnWriteArrayList<Pair<String, String>>()
     @Volatile var lastPointer = ""
+    @Volatile var refusing = false
+    val statusChecks = java.util.concurrent.atomic.AtomicInteger()
     @Volatile var wheel = 0
 
     private val server = MockWebServer()
@@ -82,6 +84,13 @@ class FakeHost(private val name: String, private val platform: String, private v
         server.close()
     }
 
+    /** The way to this computer is gone; it takes new connections unless [refuse] is set. */
+    fun drop(refuse: Boolean = false) {
+        refusing = refuse
+        peers.forEach { it.close() }
+        peers.clear()
+    }
+
     private fun json(value: Any, code: Int = 200) = MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(value.toString()).build()
 
     private fun answer(request: RecordedRequest): MockResponse {
@@ -89,7 +98,8 @@ class FakeHost(private val name: String, private val platform: String, private v
         Log.i("FakeHost", "$name ${request.method} $path")
         if (request.method != "GET" && request.headers["Origin"] != address.origin) return json(JSONObject().put("error", "Open this action from TailRemote."), 403)
         return when {
-            path == "/api/status" -> json(status())
+            refusing -> json(JSONObject().put("error", "busy"), 503)
+            path == "/api/status" -> json(status()).also { statusChecks.incrementAndGet() }
             path == "/api/device" -> json(JSONObject().put("service", "tailremote").put("name", name).put("viewing", false))
             path == "/api/peers" -> json(JSONArray())
             path == "/api/offer" -> offer(JSONObject(request.body!!.utf8()))
