@@ -88,7 +88,7 @@ export default {
   "panel.addingVirtualDriver": "仮想ディスプレイを設定中… Windowsのドライバー確認が表示されたら許可してください",
   "panel.addVirtualTitle": "この画面と 1:1 で一致する仮想ディスプレイを作成",
   "panel.streamMode": "モード",
-  "panel.auto": "Maxxing",
+  "panel.auto": "自動",
   "panel.dataSaver": "省データ",
   "panel.streamModeDesc": "可能な限り鮮明で滑らかに表示します。省データは通信量を抑えます。",
   "panel.statsHud": "統計 HUD",
@@ -180,5 +180,8 @@ export default {
   "split.title": "分割表示",
   "split.panes": "{count} 画面を同時に表示",
   "split.single": "1 画面",
-  "split.refused": "このパソコンの TailRemote はブラウザでの分割表示を許可していません。相手側の TailRemote を更新するか、TailRemote デスクトップアプリで複数の画面を同時に表示してください。"
+  "split.refused": "このパソコンの TailRemote はブラウザでの分割表示を許可していません。相手側の TailRemote を更新するか、TailRemote デスクトップアプリで複数の画面を同時に表示してください。",
+  "conn.full": "このパソコンにはこれ以上接続できません。少し待ってからやり直すか、ほかの接続を切断してください。",
+  "conn.takeOver": "ほかを切断して接続",
+  "conn.takenOver": "別のデバイスが接続したため、この接続は切断されました。"
 };

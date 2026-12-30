@@ -88,7 +88,7 @@ export default {
   "panel.addingVirtualDriver": "正在設定虛擬顯示器… 若出現 Windows 驅動程式安裝提示，請按一下安裝",
   "panel.addVirtualTitle": "建立與目前螢幕 1:1 相符的虛擬顯示器",
   "panel.streamMode": "模式",
-  "panel.auto": "最高畫質",
+  "panel.auto": "自動",
   "panel.dataSaver": "省流量",
   "panel.streamModeDesc": "盡可能提供清晰畫面與流暢影格率；省流量模式可減少頻寬消耗。",
   "panel.statsHud": "效能資訊",
@@ -180,5 +180,8 @@ export default {
   "split.title": "分割顯示",
   "split.panes": "同時顯示 {count} 個螢幕",
   "split.single": "單一螢幕",
-  "split.refused": "這台電腦上的 TailRemote 不允許在瀏覽器中分割顯示。請更新該電腦上的 TailRemote，或使用 TailRemote 桌面應用程式同時檢視多個螢幕。"
+  "split.refused": "這台電腦上的 TailRemote 不允許在瀏覽器中分割顯示。請更新該電腦上的 TailRemote，或使用 TailRemote 桌面應用程式同時檢視多個螢幕。",
+  "conn.full": "這台電腦的連線數已滿。請稍後再試，或中斷其他連線。",
+  "conn.takeOver": "中斷其他連線並連線",
+  "conn.takenOver": "另一台裝置已連線，並中斷了此連線。"
 };

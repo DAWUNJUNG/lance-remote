@@ -17,6 +17,7 @@ const AUTO_RECONNECT_DELAYS = [250, 500, 1000, 2000, 3500, 5000];
 const AUTO_RECONNECT_STEADY_DELAY_MS = 5000;
 const AUTO_RECONNECT_MAX_MS = 120000;
 const CALM_RECONNECT_MS = 5000;
+const HIDDEN_RELEASE_MS = 600000;
 const ALLOWED_CURSOR_SHAPES = new Set([
   'default', 'none', 'text', 'pointer', 'ew-resize', 'ns-resize', 'nwse-resize',
   'nesw-resize', 'move', 'wait', 'progress', 'crosshair', 'not-allowed', 'grab', 'grabbing',
@@ -60,6 +61,7 @@ export function initSession({
   let silenced = false;
   const hevcTracker = createHevcFallbackTracker();
   let foregroundWatchdog = null;
+  let hiddenTimer = 0;
   let probing = null;
   let healing = false;
   let pauseResumeTimer = null;
@@ -262,7 +264,7 @@ export function initSession({
   if (viewerHdr?.addEventListener) viewerHdr.addEventListener('change', onHdrChange);
   else viewerHdr?.addListener?.(onHdrChange);
 
-  async function connect(switchDirection = false) {
+  async function connect(switchDirection = false, takeOver = false) {
     suppressAutoReconnect = false;
     clearAutoReconnect(false);
     const generation = ++version;
@@ -367,7 +369,7 @@ export function initSession({
           return;
         }
         if (data === 'session-locked') { stopSession(); ov()?.showLocked(); return; }
-        if (data === 'direction-switched' || data === 'session-replaced') directionSwitched(data === 'session-replaced' ? t('conn.lost') : t('conn.directionSwitched'));
+        if (data === 'direction-switched' || data === 'session-replaced') directionSwitched(data === 'session-replaced' ? t('conn.takenOver') : t('conn.directionSwitched'));
       };
       const stream = new MediaStream();
       let firstFrameReady = false;
@@ -626,6 +628,8 @@ export function initSession({
       else if (hevcAutoFallback && prefs.codec === 'auto') request.preferredCodec = 'H264';
       if (offerMeta?.hevcLevel) request.hevcLevel = offerMeta.hevcLevel;
       if (switchDirection) request.switchDirection = true;
+      // Hosts close every session of another clientId for an offer that carries one; ordinary offers have none.
+      if (takeOver) request.clientId = 'takeover-' + Math.random().toString(36).slice(2);
       const maxSize = resolveOfferMaxSize(touchViewer, streamGeometry, Boolean(prefs.dataSaver));
       if (maxSize) {
         request.maxWidth = maxSize.maxWidth;
@@ -663,6 +667,11 @@ export function initSession({
         ov()?.showConnection(t('conn.reverseControl', { name: host.name }), true);
         $('reconnect').hidden = $('addVirtualButton').hidden = true;
         $('switchDirection').hidden = $('keepDirection').hidden = false;
+      } else if (error.status === 429) {
+        suppressAutoReconnect = true;
+        clearAutoReconnect(true);
+        ov()?.showConnection(t('conn.full'), true);
+        $('takeOver').hidden = false;
       } else if (error.status && error.status >= 400 && error.status < 500) {
         suppressAutoReconnect = true;
         clearAutoReconnect(true);
@@ -787,10 +796,38 @@ export function initSession({
       } else if (video.paused) {
         playVideo();
       }
-      if (event?.type !== 'online') probe(session);
+      probe(session);
     }
   };
   document.addEventListener('visibilitychange', recoverConnection);
+
+  /** A forgotten tab gives its place on the host back, unless someone is listening to it. */
+  const heardIn = async (pc) => {
+    if (!pc || video.muted || silenced) return 0;
+    let energy = 0;
+    for (const r of (await pc.getStats()).values()) if (r.type === 'inbound-rtp' && r.kind === 'audio') energy += r.totalAudioEnergy || 0;
+    return energy;
+  };
+  async function watchHidden() {
+    clearTimeout(hiddenTimer);
+    if (document.visibilityState === 'visible') return;
+    const session = current;
+    const before = await heardIn(session?.pc);
+    hiddenTimer = setTimeout(async () => {
+      const after = await heardIn(current?.pc);
+      if (document.visibilityState === 'visible') return;
+      if (current !== session || after > before) return watchHidden();
+      if (!session) return;
+      clearAutoReconnect(true);
+      ++version;
+      heal();
+      retire(session);
+      current = null;
+      resetRemoteCursor();
+      pendingReconnect = true;
+    }, HIDDEN_RELEASE_MS);
+  }
+  document.addEventListener('visibilitychange', watchHidden);
   window.addEventListener('online', recoverConnection);
 
   // Mutes this view without touching the saved sound preference or the autoplay logic.

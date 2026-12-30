@@ -1,4 +1,4 @@
-export const I18N_VERSION = '046544efce9d';
+export const I18N_VERSION = '95d19c7871b4';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -105,7 +105,6 @@ const EN_DICT = {
   "panel.addingVirtualDriver": "Setting up virtual display… approve any Windows driver prompt if shown",
   "panel.addVirtualTitle": "Create a virtual display matched 1:1 to this screen",
   "panel.streamMode": "Mode",
-  "panel.auto": "Maxxing",
   "panel.dataSaver": "Data Saver",
   "panel.streamModeDesc": "Sharp image with best smoothness when possible. Data Saver uses less bandwidth.",
   "panel.statsHud": "Stats HUD",
@@ -198,6 +197,10 @@ const EN_DICT = {
   "split.panes": "{count} displays at once",
   "split.single": "One display",
   "split.refused": "This computer’s TailRemote doesn’t allow split view in a browser. Update TailRemote on it, or use the TailRemote desktop app to see several screens at once.",
+  "panel.auto": "Auto",
+  "conn.full": "This computer can’t take another connection. Try again in a moment, or disconnect the others.",
+  "conn.takeOver": "Disconnect the others and connect",
+  "conn.takenOver": "Another device connected and ended this connection.",
 };
 
 const packs = Object.create(null);

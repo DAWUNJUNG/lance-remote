@@ -1,5 +1,7 @@
 // Drives the viewer in a headless Chromium against fake-host.mjs.
-//   PLAYWRIGHT_CORE=<dir of playwright-core> node tests/e2e/viewer/run.mjs [web-dir] [shots-dir]
+//   npm ci --prefix tests/e2e/viewer
+//   node tests/e2e/viewer/run.mjs [web-dir] [shots-dir]
+// Uses the installed Google Chrome. SHARD=1/3 runs a third of the checks, ONLY=<text> those whose name has it.
 import assert from 'node:assert/strict';
 import { mkdirSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -17,12 +19,14 @@ const CLIENTS = { macos: 'MacIntel', windows: 'Win32', linux: 'Linux x86_64' };
 const browser = await chromium.launch({
   // Playwright's bundled headless shell never showed a picture here; installed Chrome does.
   ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : { channel: 'chrome' }),
-  args: ['--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'],
+  args: ['--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns',
+    // A fresh Chrome's first hardware H.264 encoder takes 5-6 s on macOS; only the fake host encodes.
+    '--disable-accelerated-video-encode'],
 });
 const problems = [];
 
-async function open({ host = {}, client = 'macos', native, at = '/', size = { width: 1280, height: 800 }, touch = false, locale = 'en-US', scheme = 'dark', storage = {}, wait = true, expectErrors = false, agent }) {
-  const server = await startHost({ webDir, ...host });
+async function open({ server: shared, host = {}, client = 'macos', native, at = '/', size = { width: 1280, height: 800 }, touch = false, locale = 'en-US', scheme = 'dark', storage = {}, wait = true, expectErrors = false, agent }) {
+  const server = shared || await startHost({ webDir, ...host });
   const context = await browser.newContext({
     viewport: size, screen: size, locale, colorScheme: scheme, hasTouch: touch, isMobile: touch,
     deviceScaleFactor: touch ? 2 : 1,
@@ -53,7 +57,7 @@ async function open({ host = {}, client = 'macos', native, at = '/', size = { wi
   page.on('console', (m) => { if (m.type() === 'error' && !expectErrors) problems.push(`console: ${m.text()} ${m.location().url}`); });
   await page.goto(server.url + at);
   if (wait) await connected(page);
-  const close = async () => { await context.close(); await server.close(); };
+  const close = async () => { await context.close(); if (!shared) await server.close(); };
   return { page, server, context, close };
 }
 const connected = (frame) => frame.waitForFunction(() => document.getElementById('connection')?.hidden && document.getElementById('screen')?.videoWidth > 0, null, { timeout: 15000 })
@@ -79,7 +83,9 @@ for (const file of readdirSync(here).filter((f) => f.endsWith('.check.mjs')).sor
 }
 let failed = 0;
 const only = process.env.ONLY;
-const queue = checks.filter(([name]) => !only || name.includes(only));
+const [shard, shards] = (process.env.SHARD || '1/1').split('/').map(Number);
+const queue = checks.filter(([name], i) => (!only || name.includes(only)) && i % shards === shard - 1);
+if (!queue.length) throw new Error('no check matches SHARD and ONLY');
 async function worker() {
   for (let next; (next = queue.shift());) {
     const [name, fn] = next;

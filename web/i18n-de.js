@@ -88,7 +88,7 @@ export default {
   "panel.addingVirtualDriver": "Virtuellen Bildschirm einrichten… Windows-Treiberabfrage ggf. bestätigen",
   "panel.addVirtualTitle": "Virtuellen Bildschirm 1:1 für diesen Bildschirm erstellen",
   "panel.streamMode": "Modus",
-  "panel.auto": "Maxxing",
+  "panel.auto": "Automatisch",
   "panel.dataSaver": "Datensparmodus",
   "panel.streamModeDesc": "Scharfes Bild und flüssige Darstellung, wann immer möglich. Datensparmodus reduziert die Bandbreite.",
   "panel.statsHud": "Statistik-HUD",
@@ -180,5 +180,8 @@ export default {
   "split.title": "Geteilte Ansicht",
   "split.panes": "{count} Bildschirme gleichzeitig",
   "split.single": "Ein Bildschirm",
-  "split.refused": "TailRemote auf diesem Computer erlaubt keine geteilte Ansicht im Browser. Aktualisiere TailRemote dort oder nutze die TailRemote-Desktop-App, um mehrere Bildschirme gleichzeitig zu sehen."
+  "split.refused": "TailRemote auf diesem Computer erlaubt keine geteilte Ansicht im Browser. Aktualisiere TailRemote dort oder nutze die TailRemote-Desktop-App, um mehrere Bildschirme gleichzeitig zu sehen.",
+  "conn.full": "Dieser Computer nimmt keine weitere Verbindung an. Versuche es gleich noch einmal oder trenne die anderen.",
+  "conn.takeOver": "Andere trennen und verbinden",
+  "conn.takenOver": "Ein anderes Gerät hat sich verbunden und diese Verbindung beendet."
 };

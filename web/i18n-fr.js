@@ -88,7 +88,7 @@ export default {
   "panel.addingVirtualDriver": "Configuration de l’écran virtuel… autorisez l’installation du pilote Windows si demandé",
   "panel.addVirtualTitle": "Créer un écran virtuel à la résolution exacte (1:1) de cet écran",
   "panel.streamMode": "Mode",
-  "panel.auto": "Maxxing",
+  "panel.auto": "Auto",
   "panel.dataSaver": "Éco. données",
   "panel.streamModeDesc": "Image nette et fluidité optimale dès que possible. Le mode Éco. données réduit la bande passante.",
   "panel.statsHud": "Statistiques",
@@ -180,5 +180,8 @@ export default {
   "split.title": "Vue partagée",
   "split.panes": "{count} écrans à la fois",
   "split.single": "Un seul écran",
-  "split.refused": "TailRemote sur cet ordinateur n’autorise pas la vue partagée dans un navigateur. Mettez-y TailRemote à jour, ou utilisez l’app de bureau TailRemote pour voir plusieurs écrans à la fois."
+  "split.refused": "TailRemote sur cet ordinateur n’autorise pas la vue partagée dans un navigateur. Mettez-y TailRemote à jour, ou utilisez l’app de bureau TailRemote pour voir plusieurs écrans à la fois.",
+  "conn.full": "Cet ordinateur ne peut plus accepter de connexion. Réessayez dans un instant ou déconnectez les autres.",
+  "conn.takeOver": "Déconnecter les autres et se connecter",
+  "conn.takenOver": "Un autre appareil s’est connecté et a mis fin à cette connexion."
 };

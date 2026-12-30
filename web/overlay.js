@@ -574,6 +574,7 @@ export function initOverlay({
     $('authError').hidden = true;
     $('switchDirection').hidden = true;
     $('keepDirection').hidden = true;
+    $('takeOver').hidden = true;
     $('addVirtualButton').hidden = true;
     $('dataSaverButton').hidden = true;
     $('fallbackH264Button').hidden = true;
