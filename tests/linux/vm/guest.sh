@@ -117,7 +117,13 @@ sway)
     systemctl --user restart tailremote-host
     wait_status
     ;;
-status) wait_status; tailremote status | sed -n 1,8p ;;
+status)
+    wait_status; tailremote status | sed -n 1,8p
+    for file in ~/src/web/i18n-*.js; do
+        curl -sf -o /dev/null -H "X-TailRemote-Local: $(cat ~/.config/tailremote/local.key)" "http://127.0.0.1:7442/$(basename "$file")" ||
+            { echo "not served: $file"; exit 1; }
+    done
+    echo "language files served" ;;
 allow) # GNOME asks on its own screen before it shares: connect a viewer and press Share, as a person would
     export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
     timeout 60 bash "$vm/guest.sh" view 1 --stay 15 >"$out/allow.log" 2>&1 </dev/null &

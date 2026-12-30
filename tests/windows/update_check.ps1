@@ -49,6 +49,7 @@ try {
     function WaitVersion([int]$seconds) { foreach ($i in 1..$seconds) { if ((Version) -eq $env:VERSION) { return $true }; Start-Sleep 1 }; $false }
     $newSetup = (Get-ChildItem $Release -Filter '*-setup.exe').FullName
     Check (Answers) 'the older host answers'
+    Check ("$(Api /i18n-ko.js)" -match '[가-힣]') 'the language files are served'
     $before = Version
     Write-Host "installed: $before"
 
