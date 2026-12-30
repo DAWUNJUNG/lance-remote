@@ -314,6 +314,30 @@ test('CapsLock as Hangul toggles once per press on every client, in every mode',
   }
 });
 
+test('one press from a shell, reported as down and up, is one press for every pair', () => {
+  for (const mode of KEYMAP_MODES) {
+    for (const hostOS of ['macos', 'windows', 'linux']) {
+      for (const clientOS of ['macos', 'windows', 'linux', 'android']) {
+        for (const capsHangul of [false, true]) {
+          const label = `${clientOS}->${hostOS} ${mode} capsHangul ${capsHangul}`;
+          const hangul = hostOS === 'macos' ? 'HangulMode' : 'Lang1';
+          const keymap = createKeymap({ clientOS, hostOS, mode, capsHangul });
+          const host = fakeHost(keymap);
+          for (let press = 1; press <= 3; press++) {
+            host.apply(keymap.down('CapsLock', { flags: 0 }));
+            host.apply(keymap.up('CapsLock', { flags: 0, native: true }));
+            assert.deepEqual(host.chords, Array(press).fill(capsHangul ? hangul : 'CapsLock'), label);
+            assert.equal(host.down.size, 0, label);
+          }
+          // Its press went to something else, such as an open panel.
+          for (const code of ['CapsLock', 'PrintScreen']) host.apply(keymap.up(code, { flags: 0, native: true }));
+          assert.equal(host.chords.length, 3, `${label}: a release alone is no press`);
+        }
+      }
+    }
+  }
+});
+
 test('PrintScreen reported only as keyup still arrives', () => {
   const toMac = keyboard({ clientOS: 'windows', hostOS: 'macos' });
   toMac.host.apply(toMac.keymap.up('PrintScreen'));

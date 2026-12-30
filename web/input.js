@@ -522,7 +522,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     if (!down) {
       event.preventDefault();
       held.delete(code);
-      runKeys(map.up(code, { flags }), capsBit(event));
+      runKeys(map.up(code, { flags, native: event.fromShell }), capsBit(event));
       return;
     }
     if (!modifierBits[code]) endText();

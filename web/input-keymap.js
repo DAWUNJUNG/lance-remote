@@ -315,12 +315,13 @@ export function createKeymap({ clientOS = '', hostOS = '', mode = 'smart', capsH
     chord = option === 'hold' ? null : { key: code, from: mask };
   }
 
-  function keyUp(code, out) {
+  function keyUp(code, native, out) {
     if (keys.has(code)) {
       const tapped = keys.get(code) === null;
       releaseKey(code, out);
       if (!(tapped && code === 'CapsLock' && appleClient)) return;
     }
+    if (native) return;
     // Windows browsers report PrintScreen only as a keyup; see keyDown for CapsLock.
     const pressOnUp = code === 'PrintScreen' ||
       (code === 'CapsLock' && appleClient && (capsHangul || cross));
@@ -346,10 +347,11 @@ export function createKeymap({ clientOS = '', hostOS = '', mode = 'smart', capsH
       }
       return out;
     },
-    up(code, { flags } = {}) {
+    /** `native`: from a shell's own keyboard hook, which reports every press as a down and an up. */
+    up(code, { flags, native = false } = {}) {
       const out = [];
       if (modifierBits[code]) modifierUp(code, out);
-      else keyUp(code, out);
+      else keyUp(code, native, out);
       reconcile(flags, false, out);
       return out;
     },

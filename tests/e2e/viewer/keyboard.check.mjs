@@ -62,6 +62,19 @@ export default function ({ check, open, wire, assert }) {
     await close();
   });
 
+  check('CapsLock pressed once in a desktop app is pressed once on the host', async () => {
+    for (const [clientPlatform, platform, capsHangul, sent] of [
+      ['macos', 'windows', false, '+CapsLock:16 -CapsLock:16'], ['macos', 'linux', true, '+Lang1:0 -Lang1:0'],
+      ['macos', 'macos', true, '+HangulMode:0 -HangulMode:0'], ['windows', 'macos', true, '+HangulMode:0 -HangulMode:0'],
+    ]) {
+      const { page, close } = await open({ host: { platform }, native: { kind: 'desktop', clientPlatform, settings: { keymap: 'smart', capsHangul } } });
+      await wire(page);
+      await page.evaluate(() => { for (const type of ['keydown', 'keyup']) window.trViewer.nativeKey({ type, code: 'CapsLock', capsLock: true }); });
+      assert.equal(await wire(page), sent, `${clientPlatform} -> ${platform}`);
+      await close();
+    }
+  });
+
   check('losing focus releases everything', async () => {
     const { page, close } = await open({ host: { platform: 'windows' }, client: 'macos' });
     await page.locator('#stage').focus();
