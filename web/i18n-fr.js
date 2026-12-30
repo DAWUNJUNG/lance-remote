@@ -187,5 +187,6 @@ export default {
   "conn.full": "Cet ordinateur ne peut plus accepter de connexion. Réessayez dans un instant ou déconnectez les autres.",
   "conn.takeOver": "Déconnecter les autres et se connecter",
   "conn.takenOver": "Un autre appareil s’est connecté et a mis fin à cette connexion.",
-  "panel.licenses": "Licences open source"
+  "panel.licenses": "Licences open source",
+  "panel.zoomHint": "Écartez deux doigts pour zoomer. Souris désactivée, vous pouvez aussi toucher deux fois et faire glisser."
 };

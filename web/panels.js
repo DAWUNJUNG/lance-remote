@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
+import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
 import { localizeError, onLanguageChange, t } from './i18n.js';
 import { LICENSES } from './licenses.js';
 import { renderKeysPanel } from './panel-keys.js';
@@ -423,6 +423,8 @@ export function installPanels({
             prefs.view = mode;
             save();
             zoom.setViewMode(mode);
+            const size = resolveOfferMaxSize(touchViewer, getDisplay(), prefs);
+            if (!sameOfferMaxSize(getCurrent()?.offerMaxSize, size)) updateLiveMode();
           },
         );
       }
@@ -432,6 +434,7 @@ export function installPanels({
         renderModeControls(hostSnapshot);
       }
     }
+    if (touchViewer) content.append(el('p', t('panel.zoomHint'), 'sub'));
     const generation = getSelectionGeneration();
     const listSignature = (h) =>
       JSON.stringify([
@@ -541,7 +544,12 @@ export function installPanels({
     refreshBadges();
     syncDataSaverUi?.(currentPrefs.dataSaver);
     if (hdrChanged()) return connect();
-    const nextMaxSize = resolveOfferMaxSize(touchViewer, getDisplay(), currentPrefs.dataSaver);
+    updateLiveMode();
+  }
+
+  function updateLiveMode() {
+    const mode = streamMode(getPrefs());
+    const nextMaxSize = resolveOfferMaxSize(touchViewer, getDisplay(), getPrefs());
     updateLiveStream({
       fps: mode.fps,
       updateBitrate: true,

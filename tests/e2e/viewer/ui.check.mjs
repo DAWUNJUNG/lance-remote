@@ -130,6 +130,37 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     await close();
   });
 
+  check('actual size is that of the display, whatever size its picture has', async () => {
+    const { page, server, close } = await open({});
+    const width = () => page.evaluate(() => Math.round(document.getElementById('screen').getBoundingClientRect().width));
+    const view = async (name) => {
+      await page.evaluate(() => document.getElementById('displayButton').click());
+      await page.locator('#panel button', { hasText: name }).click();
+      await page.keyboard.press('Escape');
+    };
+    assert.equal(server.offers[0].maxWidth, 1280);
+    await view(/^1:1$/);
+    assert.equal(await width(), 1920);
+    await page.waitForTimeout(300);
+    assert.deepEqual(server.streams.map((s) => [s.maxWidth, s.maxHeight]), [[1920, 1080]], 'asked for every pixel');
+    await page.evaluate(() => document.getElementById('stage').scrollTo(500, 100));
+    await page.evaluate(() => window.__shrink(2));
+    await page.waitForFunction(() => document.getElementById('screen').videoWidth === 640, null, { timeout: 25000 });
+    await page.waitForTimeout(200);
+    assert.equal(await width(), 1920);
+    assert.equal(await page.evaluate(() => document.getElementById('stage').scrollLeft), 500);
+    await shot(page, 'actual-size-small-picture');
+    await page.reload();
+    await connected(page);
+    assert.equal(server.offers.at(-1).maxWidth, 1920, 'a new session asks for it at once');
+    assert.equal(await width(), 1920);
+    await view(/^Fit/);
+    await page.waitForTimeout(300);
+    assert.equal(await width(), 1280);
+    assert.equal(server.streams.at(-1).maxWidth, 1280);
+    await close();
+  });
+
   check('a touchscreen that also takes a pen is a phone, whatever it calls its pointer', async () => {
     const usable = (page) => page.evaluate(() => [document.body.classList.contains('touch-mode'), document.getElementById('dockKeyboard').checkVisibility()]);
     const plain = await open({ size: phone, client: 'linux' });

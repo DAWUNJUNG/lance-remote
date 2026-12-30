@@ -187,5 +187,6 @@ export default {
   "conn.full": "这台电脑的连接数已满。请稍后再试，或断开其他连接。",
   "conn.takeOver": "断开其他连接并连接",
   "conn.takenOver": "另一台设备已连接，并断开了此连接。",
-  "panel.licenses": "开源许可"
+  "panel.licenses": "开源许可",
+  "panel.zoomHint": "双指张开可放大。关闭“鼠标”后，也可双击并按住拖动来缩放。"
 };

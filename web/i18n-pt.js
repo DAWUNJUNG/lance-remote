@@ -187,5 +187,6 @@ export default {
   "conn.full": "Este computador não aceita mais conexões. Tente de novo em instantes ou desconecte as outras.",
   "conn.takeOver": "Desconectar as outras e conectar",
   "conn.takenOver": "Outro dispositivo se conectou e encerrou esta conexão.",
-  "panel.licenses": "Licenças de código aberto"
+  "panel.licenses": "Licenças de código aberto",
+  "panel.zoomHint": "Afaste dois dedos para ampliar. Com o mouse desativado, também dá para tocar duas vezes e arrastar."
 };
