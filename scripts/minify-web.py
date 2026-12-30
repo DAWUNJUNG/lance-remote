@@ -393,21 +393,14 @@ def _check_web_dir(web_dir: str) -> int:
         if rc != 0:
             return rc
 
-        # 3. Verify full pipeline (including esbuild bundling & i18n pack stripping)
+        # 3. Verify full pipeline (including esbuild bundling, which must keep the locale packs)
         full_dir = os.path.join(td, "full")
-        export_dir = os.path.join(td, "i18n-out")
         shutil.copytree(web_dir, full_dir)
-        rc = _minify_dir(full_dir, export_i18n_dir=export_dir)
+        rc = _minify_dir(full_dir)
         if rc != 0:
             return rc
-        if os.path.isdir(os.path.join(web_dir, "i18n")):
-            assert not os.path.exists(os.path.join(full_dir, "i18n")), (
-                "Staged web bundle must not retain external i18n/ directory"
-            )
-            for lang in EXTERNAL_I18N_LOCALES:
-                assert os.path.isfile(os.path.join(export_dir, f"{lang}.json")), (
-                    f"Missing exported i18n pack: {lang}.json"
-                )
+        for lang in EXTERNAL_I18N_LOCALES:
+            assert os.path.isfile(os.path.join(full_dir, _i18n_pack_name(lang))), f"Staged web bundle lost locale pack: {lang}"
         full_index = os.path.join(full_dir, "index.html")
         if os.path.isfile(full_index):
             html_out = open(full_index, "r", encoding="utf-8").read()
@@ -496,15 +489,19 @@ def _terser_minify(source: bytes) -> bytes:
 EXTERNAL_I18N_LOCALES = ("zh-Hans", "zh-Hant", "ja", "ko", "de", "fr", "es", "pt")
 
 
-def _compute_i18n_packs(i18n_dir: str) -> tuple[str, dict[str, bytes]]:
+def _i18n_pack_name(lang: str) -> str:
+    return f"i18n-{lang}.js"
+
+
+def _compute_i18n_version(web_dir: str) -> str:
     h = hashlib.sha256()
-    packs: dict[str, bytes] = {}
     for lang in EXTERNAL_I18N_LOCALES:
-        path = os.path.join(i18n_dir, f"{lang}.json")
+        path = os.path.join(web_dir, _i18n_pack_name(lang))
         if not os.path.isfile(path):
             raise ValueError(f"Missing i18n locale pack: {path}")
         with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
+            source = f.read().strip()
+        data = json.loads(source.removeprefix("export default ").removesuffix(";"))
         if not isinstance(data, dict) or not data:
             raise ValueError(f"Invalid i18n locale pack (expected non-empty object): {path}")
         for k, v in data.items():
@@ -515,24 +512,13 @@ def _compute_i18n_packs(i18n_dir: str) -> tuple[str, dict[str, bytes]]:
         h.update(b"\0")
         h.update(canonical.encode("utf-8"))
         h.update(b"\0")
-        packs[lang] = canonical.encode("utf-8")
-    return h.hexdigest()[:12], packs
-
-
-def _export_i18n_packs(packs: dict[str, bytes], out_dir: str) -> None:
-    os.makedirs(out_dir, exist_ok=True)
-    for lang, payload in packs.items():
-        with open(os.path.join(out_dir, f"{lang}.json"), "wb") as f:
-            f.write(payload)
+    return h.hexdigest()[:12]
 
 
 def _check_i18n_packs(web_dir: str) -> int:
-    i18n_dir = os.path.join(web_dir, "i18n")
     i18n_js = os.path.join(web_dir, "i18n.js")
-    if not os.path.isdir(i18n_dir):
-        return 0
     try:
-        expected_hash, _ = _compute_i18n_packs(i18n_dir)
+        expected_hash = _compute_i18n_version(web_dir)
     except (ValueError, json.JSONDecodeError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
@@ -552,7 +538,7 @@ def _check_i18n_packs(web_dir: str) -> int:
     return 0
 
 
-def _minify_dir(web_dir: str, use_esbuild: bool = True, export_i18n_dir: str | None = None) -> int:
+def _minify_dir(web_dir: str, use_esbuild: bool = True) -> int:
     node = shutil.which("node") or ""
     try:
         esbuild = _find_esbuild() if use_esbuild else ""
@@ -563,17 +549,6 @@ def _minify_dir(web_dir: str, use_esbuild: bool = True, export_i18n_dir: str | N
     dist_dir = os.path.join(web_dir, "dist")
     if os.path.isdir(dist_dir):
         shutil.rmtree(dist_dir)
-
-    i18n_dir = os.path.join(web_dir, "i18n")
-    if os.path.isdir(i18n_dir):
-        try:
-            _, packs = _compute_i18n_packs(i18n_dir)
-        except (ValueError, json.JSONDecodeError) as exc:
-            print(f"Error: {exc}", file=sys.stderr)
-            return 1
-        if export_i18n_dir:
-            _export_i18n_packs(packs, export_i18n_dir)
-        shutil.rmtree(i18n_dir)
 
     bundled_js = False
     removed_js: set[str] = set()
@@ -588,8 +563,9 @@ def _minify_dir(web_dir: str, use_esbuild: bool = True, export_i18n_dir: str | N
                 if res.returncode != 0:
                     print(f"JS syntax check failed after bundle: {app_js}\n{res.stderr}", file=sys.stderr)
                     return 1
+            packs = {_i18n_pack_name(lang) for lang in EXTERNAL_I18N_LOCALES}
             for name in os.listdir(web_dir):
-                if name.endswith(".js") and name != "app.js":
+                if name.endswith(".js") and name != "app.js" and name not in packs:
                     os.remove(os.path.join(web_dir, name))
                     removed_js.add(name)
             bundled_js = True
@@ -600,7 +576,7 @@ def _minify_dir(web_dir: str, use_esbuild: bool = True, export_i18n_dir: str | N
             ext = os.path.splitext(name)[1].lower()
             if ext not in (".js", ".css", ".html", ".json", ".webmanifest"):
                 continue
-            if bundled_js and ext == ".js":
+            if bundled_js and name == "app.js":
                 continue
             with open(path, "rb") as f:
                 orig_bytes = f.read()
@@ -652,22 +628,11 @@ def main() -> int:
         return _self_test()
     if len(sys.argv) in (2, 3) and sys.argv[1] == "--check":
         return _check_web_dir(sys.argv[2] if len(sys.argv) == 3 else default_web)
-    if len(sys.argv) in (3, 4) and sys.argv[1] == "--export-i18n":
-        out_dir = sys.argv[2]
-        web_dir = sys.argv[3] if len(sys.argv) == 4 else default_web
-        try:
-            version, packs = _compute_i18n_packs(os.path.join(web_dir, "i18n"))
-        except (ValueError, json.JSONDecodeError) as exc:
-            print(f"Error: {exc}", file=sys.stderr)
-            return 1
-        _export_i18n_packs(packs, out_dir)
-        print(f"Exported {len(packs)} i18n packs (v={version}) to {out_dir}")
-        return 0
     args = [a for a in sys.argv[1:] if a != "--no-esbuild"]
     use_esbuild = "--no-esbuild" not in sys.argv[1:]
     if len(args) != 1 or args[0].startswith("-"):
         print(
-            f"Usage: {sys.argv[0]} [--no-esbuild] <web-dir> | --self-test | --check [web-dir] | --export-i18n <out-dir> [web-dir]",
+            f"Usage: {sys.argv[0]} [--no-esbuild] <web-dir> | --self-test | --check [web-dir]",
             file=sys.stderr,
         )
         return 2

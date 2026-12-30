@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#09090b" />
     <meta name="apple-itunes-app" content="app-id=6843180609" />
     <title>TailRemote</title>
@@ -18,16 +18,20 @@
     <link rel="modulepreload" href="/display-switcher.js" />
     <link rel="modulepreload" href="/i18n.js" />
     <link rel="modulepreload" href="/input.js" />
+    <link rel="modulepreload" href="/input-keymap.js" />
     <link rel="modulepreload" href="/input-sender.js" />
     <link rel="modulepreload" href="/input-soft-keyboard.js" />
     <link rel="modulepreload" href="/input-touch.js" />
     <link rel="modulepreload" href="/mobile-ui.js" />
+    <link rel="modulepreload" href="/native-bridge.js" />
     <link rel="modulepreload" href="/overlay.js" />
+    <link rel="modulepreload" href="/panel-keys.js" />
     <link rel="modulepreload" href="/panel-stream.js" />
     <link rel="modulepreload" href="/panels.js" />
     <link rel="modulepreload" href="/presentation-watchdog.js" />
     <link rel="modulepreload" href="/rtc-stats.js" />
     <link rel="modulepreload" href="/session.js" />
+    <link rel="modulepreload" href="/split.js" />
     <link rel="modulepreload" href="/transfer.js" />
     <link rel="modulepreload" href="/transfer-clipboard.js" />
     <link rel="modulepreload" href="/transfer-queue.js" />
@@ -219,6 +223,12 @@
             <path d="M10.75 5.75a3.2 3.2 0 0 1 0 4.5M12.75 4a5.7 5.7 0 0 1 0 8" />
           </svg>
           <span class="btnLabel" data-i18n="toolbar.sound">Sound</span>
+        </button>
+        <button id="keysButton" aria-haspopup="dialog" aria-expanded="false" title="Special keys" data-i18n-title="keys.special">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5.75 5.75h4.5v4.5h-4.5zM5.75 5.75H4.25a1.75 1.75 0 1 1 1.5-1.5zM10.25 5.75v-1.5a1.75 1.75 0 1 1 1.5 1.5zM10.25 10.25h1.5a1.75 1.75 0 1 1-1.5 1.5zM5.75 10.25v1.5a1.75 1.75 0 1 1-1.5-1.5z" />
+          </svg>
+          <span class="btnLabel" data-i18n="keys.button">Keys</span>
         </button>
         <button id="mouseButton" class="touch-only" aria-pressed="false" aria-label="Toggle mouse buttons" data-i18n-aria="toolbar.mouseAria">
           <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

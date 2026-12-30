@@ -1,7 +1,9 @@
 import { api } from './api.js';
 import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
 import { localizeError, onLanguageChange, t } from './i18n.js';
+import { renderKeysPanel } from './panel-keys.js';
 import { el, formatNetworkPath, renderStreamPanel, segmentedField } from './panel-stream.js';
+import { MAX_PANES, chooseDisplays, isPane, splitUrl } from './split.js';
 
 export { formatNetworkPath };
 
@@ -35,6 +37,7 @@ export function installPanels({
   toolbar,
   zoom,
   touchViewer,
+  phoneViewer,
   input,
   getHost,
   setHost,
@@ -317,6 +320,7 @@ export function installPanels({
     const showModes =
       hostSnapshot.displayModes !== false &&
       (hostSnapshot.platform !== 'linux' || Boolean(getDisplay()?.isVirtual));
+    renderSplitChoice(hostSnapshot);
     let modeHost = null;
     const geometryChanged = (a, b) =>
       !a || !b || a.width !== b.width || a.height !== b.height || a.pixelWidth !== b.pixelWidth || a.pixelHeight !== b.pixelHeight;
@@ -433,6 +437,33 @@ export function installPanels({
       renderModeControls(latestHost);
     }
   }
+  /** Only in a plain browser with room for it: the apps have their own tiles. */
+  function renderSplitChoice(hostData) {
+    const most = Math.min(MAX_PANES, hostData.displays?.length || 0);
+    if (most < 2 || phoneViewer || window.trNative) return;
+    const open = (count) => {
+      const id = getDisplay()?.id;
+      window.top.location.href = count === 1
+        ? '/display/' + encodeURIComponent(id)
+        : splitUrl(count, chooseDisplays(hostData.displays, [id], count));
+    };
+    const current = isPane() ? window.top.document.getElementById('split')?.dataset.count : '1';
+    const choices = Array.from({ length: most }, (_, i) => [String(i + 1), String(i + 1)]);
+    const row = segmentedField(content, t('split.title'), choices, current, (value) => {
+      if (value !== current) open(Number(value));
+    });
+    row.classList.add('splitChoice');
+    row.querySelectorAll('button').forEach((button, i) => {
+      const label = i ? t('split.panes', { count: i + 1 }) : t('split.single');
+      button.title = label;
+      button.setAttribute('aria-label', label);
+    });
+  }
+
+  $('keysButton').onclick = () => {
+    if (!openPanel(t('keys.special'), $('keysButton'), 'keys')) return;
+    renderKeysPanel({ content, hostOS: getHost()?.platform, keySettings, input, closePanel });
+  };
   $('displayButton').onclick = () => openDisplayPanel($('displayButton'));
 
   function updateLiveStream(payload, onSuccess) {

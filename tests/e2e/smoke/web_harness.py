@@ -96,6 +96,7 @@ def launch_chrome(
         f"--user-data-dir={profile_dir}",
         "--remote-debugging-port=0",
         "--lang=en-US",
+        "--accept-lang=en-US",
         "--window-size=1280,900",
     ]
     if extra_flags:
@@ -356,7 +357,7 @@ def run_swap_ctrl_cmd_check(
     status_state: dict[str, Any],
     wait_until: Any,
 ) -> None:
-    """Verify cross-OS Swap Ctrl / Cmd UI toggle swaps ControlLeft <-> MetaLeft in binary DataChannel frames."""
+    """Verify the keyboard-mode setting: swap mode exchanges ControlLeft <-> MetaLeft in binary DataChannel frames."""
     is_mac = bool(cdp.evaluate("/Mac/i.test(navigator.platform || navigator.userAgent || '')", session_id))
     status_state["platform"] = "windows" if is_mac else "macos"
     status_state["displays"] = [
@@ -373,7 +374,7 @@ def run_swap_ctrl_cmd_check(
     ]
     cdp.evaluate(
         """(() => {
-          localStorage.removeItem('tailremote.swapCtrlCmd');
+          localStorage.removeItem('tailremote.keymap');
           window.__swapOrigCreateDC = RTCPeerConnection.prototype.createDataChannel;
           window.__swapKeyFrames = [];
           window.__swapInputOpen = false;
@@ -432,33 +433,19 @@ def run_swap_ctrl_cmd_check(
                 stage.dispatchEvent(new KeyboardEvent('keyup', { code: 'MetaLeft', key: 'Meta', metaKey: false, cancelable: true, bubbles: true }));
                 return window.__swapKeyFrames.slice();
               };
-              const findSwapButtons = () => {
-                document.getElementById('qualityButton').click();
-                const details = document.querySelector('#panel details');
-                if (details) details.open = true;
-                for (const field of document.querySelectorAll('#panel .field')) {
-                  if (field.textContent.includes('Swap Ctrl / Cmd')) {
-                    const btns = [...field.querySelectorAll('button')];
-                    return { off: btns[0] || null, on: btns[1] || null };
-                  }
-                }
-                return { off: null, on: null };
+              const choose = (label) => {
+                document.getElementById('keysButton').click();
+                const btn = [...document.querySelectorAll('#panel .field button')].find((b) => b.textContent === label);
+                btn?.click();
+                const state = [btn?.getAttribute('aria-pressed'), localStorage.getItem('tailremote.keymap')];
+                document.getElementById('panel').close();
+                return state;
               };
+              const raw = choose('As pressed');
               const before = firePair();
-              const { off, on } = findSwapButtons();
-              if (!off || !on) return { error: 'Swap Ctrl / Cmd segmented control not found' };
-              const initialOff = off.getAttribute('aria-pressed');
-              on.click();
-              const onPressed = on.getAttribute('aria-pressed');
-              const storedOn = localStorage.getItem('tailremote.swapCtrlCmd');
-              document.getElementById('panel').close();
+              const swap = choose('Swap Ctrl/⌘');
               const swapped = firePair();
-              const again = findSwapButtons();
-              again.off.click();
-              const offPressed = again.off.getAttribute('aria-pressed');
-              const storedOff = localStorage.getItem('tailremote.swapCtrlCmd');
-              document.getElementById('panel').close();
-              return { before, swapped, initialOff, onPressed, storedOn, offPressed, storedOff };
+              return { before, swapped, raw, swap };
             })()""",
             session_id,
         )
@@ -475,14 +462,10 @@ def run_swap_ctrl_cmd_check(
             {"op": 6, "mods": 0, "repeat": 0, "code": "ControlLeft"},
         ]
         if (
-            res.get("error")
-            or res.get("before") != expected_before
+            res.get("before") != expected_before
             or res.get("swapped") != expected_swapped
-            or res.get("initialOff") != "true"
-            or res.get("onPressed") != "true"
-            or res.get("storedOn") != "1"
-            or res.get("offPressed") != "true"
-            or res.get("storedOff") != "0"
+            or res.get("raw") != ["true", "raw"]
+            or res.get("swap") != ["true", "swap"]
         ):
             raise RuntimeError(f"Cross-OS Swap Ctrl / Cmd E2E check failed: {res!r}")
     finally:
@@ -492,7 +475,7 @@ def run_swap_ctrl_cmd_check(
                 RTCPeerConnection.prototype.createDataChannel = window.__swapOrigCreateDC;
                 delete window.__swapOrigCreateDC;
               }
-              localStorage.removeItem('tailremote.swapCtrlCmd');
+              localStorage.removeItem('tailremote.keymap');
             })()""",
             session_id,
         )
