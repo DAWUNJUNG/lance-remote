@@ -248,6 +248,21 @@ extension AppUpdater {
             ])
         }
 
+        // With a stable signature the permissions follow the update, unless it is signed by another key.
+        if let requirement = designatedRequirement(of: installedApp.bundleURL), !requirement.contains("cdhash") {
+            let check = Process()
+            check.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+            check.arguments = ["--verify", "-R=\(requirement)", newApp.path]
+            check.standardError = Pipe()
+            try check.run()
+            check.waitUntilExit()
+            guard check.terminationStatus == 0 else {
+                throw NSError(domain: "TailRemoteUpdater", code: 8, userInfo: [
+                    NSLocalizedDescriptionKey: "The update is signed by a different key than the installed app, so macOS would withdraw its permissions."
+                ])
+            }
+        }
+
         // If the running app has a real Apple Team ID, require the downloaded update to match it.
         if let currentTeam = codeSigningTeamID(for: installedApp.bundleURL), !currentTeam.isEmpty {
             let nextTeam = codeSigningTeamID(for: newApp)
@@ -261,24 +276,30 @@ extension AppUpdater {
     }
 
     private nonisolated static func codeSigningTeamID(for appURL: URL) -> String? {
+        let value = codesignOutput(["-dv", "--verbose=2", appURL.path], after: "TeamIdentifier=")
+        return value == "not set" ? nil : value
+    }
+
+    /// The rule by which macOS recognizes the app again when it checks a granted permission.
+    nonisolated static func designatedRequirement(of appURL: URL) -> String? {
+        codesignOutput(["-d", "-r-", appURL.path], after: "designated => ")
+    }
+
+    private nonisolated static func codesignOutput(_ arguments: [String], after marker: String) -> String? {
         let proc = Process()
         let pipe = Pipe()
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
-        proc.arguments = ["-dv", "--verbose=2", appURL.path]
+        proc.arguments = arguments
+        proc.standardOutput = pipe
         proc.standardError = pipe
-        proc.standardOutput = Pipe()
-        do {
-            try proc.run()
-            proc.waitUntilExit()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let output = String(data: data, encoding: .utf8) ?? ""
-            for line in output.split(separator: "\n") {
-                if line.hasPrefix("TeamIdentifier=") {
-                    let value = line.dropFirst("TeamIdentifier=".count).trimmingCharacters(in: .whitespaces)
-                    return value == "not set" ? nil : value
-                }
+        guard (try? proc.run()) != nil else { return nil }
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        proc.waitUntilExit()
+        for line in output.split(separator: "\n") {
+            if let range = line.range(of: marker) {
+                return line[range.upperBound...].trimmingCharacters(in: .whitespaces)
             }
-        } catch {}
+        }
         return nil
     }
 

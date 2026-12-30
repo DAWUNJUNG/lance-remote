@@ -72,8 +72,10 @@ jobs:
             sleep 0.5
           done
           cat "$RUNNER_TEMP/host.log"; echo "GET / -> $code"
+          direct=$(lsof -nP -iTCP:7444 -sTCP:LISTEN || true)
           kill $pid
           [[ "$code" != 000 ]]
+          [[ -z "$direct" ]] || { echo "Direct mode is on by default: $direct"; exit 1; }
       - name: Update an older version through the signed manifest
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
