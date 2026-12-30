@@ -494,7 +494,7 @@ bool tr_update_format_command_for_platform(const char *latest_version, const cha
                      "systemctl --user daemon-reload && "
                      "(! systemctl --user is-enabled --quiet tailremote-host.service || "
                      "systemctl --user reenable tailremote-host.service) && "
-                     "systemctl --user restart tailremote-host.service)",
+                     "systemctl --user try-restart tailremote-host.service tailremote-headless.service)",
                      norm_ver, ext, pkg_url, sha_norm, install);
     if (n <= 0 || (size_t)n >= cap) {
         out[0] = '\0';

@@ -7,10 +7,14 @@ BINARY=""
 VERSION=""
 ARCH=""
 OUT_DIR="."
+SUFFIX=""
 
 usage() {
     cat <<'EOF'
-Usage: build-deb.sh --binary <path> --version <ver> [--arch <amd64|arm64>] [--out-dir <dir>] [--source-dir <dir>]
+Usage: build-deb.sh --binary <path> --version <ver> [--arch <amd64|arm64>] [--compat] [--out-dir <dir>] [--source-dir <dir>]
+
+  --compat  Name the package for Ubuntu 22.04 / Debian 12 (the binary must be built there with
+            -DTAILREMOTE_DEB_COMPAT=ON so that it follows the matching update channel)
 EOF
 }
 
@@ -27,6 +31,10 @@ while [[ $# -gt 0 ]]; do
         --arch)
             ARCH="${2:-}"
             shift 2
+            ;;
+        --compat)
+            SUFFIX="_compat"
+            shift
             ;;
         --out-dir)
             OUT_DIR="${2:-}"
@@ -98,6 +106,8 @@ STAGE_DIR="${WORK_DIR}/pkg"
 SHLIB_DIR="${WORK_DIR}/shlib"
 trap 'rm -rf "$WORK_DIR"' EXIT
 mkdir -p "$STAGE_DIR" "$SHLIB_DIR"
+# Distribution Node versions (< 22) only syntax-check the web modules when a package says so.
+echo '{"type":"module"}' > "${WORK_DIR}/package.json"
 
 install -Dm755 "$BINARY" "${STAGE_DIR}/usr/bin/tailremote"
 if command -v strip >/dev/null 2>&1; then
@@ -107,8 +117,12 @@ fi
 
 install -Dm644 "${SOURCE_DIR}/linux/packaging/tailremote-host.service" \
     "${STAGE_DIR}/usr/lib/systemd/user/tailremote-host.service"
-install -Dm644 "${SOURCE_DIR}/linux/packaging/tailremote-x11.service" \
-    "${STAGE_DIR}/usr/lib/systemd/user/tailremote-x11.service"
+install -Dm644 "${SOURCE_DIR}/linux/packaging/tailremote-headless.service" \
+    "${STAGE_DIR}/usr/lib/systemd/user/tailremote-headless.service"
+install -Dm755 "${SOURCE_DIR}/linux/packaging/session-start.sh" \
+    "${STAGE_DIR}/usr/share/tailremote/session-start.sh"
+install -Dm644 "${SOURCE_DIR}/linux/packaging/tailremote-autostart.desktop" \
+    "${STAGE_DIR}/etc/xdg/autostart/tailremote-host.desktop"
 install -Dm755 "${SOURCE_DIR}/linux/packaging/waybar-tailremote.sh" \
     "${STAGE_DIR}/usr/share/tailremote/waybar-tailremote.sh"
 install -Dm644 "${SOURCE_DIR}/linux/packaging/tailremote.desktop" \
@@ -122,14 +136,14 @@ install -dm755 "${STAGE_DIR}/usr/share/icons/hicolor/scalable/apps"
 ln -s /usr/share/tailremote/web/icon.svg \
     "${STAGE_DIR}/usr/share/icons/hicolor/scalable/apps/tailremote.svg"
 
-install -dm755 "${STAGE_DIR}/usr/share/doc/tailremote"
-cat > "${STAGE_DIR}/usr/share/doc/tailremote/copyright" <<'EOF'
+install -dm755 "${STAGE_DIR}/usr/share/doc/tailremote-host"
+cat > "${STAGE_DIR}/usr/share/doc/tailremote-host/copyright" <<'EOF'
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: tailremote
-Source: https://github.com/iamcheyan/tailremotex11
+Source: https://github.com/DAWUNJUNG/tailremote
 
 Files: *
-Copyright: 2025-2026 Lewis Orton and TailRemoteX11 contributors
+Copyright: 2025-2026 Lewis Orton and contributors
 License: AGPL-3.0-only
  This program is free software: you can redistribute it and/or modify
  it under the terms of the GNU Affero General Public License version 3
@@ -137,7 +151,7 @@ License: AGPL-3.0-only
  .
  See https://www.gnu.org/licenses/agpl-3.0.en.html for the full license text.
 EOF
-chmod 0644 "${STAGE_DIR}/usr/share/doc/tailremote/copyright"
+chmod 0644 "${STAGE_DIR}/usr/share/doc/tailremote-host/copyright"
 
 INSTALLED_SIZE="$(du -sk "${STAGE_DIR}" | awk '{print $1}')"
 
@@ -152,7 +166,7 @@ if command -v dpkg-shlibdeps >/dev/null 2>&1; then
     cat > "${SHLIB_DIR}/debian/control" <<EOF
 Source: tailremote
 
-Package: tailremotex11
+Package: tailremote-host
 Architecture: ${ARCH}
 EOF
     SHLIBS_OUT="$(cd "$SHLIB_DIR" && dpkg-shlibdeps -O "${STAGE_DIR}/usr/bin/tailremote" 2>/dev/null || true)"
@@ -167,32 +181,46 @@ fi
 
 SW_CODEC_RECOMMENDS="libx264-165 | libx264-164 | libx264-163 | libopenh264-8 | libopenh264-7 | libopenh264-6"
 if [[ "$ARCH" == "amd64" ]]; then
-    RECOMMENDS="libva2, libva-drm2, mesa-va-drivers, intel-media-va-driver, ${SW_CODEC_RECOMMENDS}, xdg-desktop-portal, wl-clipboard, xclip"
+    RECOMMENDS="libva2, libva-drm2, mesa-va-drivers, intel-media-va-driver, ${SW_CODEC_RECOMMENDS}, xdg-desktop-portal, wl-clipboard, xclip, xvfb, xfwm4, xterm, dbus-x11"
 else
-    RECOMMENDS="libva2, libva-drm2, mesa-va-drivers, ${SW_CODEC_RECOMMENDS}, xdg-desktop-portal, wl-clipboard, xclip"
+    RECOMMENDS="libva2, libva-drm2, mesa-va-drivers, ${SW_CODEC_RECOMMENDS}, xdg-desktop-portal, wl-clipboard, xclip, xvfb, xfwm4, xterm, dbus-x11"
 fi
 
 install -dm755 "${STAGE_DIR}/DEBIAN"
 cat > "${STAGE_DIR}/DEBIAN/control" <<EOF
-Package: tailremotex11
+Package: tailremote-host
 Version: ${VERSION}
 Section: net
 Priority: optional
 Architecture: ${ARCH}
-Maintainer: CHEYAN <me@iamcheyan.com>
-Conflicts: tailremote
-Replaces: tailremote
-Homepage: https://tailremotex11.iamcheyan.com
+Maintainer: DAWUNJUNG <DAWUNJUNG@users.noreply.github.com>
+Homepage: https://github.com/DAWUNJUNG/tailremote
 Installed-Size: ${INSTALLED_SIZE}
 Depends: ${DEPENDS}
 Recommends: ${RECOMMENDS}
 Suggests: tailscale, libnotify-bin
-Description: Native Linux remote desktop host over Tailscale (X11 fork)
- TailRemoteX11 is a community maintained fork of TailRemote with Linux X11
- (Xorg / XRDP) capture and input support alongside the Wayland backend.
- It provides hardware-accelerated video encoding and WebRTC streaming.
+Description: Remote desktop host over Tailscale for X11 and Wayland (unofficial fork)
+ Streams this computer's screen to a browser or viewer app over WebRTC. The
+ X11 or Wayland backend is chosen from the running session. Unofficial fork of
+ TailRemote, not affiliated with its author.
 EOF
 chmod 0644 "${STAGE_DIR}/DEBIAN/control"
+echo /etc/xdg/autostart/tailremote-host.desktop > "${STAGE_DIR}/DEBIAN/conffiles"
+
+# No Conflicts/Replaces: apt would satisfy those by removing the other host. Refuse instead.
+cat > "${STAGE_DIR}/DEBIAN/preinst" <<'EOF'
+#!/bin/sh
+set -e
+
+for other in tailremote tailremotex11; do
+    if [ "$(dpkg-query -W -f='${db:Status-Status}' "$other" 2>/dev/null)" = "installed" ]; then
+        echo "tailremote-host: the package '$other' is installed and owns the same command and ports." >&2
+        echo "It was left untouched. Remove it first if you want this version: sudo apt remove $other" >&2
+        exit 1
+    fi
+done
+EOF
+chmod 0755 "${STAGE_DIR}/DEBIAN/preinst"
 
 cat > "${STAGE_DIR}/DEBIAN/postinst" <<'EOF'
 #!/bin/sh
@@ -205,9 +233,25 @@ if [ "$1" = "configure" ]; then
     if command -v gtk-update-icon-cache >/dev/null 2>&1; then
         gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
     fi
+    if [ -z "$2" ]; then
+        echo "tailremote-host: start it as your desktop user (not root):"
+        echo "    systemctl --user enable --now tailremote-host.service && tailremote status"
+        echo "No monitor or graphical login: see tailremote-headless.service in"
+        echo "    https://github.com/DAWUNJUNG/tailremote/blob/main/linux/README.md"
+    fi
 fi
 EOF
 chmod 0755 "${STAGE_DIR}/DEBIAN/postinst"
+
+cat > "${STAGE_DIR}/DEBIAN/prerm" <<'EOF'
+#!/bin/sh
+set -e
+
+if [ "$1" = "remove" ] && command -v deb-systemd-invoke >/dev/null 2>&1; then
+    deb-systemd-invoke --user stop tailremote-host.service tailremote-headless.service >/dev/null 2>&1 || true
+fi
+EOF
+chmod 0755 "${STAGE_DIR}/DEBIAN/prerm"
 
 cat > "${STAGE_DIR}/DEBIAN/postrm" <<'EOF'
 #!/bin/sh
@@ -225,7 +269,7 @@ EOF
 chmod 0755 "${STAGE_DIR}/DEBIAN/postrm"
 
 mkdir -p "$OUT_DIR"
-DEB_PATH="${OUT_DIR}/tailremotex11_${VERSION}_${ARCH}.deb"
+DEB_PATH="${OUT_DIR}/tailremote-host_${VERSION}_${ARCH}${SUFFIX}.deb"
 dpkg-deb --build --root-owner-group -Zxz -z9 -Sextreme "$STAGE_DIR" "$DEB_PATH"
 
 if [[ "$ARCH" == "amd64" ]]; then

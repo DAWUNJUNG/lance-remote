@@ -168,7 +168,10 @@ static void test_manifest_parsing(void) {
         "}";
     CHECK(tr_update_parse_manifest(full_json, strlen(full_json), "2.1.0", &info));
     CHECK(info.available == true);
-    CHECK((tr_update_platform_key() != NULL) ? (info.pkg_url[0] != '\0') : (info.pkg_url[0] == '\0'));
+    const char *own_key = tr_update_platform_key();
+    char own_entry[64];
+    snprintf(own_entry, sizeof(own_entry), "\"%s\"", own_key ? own_key : "none");
+    CHECK((strstr(full_json, own_entry) != NULL) == (info.pkg_url[0] != '\0'));
 
     CHECK(tr_update_parse_manifest_for_platform(full_json, strlen(full_json), "2.1.0", "linux-arch-x86_64", &info));
     CHECK(info.available == true);
@@ -245,7 +248,7 @@ static void check_command(const char *platform, const char *file, const char *ex
     CHECK(strstr(cmd, install) != NULL);
     CHECK(strstr(cmd, "systemctl --user daemon-reload") != NULL);
     CHECK(strstr(cmd, "systemctl --user reenable tailremote-host.service") != NULL);
-    CHECK(strstr(cmd, "systemctl --user restart tailremote-host.service") != NULL);
+    CHECK(strstr(cmd, "systemctl --user try-restart tailremote-host.service tailremote-headless.service") != NULL);
 
     /* Nothing runs without a digest or from anywhere but our own releases. */
     static const char *const k_bad_sha[] = { NULL, "", "bad;id", "0123" };

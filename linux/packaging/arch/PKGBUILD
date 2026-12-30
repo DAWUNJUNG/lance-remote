@@ -1,9 +1,9 @@
-pkgname=tailremotex11
+pkgname=tailremote-host
 pkgver=2.5.1
 pkgrel=1
-pkgdesc="Native Linux remote desktop host over Tailscale (TailRemoteX11 fork)"
+pkgdesc="Native Linux remote desktop host over Tailscale for X11 and Wayland (unofficial fork)"
 arch=('x86_64' 'aarch64')
-url="https://github.com/iamcheyan/tailremotex11"
+url="https://github.com/DAWUNJUNG/tailremote"
 license=('AGPL-3.0-only')
 depends=('wayland' 'libpipewire' 'libei' 'wl-clipboard' 'curl' 'openssl' 'libx11' 'libxext' 'libxfixes' 'libxdamage' 'libxrandr' 'libxtst' 'libxss' 'xclip')
 makedepends=('cmake' 'ninja' 'gcc' 'pkgconf' 'wayland-protocols' 'libdrm' 'python' 'nodejs')
@@ -19,9 +19,8 @@ optdepends=(
     'tailscale: Tailnet HTTPS access'
     'x264: software H.264 encoder fallback'
 )
-install=tailremotex11.install
-provides=('tailremote')
-conflicts=('tailremote')
+install=tailremote-host.install
+conflicts=('tailremote' 'tailremotex11')
 options=('!debug')
 
 build() {
@@ -48,8 +47,12 @@ package() {
         "${pkgdir}/usr/bin/tailremote"
     install -Dm644 "${root}/linux/packaging/tailremote-host.service" \
         "${pkgdir}/usr/lib/systemd/user/tailremote-host.service"
-    install -Dm644 "${root}/linux/packaging/tailremote-x11.service" \
-        "${pkgdir}/usr/lib/systemd/user/tailremote-x11.service"
+    install -Dm644 "${root}/linux/packaging/tailremote-headless.service" \
+        "${pkgdir}/usr/lib/systemd/user/tailremote-headless.service"
+    install -Dm755 "${root}/linux/packaging/session-start.sh" \
+        "${pkgdir}/usr/share/tailremote/session-start.sh"
+    install -Dm644 "${root}/linux/packaging/tailremote-autostart.desktop" \
+        "${pkgdir}/etc/xdg/autostart/tailremote-host.desktop"
     install -Dm755 "${root}/linux/packaging/waybar-tailremote.sh" \
         "${pkgdir}/usr/share/tailremote/waybar-tailremote.sh"
     install -Dm644 "${root}/linux/packaging/tailremote.desktop" \
