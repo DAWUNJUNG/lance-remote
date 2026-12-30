@@ -207,7 +207,7 @@ static void update_slow_link(tailrtc_t *rtc)
         if (rtc->slow_reports < 3u) return;
         rtc->slow_reports = 0;
         rtc->slow_bps = acked;
-    } else if (!impaired) {
+    } else if (!impaired || (acked > 0.8 * sent && rtc->bwe.qdelay_ms < 100.0)) { /* carries all it gets */
         rtc->slow_bps *= 1.05;
     } else if (acked > 0.0 && acked <= 0.9 * sent) {
         rtc->slow_bps += 0.2 * (acked - rtc->slow_bps);
