@@ -7,6 +7,7 @@
 #include <assert.h>
 #include <math.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,6 +42,23 @@ static bool property_window(Display *d, Window window, const char *name) {
     bool present = n && data;
     if (data) XFree(data);
     return present;
+}
+
+/* The first window of the desktop, or None as soon as there is none */
+static Window first_client(Display *d, bool wanted) {
+    Window found = None;
+    for (int i = 0; i < 400; ++i, usleep(20000)) {
+        Atom type;
+        int format;
+        unsigned long n = 0, after;
+        unsigned char *data = NULL;
+        XGetWindowProperty(d, DefaultRootWindow(d), XInternAtom(d, "_NET_CLIENT_LIST", False), 0, 1, False, XA_WINDOW,
+                           &type, &format, &n, &after, &data);
+        found = n ? *(Window *)data : None;
+        if (data) XFree(data);
+        if ((found != None) == wanted) break;
+    }
+    return found;
 }
 
 static void check_main_unchanged(Display *main, int w, int h, int x, int y) {
@@ -233,6 +251,21 @@ int main(int argc, char **argv) {
     assert(tr_capture_remove_headless(resized) == 0);
     assert(tr_capture_remove_headless(resized) == -1);
     assert(tr_x11_virtual_list(displays, 16) == 0);
+    /* Its only terminal closed, the X server killed: the desktop stays usable. */
+    assert(tr_capture_ensure_headless(800, 600, 30, 1, id, sizeof(id), NULL) == 0);
+    d = tr_x11_open_display(id);
+    assert(d);
+    XKillClient(d, first_client(d, true));
+    assert(first_client(d, false) == None && first_client(d, true) != None);
+    assert(kill((pid_t)atol(id + strlen("tailremote-xvfb-")), SIGKILL) == 0);
+    usleep(100000);
+    Display *again = tr_x11_open_display(id);
+    assert(again && first_client(again, true) != None);
+    assert(tr_x11_virtual_list(displays, 16) == 1 && strcmp(displays[0].id, id) == 0);
+    tr_x11_close_display(d);
+    assert(tr_capture_remove_headless(id) == -1); /* only the new connection counts */
+    tr_x11_close_display(again);
+    assert(tr_capture_remove_headless(id) == 0);
     /* Process exit must reap its owned children even without an explicit delete. */
     int pipefd[2];
     assert(pipe(pipefd) == 0);
