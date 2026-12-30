@@ -33,7 +33,7 @@ const tls = certificate(path.join(work, 'tls'));
 const seen = [];
 let peerWin;
 const inPeer = (fn, ...a) => peerWin.webContents.executeJavaScript(`(${fn})(${a.map((x) => JSON.stringify(x)).join(',')})`);
-const srv = await serve(tls, { answer: (sdp, d) => inPeer('answer', { sdp, d }), hang: (id) => inPeer('hang', id).catch(() => {}) }, seen);
+const srv = await serve(tls, { answer: (sdp, d) => inPeer('answer', { sdp, d: { ...d, slow: Number(process.env.E2E_SLOW ?? 0) } }), hang: (id) => inPeer('hang', id).catch(() => {}) }, seen);
 const fooled = [];
 const impostor = await serve(certificate(path.join(work, 'tls2')), {}, fooled, IMPOSTOR);
 app.commandLine.appendSwitch('ignore-certificate-errors-spki-list', tls.spki);
@@ -62,7 +62,14 @@ const front = (w) => {
   for (const o of BrowserWindow.getAllWindows()) if (o !== w && o !== peerWin) o.emit('blur');
   w.emit('focus');
 };
-app.on('web-contents-created', (_e, wc) => { wc.focus = () => wc.emit('focus'); });
+const began = Date.now();
+const loads = []; // what every page went through, for trace()
+app.on('web-contents-created', (_e, wc) => {
+  wc.focus = () => wc.emit('focus');
+  const told = { wc, events: [`${Date.now() - began} created`] };
+  loads.push(told);
+  for (const e of ['did-start-navigation', 'did-navigate', 'dom-ready', 'did-finish-load', 'did-fail-load', 'render-process-gone', 'unresponsive']) wc.on(e, () => told.events.push(`${Date.now() - began} ${e}`));
+});
 app.on('browser-window-created', (_e, w) => { w.focus = () => front(w); });
 // The clipboard of the person using this computer is neither read nor changed.
 let copied = 'copied text';
@@ -88,6 +95,13 @@ const playing = (n) => until(`${n} moving pictures`, async () => {
   const all = tilesNow().filter((x) => x.view.getVisible());
   return all.length === n && (await Promise.all(all.map((x) => x.wc.executeJavaScript('document.querySelector("video").currentTime > 0.2')))).every(Boolean);
 });
+/** Every connection of every screen, with its times: why a picture came late, or not at all. */
+const trace = async () => {
+  console.log(`# connections, in ms after their offer:\n${(await inPeer('tellAll')).join('\n')}`);
+  for (const x of tilesNow()) { const l = await x.wc.mainFrame.executeJavaScript('window.tale').catch(() => null); if (l) console.log(`# ${x.info.host}/${x.info.display}: ${l.join('; ')}`); }
+  for (const x of tilesNow()) console.log(`# ${x.info.host}/${x.info.display}: ${x.phase}, ${x.view.getVisible() ? 'in view' : 'behind'}, page: ${loads.find((l) => l.wc === x.wc).events.join(', ')}`);
+  console.log(`# asked, in ms since the start: ${seen.slice(-40).map((r) => `${r.at - began} ${r.host} ${r.path}${r.screen ? ` ${r.screen}` : ''}`).join(', ')}`);
+};
 const received = async () => (await inPeer('() => log')).filter((x) => x[3] !== 'mouse');
 const forget = () => inPeer('() => { log.length = 0 }');
 const wire = (list) => list.map(([host, , dir, code]) => `${host}${dir === 'down' ? '+' : '-'}${code}`);
@@ -137,6 +151,7 @@ async function test() {
       helper('trusted 0');
       await ui(`app.do('go', '${S().tabs[0].id}')`);
       await connected(3);
+      await trace();
       await wait(1000);
       assert.equal(S().capture.trusted, false);
       assert.equal(await banner(), false);
@@ -608,5 +623,5 @@ app.whenReady().then(test).then(
     if (missing.length && process.env.CI) app.exit(1);
     else app.quit(); // the way the app itself ends; exit() would leave the key helper running
   },
-  async (e) => { console.error('FAILED', e); await shot('failed').catch(() => {}); app.exit(1); },
+  async (e) => { console.error('FAILED', e); await trace().catch(() => {}); await shot('failed').catch(() => {}); app.exit(1); },
 );

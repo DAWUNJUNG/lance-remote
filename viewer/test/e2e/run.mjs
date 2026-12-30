@@ -1,7 +1,7 @@
 // End-to-end run of the real app against fake hosts:  node test/e2e/run.mjs [output folder]
 // Windows are shown fully transparent and without focus, so this can run on a desktop in use.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import electron from 'electron';
@@ -29,7 +29,17 @@ const run = (again) => new Promise((done) => {
   }, 110000);
   child.on('exit', (code) => { clearTimeout(timer); done(code ?? 1); });
 });
-// The banner about Accessibility is only on a Mac.
-const code = (await run()) || (process.platform === 'darwin' ? await run(true) : 0);
+let code = await run();
+// Started again, with what the first run left: E2E_STARTS times, while E2E_BUSY programs keep the processor busy.
+// Only on a Mac, because of the banner about Accessibility.
+if (!code && process.platform === 'darwin') {
+  const kept = ['settings.json', 'state.json', 'workspace.json'].map((n) => path.join(work, 'data', n)).map((p) => [p, readFileSync(p)]);
+  const busy = Array.from({ length: Number(process.env.E2E_BUSY ?? 0) }, () => spawn(process.execPath, ['-e', 'for (;;);'], { stdio: 'ignore' }));
+  for (let n = 1; n <= Number(process.env.E2E_STARTS ?? 1); n++) {
+    for (const [p, data] of kept) writeFileSync(p, data);
+    code = (await run(true)) || code;
+  }
+  for (const p of busy) p.kill();
+}
 console.log(`output: ${out}`);
 process.exit(code);
