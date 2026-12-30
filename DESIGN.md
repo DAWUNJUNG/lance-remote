@@ -1,0 +1,147 @@
+# Design: TailRemote multi-platform fork
+
+Unofficial AGPL-3.0 fork of LewisOrton/tailremote (v2.5.1), including the X11 / RPM work of
+iamcheyan/tailremotex11. Goal: one remote desktop suite, over Tailscale, where any device can
+view and control any computer, several at once, with a keyboard that behaves the way the
+viewer's fingers expect.
+
+## Pieces
+
+| Dir | What | Runs on |
+|---|---|---|
+| `macos/ windows/ linux/` | Host (upstream native hosts) | macOS, Windows, Debian/Ubuntu, RHEL/Fedora, Arch |
+| `web/` | THE viewer UI. Single source, used by all viewers | any browser |
+| `viewer/` | Desktop viewer app (Electron) | macOS, Windows, Linux (deb, rpm, AppImage) |
+| `android/` | Android viewer app (Kotlin + WebView) | Android 9+ |
+
+**One viewer UI.** `viewer/` and `android/` do not reimplement streaming or input. Each remote
+screen is a web view on the host's own origin (`https://host:7443/display/<id>`). The app
+intercepts requests for static assets and answers them from its bundled copy of `web/`;
+`/api/*` and everything else goes to the host. So every fix in `web/` (key mapping above all)
+works against ANY TailRemote host, including unmodified upstream 2.5.x hosts. Never modify the
+host protocol in a way that breaks unmodified upstream hosts.
+
+**Tiles are top-level web views, not iframes** (WebContentsView / android WebView), so
+X-Frame-Options and third-party storage rules do not apply. Browsers without the app get
+same-origin split view only (several displays of one host), so hosts send
+`X-Frame-Options: SAMEORIGIN` instead of `DENY`.
+
+**Several viewers at once.** Hosts close the sessions of every *other* `clientId` when an offer
+carries one, and close nothing when it carries none. Our web viewer omits `clientId`, so phone,
+laptop and desktop can watch the same computer together. A host has 8 session slots.
+
+## Bridge between app shell and web viewer
+
+The shell defines `window.trNative` before any page script runs (preload / document-start script):
+
+```ts
+interface TrNative {
+  kind: 'desktop' | 'android';
+  clientPlatform: 'macos' | 'windows' | 'linux' | 'android';
+  settings: { keymap: 'smart' | 'swap' | 'raw'; capsHangul: boolean; lang?: string };
+  clipboardRead(): Promise<string>;           // text
+  clipboardWrite(text: string): Promise<void>;
+  state(s: ViewerState): void;                // web -> shell, on every change
+}
+interface ViewerState {
+  phase: 'connecting' | 'connected' | 'auth' | 'locked' | 'failed';
+  hostName?: string; hostPlatform?: 'macos' | 'windows' | 'linux';
+  displayId?: string; displays?: { id: string; name: string; width: number; height: number; primary?: boolean }[];
+  message?: string;
+}
+```
+
+The web viewer defines `window.trViewer` once started:
+
+```ts
+interface TrViewer {
+  nativeKey(e: { type: 'keydown'|'keyup'; code: string; key?: string; repeat?: boolean;
+                 shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean; capsLock?: boolean }): void;
+  combo(id: string): void;       // id from the special-key list below
+  releaseAll(): void;            // shell calls it when a tile loses focus
+  selectDisplay(id: string): void;
+  setSettings(s: Partial<TrNative['settings']>): void;
+  setMuted(muted: boolean): void;  // transient, does not change the saved sound preference
+  state(): ViewerState;
+}
+```
+
+Absent `trNative` = plain browser; everything still works.
+
+## Keyboard
+
+Physical key codes (`KeyboardEvent.code`) go over the wire; the host's own layout and IME turn
+them into text. Mapping lives in `web/input-keymap.js`, a pure module with no DOM access,
+unit-tested as `(clientOS, hostOS, mode, event sequence) -> wire events`.
+
+Modes: `smart` (default), `swap` (plain Ctrl/Cmd exchange, as upstream), `raw` (send as is).
+Same OS family on both ends (mac-mac, win/linux-win/linux), `smart` = `raw`, except capsHangul.
+
+### smart, macOS viewer -> Windows/Linux host
+
+| Pressed | Sent |
+|---|---|
+| ⌘+letter/digit/symbol | Ctrl+same (⌘⇧Z -> Ctrl+Y) |
+| ⌃+key | Ctrl+key (terminal ⌃C keeps working) |
+| right ⌘ alone, or ⌘ tapped alone | Win/Super tap |
+| ⌥+key | Alt+key |
+| ⌘Tab, ⌘⇧Tab, ⌘` | Alt+Tab, Alt+Shift+Tab, Alt+Esc (Alt stays down until ⌘ is released) |
+| ⌘Q | Alt+F4 |
+| ⌘←/→, ⌘↑/↓ | Home/End, Ctrl+Home/End (Shift preserved) |
+| ⌥←/→, ⌥⌫, ⌥⌦ | Ctrl+←/→, Ctrl+Backspace, Ctrl+Delete |
+| ⌘⌫ | Shift+Home, Backspace |
+| ⌘⌥⎋ | Ctrl+Shift+Esc |
+| ⌃⌘Q | Win+L |
+| ⌘⇧3, ⌘⇧4, ⌘⇧5 | Win+PrintScreen, Win+Shift+S (both on Linux: PrintScreen) |
+| ⌘Space, ⌃Space, Lang1/HangulMode, CapsLock if capsHangul | 한/영 (`Lang1`) |
+
+### smart, Windows/Linux viewer -> macOS host
+
+| Pressed | Sent |
+|---|---|
+| Ctrl+letter/digit/symbol | ⌘+same (Ctrl+Y -> ⌘⇧Z) |
+| Win+letter | ⌃+letter (Win+C is terminal ⌃C) |
+| Win tapped alone | ⌘Space (Spotlight) |
+| Alt+key | ⌥+key |
+| Alt+Tab, Alt+Shift+Tab | ⌘Tab, ⌘⇧Tab (⌘ held until Alt is released) |
+| Alt+F4 | ⌘Q |
+| Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+Space | unchanged |
+| Home/End, Ctrl+Home/End | ⌘←/→, ⌘↑/↓ (Shift preserved) |
+| Ctrl+←/→, Ctrl+Backspace, Ctrl+Delete | ⌥←/→, ⌥⌫, ⌥⌦ |
+| PrintScreen, Win+Shift+S | ⌘⇧3, ⌘⇧4 |
+| Win+L | ⌃⌘Q |
+| Lang1/HangulMode, right Alt if it reports as Hangul | `HangulMode` |
+
+Invariants, tested: every wire keydown gets exactly one keyup; no modifier is left down after
+any sequence, blur or disconnect; auto-repeat keeps working; modifiers used with the mouse
+(⌘-click -> Ctrl-click, Ctrl-click -> ⌘-click) follow the same mapping; the sent modifier mask
+always equals the wire state.
+
+Special-key ids for `combo`: `app-switch`, `close-window`, `win`, `lock`, `ctrl-alt-del`,
+`task-manager`, `screenshot`, `screenshot-area`, `hangul`, `hanja`, `esc`, `show-desktop`,
+`spotlight`, `mission-control`. Each resolves per host OS. The web toolbar shows them in a
+menu, only those that mean something on the current host.
+
+### System shortcuts
+
+⌘Tab, Alt+Tab, Win, ⌘Space and friends are taken by the local OS before a page sees them. The
+desktop viewer captures them while a remote tile has focus and forwards them via `nativeKey`.
+Capture must stop the moment the window or tile loses focus, and there is always a local escape:
+**Ctrl+Alt+Shift+F12** (also ⌃⌥⇧⌘⎋ on macOS) toggles capture.
+
+## Identity and updates
+
+Not affiliated with the upstream author; the README says so. Names users see: "TailRemote"
+host, "테일리모트 / TailRemote Viewer" app. Ids: `com.dawunjung.tailremote` (macOS host),
+`com.dawunjung.tailremote.viewer`, `com.dawunjung.tailremote.android`.
+Repo: `DAWUNJUNG/tailremote`. Update manifest:
+`https://github.com/DAWUNJUNG/tailremote/releases/latest/download/latest.json`; downloads only
+from `https://github.com/DAWUNJUNG/tailremote/releases/download/`. No request ever goes to
+tailremote.com; locale packs are bundled.
+
+## Rules
+
+- Never commit real host names, tailnet names, IPs, tokens or personal data.
+- Reuse before writing; no new runtime dependency when the platform does it.
+- Keep upstream structure so later upstream merges stay possible.
+- Commit messages English, conventional commits.
