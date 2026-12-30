@@ -78,8 +78,7 @@ jobs:
         run: |
           for ((n = 1; n <= REPEAT; n++)); do ${{ matrix.screen }} npm run e2e -- shots || failed=1; done
           exit "${failed:-0}"
-      # hashFiles: until lane/hosts, which brings the script, is merged. Then drop it, so that a missing script fails.
-      - if: runner.os == 'macOS' && hashFiles('macos/import-signing-certificate.sh') != '' && !cancelled()
+      - if: runner.os == 'macOS' && !cancelled()
         name: Take the signing certificate into a temporary keychain
         working-directory: .
         env:
