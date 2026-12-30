@@ -47,7 +47,7 @@ TAILREMOTE_WEBRTC_LOCAL_PATH=/path/to/WebRTC.xcframework swift test --package-pa
 
 `.github/workflows/release.yml` builds every host, collects the desktop viewers (`viewer.yml`) and the Android app (`android.yml`), writes `latest.json` and `SHA256SUMS`, and publishes them.
 
-1. Set the version in the viewer and Android projects. It must match the release, or the manifest step stops.
+1. Set the version in the Android project. It must match the release, or the manifest step stops.
 2. Run the workflow by hand with `publish` off: it builds and checks everything.
 3. Push the tag `vX.Y.Z`, or run the workflow again with `publish` on.
 

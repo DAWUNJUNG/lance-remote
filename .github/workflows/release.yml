@@ -50,11 +50,11 @@ jobs:
     uses: ./.github/workflows/build-windows.yml
     with: { version: '${{ needs.meta.outputs.version }}' }
     secrets: inherit # the update test signs its manifest
-  # The viewers take their version from their own project files, which must name the same version:
-  # the manifest step rejects a release that lacks them.
   viewer:
     needs: meta
     uses: ./.github/workflows/viewer.yml
+    with: { version: '${{ needs.meta.outputs.version }}' }
+  # The app takes its version from its own project file, which must name the same version.
   android:
     needs: meta
     uses: ./.github/workflows/android.yml
