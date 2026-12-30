@@ -19,6 +19,32 @@
 #include <time.h>
 #include <unistd.h>
 
+/* An Xvfb that ends the line with the display number a little later than usual. */
+static void check_slow_line_end(void) {
+    char dir[] = "/tmp/tr-xvfb-XXXXXX", file[64], fifo[64], path[4096], id[64];
+    assert(mkdtemp(dir));
+    snprintf(file, sizeof(file), "%s/Xvfb", dir);
+    snprintf(fifo, sizeof(fifo), "%s/number", dir);
+    const char *before = getenv("PATH");
+    snprintf(path, sizeof(path), "%s:%s", dir, before);
+    assert(mkfifo(fifo, 0600) == 0);
+    FILE *script = fopen(file, "w");
+    assert(script);
+    fprintf(script, "#!/bin/bash\ntrap '' PIPE\n"
+            "{ read -r n <%s; printf %%s \"$n\" >&$2; sleep 0.2; echo >&$2 || kill -9 $$; } 2>/dev/null &\n"
+            "PATH='%s' exec Xvfb -displayfd 8 \"${@:3}\" 8>%s\n", fifo, before, fifo);
+    assert(fclose(script) == 0 && chmod(file, 0700) == 0);
+    char *old_path = strdup(before);
+    setenv("PATH", path, 1);
+    assert(tr_capture_ensure_headless(800, 600, 30, 1, id, sizeof(id), NULL) == 0);
+    usleep(300000);
+    assert(waitpid((pid_t)atol(id + strlen("tailremote-xvfb-")), NULL, WNOHANG) == 0); /* still runs */
+    assert(tr_capture_remove_headless(id) == 0);
+    setenv("PATH", old_path, 1);
+    free(old_path);
+    unlink(file); unlink(fifo); rmdir(dir);
+}
+
 static atomic_int frames;
 static char threaded_id[64];
 static void *create_from_request_thread(void *unused) {
@@ -356,5 +382,6 @@ int main(int argc, char **argv) {
     assert(tr_capture_ensure_headless(800, 600, 30, 1, id, sizeof(id), NULL) == 0);
     assert(tr_capture_list_displays(displays, 16) == 1 && strcmp(displays[0].id, id) == 0);
     assert(tr_capture_remove_headless(id) == 0);
+    check_slow_line_end();
     puts("test_virtual_x11: create/list/auth/WM/capture/input/clipboard/busy/resize/delete/isolation passed");
 }

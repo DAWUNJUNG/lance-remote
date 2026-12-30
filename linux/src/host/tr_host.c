@@ -529,6 +529,8 @@ int tr_host_start(tr_host_t *host) {
             if (tr_capture_ensure_headless(1920, 1080, 60, 1.0f,
                                            name, sizeof(name), NULL) == 0) {
                 tr_vdisp_record_startup(&host->vdisp, name);
+            } else {
+                fprintf(stderr, "[capture] the virtual desktop did not start\n");
             }
         }
     }

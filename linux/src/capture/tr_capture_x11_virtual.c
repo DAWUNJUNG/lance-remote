@@ -396,9 +396,15 @@ static bool start_locked(int width, int height, int fps, float scale) {
     struct pollfd ready = {.fd = pipefd[0], .events = POLLIN};
     char number[24] = {0};
     /* Xvfb waits in steps of 2 s for another server that is starting; a booting machine is slow too. */
-    ssize_t n = poll(&ready, 1, 15000) > 0 ? read(pipefd[0], number, sizeof(number) - 1) : -1;
+    /* The number and its line end come in two writes, and Xvfb gives up if nobody reads the second. */
+    size_t length = 0;
+    ssize_t n = 1;
+    while (n > 0 && !strchr(number, '\n') && length < sizeof(number) - 1) {
+        n = poll(&ready, 1, 15000) > 0 ? read(pipefd[0], number + length, sizeof(number) - 1 - length) : -1;
+        if (n > 0) length += (size_t)n;
+    }
     close(pipefd[0]);
-    if (desktop.server < 0 || n <= 0) goto fail;
+    if (desktop.server < 0 || !strchr(number, '\n')) goto fail;
     char *end = NULL;
     long display_number = strtol(number, &end, 10);
     if (end == number || (*end != '\n' && *end != '\0') || display_number < 0 || display_number > 65535) goto fail;
