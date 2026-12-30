@@ -301,7 +301,8 @@ void tr_host_free_vanished_session(tr_host_t *host) {
             gone = NULL;
             break;
         }
-        uint64_t silent = atomic_load(&s->connected) ? tailrtc_silent_ms(s->rtc) : now - s->created_ms;
+        uint64_t connecting_until = s->created_ms + TAILRTC_CONNECTING_MS;
+        uint64_t silent = atomic_load(&s->connected) ? tailrtc_silent_ms(s->rtc) : now > connecting_until ? now - connecting_until : 0;
         if (silent >= longest) {
             longest = silent;
             gone = s;

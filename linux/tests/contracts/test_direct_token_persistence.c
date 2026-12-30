@@ -256,6 +256,16 @@ static void test_vanished_viewer_gives_up_its_place(void) {
     torn_down = NULL;
     tr_host_free_vanished_session(host);
     assert(!torn_down); /* a place is free: nobody has to go */
+    host->sessions[5] = &sessions[5];
+    atomic_store(&sessions[5].connected, true); /* the removal had cleared it */
+    sessions[2].rtc = sessions[5].rtc = NULL;
+    atomic_store(&sessions[3].connected, false);
+    sessions[3].created_ms = tr_host_now_ms() - 12000;
+    tr_host_free_vanished_session(host);
+    assert(!torn_down); /* still connecting over a slow link */
+    sessions[3].created_ms -= 4000;
+    tr_host_free_vanished_session(host);
+    assert(torn_down == &sessions[3]);
     pthread_mutex_destroy(&host->mu);
     free(sessions);
     free(host);

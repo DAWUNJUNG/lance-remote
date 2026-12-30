@@ -180,6 +180,7 @@ void tailrtc_get_stats(tailrtc_t *rtc, tailrtc_stats_t *out);
  */
 uint64_t tailrtc_silent_ms(const tailrtc_t *rtc);
 #define TAILRTC_VANISHED_MS 6000 /* browsers check the connection every 2.5 s */
+#define TAILRTC_CONNECTING_MS 9000 /* a new viewer only counts as silent after this: the handshake takes seconds on a slow link */
 
 /*
  * Returns the bound local UDP port (host byte order), or 0 if invalid.
