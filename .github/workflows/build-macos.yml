@@ -42,8 +42,6 @@ jobs:
         arch: [arm64, x86_64]
     env:
       ARCH: ${{ matrix.arch }}
-      # Ad-hoc: macOS asks for the screen and input permissions again after each update.
-      SIGN_IDENTITY: '-'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install packaging tools
@@ -52,6 +50,12 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/py"
           "$RUNNER_TEMP/py/bin/pip" install -r windows/requirements-release.txt
           echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
+      - name: Take the signing certificate into a temporary keychain
+        env:
+          MACOS_SIGNING_P12: ${{ secrets.MACOS_SIGNING_P12 }}
+          MACOS_SIGNING_PASSWORD: ${{ secrets.MACOS_SIGNING_PASSWORD }}
+          RELEASE: ${{ inputs.version }}
+        run: ./macos/import-signing-certificate.sh
       - name: Build and package macOS app
         run: ./macos/release.sh
       - name: Verify package compression round trips
@@ -72,13 +76,15 @@ jobs:
             sleep 0.5
           done
           cat "$RUNNER_TEMP/host.log"; echo "GET / -> $code"
+          direct=$(lsof -nP -iTCP:7444 -sTCP:LISTEN || true)
           kill $pid
           [[ "$code" != 000 ]]
+          [[ -z "$direct" ]] || { echo "Direct mode is on by default: $direct"; exit 1; }
       - name: Update an older version through the signed manifest
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: |
-          [[ -n "$UPDATE_SIGNING_KEY" ]] || { echo '::notice::Skipped: no signing key here'; exit 0; }
+          [[ -n "$UPDATE_SIGNING_KEY" && "$SIGN_IDENTITY" != - ]] || { echo '::notice::Skipped: no signing keys here'; exit 0; }
           mkdir "$RUNNER_TEMP/release"; cp macos/dist/*.zip macos/dist/*.dmg "$RUNNER_TEMP/release/"
           node scripts/generate-latest-json.mjs --version "$VERSION" --artifacts-dir "$RUNNER_TEMP/release" --allow-missing
           VERSION=1.0.0 ./macos/release.sh
@@ -91,6 +97,9 @@ jobs:
             macos/dist/*.zip
             macos/dist/*.dmg
           if-no-files-found: error
+      - name: Delete the temporary keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
 
   signing-identity:
     name: Which signature keeps permissions across updates

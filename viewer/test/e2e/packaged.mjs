@@ -7,7 +7,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import os, { tmpdir } from 'node:os';
 import path from 'node:path';
-import { certificate, fakeTailscale, serve } from './hosts.mjs';
+import { certificate, fakeTailscale, leaveNothing, serve } from './hosts.mjs';
 import { realInput } from './input.mjs';
 
 const exe = process.argv.find((a, i) => i > 1 && !a.startsWith('-') && !a.endsWith('packaged.mjs'));
@@ -33,6 +33,7 @@ function evaluate(target, expression) {
 }
 
 const work = mkdtempSync(path.join(tmpdir(), 'trp-'));
+leaveNothing(work);
 app.setPath('userData', path.join(work, 'driver'));
 app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 app.commandLine.appendSwitch('allow-loopback-in-peer-connection');

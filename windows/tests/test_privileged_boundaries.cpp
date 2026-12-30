@@ -94,6 +94,81 @@ bool setUntrustedOwner(const std::wstring& path) {
     return err == ERROR_SUCCESS;
 }
 
+std::string readText(const std::wstring& path) {
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, path.c_str(), L"rb") != 0 || !f) return "(missing)";
+    char buf[64]{};
+    const size_t n = std::fread(buf, 1, sizeof(buf), f);
+    std::fclose(f);
+    return {buf, n};
+}
+
+bool writeText(const std::wstring& path, const char* text) {
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, path.c_str(), L"wb") != 0 || !f) return false;
+    std::fputs(text, f);
+    return std::fclose(f) == 0;
+}
+
+int testInstallRollback() {
+    const auto dir = fs::join(fs::tempDirectory(), L"TailRemoteRollback-" + fs::randomHexNonce(8));
+    const auto exe = fs::join(dir, L"TailRemote.exe"), page = fs::join(fs::join(dir, L"web"), L"index.html");
+    CHECK(fs::createDirectories(fs::parentPath(page)));
+    {
+        fs::InstallRollback firstInstall(dir, false);
+        CHECK(firstInstall.ready());
+        CHECK(writeText(exe, "old") && writeText(page, "old page"));
+    }
+    CHECK(readText(exe) == "old");
+    {
+        fs::InstallRollback previous(dir, false);
+        CHECK(previous.ready());
+        CHECK(writeText(exe, "new") && DeleteFileW(page.c_str()));
+    }
+    CHECK(readText(exe) == "old" && readText(page) == "old page");
+    {
+        fs::InstallRollback previous(dir, false);
+        CHECK(writeText(exe, "new") && DeleteFileW(page.c_str()));
+        previous.keep();
+    }
+    CHECK(readText(exe) == "new" && readText(page) == "(missing)");
+    CHECK(!fs::exists(dir + fs::kPreviousSuffix));
+    // A killed setup runs no destructor: the copy stays whole, and the next update makes a new one.
+    CHECK(writeText(page, "page"));
+    auto* killed = new fs::InstallRollback(dir, false);
+    CHECK(killed->ready() && writeText(exe, "half") && DeleteFileW(page.c_str()));
+    CHECK(fs::copyTree(dir + fs::kPreviousSuffix, dir, false) && readText(exe) == "new" && readText(page) == "page");
+    // The program in place runs again (the tray): the rest is still put back.
+    CHECK(DeleteFileW(page.c_str()));
+    HANDLE running = CreateFileW(exe.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    CHECK(running != INVALID_HANDLE_VALUE);
+    const bool restored = fs::copyTree(dir + fs::kPreviousSuffix, dir, false);
+    CloseHandle(running);
+    CHECK(restored && readText(page) == "page");
+    CHECK(writeText(exe, "newer"));
+    { fs::InstallRollback previous(dir, false); CHECK(writeText(exe, "bad")); }
+    CHECK(readText(exe) == "newer" && !fs::exists(dir + fs::kPreviousSuffix));
+    // Killed again before anything was repaired: the installation is a mix now, only the copy is whole.
+    auto* killedFirst = new fs::InstallRollback(dir, false);
+    CHECK(killedFirst->ready() && writeText(exe, "half") && DeleteFileW(page.c_str()));
+    {
+        fs::InstallRollback second(dir, false, true);
+        CHECK(second.ready() && !second.executable().empty() && writeText(exe, "bad"));
+    }
+    CHECK(readText(exe) == "newer" && readText(page) == "page" && !fs::exists(dir + fs::kPreviousSuffix));
+
+    const auto lockPath = dir + L".installing";
+    HANDLE lock = fs::lockInstallation(lockPath, 0);
+    CHECK(lock != INVALID_HANDLE_VALUE && fs::lockInstallation(lockPath, 300) == INVALID_HANDLE_VALUE);
+    CloseHandle(lock);
+    CHECK(!fs::exists(lockPath));
+    lock = fs::lockInstallation(lockPath, 0);
+    CHECK(lock != INVALID_HANDLE_VALUE);
+    CloseHandle(lock);
+    fs::removeAll(dir);
+    return 0;
+}
+
 int testServiceDirectoryTrust() {
     CHECK(!fs::isTrustedServiceDirectory(L""));
     CHECK(!fs::isTrustedServiceExecutable(L""));
@@ -494,6 +569,7 @@ int main(int argc, char** argv) {
 
     // 6. Service install path & executable trust
     if (int rc = testServiceDirectoryTrust(); rc != 0) return rc;
+    if (int rc = testInstallRollback(); rc != 0) return rc;
 
     std::printf("PASS: test_privileged_boundaries\n");
     return 0;

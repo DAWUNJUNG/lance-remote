@@ -2,6 +2,7 @@
 #include "SetupError.h"
 #include "media/DesktopSync.h"
 #include "Firewall.h"
+#include "OtherBuild.h"
 #include "SettingsStore.h"
 #include "Tailnet.h"
 #include "ProtectedFs.h"
@@ -205,6 +206,31 @@ void invokeSendSas() {
     FreeLibrary(mod);
 }
 
+// A setup that was killed, or a power loss while it copied, leaves this service running from the copy
+// that InstallRollback made. Put the installation back and let the next start use it again.
+DWORD WINAPI finishInterruptedInstall(void*) {
+    const auto copy = executableDirectory();
+    const std::wstring_view suffix = fs::kPreviousSuffix;
+    if (!copy.ends_with(suffix)) return 0;
+    const auto dir = copy.substr(0, copy.size() - suffix.size());
+    // The setup may still be at work; one that hangs must not keep the installation broken.
+    HANDLE installing = fs::lockInstallation(installLockPath(), 10 * 60 * 1000);
+    bool ok = false;
+    for (int i = 0; i < 60 && !ok; ++i) {
+        if (i) Sleep(1000);
+        ok = fs::copyTree(copy, dir, true);
+    }
+    if (ok) {
+        ScHandle scm{OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT)};
+        ScHandle svc{scm ? OpenServiceW(scm, kServiceName, SERVICE_CHANGE_CONFIG) : nullptr};
+        const auto command = L"\"" + fs::join(dir, L"TailRemote.exe") + L"\" --service";
+        if (svc) ChangeServiceConfigW(svc, SERVICE_NO_CHANGE, SERVICE_NO_CHANGE, SERVICE_NO_CHANGE, command.c_str(),
+                                      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+    }
+    if (installing != INVALID_HANDLE_VALUE) CloseHandle(installing);
+    return 0;
+}
+
 VOID WINAPI serviceMain(DWORD, LPWSTR*) {
     gStatusHandle = RegisterServiceCtrlHandlerExW(kServiceName, serviceControlHandler, nullptr);
     if (!gStatusHandle) return;
@@ -222,6 +248,7 @@ VOID WINAPI serviceMain(DWORD, LPWSTR*) {
 
     reportStatus(SERVICE_RUNNING);
     ensureFirewallRules(fs::join(executableDirectory(), L"TailRemote.exe"));
+    WinHandle recovery{CreateThread(nullptr, 0, finishInterruptedInstall, nullptr, 0, nullptr)};
     WinHandle sasEvt{ensureSoftwareSasPolicy() ? createSystemOnlyEvent(kSasEventName) : nullptr};
 
     HANDLE child = nullptr;

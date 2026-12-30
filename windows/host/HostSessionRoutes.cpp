@@ -175,6 +175,21 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             return count;
         };
         Display targetDisplay{};
+        // One device that keeps losing its connection must not fill every place with viewers that are gone.
+        std::shared_ptr<Session> vanished;
+        {
+            std::lock_guard lock(mutex);
+            if (sessions.size() >= 8) {
+                auto gone = std::max_element(sessions.begin(), sessions.end(), [](const auto& a, const auto& b) {
+                    return a.second.session->silentMs() < b.second.session->silentMs();
+                });
+                if (gone->second.session->silentMs() >= TAILRTC_VANISHED_MS) {
+                    vanished = std::move(gone->second.session);
+                    sessions.erase(gone);
+                }
+            }
+        }
+        vanished.reset();
         {
             std::lock_guard lock(mutex);
             if (survivingSessions() >= 8) return replyError(res, "Host session limit reached", 429);

@@ -201,6 +201,8 @@ int tailrtc_send_video_frame_ex(tailrtc_t *rtc, const tailrtc_video_frame_t *fra
 
     if (frame->is_keyframe) {
         atomic_store_explicit(&rtc->slab_kf_pending, 0, memory_order_release);
+        atomic_store_explicit(&rtc->last_kf_sent_ms, ctx.enqueue_ms, memory_order_relaxed);
+        atomic_store_explicit(&rtc->last_kf_bytes, (uint32_t)frame->len, memory_order_relaxed);
     }
 
     int pkts;

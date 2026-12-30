@@ -112,6 +112,30 @@ export default function ({ check, open, shot, connected, assert }) {
     await close();
   });
 
+  check('a host that takes a request and never answers is asked again, and leaves a way forward', async () => {
+    const { page, server, context, close } = await open({ expectErrors: true });
+    // The half minute it has to answer, ten times as fast.
+    await context.addInitScript(() => {
+      const { timeout } = AbortSignal;
+      AbortSignal.timeout = (ms) => timeout.call(AbortSignal, ms === 30000 ? 3000 : ms);
+    });
+    server.silent = '/api/offer';
+    const before = server.offers.length;
+    await page.reload();
+    await offered(server, before + 2, 0, 0);
+    assert.ok(server.offeredAt[before + 1] - server.offeredAt[before] > 2900);
+    assert.match(await card(page), /Connecting to Studio PC/);
+    server.silent = '';
+    await connected(page);
+    server.silent = '/api/status';
+    await page.evaluate(() => document.getElementById('reconnect').click());
+    await page.locator('#connection.failed #reconnect').waitFor();
+    server.silent = '';
+    await page.locator('#reconnect').click();
+    await connected(page);
+    await close();
+  });
+
   check('a long outage is announced after five seconds', async () => {
     const { page, server, close } = await open({ native, expectErrors: true });
     server.offerStatus = 503;
@@ -197,6 +221,50 @@ export default function ({ check, open, shot, connected, assert }) {
     assert.equal(first.server.offers.length, 2, 'the two must not fight over the place');
     await second.close();
     await first.close();
+  });
+
+  check('back after a drop, a host whose places are all taken is asked again until the own old one is free', async () => {
+    const { page, server, close } = await open({ native, expectErrors: true });
+    await flowing(page);
+    server.offerStatus = 429;
+    const before = server.offers.length;
+    await page.evaluate(() => window.__hostPeer.close());
+    for (const end = Date.now() + 25000; !server.refusedAt.length && Date.now() < end;) await page.waitForTimeout(50);
+    await page.waitForTimeout(7500);
+    assert.notEqual((await phases(page)).at(-1), 'failed');
+    server.offerStatus = 0;
+    await until(page, () => window.trViewer.state().phase === 'connected');
+    assert.equal(server.offers.length, before + 1);
+    await close();
+  });
+
+  check('a host that stays full says so, at once to a new visitor and soon to one that dropped', async () => {
+    const { page, server, close } = await open({ native, expectErrors: true });
+    await flowing(page);
+    server.offerStatus = 429;
+    const full = () => until(page, () => !document.getElementById('takeOver').hidden);
+    await page.evaluate(() => window.__hostPeer.close());
+    // Coming back to the page meanwhile does not begin the count again.
+    await page.waitForTimeout(5000);
+    await page.evaluate(() => trViewer.nudge('resume'));
+    await full();
+    const tries = server.refusedAt.length;
+    const took = server.refusedAt.at(-1) - server.refusedAt[0];
+    assert.ok(tries >= 7 && tries <= 8 && took > 9000, `${tries} tries in ${took} ms`);
+    assert.match(await card(page), /another connection/);
+    await page.waitForTimeout(3000);
+    assert.equal(server.refusedAt.length, tries, 'it goes on asking');
+    // Asked for by hand, or by someone new, the answer comes with the first try.
+    const refusedAtOnce = async (count) => {
+      for (const end = Date.now() + 25000; server.refusedAt.length < count && Date.now() < end;) await page.waitForTimeout(50);
+      await full();
+      assert.equal(server.refusedAt.length, count);
+    };
+    await page.locator('#reconnect').click();
+    await refusedAtOnce(tries + 1);
+    await page.reload();
+    await refusedAtOnce(tries + 2);
+    await close();
   });
 
   check('what the card says first is in the language of the person, however late that arrives', async () => {

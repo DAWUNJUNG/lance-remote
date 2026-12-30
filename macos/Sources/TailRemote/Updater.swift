@@ -70,7 +70,8 @@ final class AppUpdater {
         }
         if payload["state"] as? String != "idle", let release = lastAvailableRelease {
             payload["available"] = release.version
-            if !release.notes.isEmpty { payload["notes"] = release.notes }
+            let notes = notesWithWarning(release)
+            if !notes.isEmpty { payload["notes"] = notes }
         }
         return payload
     }
@@ -90,6 +91,7 @@ final class AppUpdater {
 
     private var periodicTimer: DispatchSourceTimer?
     private var lastCheckedAt: Date = .distantPast
+    private lazy var lastBusyAt = now()
     var operationID: UInt64 = 0
     var activeCancel: (() -> Void)?
 
@@ -124,6 +126,25 @@ final class AppUpdater {
         }
         timer.resume()
         periodicTimer = timer
+    }
+
+    /// An ad-hoc signature identifies one single build, and macOS ties the privacy permissions to it.
+    private(set) lazy var updateLosesPermissions: Bool = {
+        guard let installed = resolveInstalledApp() else { return false }
+        return Self.designatedRequirement(of: installed.bundleURL)?.contains("cdhash") ?? false
+    }()
+
+    private func notesWithWarning(_ release: UpdateRelease) -> String {
+        guard updateLosesPermissions else { return release.notes }
+        return [AppLanguage.t("update.permissionsLost"), release.notes].filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+
+    /// Called regularly; installs a found update once nobody has been connected for a minute.
+    func installIfIdle(connections: Int, autoUpdate: Bool = SettingsStore.loadAutoUpdate()) {
+        if connections > 0 { lastBusyAt = now() }
+        guard autoUpdate, !updateLosesPermissions, case .available = state,
+              now().timeIntervalSince(lastBusyAt) >= 60 else { return }
+        prepareAvailableUpdate(install: true)
     }
 
     func checkIfStale(minInterval: TimeInterval = 5 * 60) {
@@ -423,7 +444,7 @@ final class AppUpdater {
         let alert = NSAlert()
         alert.alertStyle = .informational
         alert.messageText = AppLanguage.t("update.availableTitle", ["version": release.version])
-        alert.informativeText = release.notes
+        alert.informativeText = notesWithWarning(release)
         let updateButton = alert.addButton(withTitle: AppLanguage.t("update.now"))
         updateButton.keyEquivalent = "\r"
         let laterButton = alert.addButton(withTitle: AppLanguage.t("update.later"))

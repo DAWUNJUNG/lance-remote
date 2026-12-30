@@ -243,7 +243,7 @@ inline std::string resolvePeerDisplayName(
     return dnsLabel;
 }
 
-bool isTailscaleInstalled();
+inline constexpr const char* kTailscaleNotInstalled = "Tailscale isn't installed.";
 bool tailscale(std::wstring args, std::string& out, std::string& err, TailnetErrKind* kindOut = nullptr);
 struct TailnetPeer {
     std::string id, deviceId, name, hostName, dns, os, curAddr, peerRelay, relay, url, deviceType, lastSeen;
@@ -343,6 +343,7 @@ bool launchAtLogin();
 void ensureDefaultLaunchAtLogin();
 std::string resolvedLanguage();
 std::string skippedUpdateVersion();
+bool autoUpdate();
 bool saveSettings(JsonVal, std::string* err = nullptr);
 bool configureServe(const Tailnet&, std::string& err, TailnetErrKind* kindOut = nullptr);
 

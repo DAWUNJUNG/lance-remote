@@ -1,9 +1,17 @@
 // Fake TailRemote hosts behind one TLS port, plus what `tailscale status` says about them.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash, X509Certificate } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import https from 'node:https';
 import path from 'node:path';
+
+/** However a test ends, even killed: the apps it started end too, also one that is just starting again
+ *  after an update. They are known by `work`, the test's own folder, in their arguments. */
+export function leaveNothing(work) {
+  if (process.platform === 'win32') return;
+  spawn('/bin/sh', ['-c', 'while kill -0 $TEST; do sleep 1; done; for n in 1 2 3 4 5 6 7 8; do pkill -9 -f "$WORK/"; sleep 1; done; rm -rf "$WORK"'],
+    { detached: true, stdio: 'ignore', env: { PATH: process.env.PATH, TEST: String(process.pid), WORK: work } }).unref();
+}
 
 const display = (id, name, width, height, primary = false) => ({ id, name, width, height, pixelWidth: width, pixelHeight: height, refreshRate: 60, primary, modes: [] });
 export const HOSTS = {

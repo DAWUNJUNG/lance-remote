@@ -290,6 +290,14 @@ void tr_cli_print_direct_urls(uint16_t port, const char *token) {
     }
 }
 
+void tr_cli_print_network_error(const char *error) {
+    if (!error[0]) return;
+    printf("NetworkError: %s\n", error);
+    if (strcmp(error, TR_TS_NOT_INSTALLED) == 0) {
+        printf("  Viewers connect over Tailscale. Install it: https://tailscale.com/download/linux\n");
+    }
+}
+
 void tr_cli_print_status_summary(const tr_jv_t *status) {
     if (!status) return;
     const char *url = tr_jv_str(tr_jv_get(status, "url"), "");
@@ -316,7 +324,5 @@ void tr_cli_print_status_summary(const tr_jv_t *status) {
     } else {
         printf("Displays:   none\n");
     }
-    if (net_err[0]) {
-        printf("NetworkError: %s\n", net_err);
-    }
+    tr_cli_print_network_error(net_err);
 }

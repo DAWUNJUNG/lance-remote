@@ -15,6 +15,7 @@
 #include <wrl/client.h>
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace installer {
@@ -51,7 +52,7 @@ std::wstring defaultInstallDir() {
     for (HKEY root : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
         wchar_t buf[MAX_PATH]{};
         DWORD sz = sizeof(buf);
-        if (RegGetValueW(root, L"Software\\TailRemote", L"InstallLocation", RRF_RT_REG_SZ, nullptr, buf, &sz) ==
+        if (RegGetValueW(root, tv::kInstallKey, L"InstallLocation", RRF_RT_REG_SZ, nullptr, buf, &sz) ==
                 ERROR_SUCCESS &&
             wcslen(buf) > 0) {
             return buf;
@@ -59,11 +60,11 @@ std::wstring defaultInstallDir() {
     }
     PWSTR pf = nullptr;
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramFiles, 0, nullptr, &pf)) && pf) {
-        auto p = fs::join(pf, L"TailRemote");
+        auto p = fs::join(pf, tv::kInstallName);
         CoTaskMemFree(pf);
         return p;
     }
-    return L"C:\\Program Files\\TailRemote";
+    return std::wstring(L"C:\\Program Files\\") + tv::kInstallName;
 }
 
 static std::wstring normalizeDirPath(const std::wstring &p) {
@@ -78,7 +79,7 @@ static bool isRegisteredInstallDir(const std::wstring &candidate) {
     for (HKEY root : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
         wchar_t buf[MAX_PATH]{};
         DWORD sz = sizeof(buf);
-        if (RegGetValueW(root, L"Software\\TailRemote", L"InstallLocation", RRF_RT_REG_SZ, nullptr, buf, &sz) ==
+        if (RegGetValueW(root, tv::kInstallKey, L"InstallLocation", RRF_RT_REG_SZ, nullptr, buf, &sz) ==
                 ERROR_SUCCESS &&
             wcslen(buf) > 0) {
             if (_wcsicmp(candNorm.c_str(), normalizeDirPath(buf).c_str()) == 0)
@@ -187,7 +188,7 @@ static void createShortcutAt(const KNOWNFOLDERID &folderId, const std::wstring &
     PWSTR folder = nullptr;
     if (FAILED(SHGetKnownFolderPath(folderId, 0, nullptr, &folder)) || !folder)
         return;
-    auto linkPath = fs::join(folder, L"TailRemote.lnk");
+    auto linkPath = fs::join(folder, std::wstring(tv::kInstallName) + L".lnk");
     CoTaskMemFree(folder);
 
     ComPtr<IShellLinkW> link;
@@ -206,7 +207,7 @@ static void createShortcutAt(const KNOWNFOLDERID &folderId, const std::wstring &
 static void removeShortcutAt(const KNOWNFOLDERID &folderId) {
     PWSTR folder = nullptr;
     if (SUCCEEDED(SHGetKnownFolderPath(folderId, 0, nullptr, &folder)) && folder) {
-        fs::removePath(fs::join(folder, L"TailRemote.lnk"));
+        fs::removePath(fs::join(folder, std::wstring(tv::kInstallName) + L".lnk"));
         CoTaskMemFree(folder);
     }
 }
@@ -318,8 +319,8 @@ static bool hasReparsePoint(const std::wstring &p) {
     return fs::isReparsePoint(p);
 }
 
-bool performInstall(const std::wstring &targetDirStr, bool installService, bool desktopShortcut,
-                    std::wstring &errOut, uint32_t *codeOut) {
+static bool installFiles(const std::wstring &targetDirStr, bool installService, bool desktopShortcut,
+                         std::wstring &errOut, uint32_t *codeOut, std::optional<fs::InstallRollback> &previous) {
     if (codeOut) *codeOut = 0;
     auto failCode = [&](uint32_t code) {
         if (codeOut) *codeOut = code;
@@ -384,6 +385,17 @@ bool performInstall(const std::wstring &targetDirStr, bool installService, bool 
         return failStage(tv::SetupStage::HardenPermissions, aclErr);
     }
 
+    previous.emplace(targetDir, true,
+                     _wcsicmp(tv::serviceExecutable().c_str(),
+                              fs::join(targetDir + fs::kPreviousSuffix, L"TailRemote.exe").c_str()) == 0);
+    if (!previous->ready()) {
+        cleanupOwned();
+        errOut = L"Could not prepare the install folder.";
+        return failStage(tv::SetupStage::PrepareInstallDir, ERROR_CANNOT_MAKE);
+    }
+    if (const auto exe = previous->executable(); installService && !exe.empty() && isServiceInstalled())
+        runHidden(exe, L"\"" + exe + L"\" --install-service", 20000);
+
     // Read previous install manifest (if upgrading) so retired files can be cleaned up after copy
     std::vector<std::wstring> previousRelPaths;
     auto manifestPath = fs::join(targetDir, L"install-manifest.txt");
@@ -418,7 +430,7 @@ bool performInstall(const std::wstring &targetDirStr, bool installService, bool 
         bool copied = false;
         DWORD lastCopyErr = 0;
         for (int attempt = 0; attempt < 12; ++attempt) {
-            if (CopyFileW(entry.path.c_str(), dst.c_str(), FALSE)) { copied = true; break; }
+            if (fs::replaceFile(entry.path, dst)) { copied = true; break; }
             lastCopyErr = GetLastError();
             Sleep(250);
         }
@@ -520,11 +532,11 @@ bool performInstall(const std::wstring &targetDirStr, bool installService, bool 
     auto setRegDw = [](HKEY root, const wchar_t *sub, const wchar_t *name, DWORD val) {
         RegSetKeyValueW(root, sub, name, REG_DWORD, &val, sizeof(val));
     };
-    constexpr auto kAppKey = L"Software\\TailRemote";
-    constexpr auto kUninstKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\TailRemote";
+    constexpr auto kAppKey = tv::kInstallKey;
+    constexpr auto kUninstKey = tv::kUninstallKey;
     setRegSz(HKEY_LOCAL_MACHINE, kAppKey, L"InstallLocation", targetDir);
     setRegSz(HKEY_LOCAL_MACHINE, kAppKey, L"Version", gVersion);
-    setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"DisplayName", L"TailRemote");
+    setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"DisplayName", tv::kInstallName);
     setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"DisplayVersion", gVersion);
     setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"Publisher", tv::kBuildCompany);
     setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"DisplayIcon", hostExe);
@@ -536,6 +548,7 @@ bool performInstall(const std::wstring &targetDirStr, bool installService, bool 
     setRegDw(HKEY_LOCAL_MACHINE, kUninstKey, L"NoModify", 1);
     setRegDw(HKEY_LOCAL_MACHINE, kUninstKey, L"NoRepair", 1);
 
+    stopRunningInstances(); // the previous version, which ran from its copy meanwhile
     if (installService) {
         DWORD svcCode = 1, launchErr = 0;
         bool timedOut = false;
@@ -571,7 +584,33 @@ bool performInstall(const std::wstring &targetDirStr, bool installService, bool 
             return failCode(packed);
         }
     }
+    previous->keep();
     return true;
+}
+
+bool performInstall(const std::wstring &targetDir, bool installService, bool desktopShortcut,
+                    std::wstring &errOut, uint32_t *codeOut) {
+    const bool hadService = isServiceInstalled();
+    HANDLE installing = fs::lockInstallation(tv::installLockPath(), 2 * 60 * 1000); // a repair takes about one
+    if (installing == INVALID_HANDLE_VALUE) {
+        errOut = L"Another TailRemote setup is still running. Try again in a few minutes.";
+        if (codeOut) *codeOut = tv::packSetupError(tv::SetupStage::PrepareInstallDir, ERROR_INSTALL_ALREADY_RUNNING);
+        return false;
+    }
+    bool ok;
+    {
+        std::optional<fs::InstallRollback> previous;
+        ok = installFiles(targetDir, installService, desktopShortcut, errOut, codeOut, previous);
+        if (!ok && hadService) {
+            const bool restored = previous && previous->restore();
+            if (restored) stopRunningInstances();
+            const auto exe = restored ? fs::join(fs::stripTrailingSeparators(fs::normalize(targetDir)), L"TailRemote.exe")
+                                      : tv::serviceExecutable();
+            runHidden(exe, L"\"" + exe + (restored ? L"\" --install-service" : L"\" --start-service"), 20000);
+        }
+    }
+    CloseHandle(installing);
+    return ok;
 }
 
 bool performUninstall(std::wstring &errOut, uint32_t *codeOut) {
@@ -591,10 +630,15 @@ bool performUninstall(std::wstring &errOut, uint32_t *codeOut) {
 
     removeShortcuts();
     updateSystemPath(targetDir, false);
+    if (!fs::isReparsePoint(targetDir + fs::kPreviousSuffix)) fs::removeAll(targetDir + fs::kPreviousSuffix);
     RegDeleteKeyValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", L"TailRemote");
     RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\TailRemote");
-    RegDeleteTreeW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\TailRemote");
-    RegDeleteTreeW(HKEY_LOCAL_MACHINE, L"Software\\TailRemote");
+    RegDeleteTreeW(HKEY_LOCAL_MACHINE, tv::kUninstallKey);
+    RegDeleteTreeW(HKEY_LOCAL_MACHINE, tv::kInstallKey);
+    // An installed upstream TailRemote keeps its own entries there.
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, L"Software\\TailRemote", L"InstallLocation", RRF_RT_REG_SZ, nullptr, nullptr,
+                     nullptr) != ERROR_SUCCESS)
+        RegDeleteTreeW(HKEY_LOCAL_MACHINE, L"Software\\TailRemote");
 
     // Remove only TailRemote-installed files (manifest-driven, never recursive delete of user files)
     if (!targetDir.empty() && fs::isAbsolute(targetDir) && !fs::isRootPath(targetDir) &&

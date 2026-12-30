@@ -189,9 +189,10 @@ final class UpdaterMenuTests: XCTestCase {
         return appURL
     }
 
-    func makeTestUpdater(executableURL: URL?) -> AppUpdater {
+    func makeTestUpdater(executableURL: URL?, now: @escaping () -> Date = Date.init) -> AppUpdater {
         AppUpdater(
             updatePublicKey: Self.testPublicKey,
+            now: now,
             makeSessionConfiguration: {
                 let config = URLSessionConfiguration.ephemeral
                 config.protocolClasses = [StubUpdaterURLProtocol.self]

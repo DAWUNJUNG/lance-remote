@@ -5,6 +5,7 @@ artifactName: TailRemote-Viewer-${version}-${os}-${arch}.${ext}
 files: [src/**, package.json]
 electronLanguages: [ko, en, en-US]
 publish: null
+afterSign: build/sign.mjs
 extraResources:
   - { from: ../web, to: web }
   - { from: 'native/out/${os}-${arch}', to: native }
@@ -23,7 +24,7 @@ mac:
   category: public.app-category.utilities
   icon: build/icon.png
   target: [dmg]
-  # Ad-hoc signature: there is no Apple developer certificate for this fork.
+  # Ad-hoc: there is no Apple developer certificate for this fork. build/sign.mjs then uses our own one.
   identity: '-'
   hardenedRuntime: false
   extendInfo:

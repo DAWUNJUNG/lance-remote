@@ -451,9 +451,8 @@ bool tr_update_parse_manifest(const char *json, size_t json_len,
                                                  tr_update_platform_key(), out);
 }
 
-bool tr_update_format_command_for_platform(const char *latest_version, const char *pkg_url,
-                                           const char *sha256, const char *platform_key,
-                                           char *out, size_t cap) {
+static bool format_install(const char *latest_version, const char *pkg_url, const char *sha256,
+                           const char *platform_key, bool unattended, char *out, size_t cap) {
     if (!out || cap == 0) return false;
     out[0] = '\0';
 
@@ -472,28 +471,47 @@ bool tr_update_format_command_for_platform(const char *latest_version, const cha
         return false;
     }
 
-    const char *ext = "pkg.tar.zst", *install = "sudo pacman -U";
+    const char *ext = "pkg.tar.zst", *install = unattended ? "pacman -U --noconfirm" : "sudo pacman -U";
     if (is_deb_platform(platform_key)) {
-        ext = "deb"; install = "sudo apt-get install -y";
+        ext = "deb";
+        install = unattended ? "DEBIAN_FRONTEND=noninteractive apt-get -o Dpkg::Options::=--force-confold install -y"
+                             : "sudo apt-get install -y";
     } else if (is_rpm_platform(platform_key)) {
-        ext = "rpm"; install = "sudo dnf install -y";
+        ext = "rpm"; install = unattended ? "dnf install -y" : "sudo dnf install -y";
     }
+    /* Root restarts the host of every user whose manager runs; try-restart starts nothing new. */
+    const char *restart = unattended
+        ? "for r in /run/user/[0-9]*; do [ -S \"$r/systemd/private\" ] || continue; "
+          "u=\"${r##*/}@.host\"; systemctl --user --machine=\"$u\" daemon-reload && "
+          "systemctl --user --machine=\"$u\" try-restart tailremote-host.service tailremote-headless.service; done"
+        : "systemctl --user daemon-reload && "
+          "(! systemctl --user is-enabled --quiet tailremote-host.service || "
+          "systemctl --user reenable tailremote-host.service) && "
+          "systemctl --user try-restart tailremote-host.service tailremote-headless.service";
 
     int n = snprintf(out, cap,
                      "d=$(mktemp -d) && (trap 'rm -rf \"$d\"' EXIT; "
                      "f=\"$d/tailremote-%s.%s\"; curl -fsSL -o \"$f\" '%s' && "
                      "printf '%%s  %%s\\n' '%s' \"$f\" | sha256sum -c - && "
-                     "%s \"$f\" && "
-                     "systemctl --user daemon-reload && "
-                     "(! systemctl --user is-enabled --quiet tailremote-host.service || "
-                     "systemctl --user reenable tailremote-host.service) && "
-                     "systemctl --user try-restart tailremote-host.service tailremote-headless.service)",
-                     norm_ver, ext, pkg_url, sha_norm, install);
+                     "%s \"$f\" && %s)",
+                     norm_ver, ext, pkg_url, sha_norm, install, restart);
     if (n <= 0 || (size_t)n >= cap) {
         out[0] = '\0';
         return false;
     }
     return true;
+}
+
+bool tr_update_format_command_for_platform(const char *latest_version, const char *pkg_url,
+                                           const char *sha256, const char *platform_key,
+                                           char *out, size_t cap) {
+    return format_install(latest_version, pkg_url, sha256, platform_key, false, out, cap);
+}
+
+bool tr_update_format_unattended_command(const char *latest_version, const char *pkg_url,
+                                         const char *sha256, const char *platform_key,
+                                         char *out, size_t cap) {
+    return format_install(latest_version, pkg_url, sha256, platform_key, true, out, cap);
 }
 
 bool tr_update_format_command(const char *latest_version, const char *pkg_url,
