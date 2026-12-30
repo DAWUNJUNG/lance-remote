@@ -36,7 +36,8 @@ export function createZoom(stage, video) {
     typingScale = 0,
     typingAt = null,
     cachedTopSlack = null,
-    cachedBottomSlack = null;
+    cachedBottomSlack = null,
+    cachedRestTop = null;
 
   const toolbarEl = typeof document !== 'undefined' ? document.getElementById('toolbar') : null;
   const mouseDockEl = typeof document !== 'undefined' ? document.getElementById('mouseDock') : null;
@@ -45,6 +46,7 @@ export function createZoom(stage, video) {
   function invalidateSlacks() {
     cachedTopSlack = null;
     cachedBottomSlack = null;
+    cachedRestTop = null;
   }
 
   function isTouchMode() {
@@ -81,6 +83,15 @@ export function createZoom(stage, video) {
     }
     cachedBottomSlack = Math.max(viewport.height / 3, inset > 0 ? inset + 12 : 72);
     return cachedBottomSlack;
+  }
+
+  /** Where a picture that fits sits: centred, but on an upright phone right under the toolbar. */
+  function restY(viewLength, imageLength) {
+    const centered = (viewLength - imageLength) / 2;
+    if (!isTouchMode() || viewport.width >= viewport.height) return centered;
+    // Offsets ignore the transform that folds the toolbar away; a pane without one keeps the same place.
+    if (cachedRestTop === null) cachedRestTop = (toolbarEl?.offsetHeight ? toolbarEl.offsetTop + toolbarEl.offsetHeight : 66) + 8;
+    return Math.min(centered, cachedRestTop);
   }
 
   function overscrollFactor(s) {
@@ -122,10 +133,10 @@ export function createZoom(stage, video) {
   }
 
   function boundsY(viewLength, imageLength, s) {
-    const centered = (viewLength - imageLength) / 2;
+    const rest = restY(viewLength, imageLength);
     return [
-      Math.min(centered, viewLength - imageLength - effectiveBottomSlack(s)),
-      Math.max(centered, getTopSlack() * overscrollFactor(s)),
+      Math.min(rest, viewLength - imageLength - effectiveBottomSlack(s)),
+      Math.max(rest, getTopSlack() * overscrollFactor(s)),
     ];
   }
 
@@ -560,6 +571,7 @@ export function createZoom(stage, video) {
   if (typeof MutationObserver === 'function') {
     const readSlackLayoutSig = () =>
       (isTouchMode() ? 1 : 0) |
+      (document.body.classList.contains('idlePane') ? 16 : 0) |
       (toolbarEl && !toolbarEl.hidden && !toolbarEl.classList.contains('collapsed') ? 2 : 0) |
       (mouseDockEl && !mouseDockEl.hidden && !mouseDockEl.classList.contains('dock-hidden') ? 4 : 0) |
       (dockKeyboardEl && !dockKeyboardEl.hidden && !dockKeyboardEl.classList.contains('dock-hidden') ? 8 : 0);

@@ -157,4 +157,115 @@ export default function ({ check, open, wire, shot, assert }) {
     assert.deepEqual([after.left, after.top, after.width].map(Math.round), [fit.left, fit.top, fit.width].map(Math.round));
     await close();
   });
+
+  const seen = (page, ...ids) => page.evaluate((list) => list.filter((id) => {
+    const node = document.getElementById(id);
+    return node.checkVisibility() && !node.classList.contains('dock-hidden');
+  }), ids);
+
+  check('a pane that is not in use shows only its picture', async () => {
+    const { page, typing, close } = await start('windows');
+    const controls = ['toolbar', 'mouseDock', 'dockKeyboard', 'keyBar'];
+    assert.deepEqual(await seen(page, ...controls), ['toolbar', 'mouseDock', 'dockKeyboard']);
+    const top = await page.evaluate(() => document.getElementById('screen').getBoundingClientRect().top);
+    await page.locator('#dockKeyboard').tap();
+    await page.waitForTimeout(300);
+    await page.locator('#keyBar button', { hasText: /^Shift$/ }).tap();
+    await wire(page);
+    await page.evaluate(() => window.trViewer.setActive(false));
+    await page.waitForTimeout(400);
+    assert.deepEqual(await seen(page, ...controls, 'revealBar', 'screen'), ['screen']);
+    assert.equal(await typing(), false);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.body, '::after').content), 'none', 'the shell names its panes itself');
+    assert.equal(await page.evaluate(() => window.trViewer.state().phase), 'connected');
+    assert.equal(await page.evaluate(() => document.getElementById('screen').getBoundingClientRect().top), top, 'the picture jumped');
+    await shot(page, 'phone-inactive');
+    await page.evaluate(() => window.trViewer.setActive(true));
+    assert.deepEqual(await seen(page, ...controls), ['toolbar', 'mouseDock', 'dockKeyboard']);
+    await close();
+  });
+
+  check('shortcuts of the shell are in the key row, in its order', async () => {
+    const shortcuts = [
+      { label: '저장', codes: ['KeyS', 'ControlLeft'] },
+      { label: 'bad', codes: ['rm -rf'] },
+      { label: '작업 관리자', codes: ['ControlLeft', 'ShiftLeft', 'Escape'] },
+      { label: 'F5', codes: ['F5'] },
+    ];
+    for (const size of [{ width: 360, height: 740 }, { width: 740, height: 360 }]) {
+      const native = { kind: 'android', clientPlatform: 'android', settings: { keymap: 'smart', capsHangul: false, shortcuts } };
+      const { page, close } = await open({ size, touch: true, native });
+      await page.locator('#dockKeyboard').tap();
+      await page.waitForTimeout(300);
+      const own = page.locator('.keyBarShortcuts button');
+      assert.deepEqual(await own.allTextContents(), ['저장', '작업 관리자', 'F5']);
+      const box = await page.evaluate(() => {
+        const rects = [...document.querySelectorAll('#keyBar button')].map((b) => b.getBoundingClientRect());
+        return { inside: rects.every((r) => r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight), small: rects.filter((r) => r.height < 40).length };
+      });
+      assert.deepEqual(box, { inside: true, small: 0 });
+      await shot(page, `phone-shortcuts-${size.width}`);
+      await wire(page);
+      await own.nth(0).tap();
+      assert.equal(await wire(page), '+ControlLeft:2 +KeyS:2 -KeyS:2 -ControlLeft:0');
+      await own.nth(1).tap();
+      assert.equal(await wire(page), '+ControlLeft:2 +ShiftLeft:3 +Escape:3 -Escape:3 -ShiftLeft:2 -ControlLeft:0');
+      await own.nth(2).tap();
+      assert.equal(await wire(page), '+F5:0 -F5:0');
+      await page.evaluate(() => window.trViewer.setSettings({ shortcuts: [{ label: '홈', codes: ['Home'] }] }));
+      assert.deepEqual(await own.allTextContents(), ['홈']);
+      await page.evaluate(() => window.trViewer.setSettings({ capsHangul: true }));
+      assert.deepEqual(await own.allTextContents(), ['홈'], 'another setting must not clear them');
+      await page.evaluate(() => window.trViewer.setSettings({ shortcuts: null }));
+      assert.equal(await own.count(), 0);
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'softKeyboard');
+      await close();
+    }
+  });
+
+  check('upright, the picture sits right under the toolbar, folded or not', async () => {
+    const { page, tapAt, close } = await start('windows');
+    const gap = () => page.evaluate(() => {
+      const bar = document.getElementById('toolbar');
+      return document.getElementById('screen').getBoundingClientRect().top - bar.offsetTop - bar.offsetHeight;
+    });
+    assert.equal(await gap(), 8);
+    await tapAt({ x: 195, y: 600 });
+    await page.waitForFunction(() => document.getElementById('toolbar').classList.contains('collapsed'));
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.waitForTimeout(300);
+    assert.equal(await gap(), 8);
+    await close();
+  });
+
+  check('sideways, the pad is small and can be put away', async () => {
+    const { page, close } = await open({ size: { width: 844, height: 390 }, touch: true });
+    const pad = () => page.evaluate(() => { const r = document.getElementById('mouseDock').getBoundingClientRect(); return [r.width, r.height].map(Math.round); });
+    const [width, height] = await pad();
+    assert.ok(width <= 130 && height <= 75, `${width}x${height}`);
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('.mouseKey, #padToggle, #dockKeyboard')].every((n) => {
+      const r = n.getBoundingClientRect();
+      return r.width >= 44 && r.height >= 44;
+    })));
+    await shot(page, 'landscape-pad');
+    await page.locator('#padToggle').tap();
+    await page.waitForTimeout(400);
+    assert.deepEqual(await seen(page, 'mouseDock', 'padToggle', 'dockKeyboard'), ['padToggle', 'dockKeyboard']);
+    await shot(page, 'landscape-pad-hidden');
+    await wire(page);
+    await page.touchscreen.tap(200, 200);
+    await page.waitForTimeout(400);
+    assert.ok(await page.evaluate(() => window.__wire.some((e) => e.op === 'raw' && e.bytes[0] === 2)), 'a tap still clicks at the pointer');
+    await page.reload();
+    await page.waitForFunction(() => window.trViewer?.state().phase === 'connected');
+    assert.deepEqual(await seen(page, 'mouseDock', 'padToggle'), ['padToggle'], 'the choice is kept');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(400);
+    assert.deepEqual(await seen(page, 'mouseDock', 'padToggle'), ['mouseDock'], 'upright there is room for it');
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForTimeout(400);
+    await page.locator('#padToggle').tap();
+    assert.deepEqual(await seen(page, 'mouseDock', 'padToggle'), ['mouseDock', 'padToggle']);
+    await close();
+  });
 }

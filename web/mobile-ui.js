@@ -16,12 +16,14 @@ export function installMobileUI({
   input,
   getHost,
   getPrefs,
+  getKeySettings,
   save,
   closePanel,
   restoreStageFocus,
 }) {
   const mouseDock = $('mouseDock');
   const dockKeyboard = $('dockKeyboard');
+  const padToggle = $('padToggle');
   const mouseButton = $('mouseButton');
   const keyBar = $('keyBar');
   const softKeyboard = $('softKeyboard');
@@ -42,6 +44,9 @@ export function installMobileUI({
   // An Android shell may draw this row natively and send its keys through the bridge.
   const nativeRow = () => nativeShell()?.ownsKeyRow === true;
 
+  // There the pad covers a good part of the picture.
+  const lowLandscape = matchMedia('(orientation: landscape) and (max-height: 500px)');
+
   let draggingCount = 0;
 
   function refreshTouchMode() {
@@ -58,7 +63,11 @@ export function installMobileUI({
       mouseDock.style.transition = '';
       mouseDock.style.transform = '';
     }
-    setDockHidden(mouseDock, !mouseOn || kbOpen);
+    const padHidden = lowLandscape.matches && prefs.padHidden;
+    setDockHidden(mouseDock, !mouseOn || kbOpen || padHidden);
+    padToggle.hidden = !lowLandscape.matches || !mouseOn || kbOpen;
+    padToggle.setAttribute('aria-expanded', String(!padHidden));
+    setClass($('viewer'), 'pad-hidden', padHidden);
     mouseDock.hidden = false;
     if (dockKeyboard) {
       setClass(dockKeyboard, 'dock-solo', !mouseOn);
@@ -84,6 +93,16 @@ export function installMobileUI({
     refreshTouchMode();
     restoreStageFocus?.(mouseButton);
   };
+
+  padToggle.onclick = () => {
+    const prefs = getPrefs();
+    if (!prefs) return;
+    prefs.padHidden = !prefs.padHidden;
+    save();
+    refreshTouchMode();
+    restoreStageFocus?.(padToggle);
+  };
+  lowLandscape.addEventListener('change', refreshTouchMode);
 
   for (const btn of mouseDock.querySelectorAll('[data-mouse-btn]')) {
     const code = Number(btn.dataset.mouseBtn);
@@ -523,6 +542,19 @@ export function installMobileUI({
     };
     botRow.append(hideBtn);
     keyBar.append(topRow, botRow);
+
+    const { shortcuts } = getKeySettings();
+    if (!shortcuts.length) return;
+    const ownRow = el('div', null, 'keyBarRow keyBarShortcuts');
+    for (const { label, codes } of shortcuts) {
+      const b = el('button', label);
+      b.type = 'button';
+      preventBlur(b);
+      // Two keys take the way of Ctrl+C and Ctrl+V above, which carries the clipboard along.
+      b.onclick = () => (codes.length === 2 ? input.keyCombo(...codes) : input.chord(codes));
+      ownRow.append(b);
+    }
+    keyBar.prepend(ownRow);
   }
 
   function onSoftKeyboardOpened() {
@@ -569,5 +601,15 @@ export function installMobileUI({
     };
   }
 
-  return { refreshTouchMode };
+  return {
+    refreshTouchMode,
+    refreshKeyBar() {
+      if (keyBar.hidden) return;
+      buildKeyBar();
+      syncKeyBarPosition();
+    },
+    closeKeyboard() {
+      if (!keyBar.hidden) resetKeyboardUi({ closeInput: true });
+    },
+  };
 }
