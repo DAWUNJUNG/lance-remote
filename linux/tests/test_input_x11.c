@@ -220,6 +220,19 @@ int main(void) {
     assert(tr_clipboard_write_html(large_html, large_len, rich_text, strlen(rich_text)) == 0);
     free(large_html);
     usleep(50000);
+    /* Programs that ask for it and vanish, at once or in the middle, keep nobody else from pasting. */
+    for (int i = 0; i < 20; ++i) {
+        Display *gone = XOpenDisplay(NULL);
+        assert(gone);
+        Window asker = XCreateSimpleWindow(gone, DefaultRootWindow(gone), 0, 0, 1, 1, 0, 0, 0);
+        XConvertSelection(gone, XInternAtom(gone, "CLIPBOARD", False), XInternAtom(gone, "text/html", False),
+                          XInternAtom(gone, "ASKED", False), asker, CurrentTime);
+        XSync(gone, False);
+        XEvent e;
+        if (i == 19) while (!XCheckTypedEvent(gone, SelectionNotify, &e)) usleep(1000);
+        XCloseDisplay(gone);
+    }
+    usleep(50000);
     snprintf(mime, sizeof(mime), "text/html");
     data = NULL;
     len = 0;

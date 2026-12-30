@@ -353,6 +353,8 @@ static bool x11_clip_start_incr(x11_clip_owner_t *owner,
                                 const XSelectionRequestEvent *req,
                                 Atom property, const x11_clip_target_t *target) {
     unsigned long lower = (unsigned long)target->len;
+    /* The program may be gone already; then nobody would ever finish the transfer. */
+    if (!tr_x11_error_trap_begin(owner->display)) return false;
     XChangeProperty(owner->display, req->requestor, property, owner->incr_atom,
                     32, PropModeReplace, (const unsigned char *)&lower, 1);
     XWindowAttributes attr;
@@ -360,8 +362,9 @@ static bool x11_clip_start_incr(x11_clip_owner_t *owner,
         owner->incr_old_mask = attr.your_event_mask;
         owner->incr_mask_saved = true;
         XSelectInput(owner->display, req->requestor,
-                     attr.your_event_mask | PropertyChangeMask);
+                     attr.your_event_mask | PropertyChangeMask | StructureNotifyMask);
     }
+    if (!tr_x11_error_trap_end(owner->display)) return false;
     owner->incr_active = true;
     owner->incr_requestor = req->requestor;
     owner->incr_property = property;
@@ -452,6 +455,8 @@ static void *x11_clip_owner_thread(void *arg) {
                 }
             } else if (ev.type == PropertyNotify) {
                 x11_clip_handle_property(owner, &ev.xproperty);
+            } else if (ev.type == DestroyNotify && ev.xdestroywindow.window == owner->incr_requestor) {
+                owner->incr_active = false;
             }
         }
         if (atomic_load(&owner->stop)) break;
