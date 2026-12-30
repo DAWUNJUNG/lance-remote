@@ -233,12 +233,14 @@ export function createKeymap({ clientOS = '', hostOS = '', mode = 'smart', capsH
     return rule && rule !== HANGUL && rule[0].endsWith('s') ? rule : null;
   }
 
-  function modifierDown(code, altGraph, out) {
+  function modifierDown(code, altGraph, repeat, out) {
+    // Windows reports AltGr as left Ctrl and right Alt, and both again and again while it is held.
+    if (repeat && code === 'ControlLeft' && phys.has('AltRight')) return;
     if (phys.has(code)) {
       phys.get(code).inferred = false;
       return;
     }
-    if (altGraph && cross && clientOS === 'windows' && phys.delete('ControlLeft')) trim(out);
+    if (altGraph && clientOS === 'windows' && hostOS !== 'windows' && phys.delete('ControlLeft')) trim(out);
     for (const info of phys.values()) info.used = true;
     phys.set(code, { used: phys.size > 0 || keys.size > 0, inferred: false });
     // In smart mode what a modifier means is only known with the key that follows, so it waits.
@@ -340,7 +342,7 @@ export function createKeymap({ clientOS = '', hostOS = '', mode = 'smart', capsH
     holds: (code) => wire.has(code),
     down(code, { repeat = false, flags, altGraph = false } = {}) {
       const out = [];
-      if (modifierBits[code]) modifierDown(code, altGraph, out);
+      if (modifierBits[code]) modifierDown(code, altGraph, repeat, out);
       else {
         reconcile(flags, true, out);
         keyDown(code, repeat, out);

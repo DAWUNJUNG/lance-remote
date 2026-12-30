@@ -275,14 +275,18 @@ test('macOS dropping keyup under Cmd leaves nothing down, even for keys pressed 
   }
 });
 
-test('AltGr from a Windows viewer never becomes a Cmd chord on a Mac', () => {
-  for (const mode of ['smart', 'swap']) {
-    const keymap = createKeymap({ clientOS: 'windows', hostOS: 'macos', mode });
+test('AltGr from a Windows browser is only AltGr on a Mac or Linux host, however long it is held', () => {
+  for (const hostOS of ['macos', 'linux']) for (const mode of KEYMAP_MODES) for (const held of [0, 3]) {
+    const keymap = createKeymap({ clientOS: 'windows', hostOS, mode });
     const host = fakeHost(keymap);
     host.apply(keymap.down('ControlLeft', { flags: 2 }));
     host.apply(keymap.down('AltRight', { flags: 6, altGraph: true }));
+    for (let i = 0; i < held; i++) {
+      host.apply(keymap.down('ControlLeft', { flags: 6, repeat: true }));
+      host.apply(keymap.down('AltRight', { flags: 6, altGraph: true, repeat: true }));
+    }
     host.apply(keymap.down('KeyQ', { flags: 6 }));
-    assert.deepEqual(host.chords, ['Alt+KeyQ'], mode);
+    assert.deepEqual(host.chords, ['Alt+KeyQ'], `${hostOS} ${mode}`);
     host.apply(keymap.up('KeyQ', { flags: 0 }));
     host.apply(keymap.up('ControlLeft', { flags: 0 }));
     host.apply(keymap.up('AltRight', { flags: 0 }));
