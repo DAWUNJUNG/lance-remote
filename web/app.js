@@ -434,7 +434,7 @@ function startViewer() {
       prevCodec === prefs.codec &&
       !session.hdrChanged() &&
       !(prefs.audio && !prevSession.audio) &&
-      sameOfferMaxSize(prevSession.offerMaxSize, resolveOfferMaxSize(touchViewer, display, Boolean(prefs.dataSaver)))
+      sameOfferMaxSize(prevSession.offerMaxSize, resolveOfferMaxSize(touchViewer, display, prefs))
     ) {
       try {
         while (prevSession.switching) {

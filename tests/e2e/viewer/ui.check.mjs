@@ -141,6 +141,8 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     assert.equal(server.offers[0].maxWidth, 1280);
     await view(/^1:1$/);
     assert.equal(await width(), 1920);
+    await page.waitForTimeout(300);
+    assert.deepEqual(server.streams.map((s) => [s.maxWidth, s.maxHeight]), [[1920, 1080]], 'asked for every pixel');
     await page.evaluate(() => document.getElementById('stage').scrollTo(500, 100));
     await page.evaluate(() => window.__shrink(2));
     await page.waitForFunction(() => document.getElementById('screen').videoWidth === 640, null, { timeout: 25000 });
@@ -150,10 +152,12 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     await shot(page, 'actual-size-small-picture');
     await page.reload();
     await connected(page);
+    assert.equal(server.offers.at(-1).maxWidth, 1920, 'a new session asks for it at once');
     assert.equal(await width(), 1920);
     await view(/^Fit/);
     await page.waitForTimeout(300);
     assert.equal(await width(), 1280);
+    assert.equal(server.streams.at(-1).maxWidth, 1280);
     await close();
   });
 
