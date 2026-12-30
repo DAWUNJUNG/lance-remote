@@ -619,7 +619,7 @@ export function initOverlay({
     $('fallbackH264Button').hidden = true;
   };
 
-  const startSlowConnectDiag = (curSession, delay = 4000) => {
+  const startSlowConnectDiag = (curSession) => {
     clearSlowConnect();
     const updateDiag = async () => {
       if (hostUpdating || getCurrent() !== curSession || $('connection').hidden || $('connection').classList.contains('failed')) {
@@ -679,7 +679,7 @@ export function initOverlay({
       slowConnectTimer = null;
       updateDiag();
       slowConnectPoll = setInterval(updateDiag, 1000);
-    }, delay);
+    }, 4000);
   };
 
   const { showAuth, showLocked } = initConnectionAuth({ showConnection, getHost, load });
