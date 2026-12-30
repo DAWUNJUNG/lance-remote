@@ -618,12 +618,34 @@ inline bool replaceFile(const std::wstring& src, const std::wstring& dst) {
     return ok;
 }
 
+inline bool sameContent(const std::wstring& a, const std::wstring& b) {
+    HANDLE files[2]{};
+    const std::wstring* paths[2]{&a, &b};
+    bool same = true;
+    for (int i = 0; i < 2; ++i) {
+        files[i] = CreateFileW(paths[i]->c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                               nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+        same = same && files[i] != INVALID_HANDLE_VALUE;
+    }
+    std::vector<uint8_t> bufA(1 << 16), bufB(1 << 16);
+    for (DWORD readA = 1, readB = 1; same && readA;) {
+        same = ReadFile(files[0], bufA.data(), static_cast<DWORD>(bufA.size()), &readA, nullptr) &&
+               ReadFile(files[1], bufB.data(), static_cast<DWORD>(bufB.size()), &readB, nullptr) && readA == readB &&
+               std::equal(bufA.begin(), bufA.begin() + readA, bufB.begin());
+    }
+    for (HANDLE file : files)
+        if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+    return same;
+}
+
+// Leaves equal files alone: a program that runs, such as the tray, cannot be replaced.
 inline bool copyTree(const std::wstring& src, const std::wstring& dst, bool harden) {
     bool ok = createDirectories(dst) && (!harden || applyProtectedInstallSecurity(dst, true));
     const bool enumOk = forEachRecursive(src, [&](const DirEntry& entry) {
         const auto target = join(dst, entry.relPath);
         if (entry.isReparsePoint() ||
-            !(entry.isDirectory() ? createDirectories(target) : replaceFile(entry.path, target)) ||
+            !(entry.isDirectory() ? createDirectories(target)
+                                  : sameContent(entry.path, target) || replaceFile(entry.path, target)) ||
             (harden && !applyProtectedInstallSecurity(target, entry.isDirectory()))) {
             ok = false;
         }

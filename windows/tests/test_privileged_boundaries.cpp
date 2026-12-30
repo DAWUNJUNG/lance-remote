@@ -138,6 +138,13 @@ int testInstallRollback() {
     auto* killed = new fs::InstallRollback(dir, false);
     CHECK(killed->ready() && writeText(exe, "half") && DeleteFileW(page.c_str()));
     CHECK(fs::copyTree(dir + fs::kPreviousSuffix, dir, false) && readText(exe) == "new" && readText(page) == "page");
+    // The program in place runs again (the tray): the rest is still put back.
+    CHECK(DeleteFileW(page.c_str()));
+    HANDLE running = CreateFileW(exe.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    CHECK(running != INVALID_HANDLE_VALUE);
+    const bool restored = fs::copyTree(dir + fs::kPreviousSuffix, dir, false);
+    CloseHandle(running);
+    CHECK(restored && readText(page) == "page");
     CHECK(writeText(exe, "newer"));
     { fs::InstallRollback previous(dir, false); CHECK(writeText(exe, "bad")); }
     CHECK(readText(exe) == "newer" && !fs::exists(dir + fs::kPreviousSuffix));
