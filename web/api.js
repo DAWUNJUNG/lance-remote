@@ -26,6 +26,9 @@ export function removeStorage(kind, key) {
   } catch {}
 }
 
+/** For how long to wait for a host that has gone quiet: browsers set no limit of their own. A busy one may take many seconds. */
+export const ANSWER_MS = 30000;
+
 export async function api(path, method = 'GET', body, { signal } = {}) {
   if (method === 'GET' && path === '/api/status' && body === undefined && window.__trInitialStatus) {
     const initial = window.__trInitialStatus;
