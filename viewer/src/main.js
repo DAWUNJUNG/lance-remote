@@ -1,5 +1,5 @@
 import { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, net, powerMonitor, screen, session, shell } from 'electron';
-import { spawn, execFile } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -553,7 +553,7 @@ async function unpack(dmg, dest) {
 }
 
 function clearOldUpdate() {
-  for (const p of [file('update'), ...(bundle() ? [beside('old'), beside('new')] : [])]) {
+  for (const p of [file('update'), ...(bundle() ? [beside('new')] : [])]) {
     try { rmSync(p, { recursive: true, force: true }); } catch { /* the Windows installer may still be closing */ }
   }
 }
@@ -594,18 +594,11 @@ async function getUpdate() {
   } catch { setUpdate('failed'); }
 }
 
-function swapBundle() {
-  const [now, old] = [bundle(), beside('old')];
-  rmSync(old, { recursive: true, force: true });
-  renameSync(now, old);
-  try { renameSync(ready, now); } catch (e) { renameSync(old, now); throw e; }
-}
-
 function applyUpdate() {
   if (!ready) return;
   if (win32) spawn(ready, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
   else if (bundle()) {
-    try { swapBundle(); } catch {
+    try { execFileSync(HELPER, ['swap', ready, bundle()]); } catch {
       // macOS may forbid an app to change what is in Applications: then the person does it.
       shell.openPath(installer);
       return setUpdate('opened');

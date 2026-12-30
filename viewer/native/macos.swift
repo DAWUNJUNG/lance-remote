@@ -166,6 +166,9 @@ func selfTest() -> Never {
 }
 
 if CommandLine.arguments.contains("--selftest") { selfTest() }
+if CommandLine.arguments.count == 4, CommandLine.arguments[1] == "swap" {
+    exit(renamex_np(CommandLine.arguments[2], CommandLine.arguments[3], UInt32(RENAME_SWAP)) == 0 ? 0 : 1)
+}
 
 let app = pid_t(CommandLine.arguments.dropFirst().first ?? "") ?? getppid()
 let capture = Capture()
