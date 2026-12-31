@@ -68,6 +68,8 @@ static struct {
     int encode_calls;
     const uint8_t *pixels;
     bool idr;
+    int release_calls;
+    tr_input_t *released;
 } g_rec;
 
 static void reset_rec(void) {
@@ -150,7 +152,7 @@ void tr_input_text(tr_input_t *in, const char *utf8_text) {
     g_rec.text_buf[n] = '\0';
 }
 
-void tr_input_release_all(tr_input_t *in) { (void)in; }
+void tr_input_release_all(tr_input_t *in) { g_rec.release_calls++; g_rec.released = in; }
 void tr_input_set_portal_session(tr_input_t *in, struct tr_portal_session *portal) { (void)in; (void)portal; }
 void tr_input_destroy(tr_input_t *in) { (void)in; }
 
@@ -375,6 +377,15 @@ int main(void) {
     CHECK(g_rec.encode_calls == 2 && g_rec.pixels == pixels && g_rec.idr);
     s.cap->on_frame(&s.cap->cached, s.cap->userdata);
     CHECK(g_rec.encode_calls == 3 && !g_rec.idr);
+
+    g_rec.rtc.on_silent(&s);
+    CHECK(g_rec.release_calls == 1 && g_rec.released == s.input);
+    /* The input of the host may hold what another viewer pressed. */
+    int shared_input = 1;
+    host.input = (tr_input_t *)&shared_input;
+    s.input = NULL;
+    g_rec.rtc.on_silent(&s);
+    CHECK(g_rec.release_calls == 1);
 
     tr_stylus_uinput_destroy(&s.stylus, NULL);
     pthread_mutex_destroy(&s.media_mu);
