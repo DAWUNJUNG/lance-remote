@@ -30,7 +30,7 @@ export async function startSplit() {
   // Signing in, unlocking or a missing display are the single viewer's job.
   if (count < 2 || host.sessionLocked) return location.replace('/');
 
-  document.title = host.name + ' · TailRemote';
+  document.title = host.name + ' · Lance Version';
   const root = document.createElement('main');
   root.id = 'split';
   root.dataset.count = count;
