@@ -1,5 +1,7 @@
 # Lance Version
 
+English · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
+
 Lance Version, an unofficial modified fork of [TailRemote](https://github.com/LewisOrton/tailremote).
 
 Self-hosted remote desktop over [Tailscale](https://tailscale.com), for macOS, Windows,
@@ -60,18 +62,3 @@ If the upstream TailRemote was installed before: this build keeps Direct mode of
 ## License
 
 [AGPL-3.0](LICENSE), as upstream. Modified from December 2026 on; see the commit history.
-
----
-
-## 한국어 안내
-
-Lance Version은 TailRemote를 바탕으로 macOS·Windows·Linux·안드로이드에서 모두 쓸 수 있게 만든 비공식 버전이에요. TailRemote를 만든 분과는 관계가 없어요.
-
-1. 모든 컴퓨터와 휴대폰에 [Tailscale](https://tailscale.com/download)을 설치하고 같은 계정으로 로그인하세요.
-2. [Releases](https://github.com/DAWUNJUNG/lance-version/releases)에서 파일을 받아 설치하세요. **멀리서 쓰고 싶은 컴퓨터(원격 컴퓨터)** 에는 위의 첫 번째 표에 있는 파일을, **지금 앞에 두고 쓰는 컴퓨터나 휴대폰**에는 두 번째 표에 있는 파일을 설치하면 돼요.
-3. 유료 인증서가 없어서 처음 설치할 때 경고가 나와요. macOS에서는 시스템 설정 → 개인정보 보호 및 보안 → 「그래도 열기」를, Windows에서는 「추가 정보」 → 「실행」을 누르세요.
-4. 원격 컴퓨터가 Mac이면 화면 기록과 손쉬운 사용을 허용해 주세요. 앞에 두고 쓰는 Mac에서는 손쉬운 사용만 허용하면 돼요.
-
-- **창을 닫거나 앱을 끝내는 단축키(⌘W, ⌘Q, Alt+F4, Ctrl+W)는 앱에서 쓰면 원격 컴퓨터로만 가요.** 브라우저에서 쓰면 브라우저 탭이 닫힐 수 있으니 앱을 쓰세요.
-- ⌘Tab, ⌘Space, Alt+Tab, Windows 키를 잠시 이 컴퓨터에서 쓰려면 Ctrl+Alt+Shift+F12를 누르세요. 한 번 더 누르면 다시 원격 컴퓨터로 가요. 창을 닫거나 앱을 끝내는 단축키(⌘Q, ⌘W, Alt+F4, Ctrl+W)는 그동안에도 원격 컴퓨터로 가요. 다만 Linux에서는 이때 Alt+F4를 누르면 앱이 닫혀요.
-- Mac에서 Linux 터미널을 쓸 때 복사는 ⇧⌘C, 붙여넣기는 ⇧⌘V예요.
