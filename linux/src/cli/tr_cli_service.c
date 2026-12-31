@@ -530,12 +530,13 @@ static void settle_update(pending_t *p) {
     const int host = find_host(&owner, NULL), runs = find_host(&owner, p->new);
     const bool service = a_service_should_run();
     if (service && runs == HOST_OTHER && (host == HOST_BUSY || host == HOST_ASKS)) return;
-    bool good = service ? host_answers(p->new) : runs <= HOST_BUSY;
+    bool good = service ? runs != HOST_OTHER && host_answers(p->new) : runs <= HOST_BUSY;
     if (service && !good) {
         restart_hosts();
         good = host_answers(p->new);
     }
     if (good) accept_update(p);
+    else if (service && find_host(&owner, p->new) == HOST_OTHER) forget_pending(); /* somebody installed another version */
     else if (a_service_should_run()) undo_silent_version(p); /* not merely logged out meanwhile */
 }
 

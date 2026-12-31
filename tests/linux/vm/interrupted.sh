@@ -79,6 +79,11 @@ sudo systemctl start "$unit"; [[ $(installed) == "2.5.102 ii " ]] || fail "not i
 power_cut logged-out; sleep 5; systemctl --user start "$service"
 settles "broken version installed while nobody was logged in" 2.5.101
 
+fresh; offer "$new"; systemctl --user stop "$service"
+sudo systemctl start "$unit"; install_package "$old"; systemctl --user start "$service"
+until_true 240 settled_soon 2.5.101 && ! sudo test -e "$state/failed-update" || fail "another version installed by hand: $(installed)"
+settles "another version installed by hand before the check" 2.5.101
+
 free_kb() { df --output=avail -k / | tail -1; }
 fresh; offer "$new"
 sudo fallocate -l $(($(free_kb) - 3000))K /fill-tr-test
