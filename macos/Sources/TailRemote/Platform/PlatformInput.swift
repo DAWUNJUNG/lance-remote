@@ -110,6 +110,8 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     private var keysDown: [CGKeyCode] = []
     private var buttonsDown: [Int64] = []
     private var systemKeysDown: [Int] = []
+    private var modifiersDown: [String] = [] // as the viewer reports them, wherever they are posted
+    private var silencedModifiers: [String] = []
     private var pinchLocation: CGPoint?
     private var forwardedToDaemon = false
     private var lastPointerSeq: UInt32 = 0
@@ -183,6 +185,49 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
         Self.perform { releaseHeldOnQueue() }
     }
 
+    /// `releaseHeld`, but modifiers the viewer still holds go down again with its next key, click or wheel turn.
+    func releaseSilent() {
+        Self.perform {
+            releaseHeldOnQueue()
+            silencedModifiers += modifiersDown
+            modifiersDown.removeAll()
+        }
+    }
+
+    private static let wireModifiers: [String: UInt8] = [
+        "ShiftLeft": 1, "ShiftRight": 1, "ControlLeft": 2, "ControlRight": 2,
+        "AltLeft": 4, "AltRight": 4, "MetaLeft": 8, "MetaRight": 8,
+    ]
+
+    private func trackModifiers(_ frame: BinaryInputFrame) {
+        var own: String?
+        let mods: UInt8
+        switch frame {
+        case .key(let down, let bits, _, let code):
+            if Self.wireModifiers[code] != nil {
+                own = code
+                modifiersDown.removeAll { $0 == code }
+                silencedModifiers.removeAll { $0 == code }
+            }
+            // Not for a key or button that comes up: a modifier alone can mean something of its own.
+            guard down else { return }
+            mods = bits
+        case .mouseButton(true, let bits, _, _, _, _), .wheel(let bits, _, _, _, _, _, _):
+            mods = bits
+        default:
+            return
+        }
+        for code in silencedModifiers where mods & Self.wireModifiers[code]! != 0 {
+            silencedModifiers.removeAll { $0 == code }
+            modifiersDown.append(code)
+            let held = modifiersDown.reduce(0) { $0 | Self.wireModifiers[$1]! }
+            Data([0x05, held, 0, UInt8(code.utf8.count)] + code.utf8).withUnsafeBytes {
+                deliver($0, BinaryInputFrame.decode($0))
+            }
+        }
+        if let own { modifiersDown.append(own) }
+    }
+
     private func releaseHeldOnQueue() {
         if let pinchLocation { postMagnify(at: pinchLocation, phase: 4, amount: 0) }
         pinchLocation = nil
@@ -224,6 +269,13 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
         Self.perform {
             guard !stopped else { return }
             let frame = BinaryInputFrame.decode(bytes)
+            if let frame { trackModifiers(frame) }
+            deliver(bytes, frame)
+        }
+    }
+
+    private func deliver(_ bytes: UnsafeRawBufferPointer, _ frame: BinaryInputFrame?) {
+        Self.perform {
             if let frame, case .key(_, _, _, "HangulMode") = frame {
                 handleBinary(frame)
                 return

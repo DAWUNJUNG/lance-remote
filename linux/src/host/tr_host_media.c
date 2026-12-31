@@ -251,12 +251,35 @@ static void on_rtc_disconnected(void *userdata) {
     tr_host_sync_sleep_inhibit(s->host);
 }
 
+static const struct { const char *code; uint8_t mask; } k_mods[] = {
+    {"ControlLeft", TR_MOD_CTRL}, {"ControlRight", TR_MOD_CTRL}, {"AltLeft", TR_MOD_ALT},   {"AltRight", TR_MOD_ALT},
+    {"ShiftLeft", TR_MOD_SHIFT},  {"ShiftRight", TR_MOD_SHIFT},  {"MetaLeft", TR_MOD_META}, {"MetaRight", TR_MOD_META},
+};
+
+static uint8_t mods_mask(uint8_t set) {
+    uint8_t mask = 0;
+    for (size_t i = 0; i < 8; ++i) if (set & (1u << i)) mask |= k_mods[i].mask;
+    return mask;
+}
+
+/* After a silence: the viewer still counts these as held and never presses them again. */
+static void restore_mods(tr_session_t *s, tr_input_t *in, uint8_t mods) {
+    for (size_t i = 0; i < 8; ++i) {
+        if (!(s->mods_silenced & (1u << i)) || !(mods & k_mods[i].mask)) continue;
+        s->mods_silenced &= (uint8_t)~(1u << i);
+        s->mods_held |= (uint8_t)(1u << i);
+        tr_input_key(in, k_mods[i].code, true, mods_mask(s->mods_held));
+    }
+}
+
 /* The link is gone, perhaps for good: a key that stays down would repeat, or change what the person types next. */
 static void on_rtc_silent(void *userdata) {
     tr_session_t *s = (tr_session_t *)userdata;
     tr_input_t *in = s->input ? s->input : s->host->input;
     tr_stylus_uinput_release(&s->stylus, in);
     if (in) tr_input_release_all(in);
+    s->mods_silenced |= s->mods_held;
+    s->mods_held = 0;
 }
 
 static void on_rtc_request_keyframe(void *userdata) {
@@ -335,6 +358,7 @@ void tr_host_media_on_datachannel_message(tr_session_t *s, const uint8_t *data, 
         double ny = (double)read_le16(data + 5) / 65535.0;
         s->last_pointer_seq = read_le32(data + 7);
         tr_stylus_uinput_leave_proximity(&s->stylus, in, false);
+        if (op == 0x02) restore_mods(s, in, data[1]);
         tr_input_mouse_move(in, nx, ny);
         tr_input_mouse_button(in, button, op == 0x02);
         if (op == 0x03 && button == 0) tr_host_focus_request(s);
@@ -343,6 +367,7 @@ void tr_host_media_on_datachannel_message(tr_session_t *s, const uint8_t *data, 
     if (op == 0x04 && len == 15 && in) {
         uint8_t flags = data[2];
         tr_stylus_uinput_leave_proximity(&s->stylus, in, false);
+        restore_mods(s, in, data[1]);
         if (flags & 0x02) {
             double nx = (double)read_le16(data + 3) / 65535.0;
             double ny = (double)read_le16(data + 5) / 65535.0;
@@ -360,6 +385,14 @@ void tr_host_media_on_datachannel_message(tr_session_t *s, const uint8_t *data, 
             char code[256];
             memcpy(code, data + 4, code_len);
             code[code_len] = '\0';
+            uint8_t own = 0;
+            for (size_t i = 0; i < 8; ++i) if (strcmp(code, k_mods[i].code) == 0) own = (uint8_t)(1u << i);
+            s->mods_silenced &= (uint8_t)~own;
+            s->mods_held &= (uint8_t)~own;
+            /* Not for a key that comes up: Alt or Super alone would open a menu when it follows. */
+            if (op == 0x05) restore_mods(s, in, mods);
+            else mods &= (uint8_t)~(mods_mask(s->mods_silenced) & ~mods_mask(s->mods_held));
+            if (op == 0x05) s->mods_held |= own;
             tr_input_key(in, code, op == 0x05, mods);
         }
         return;
