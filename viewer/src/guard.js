@@ -55,6 +55,7 @@ export function parseViewerState(s) {
   if (!s || typeof s !== 'object' || !PHASES.has(s.phase)) return null;
   return {
     phase: s.phase, hostName: text(s.hostName),
+    session: typeof s.session === 'string' && /^[\w-]{1,80}$/.test(s.session) ? s.session : '',
     displayId: isDisplay(s.displayId) ? s.displayId : '', displays: parseDisplays(s.displays),
   };
 }

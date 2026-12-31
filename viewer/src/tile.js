@@ -15,7 +15,7 @@ export class Tile {
   htmlFull = false;
   muted = false; // by the person
   popout = null;
-  connection = null; // its id at the computer, as last seen in what the page asks
+  session = ''; // its id at the computer
   #crashed = 0;
   #active = true;
   #timer;
@@ -90,6 +90,7 @@ export class Tile {
     this.#active = true;
     this.editing = false;
     this.phase = 'connecting';
+    this.session = '';
     this.on.change(this);
   }
 
@@ -97,6 +98,7 @@ export class Tile {
     this.bridge = true;
     this.silent = false;
     this.phase = state.phase;
+    this.session = state.session;
     if (state.displays.length) this.displays = state.displays;
     if (state.hostName) this.info.name = state.hostName;
     if (state.displayId && state.displayId !== this.info.display) {
@@ -153,8 +155,8 @@ export class Tile {
       })()`).catch(() => {}),
       new Promise((r) => setTimeout(r, 2000)),
     ]);
-    if (!told && this.connection) {
-      await session.fetch(`${this.origin}/api/sessions/${this.connection}`, {
+    if (!told && this.session) {
+      await session.fetch(`${this.origin}/api/sessions/${this.session}`, {
         method: 'DELETE', headers: { origin: this.origin }, signal: AbortSignal.timeout(1500),
       }).catch(() => {});
     }

@@ -43,7 +43,9 @@ async function answer({ sdp, d }) {
     paint(ctx, d, ++n);
     writer.write(new VideoFrame(canvas, { timestamp: performance.now() * 1000 })).catch(() => {});
   }, 100);
+  const channels = [];
   pc.ondatachannel = ({ channel }) => {
+    channels.push(channel);
     channel.binaryType = 'arraybuffer';
     channel.onmessage = ({ data }) => {
       if (typeof data === 'string') return;
@@ -63,9 +65,13 @@ async function answer({ sdp, d }) {
     if (s?.encoded || pc.signalingState === 'closed') clearInterval(first);
   }, 50);
   told.closed = () => tell('hung up');
-  peers.set(id, { pc, timer, told });
+  peers.set(id, { pc, timer, told, d, channels });
   return { sessionID: id, sdp: pc.localDescription.sdp };
 }
 function hang(id) { const p = peers.get(id); if (p) { p.told.closed(); clearInterval(p.timer); p.pc.close(); peers.delete(id); } }
+/** What happens to the sessions of one monitor: the host announces a change, or ends them. */
+function of(screen, end) {
+  for (const [id, p] of [...peers]) if (p.d.id === screen) { if (end) hang(id); else for (const c of p.channels) if (c.readyState === 'open') c.send('display-configuration-changed'); }
+}
 async function tellAll() { return Promise.all(story.slice(-16).map(async ({ screen, at, events, stats }) => `${new Date(at).toISOString().slice(11, 23)} ${screen}: ${events.join(', ')} ${JSON.stringify(await stats())}`)); }
 </script>

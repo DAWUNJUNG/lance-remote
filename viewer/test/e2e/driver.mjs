@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import * as L from '../../src/layout.js';
-import { certificate, fakeTailscale, IMPOSTOR, serve } from './hosts.mjs';
+import { certificate, fakeTailscale, HOSTS, IMPOSTOR, serve } from './hosts.mjs';
 
 const { E2E_WORK: work, E2E_OUT: out } = process.env;
 const unix = process.platform !== 'win32';
@@ -88,7 +88,9 @@ shell.openPath = async (u) => { opened.push(u); return ''; };
 
 const repeating = []; // what the app does again and again
 const { setInterval: every } = globalThis;
-globalThis.setInterval = (fn, ...a) => { repeating.push(fn); return every(fn, ...a); };
+let still = false; // while the test itself decides when the app looks after its computers
+globalThis.setInterval = (fn, ms, ...a) => { repeating.push(fn); return every((...x) => (still && ms === 15000) || fn(...x), ms, ...a); };
+const tick = () => { for (const fn of repeating) fn(); };
 const main = await import('../../src/main.js');
 main.hooks.reveal = (w) => { w.setOpacity(0); w.setIgnoreMouseEvents(true); w.showInactive(); front(w); };
 const S = () => main.inspect();
@@ -801,6 +803,121 @@ async function test() {
     assert.equal(await js('window.cards'), 0, 'and no error card');
   });
 
+  await step('a computer that was away for long comes back by itself, and is asked once for all its screens', async () => {
+    still = true;
+    const [a, b] = [byDisplay('w1'), byDisplay('w2')];
+    const { counter } = HOSTS;
+    counter.off = true;
+    for (const x of ['w1', 'w2']) await inPeer('of', x, true);
+    await until('dropped', () => a.phase !== 'connected' && b.phase !== 'connected');
+    for (const x of [a, b]) await x.wc.executeJavaScript('{ const now = Date.now; Date.now = () => now() + 200000; } 0'); // the two minutes are over
+    await until('given up', () => a.phase === 'failed' && b.phase === 'failed', 20000);
+    tick();
+    await wait(500);
+    assert.equal(a.phase, 'failed');
+    counter.off = false;
+    const from = seen.length;
+    tick();
+    await connected(4);
+    assert.equal(seen.slice(from).filter((r) => r.host === 'counter' && r.path === '/api/status').length, 1);
+    // The same when it was off already as the app started.
+    counter.off = true;
+    a.reload();
+    await until('not reached', () => a.phase === 'failed', 20000);
+    counter.off = false;
+    tick();
+    await connected(4);
+    still = false;
+  });
+
+  await step('a monitor that is unplugged keeps its place, and comes back to it', async () => {
+    still = true;
+    const x = byDisplay('w2');
+    const { counter } = HOSTS;
+    const all = counter.displays;
+    const card = () => x.wc.executeJavaScript('document.querySelector("#connection").checkVisibility() ? document.querySelector("#connection").innerText : ""');
+    const gone = async (how) => {
+      await until(`told, ${how}`, async () => (await card()).includes('이 모니터가 꺼졌거나 빠졌어요'), 15000);
+      assert.deepEqual([x.info.display, x.phase], ['w2', 'failed'], how);
+    };
+    const back = async () => { counter.displays = all; tick(); await connected(4); assert.equal(x.info.display, 'w2'); };
+    const unplug = () => { counter.displays = all.filter((d) => d.id !== 'w2'); };
+    unplug();
+    await inPeer('of', 'w2', false);
+    await gone('announced by the host');
+    await shot('12-monitor-gone');
+    await wait(600);
+    assert.ok(readFileSync(path.join(work, 'data/workspace.json'), 'utf8').includes('"w2"'), 'and it is kept so');
+    tick();
+    await wait(500);
+    await gone('and asked again');
+    x.reload(); // as after a restart
+    await gone('at the start');
+    await back();
+    unplug();
+    tick();
+    await gone('not announced: the picture just stands still');
+    await back();
+    unplug();
+    await inPeer('of', 'w2', true);
+    await gone('the session ended, a new one is refused');
+    assert.ok((await card()).includes('삼성 27인치'), 'another one is offered');
+    await x.wc.executeJavaScript(`[...document.querySelectorAll('#connection button')].find((e) => e.innerText.includes('삼성 27인치')).click()`);
+    await until('the other one', () => x.info.display === 'w1' && x.phase === 'connected');
+    counter.displays = all;
+    x.reload();
+    await until('reloading', () => x.phase !== 'connected');
+    await connected(4);
+    x.showDisplay('w2');
+    await until('as before', () => x.info.display === 'w2' && x.phase === 'connected');
+    still = false;
+  });
+
+  await step('after a click up here the keyboard is back at the screen; sent up here, the frame says so', async () => {
+    const x = byDisplay('w1');
+    const { popup } = Menu.prototype;
+    let menu;
+    Menu.prototype.popup = (o) => { menu = o; };
+    const wc = S().win.webContents;
+    const mouse = (type, p, more) => wc.sendInputEvent({ type, ...p, button: 'left', clickCount: 1, ...more });
+    const middle = (sel) => ui(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+    const tap = async (sel, dx = 0) => {
+      const p = await middle(sel);
+      focus(x);
+      await until('in use', () => S().target === x);
+      wc.emit('focus'); // what a press does to the window in front
+      assert.equal(S().target, null);
+      mouse('mouseDown', p);
+      if (dx) mouse('mouseMove', { x: p.x + dx, y: p.y }, { modifiers: ['leftButtonDown'] });
+      mouse('mouseUp', { x: p.x + dx, y: p.y });
+    };
+    const typed = (how) => until(`back at the screen after ${how}`, () => S().target === x, 3000);
+    const of = (y) => `[data-place="${y.id}"]`;
+    for (const n of [1, 2]) { await tap(`${of(byDisplay('m1'))} [data-do*=mute]`); await typed(`mute ${n}`); }
+    await tap(`${of(x)} [data-do*=menu]`);
+    await until('menu', () => menu);
+    menu.callback();
+    await typed('a menu');
+    for (const d of [30, -30]) { await tap('.div.row', d); await typed('a divider'); }
+    await tap('.keys'); await typed('the keyboard button');
+    assert.equal(S().settings.capture, false);
+    await tap('.keys'); await typed('the keyboard button again');
+    assert.equal(S().settings.capture, true);
+    await tap('#top .grow'); await typed('the empty part of the bar');
+    Menu.prototype.popup = popup;
+
+    const look = () => ui(`[getComputedStyle(document.querySelector('.place.active')).boxShadow, document.querySelector('.keys').getAttribute('aria-label')]`);
+    const [frame, label] = await look();
+    chordM(x.wc);
+    await until('up here', () => !S().target);
+    const [frame2, label2] = await until('drawn', async () => { const l = await look(); return l[1] !== label && l; });
+    assert.notEqual(frame2, frame);
+    assert.deepEqual([label, label2], [/원격|일부/.exec(label) && label, '키보드: 위쪽 단추']);
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    await until('back', () => S().target === x);
+    assert.deepEqual(await look(), [frame, label]);
+  });
+
   await step('only the screen in use shows the toolbar, and may change the key settings', async () => {
     const [a, b] = [byDisplay('w1'), byDisplay('m1')];
     const bar = (x) => x.wc.mainFrame.executeJavaScript(`['#toolbar', '#revealBar'].some((q) => getComputedStyle(document.querySelector(q)).display !== 'none')`);
@@ -918,12 +1035,12 @@ async function test() {
       });
       const before = ended();
       const from = Date.now();
-      if (how === 'stuck') await until('the app knows the session', () => x.connection);
+      assert.ok(x.session, 'the app knows the session');
       if (how === 'stuck') x.wc.executeJavaScript('for (;;);').catch(() => {});
       await ui(how === 'closeTab' ? `app.do('closeTab', '${S().page}')` : `app.do('closePlace', '${x.id}')`);
       await until('gone', () => x.wc.isDestroyed(), 5000);
       const slow = Date.now() - from >= 2000; // the page did not answer in time, the app ended the session
-      console.log(`# ${how}: page gone after ${Date.now() - from} ms, ${ended() - before} session ended, wire: ${wire(await received()).join(' ')}`);
+      console.log(`# ${how}: page gone after ${Date.now() - from} ms (load ${os.loadavg()[0].toFixed()}), ${ended() - before} session ended, wire: ${wire(await received()).join(' ')}`);
       await until('session ended', () => ended() === before + 1, 3000);
       if (slow) continue; // the computer lets go of its keys with the session
       assert.deepEqual(wire(await received()), ['storage+KeyA', 'storage-KeyA'], how);

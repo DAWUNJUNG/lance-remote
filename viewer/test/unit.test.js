@@ -42,6 +42,7 @@ test('status and viewer state are reduced to known, bounded fields', () => {
   assert.equal(G.parseStatus({ error: 'x', authRequired: true }).auth, true);
   assert.equal(G.parseViewerState({ phase: 'evil' }), null);
   assert.equal(G.parseViewerState({ phase: 'connected', displayId: 'd1' }).displayId, 'd1');
+  assert.deepEqual(['a-1', '../x', undefined].map((session) => G.parseViewerState({ phase: 'connected', session }).session), ['a-1', '', '']);
 });
 
 test('IPC is accepted only from the top frame of the expected origin', () => {

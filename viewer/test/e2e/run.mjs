@@ -27,7 +27,7 @@ const run = (again) => new Promise((done) => {
     if (existsSync(path.join(work, 'ending'))) console.error(readFileSync(path.join(work, 'ending'), 'utf8'));
     if (process.platform === 'darwin') console.error(execFileSync('sample', [String(child.pid), '2', '-mayDie'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('Binary Images')[0].slice(0, 40000));
     child.kill('SIGKILL');
-  }, 200000);
+  }, 260000);
   child.on('exit', (code) => { clearTimeout(timer); done(code ?? 1); });
 });
 let code = await run();
