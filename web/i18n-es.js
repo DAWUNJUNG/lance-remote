@@ -171,7 +171,7 @@ export default {
   "keys.modeDesc.smart": "Tus atajos habituales hacen lo mismo en el otro equipo. Por ejemplo, copiar siempre es copiar.",
   "keys.modeDesc.swap": "Solo se intercambian Ctrl y ⌘.",
   "keys.modeDesc.raw": "Cada tecla se envía tal como la pulsas.",
-  "keys.capsHangul": "Bloq Mayús como 한/영",
+  "keys.capsHangul": "Bloq Mayús como tecla coreano/inglés",
   "combo.hangul": "Coreano/inglés",
   "combo.hanja": "Hanja",
   "combo.esc": "Escape",

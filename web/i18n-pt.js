@@ -171,7 +171,7 @@ export default {
   "keys.modeDesc.smart": "Os atalhos que você conhece fazem o mesmo no outro computador. Copiar, por exemplo, é sempre copiar.",
   "keys.modeDesc.swap": "Somente Ctrl e ⌘ trocam de lugar.",
   "keys.modeDesc.raw": "Cada tecla é enviada exatamente como você pressiona.",
-  "keys.capsHangul": "Caps Lock como 한/영",
+  "keys.capsHangul": "Caps Lock como tecla coreano/inglês",
   "combo.hangul": "Coreano/inglês",
   "combo.hanja": "Hanja",
   "combo.esc": "Escape",

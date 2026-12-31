@@ -108,7 +108,7 @@ const HOST_ANSWERS = [
 const NOTHING_TO_ADD = [
   /^(?:Invalid|Missing|Expected|Supply|Unsupported) /, /^Out of memory$/, /^(?:Web resource )?not found\.?$/i, /^Method not supported\.$/, /^Unknown endpoint\.$/, /^(?:TailRTC|SDP offer|Audio|Media startup)\b.* failed$/,
   /^Failed to initialize session$/, /^Video codec changed$/, /^Could not determine process identity\.$/, /MAC address/,
-  /^No active IPv4 interface/, /^Direct port must be/, /^TailRemote\.exe not found next to panel\.$/,
+  /^No active IPv4 interface/, /^Direct port must be/, /^LanceVersion\.exe not found next to panel\.$/,
 ];
 
 test('an error of a host that a person can meet has its own sentence', async () => {

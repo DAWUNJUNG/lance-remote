@@ -171,7 +171,7 @@ export default {
   "keys.modeDesc.smart": "Vos raccourcis habituels ont le même effet sur l’autre ordinateur. Copier reste copier, par exemple.",
   "keys.modeDesc.swap": "Seules les touches Ctrl et ⌘ sont permutées.",
   "keys.modeDesc.raw": "Chaque touche est envoyée telle quelle.",
-  "keys.capsHangul": "Verr. Maj comme 한/영",
+  "keys.capsHangul": "Verr. Maj comme touche coréen/anglais",
   "combo.hangul": "Coréen/anglais",
   "combo.hanja": "Hanja",
   "combo.esc": "Échap",

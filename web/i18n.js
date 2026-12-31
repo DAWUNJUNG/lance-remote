@@ -1,4 +1,4 @@
-export const I18N_VERSION = 'ce9093e40c2e';
+export const I18N_VERSION = '8614b11bcc9a';
 
 /** What each language calls itself. */
 export const LANGUAGE_NAMES = {
@@ -189,7 +189,7 @@ const EN_DICT = {
   "keys.modeDesc.smart": "Shortcuts you know do the same thing on the other computer. For example, copy is copy everywhere.",
   "keys.modeDesc.swap": "Only Ctrl and ⌘ change places.",
   "keys.modeDesc.raw": "Every key is sent exactly as you press it.",
-  "keys.capsHangul": "Caps Lock as 한/영",
+  "keys.capsHangul": "Caps Lock as Korean/English key",
   "combo.hangul": "Korean/English",
   "combo.hanja": "Hanja",
   "combo.esc": "Escape",
