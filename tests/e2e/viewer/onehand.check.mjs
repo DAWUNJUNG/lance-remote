@@ -127,6 +127,26 @@ export default function ({ check, open, wire, shot, assert }) {
     await close();
   });
 
+  // On a slow phone the click comes while the button moves, and then it goes to the picture behind it.
+  check('a button of that line keeps its place while it is pressed', async () => {
+    const { page, close } = await start();
+    const moved = page.evaluate(() => new Promise((done) => {
+      const button = document.getElementById('mouseButton'), left = () => button.getBoundingClientRect().left;
+      const from = left(), until = performance.now() + 900;
+      let most = 0, pressed = false;
+      (function look() {
+        most = Math.max(most, Math.abs(left() - from));
+        pressed ||= button.matches(':active');
+        if (performance.now() < until) requestAnimationFrame(look); else done({ most, pressed });
+      })();
+    }));
+    await page.locator('#mouseButton').tap();
+    const { most, pressed } = await moved;
+    assert.ok(pressed, 'never seen as pressed');
+    assert.ok(most < 2, `it went ${most} px aside`);
+    await close();
+  });
+
   check('an app with its own key row gets the special keys button too', async () => {
     const { page, close } = await start({ native: { kind: 'android', clientPlatform: 'android', ownsKeyRow: true, touch: true, settings: { keymap: 'smart', capsHangul: false } } });
     await page.evaluate(() => { window.trNative.toggleKeys = () => { window.__toggled = (window.__toggled || 0) + 1; }; });

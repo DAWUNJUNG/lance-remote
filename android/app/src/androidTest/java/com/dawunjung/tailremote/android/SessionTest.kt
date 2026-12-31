@@ -1255,6 +1255,7 @@ class SessionTest {
   document.addEventListener('visibilitychange', () => note('visibility'), true);
   addEventListener('pagehide', () => note('pagehide'), true);
   for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'wheel', 'contextmenu']) addEventListener(type, (e) => note(type, e.button, e.buttons, Math.round(e.clientX), Math.round(e.clientY), e.target.id || e.target.tagName), true);
+  for (const type of ['click', 'focusin', 'focusout']) addEventListener(type, (e) => note(type, e.target.id || e.target.tagName, document.getElementById('softKeyboard')?.inputMode), true);
   window.fetch = (url, ...rest) => { if (String(url).includes('/api/offer')) note('OFFER', new Error().stack.split('\n').slice(2, 7).map((l) => l.trim().replace(/https:.*\//, '')).join(' < ')); return fetch(url, ...rest); };
   const { getStats } = RTCPeerConnection.prototype;
   const names = new WeakMap(); let n = 0;
