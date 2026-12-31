@@ -63,6 +63,7 @@ const EN_DICT = {
   "conn.displayGone": "This display is no longer connected.",
   "conn.needScreenPerm": "Enable Screen Recording on the host to view its desktop.",
   "conn.noDisplay": "No display connected on this device.",
+  "conn.displayMissing": "This monitor is off or unplugged. It comes back here when it is on again.",
   "conn.desktopUnavailable": "Sign in to your Linux desktop to start streaming.",
   "conn.desktopRoot": "Sign in to your Linux desktop and run TailRemote as your regular user instead of root.",
   "conn.noWebRTC": "This browser cannot show the remote desktop. Try another browser.",

@@ -46,6 +46,7 @@ export default {
   "conn.displayGone": "Dieser Bildschirm ist nicht mehr verbunden.",
   "conn.needScreenPerm": "Aktiviere die Bildschirmaufnahme auf dem Host.",
   "conn.noDisplay": "Kein Bildschirm an diesem Gerät angeschlossen.",
+  "conn.displayMissing": "Dieser Bildschirm ist aus oder nicht angeschlossen.",
   "conn.desktopUnavailable": "Melde dich an deinem Linux-Desktop an, um die Übertragung zu starten.",
   "conn.desktopRoot": "Melde dich an deinem Linux-Desktop an und starte TailRemote mit deinem normalen Benutzerkonto statt als root.",
   "conn.noWebRTC": "Dieser Browser kann den Remote-Desktop nicht anzeigen. Versuchen Sie einen anderen Browser.",

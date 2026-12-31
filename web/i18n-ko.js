@@ -46,6 +46,7 @@ export default {
   "conn.displayGone": "이 디스플레이의 연결이 끊겼어요.",
   "conn.needScreenPerm": "상대 컴퓨터에서 화면 기록 권한을 허용해 주세요.",
   "conn.noDisplay": "이 기기에 연결된 디스플레이가 없어요.",
+  "conn.displayMissing": "이 모니터가 꺼졌거나 빠졌어요. 다시 켜면 이 자리에 돌아와요.",
   "conn.desktopUnavailable": "Linux 데스크톱에 로그인하면 화면을 볼 수 있어요.",
   "conn.desktopRoot": "Linux 데스크톱에 로그인한 뒤, root가 아닌 일반 사용자 계정으로 TailRemote를 실행해 주세요.",
   "conn.noWebRTC": "이 브라우저에서는 원격 화면을 볼 수 없어요. 다른 브라우저로 열어 주세요.",

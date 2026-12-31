@@ -46,6 +46,7 @@ export default {
   "conn.displayGone": "Esta tela não está mais conectada.",
   "conn.needScreenPerm": "Ative a Gravação de Tela no host para ver a área de trabalho.",
   "conn.noDisplay": "Nenhuma tela conectada neste dispositivo.",
+  "conn.displayMissing": "Esta tela está desligada ou desconectada.",
   "conn.desktopUnavailable": "Entre na área de trabalho do Linux para iniciar a transmissão.",
   "conn.desktopRoot": "Entre na área de trabalho do Linux e execute o TailRemote com sua conta habitual em vez de root.",
   "conn.noWebRTC": "Este navegador não consegue mostrar a área de trabalho remota. Tente outro navegador.",

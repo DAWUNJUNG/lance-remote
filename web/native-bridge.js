@@ -33,7 +33,7 @@ export function createKeySettings() {
   };
 }
 
-export function installBridge({ getHost, getDisplay, input, keySettings, selectDisplay, setSilenced, isHealing, nudge, setActive }) {
+export function installBridge({ getHost, getDisplay, getCurrent, input, keySettings, selectDisplay, setSilenced, isHealing, nudge, setActive }) {
   const connection = $('connection');
 
   function phase() {
@@ -49,6 +49,7 @@ export function installBridge({ getHost, getDisplay, input, keySettings, selectD
       phase: current,
       // The drop is being repaired behind the last frame; a shell can stay as quiet as this page.
       healing: connection.hidden && isHealing() ? true : undefined,
+      session: current === 'connected' ? getCurrent()?.id : undefined, // a shell ends it when this page cannot
       hostName: host?.name,
       hostPlatform: host?.platform,
       displayId: getDisplay()?.id,

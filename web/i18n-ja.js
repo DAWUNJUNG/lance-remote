@@ -46,6 +46,7 @@ export default {
   "conn.displayGone": "このディスプレイは切断されました。",
   "conn.needScreenPerm": "ホスト側で「画面収録」権限を許可してください。",
   "conn.noDisplay": "このデバイスにディスプレイが接続されていません。",
+  "conn.displayMissing": "このディスプレイは電源が切れているか、外されています。",
   "conn.desktopUnavailable": "配信を開始するには、Linux デスクトップにログインしてください。",
   "conn.desktopRoot": "Linux デスクトップにログインし、root ではなく通常のユーザーとして TailRemote を起動してください。",
   "conn.noWebRTC": "このブラウザではリモートデスクトップを表示できません。別のブラウザをお試しください。",

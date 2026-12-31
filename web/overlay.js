@@ -575,6 +575,7 @@ export function initOverlay({
     $('switchDirection').hidden = true;
     $('keepDirection').hidden = true;
     $('takeOver').hidden = true;
+    $('otherDisplays').hidden = true;
     $('addVirtualButton').hidden = true;
     $('dataSaverButton').hidden = true;
     $('fallbackH264Button').hidden = true;

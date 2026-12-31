@@ -46,6 +46,7 @@ export default {
   "conn.displayGone": "Esta pantalla ya no está conectada.",
   "conn.needScreenPerm": "Activa la grabación de pantalla en el host.",
   "conn.noDisplay": "No hay ninguna pantalla conectada en este dispositivo.",
+  "conn.displayMissing": "Esta pantalla está apagada o desconectada.",
   "conn.desktopUnavailable": "Inicia sesión en tu escritorio Linux para empezar a transmitir.",
   "conn.desktopRoot": "Inicia sesión en tu escritorio Linux y ejecuta TailRemote con tu cuenta habitual en lugar de root.",
   "conn.noWebRTC": "Este navegador no puede mostrar el escritorio remoto. Prueba con otro navegador.",
