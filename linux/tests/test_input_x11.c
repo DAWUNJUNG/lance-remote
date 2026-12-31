@@ -148,6 +148,36 @@ int main(void) {
     assert(XQueryPointer(d, root, &rr, &child, &rx, &ry, &wx, &wy, &mask));
     assert(!(mask & (Button1Mask | Button2Mask | Button3Mask)));
 
+    /* What two of them hold comes up with the last one, and is pressed once if it is a button. */
+    other = tr_input_x11_create(NULL);
+    assert(other);
+    for (int cut = 0; cut < 2; ++cut) {
+        tr_input_x11_key(in, 29, true, TR_MOD_CTRL);
+        tr_input_x11_key(other, 29, true, TR_MOD_CTRL);
+        if (cut) tr_input_x11_release_all(in);
+        else tr_input_x11_key(in, 29, false, 0);
+        XSync(d, True);
+        tr_input_x11_key(other, 47, true, TR_MOD_CTRL); /* KeyV */
+        XEvent v;
+        do XWindowEvent(d, w, KeyPressMask, &v); while (v.xkey.keycode != 55);
+        assert(v.xkey.state & ControlMask);
+        tr_input_x11_key(other, 47, false, TR_MOD_CTRL);
+        tr_input_x11_key(in, 29, false, 0); /* not its own any more */
+        XQueryKeymap(d, keys);
+        assert(keys[37 / 8] & (1 << (37 % 8)));
+        tr_input_x11_key(other, 29, false, 0);
+        XQueryKeymap(d, keys);
+        assert(!(keys[37 / 8] & (1 << (37 % 8))));
+    }
+    clicks(d, 1);
+    tr_input_x11_button(in, 0, true);
+    tr_input_x11_button(other, 0, true);
+    tr_input_x11_button(in, 0, false);
+    assert(clicks(d, 1) == 1);
+    assert(XQueryPointer(d, root, &rr, &child, &rx, &ry, &wx, &wy, &mask) && (mask & Button1Mask));
+    tr_input_x11_destroy(other);
+    assert(XQueryPointer(d, root, &rr, &child, &rx, &ry, &wx, &wy, &mask) && !(mask & Button1Mask));
+
     /* A Ctrl that the person presses during a pinch stays down when the pinch ends. */
     tr_input_x11_magnify(in, TR_MAGNIFY_BEGIN, false, 0, 0, 0);
     tr_input_x11_magnify(in, TR_MAGNIFY_CHANGE, false, 0, 0, 0.5);

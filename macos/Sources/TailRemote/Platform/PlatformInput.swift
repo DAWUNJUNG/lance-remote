@@ -96,6 +96,11 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     static func enqueue(_ body: @escaping @Sendable () -> Void) {
         queue.async(execute: body)
     }
+    /// The Mac has one keyboard and one mouse for all sessions: what another one holds stays down. Used on `queue`.
+    nonisolated(unsafe) private static let sessions = NSHashTable<PlatformInputSession>.weakObjects()
+    private func anotherHolds(_ holds: (PlatformInputSession) -> Bool) -> Bool {
+        Self.sessions.allObjects.contains { $0 !== self && holds($0) }
+    }
     var onTextFocus: (@Sendable (Data) -> Void)?
     private let textFocus = TextFocusProbe()
     private let stopLock = NSLock()
@@ -233,17 +238,19 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     private func releaseHeldOnQueue() {
         if let pinchLocation { postMagnify(at: pinchLocation, phase: 4, amount: 0) }
         pinchLocation = nil
-        for key in keysDown {
+        for key in keysDown where !anotherHolds({ $0.keysDown.contains(key) }) {
             let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: false)
             if Self.modifierKeys.contains(key) { event?.type = .flagsChanged }
             event?.flags = []
             if let event { postEvent(event) }
         }
         keysDown.removeAll()
-        for key in systemKeysDown { postSystemKey(key, down: false, isRepeat: false) }
+        for key in systemKeysDown where !anotherHolds({ $0.systemKeysDown.contains(key) }) {
+            postSystemKey(key, down: false, isRepeat: false)
+        }
         systemKeysDown.removeAll()
         if !buttonsDown.isEmpty, let point = CGEvent(source: nil)?.location ?? lastPointerLocation {
-            for buttonNumber in buttonsDown {
+            for buttonNumber in buttonsDown where !anotherHolds({ $0.buttonsDown.contains(buttonNumber) }) {
                 let up: CGEventType = buttonNumber == 0 ? .leftMouseUp : buttonNumber == 1 ? .rightMouseUp : .otherMouseUp
                 if let event = Self.makeMouseEvent(type: up, point: point, cgButtonNumber: buttonNumber) {
                     event.flags = []
@@ -291,6 +298,16 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
                    )
                }) {
                 forwardedToDaemon = true
+                // The helper lets it go, so it is not held here any more.
+                switch frame {
+                case .key(false, _, _, let code):
+                    keysDown.removeAll { $0 == Self.keyCodes[code] }
+                    systemKeysDown.removeAll { $0 == Self.systemKeys[code] }
+                case .mouseButton(false, _, let button, _, _, _):
+                    buttonsDown.removeAll { $0 == Self.cgButtonNumber(for: Int(button)) }
+                default:
+                    break
+                }
                 if let frame, let completion = onTextFocus {
                     switch frame {
                     case .mouseButton(let down, _, let button, _, _, _) where !down && button == 0:
@@ -320,6 +337,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     }
 
     private func handleBinary(_ frame: BinaryInputFrame) {
+        Self.sessions.add(self)
         switch frame {
         case .mouseMove(let mods, let xRaw, let yRaw, let seq):
             if seq != 0 {
@@ -408,6 +426,8 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
             } else {
                 buttonsDown.removeAll { $0 == buttonNumber }
             }
+            // One press and one release, however many hold it
+            if anotherHolds({ $0.buttonsDown.contains(buttonNumber) }) { return }
             guard let event = Self.makeMouseEvent(type: type, point: point, cgButtonNumber: buttonNumber) else { return }
             event.setIntegerValueField(.mouseEventClickState, value: lastClickCount)
             event.flags = flags(fromBits: Int(mods))
@@ -595,6 +615,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
         if let key = Self.systemKeys[code] {
             systemKeysDown.removeAll { $0 == key }
             if down { systemKeysDown.append(key) }
+            else if anotherHolds({ $0.systemKeysDown.contains(key) }) { return }
             postSystemKey(key, down: down, isRepeat: isRepeat)
             return
         }
@@ -604,6 +625,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
             if !keysDown.contains(key) { keysDown.append(key) }
         } else {
             keysDown.removeAll { $0 == key }
+            if anotherHolds({ $0.keysDown.contains(key) }) { return }
         }
         if Self.modifierKeys.contains(key) { event.type = .flagsChanged }
         let extra: CGEventFlags = down ? (Self.sideModifiers[key]?.generic ?? []) : []

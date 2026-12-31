@@ -275,6 +275,8 @@ final class BinaryInputTests: XCTestCase {
         XCTAssertEqual(posted.count, 4)
         XCTAssertEqual(posted[3].type, .leftMouseDragged)
 
+        session.releaseHeld()
+
         // Also verify button-initiated wraparound (button seq=0xFFFF_FFFF -> move seq=1)
         var posted2: [CGEvent] = []
         let session2 = PlatformInputSession(bounds: CGRect(x: 0, y: 0, width: 1001, height: 1001)) {
@@ -675,6 +677,95 @@ final class BinaryInputTests: XCTestCase {
             XCTAssertEqual(posted[0].getIntegerValueField(.keyboardEventKeycode), expected)
             XCTAssertEqual(posted[1].getIntegerValueField(.keyboardEventKeycode), expected)
         }
+    }
+
+    /// One keyboard and one mouse for all sessions: what another one still holds stays down.
+    func testWhatTwoSessionsHoldComesUpWithTheLastOne() {
+        var log: [String] = []
+        let post: (CGEvent) -> Void = { event in
+            let control = event.flags.contains(.maskControl) ? "^" : ""
+            let key = event.getIntegerValueField(.keyboardEventKeycode)
+            switch event.type {
+            case .flagsChanged: log.append("mod\(key)" + control)
+            case .keyDown: log.append("+\(key)" + control)
+            case .keyUp: log.append("-\(key)" + control)
+            case .leftMouseDown: log.append("press")
+            case .leftMouseUp: log.append("release")
+            case .leftMouseDragged: log.append("drag")
+            default:
+                guard let media = NSEvent(cgEvent: event), media.type == .systemDefined else { break }
+                log.append("media\(media.data1 >> 8 & 0xF)")
+            }
+        }
+        let bounds = CGRect(x: 0, y: 0, width: 1001, height: 1001)
+        let a = PlatformInputSession(bounds: bounds, postEvent: post), b = PlatformInputSession(bounds: bounds, postEvent: post)
+        var secure = false
+        for session in [a, b] {
+            session.isSecureEventInputEnabled = { secure }
+            session.forwardPrivilegedInput = { _, _, _, _ in true }
+            session.releasePrivilegedInput = { _ in }
+        }
+        func key(_ session: PlatformInputSession, _ down: Bool, _ code: String, _ mods: UInt8 = 0) {
+            session.handle(Self.makeKeyFrame(down: down, mods: mods, code: code))
+        }
+        func button(_ session: PlatformInputSession, _ down: Bool) {
+            session.handle(Self.makeButtonFrame(down: down, x: 1, y: 1, seq: 0))
+        }
+        func expect(_ expected: [String], line: UInt = #line) {
+            XCTAssertEqual(log, expected, line: line)
+            log.removeAll()
+        }
+
+        for letGo in [{ key(a, false, "ControlLeft") }, a.releaseSilent, a.releaseHeld] {
+            key(a, true, "ControlLeft", 2)
+            key(b, true, "ControlLeft", 2)
+            expect(["mod59^", "mod59^"])
+            letGo()
+            key(a, false, "ControlLeft") // not its own any more
+            expect([])
+            key(b, true, "KeyV", 2)
+            key(b, false, "KeyV", 2)
+            key(b, false, "ControlLeft")
+            expect(["+9^", "-9^", "mod59"])
+        }
+        key(a, true, "KeyX")
+        key(b, true, "KeyX")
+        key(b, false, "KeyX")
+        key(a, true, "KeyX")
+        key(a, false, "KeyX")
+        expect(["+7", "+7", "+7", "-7"])
+        key(a, true, "AudioVolumeUp")
+        key(b, true, "AudioVolumeUp")
+        key(a, false, "AudioVolumeUp")
+        b.releaseHeld()
+        expect(["media10", "media10", "media11"])
+
+        // A drag is one press and one release, whoever lets go first
+        button(a, true)
+        button(b, true)
+        button(a, false)
+        b.handle(Self.makeMoveFrame(x: 9, y: 9, seq: 0))
+        button(b, false)
+        expect(["press", "drag", "release"])
+        button(a, true)
+        button(b, true)
+        b.releaseHeld()
+        button(a, false)
+        expect(["press", "release"])
+
+        // While a password is asked for, the helper gets what comes up: it is not held here any more
+        key(a, true, "ControlLeft", 2)
+        button(a, true)
+        secure = true
+        key(a, false, "ControlLeft")
+        button(a, false)
+        secure = false
+        log.removeAll()
+        key(b, true, "ControlLeft", 2)
+        button(b, true)
+        key(b, false, "ControlLeft")
+        button(b, false)
+        expect(["mod59^", "press", "mod59", "release"])
     }
 
     @MainActor
