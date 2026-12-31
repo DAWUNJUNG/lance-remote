@@ -188,7 +188,7 @@ final class TailRTCSession: @unchecked Sendable {
             guard let userData else { return }
             let box = Unmanaged<TailRTCCallbackBox>.fromOpaque(userData).takeUnretainedValue()
             guard let input = box.session?.inputSession else { return }
-            PlatformInputSession.enqueue { input.releaseHeld() }
+            PlatformInputSession.enqueue { input.releaseSilent() }
         }
         cfg.on_request_keyframe = { userData in
             guard let userData else { return }
