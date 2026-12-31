@@ -129,6 +129,23 @@ export default function ({ check, open, shot, connected, assert }) {
     }
   });
 
+  check('a screen that comes back into view while its first picture is on the way keeps its session', async () => {
+    const { page, server, context, close } = await open({ wait: false, host: { statusCode: 503 }, expectErrors: true });
+    await context.addInitScript(() => {
+      let state = 'visible';
+      Object.defineProperty(Document.prototype, 'visibilityState', { get: () => state });
+      window.__show = (next) => { state = next; document.dispatchEvent(new Event('visibilitychange')); };
+    });
+    Object.assign(server, { statusCode: 0, pictureAfter: 5000 });
+    await page.reload();
+    await until(page, () => window.__hostPeer?.connectionState === 'connected');
+    await page.waitForTimeout(300);
+    for (const state of ['hidden', 'visible']) await page.evaluate((next) => window.__show(next), state);
+    await connected(page);
+    assert.equal(server.offers.length, 1);
+    await close();
+  });
+
   check('pagehide ends the session on the host, connected or still being answered', async () => {
     // The desktop app sends this event itself before it closes a screen, and waits for the requests.
     const { page, server, close } = await open({ expectErrors: true });
