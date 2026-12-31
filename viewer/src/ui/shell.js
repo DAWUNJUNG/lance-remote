@@ -24,31 +24,33 @@ const LAYOUTS = Object.entries({
   1: '', '2h': '<path d="M12 5v14"/>', '2v': '<path d="M3 12h18"/>', 3: '<path d="M14 5v14M14 12h7"/>', 4: '<path d="M12 5v14M3 12h18"/>',
   6: '<path d="M9 5v14M15 5v14M3 12h18"/>', 9: '<path d="M9 5v14M15 5v14M3 9.7h18M3 14.3h18"/>',
 }).sort(([a], [b]) => parseInt(a) - parseInt(b));
+const frame = (d) => svg(`<rect x="3" y="5" width="18" height="14" rx="2"/>${d}`);
 const icon = (cmd, pic, label, extra = '') => `<button class="icon" data-do='${esc(JSON.stringify(cmd))}' title="${esc(label)}" aria-label="${esc(label)}" ${extra}>${pic}</button>`;
 const btn = (cmd, label, cls) => `<button class="${cls}" data-do='${esc(JSON.stringify(cmd))}'>${esc(label)}</button>`;
 
 /** Redraw only when the markup really changed: keeps focus, scroll position and typing. */
 function put(el, html) {
-  if (el.shown === html) return;
+  if (el.shown === html) return false;
   const at = el.contains(document.activeElement) ? document.activeElement.dataset.do ?? document.activeElement.dataset.set : null;
   el.shown = html;
   el.innerHTML = html;
   if (at) [...el.querySelectorAll('[data-do],[data-set]')].find((n) => (n.dataset.do ?? n.dataset.set) === at)?.focus();
+  return true;
 }
 
 function keysChip() {
   const { capture, able, refused } = s.keys;
   const label = !capture ? t('keysLocal') : able ? t('keysRemote') : t('keysPartly');
-  return `<button class="keys ${capture ? 'on' : ''}" data-do='${s.mac && capture && refused ? '["keyHelp"]' : '["capture"]'}' aria-pressed="${capture}" title="${esc(`${label}\n${s.wayland ? t('waylandHelp') : t(s.mac && capture && refused ? 'keysWhy' : 'keysHint')}`)}">${I.keys}<span>${esc(label)}</span></button>`;
+  return `<button class="keys ${capture ? 'on' : ''}" data-do='${s.mac && capture && refused ? '["keyHelp"]' : '["capture"]'}' aria-pressed="${capture}" aria-label="${esc(label)}" title="${esc(`${label}\n${s.wayland ? t('waylandHelp') : t(s.mac && capture && refused ? 'keysWhy' : 'keysHint')}`)}">${I.keys}<span>${esc(label)}</span></button>`;
 }
 
 function top() {
   const tiled = Boolean(s.layout) || s.slots.length > 0;
-  return `<button class="tab ${s.page === 'home' ? 'on' : ''}" data-do='["go","home"]'>${I.computers}<span class="cut">${esc(t('home'))}</span></button>
+  return `<button class="tab home ${s.page === 'home' ? 'on' : ''}" data-do='["go","home"]' title="${esc(t('home'))}" aria-label="${esc(t('home'))}">${I.computers}<span class="cut">${esc(t('home'))}</span></button>
   <div class="tabs" role="tablist">${s.tabs.map((x) => `<div class="tab ${x.id === s.page ? 'on' : ''}" role="tab" tabindex="0" aria-selected="${x.id === s.page}" data-do='["go","${x.id}"]' style="-webkit-app-region:no-drag" title="${esc(x.name)}"><span class="cut">${esc(x.name)}</span>${x.n > 1 ? `<span class="dim">${x.n}</span>` : ''}<button class="x" data-do='["closeTab","${x.id}"]' aria-label="${esc(t('close'))}">${I.x}</button></div>`).join('')}</div>
   ${s.tabs.length ? icon(['newTab'], I.plus, t('newTab')) : ''}
   <div class="grow"></div>
-  ${tiled ? LAYOUTS.map(([k, d]) => icon(['layout', k], svg(`<rect x="3" y="5" width="18" height="14" rx="2"/>${d}`), t('layout' + k), s.layout === k ? 'aria-pressed="true"' : '')).join('') + keysChip() + icon(['full'], s.full ? I.unfull : I.full, t('fullscreen')) : ''}
+  ${tiled ? `<span class="wide">${LAYOUTS.map(([k, d]) => icon(['layout', k], frame(d), t('layout' + k), s.layout === k ? 'aria-pressed="true"' : '')).join('')}</span>` + icon(['layouts'], frame(LAYOUTS.find(([k]) => k === s.layout)?.[1] ?? ''), t('layouts'), 'aria-haspopup="menu"').replace('class="icon', 'class="icon fold') + keysChip() + icon(['full'], s.full ? I.unfull : I.full, t('fullscreen')) : ''}
   ${icon(['go', 'settings'], I.gear, t('settings'), s.page === 'settings' ? 'aria-pressed="true"' : '')}`;
 }
 
@@ -59,10 +61,10 @@ const screenName = (d, i) => d.name || t('monitorN', { n: i + 1 });
 function card(c) {
   const main = c.displays.find((d) => d.primary) ?? screensOf(c)[0];
   const status = c.auth ? t('needCode') : c.locked ? t('locked') : t('ready');
-  return `<section class="card"><button class="open" data-do='${esc(JSON.stringify(['open', c.host, main.id]))}'>
+  return `<section class="card"><button class="open" title="${esc(c.name)}" data-do='${esc(JSON.stringify(['open', c.host, main.id]))}'>
     <span class="art">${c.os === 'macos' ? I.laptop : I.monitor}</span>
     <span class="grow"><b class="cut">${esc(c.name)}</b><span class="row dim"><i class="dot ${c.auth || c.locked ? 'auth' : 'ok'}"></i><span class="cut">${esc([{ macos: 'macOS', windows: 'Windows', linux: 'Linux' }[c.os], status].filter(Boolean).join(' · '))}</span></span></span></button>
-    ${c.displays.length > 1 ? `<div class="screens">${c.displays.map((d, i) => `<button class="screen" data-do='${esc(JSON.stringify(['open', c.host, d.id]))}'>${I.monitor}<span class="grow cut">${esc(screenName(d, i))}</span><span>${size(d)}</span></button>`).join('')}</div>` : ''}
+    ${c.displays.length > 1 ? `<div class="screens">${c.displays.map((d, i) => `<button class="screen" title="${esc(screenName(d, i))}" data-do='${esc(JSON.stringify(['open', c.host, d.id]))}'>${I.monitor}<span class="grow cut">${esc(screenName(d, i))}</span><span>${size(d)}</span></button>`).join('')}</div>` : ''}
     ${c.displays.length > 1 || s.tabs.length ? `<div class="actions">${c.displays.length > 1 ? btn(['openMonitors', c.host], t('openMonitors', { n: c.displays.length }), 'soft') : ''}${s.tabs.length ? btn(['beside', c.host, main.id], t('beside'), 'soft') : ''}</div>` : ''}</section>`;
 }
 
@@ -83,7 +85,7 @@ function home() {
   else body = blank(I.computers, t('noneTitle'), t('none'), btn(['refresh'], t('refresh'), 'soft') + `<button class="quiet" data-add>${esc(t('add'))}</button>`);
   return `<div><div class="head"><div class="grow"><h1>${esc(t('home'))}</h1><p class="dim">${esc(up.length ? t('homeSub') : '')}</p></div>
     ${up.length ? `<button class="quiet" data-add>${esc(t('add'))}</button>${btn(['refresh'], t('refresh'), 'quiet')}` : ''}${many ? btn(['openAll'], t('openAll'), 'primary') : ''}</div>${updateBanner()}${body}
-    ${away.length && state !== 'searching' ? `<div class="away"><h2>${esc(t('others'))}</h2><ul>${away.map((c) => `<li><i class="dot"></i><span>${esc(c.name)}</span><span class="grow dim cut">${esc(c.up === null ? t('searching') : c.online ? t('noHost') : t('offline'))}</span>${c.manual ? btn(['forget', c.host], t('remove'), 'quiet') : ''}</li>`).join('')}</ul></div>` : ''}</div>`;
+    ${away.length && state !== 'searching' ? `<div class="away"><h2>${esc(t('others'))}</h2><ul>${away.map((c) => `<li><i class="dot"></i><span>${esc(c.name)}</span><span class="grow dim">${esc(c.up === null ? t('searching') : c.online ? t('noHost') : t('offline'))}</span>${c.manual ? btn(['forget', c.host], t('remove'), 'quiet') : ''}</li>`).join('')}</ul></div>` : ''}</div>`;
 }
 
 function updateBanner() {
@@ -92,7 +94,7 @@ function updateBanner() {
   return act ? `<div class="set"><div><div class="grow">${esc(t(act[0], { v: version }))}${notes ? `<p class="notes">${esc(notes)}</p>` : ''}</div>${btn([act[1]], t(act[2]), 'soft')}</div></div>` : '';
 }
 
-const select = (key, options) => `<select data-set="${key}" aria-label="${key}">${options.map(([v, l]) => `<option value="${v}" ${s.settings[key] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+const select = (key, label, options) => `<select data-set="${key}" aria-label="${esc(label)}">${options.map(([v, l]) => `<option value="${v}" ${s.settings[key] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
 const toggle = (key, label, help, on = s.settings[key]) => `<div><label class="grow" for="t-${key}">${esc(label)}${help ? `<p>${esc(help)}</p>` : ''}</label><input type="checkbox" role="switch" id="t-${key}" data-set="${key}" ${on ? 'checked' : ''}></div>`;
 
 function settings() {
@@ -102,18 +104,18 @@ function settings() {
   const upButton = phase === 'found' || phase === 'failed' ? btn(['getUpdate'], t('upGet'), 'soft') : phase === 'ready' ? btn(['applyUpdate'], t('upRestart'), 'primary') : phase === 'checking' || phase === 'loading' ? '' : btn(['checkUpdate'], t('check'), 'soft');
   return `<div style="max-width:680px"><div class="head"><h1>${esc(t('settings'))}</h1></div>
   <h2>${esc(t('sKeyboard'))}</h2><div class="set">
-    <div><div class="grow">${esc(t('sKeymap'))}<p>${esc(t('sSmartHelp'))}</p></div>${select('keymap', [['smart', t('kSmart')], ['swap', t('kSwap')], ['raw', t('kRaw')]])}</div>
+    <div><div class="grow">${esc(t('sKeymap'))}<p>${esc(t('sSmartHelp'))}</p></div>${select('keymap', t('sKeymap'), [['smart', t('kSmart')], ['swap', t('kSwap')], ['raw', t('kRaw')]])}</div>
     ${toggle('capsHangul', t('sCaps'))}
     ${toggle('capture', t('sCapture'), s.wayland ? t('waylandHelp') : t('sCaptureHelp'))}
-    ${s.mac && s.keys.refused ? `<div><p class="grow">${esc(t(s.accessLost ? 'axLost' : 'axTitle'))}<br>${esc(t(s.accessLost ? 'axAgain' : 'axHelp'))}</p>${btn(['permission'], t('axOpen'), 'soft')}</div>` : ''}
+    ${s.mac && s.keys.refused ? `<div><p class="grow">${esc(t(s.accessLost ? 'axLost' : 'axTitle'))}<br>${esc(t(s.accessLost ? 'axAgain' : 'axHelp', { app: s.name }))}</p>${btn(['permission'], t('axOpen'), 'soft')}</div>` : ''}
   </div>
   <h2>${esc(t('sHost'))}</h2><div class="set"><div><p class="grow">${esc(t({ running: 'hostRunning', installed: 'hostInstalled', none: 'hostNone' }[s.hostHere]))}</p>${s.hostHere === 'none' ? btn(['hostInstall'], t('hostGet'), 'soft') : btn(['hostOpen'], t('hostOpen'), 'soft')}</div></div>
   <h2>${esc(t('sGeneral'))}</h2><div class="set">
-    <div><span class="grow">${esc(t('sLang'))}</span>${select('lang', [['auto', t('auto')], ['ko', '한국어'], ['en', 'English']])}</div>
-    <div><span class="grow">${esc(t('sTheme'))}</span>${select('theme', [['system', t('auto')], ['light', t('light')], ['dark', t('dark')]])}</div>
+    <div><span class="grow">${esc(t('sLang'))}</span>${select('lang', t('sLang'), [['auto', t('auto')], ['ko', '한국어'], ['en', 'English']])}</div>
+    <div><span class="grow">${esc(t('sTheme'))}</span>${select('theme', t('sTheme'), [['system', t('auto')], ['light', t('light')], ['dark', t('dark')]])}</div>
     ${toggle('login', t('sLogin'), '', s.login)}
   </div>
-  <h2>${esc(t('sChords'))}</h2><div class="set">${[['chordFocus', '← → ↑ ↓'], ['chordNumber', '1–9'], ['chordMax', 'Enter'], ['chordTab', 'Tab'], ['chordFull', 'F'], ['chordEsc', 'F12']].map(([k, v]) => `<div><span class="grow">${esc(t(k))}</span><kbd>${C}${v}</kbd></div>`).join('')}</div>
+  <h2>${esc(t('sChords'))}</h2><div class="set">${[['chordFocus', '← → ↑ ↓'], ['chordNumber', '1–9'], ['chordMax', 'Enter'], ['chordTab', 'Tab'], ['chordFull', 'F'], ['chordEsc', 'F12'], ['chordBar', 'M']].map(([k, v]) => `<div><span class="grow">${esc(t(k))}</span><kbd>${C}${v}</kbd></div>`).join('')}</div>
   <h2>${esc(t('sUpdate'))}</h2><div class="set"><div><div class="grow">${esc(t('version', { v: s.version }))}${up ? `<p>${esc(t(up, { v: version }))}</p>` : ''}</div>${upButton}</div><div><span class="grow"></span>${btn(['source'], t('source'), 'quiet')}</div>
     <details><summary>${esc(t('licenses'))}</summary><pre tabindex="0">${esc(LICENSES)}</pre>${btn(['chromium'], t('chromium'), 'soft')}</details></div></div>`;
 }
@@ -127,7 +129,7 @@ function picker(id) {
 const title = (p) => `<i class="dot ${p.phase}" title="${esc(t(p.phase))}"></i><span class="grow cut">${esc(p.name)}${p.displayName ? ` <span class="dim">· ${esc(p.displayName)}</span>` : ''}</span>`;
 const tileButtons = (id, p) => icon(['mute', id], p.muted ? I.mute : I.sound, p.muted ? t('soundOn') : t('sound'), `aria-pressed="${p.muted}"`)
   + (s.several && !popout ? icon(['maximize', id], p.max ? I.unfull : I.full, p.max ? t('restore') : t('maximize')) : '')
-  + icon(['popout', id], p.out ? I.back : I.out, p.out ? t('back') : t('popout')) + icon(['menu', id], I.more, t('more'));
+  + icon(['popout', id], p.out ? I.back : I.out, p.out ? t('back') : t('popout')) + icon(['menu', id], I.more, t('more'), 'aria-haspopup="menu"');
 
 const silent = (id) => `<div class="fill"><div style="text-align:center"><h2>${esc(t('silent'))}</h2>${btn(['reload', id], t('reload'), 'soft')}</div></div>`;
 
@@ -137,28 +139,39 @@ function stage() {
     + s.dividers.map((d, i) => `<div class="div ${d.dir}" data-div="${i}" style="${box(d)}"></div>`).join('');
 }
 
+const showTab = () => $('top').querySelector('.tabs .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+let barAsked = 0;
+/** The keyboard was sent up here: to the tab in use, or the first button of an own window. */
+function takeKeys() {
+  if (s.bar && s.bar !== barAsked) $('top').querySelector('.tab.on, .icon[aria-pressed=true]:not([data-do*=layout]), .keys')?.focus();
+  barAsked = s.bar;
+}
+
 function draw(state) {
   s = state;
   t = translator(s.lang);
   document.documentElement.lang = s.lang;
   const slim = s.top === 2;
   $('top').style.setProperty('--menu-bar', `${s.full && s.mac && !slim ? s.top - (popout ? 34 : 46) : 0}px`);
-  document.body.className = [popout && 'popout', s.mac ? 'mac' : s.platform === 'win32' ? 'win' : '', s.full && 'full', slim && 'slim', s.bare && 'bare', s.slots?.length && 'tiled'].filter(Boolean).join(' ');
+  document.body.className = [popout && 'popout', s.mac ? 'mac' : s.platform === 'win32' ? 'win' : '', s.full && 'full', slim && 'slim', s.bare && 'bare', s.bar && 'keyed', s.slots?.length && 'tiled'].filter(Boolean).join(' ');
   if (popout) {
     document.title = s.tile.name;
     put($('stage'), s.tile.silent ? `<section class="place" style="inset:${s.top}px 0 0">${silent(s.popout)}</section>` : '');
-    return put($('top'), `${title(s.tile)}${keysChip()}${tileButtons(s.popout, s.tile)}${icon(['full'], s.full ? I.unfull : I.full, t('fullscreen'))}`);
+    put($('top'), `${title(s.tile)}${keysChip()}${tileButtons(s.popout, s.tile)}${icon(['full'], s.full ? I.unfull : I.full, t('fullscreen'))}`);
+    return takeKeys();
   }
   document.title = t('app');
-  put($('top'), top());
+  if (put($('top'), top())) showTab();
+  takeKeys();
   const pages = { home, settings };
   $('page').hidden = !pages[s.page];
   if (pages[s.page]) put($('page'), pages[s.page]());
   if (!dragging) put($('stage'), stage());
   $('notice').hidden = !s.notice;
-  if (s.notice) { $('notice').style.top = `${s.top}px`; put($('notice'), `<span class="grow cut">${esc(t(s.accessLost ? 'axLost' : 'axTitle'))}</span>${btn(['permission'], t('axOpen'), 'soft')}<button class="quiet" data-hide>${esc(t('later'))}</button>`); }
+  if (s.notice) { $('notice').style.top = `${s.top}px`; put($('notice'), `<span class="grow cut" title="${esc(t(s.accessLost ? 'axLost' : 'axTitle'))}">${esc(t(s.accessLost ? 'axLost' : 'axTitle'))}</span>${btn(['permission'], t('axOpen'), 'soft')}<button class="quiet" data-hide>${esc(t('later'))}</button>`); }
   $('toast').hidden = !s.toast;
   $('toast').textContent = s.toast ?? '';
+  if (s.toast && s.slots.length) { const r = $('toast').getBoundingClientRect(); app.do('toastAt', r.x, r.y, r.width, r.height); }
   for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
 }
 
@@ -167,11 +180,15 @@ addEventListener('click', (e) => {
   if (!el || el.disabled) return;
   if ('add' in el.dataset) { $('addInput').value = ''; return $('add').showModal(); }
   if ('hide' in el.dataset) return app.do('set', 'hideAccess', true);
-  app.do(...JSON.parse(el.dataset.do));
+  const at = el.getBoundingClientRect();
+  app.do(...JSON.parse(el.dataset.do), ...(el.ariaHasPopup ? [at.left, at.bottom] : []));
 });
 addEventListener('keydown', (e) => {
   if (e.target.matches('[role=tab]') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.target.click(); }
+  if (e.key === 'Escape' && !$('add').open && (popout || s?.slots.length)) app.do('toScreen');
 });
+addEventListener('resize', showTab);
+addEventListener('wheel', (e) => { const x = !e.deltaX && e.target.closest('.tabs'); if (x) x.scrollLeft += e.deltaY; });
 addEventListener('change', (e) => {
   const key = e.target.dataset.set;
   if (!key) return;
