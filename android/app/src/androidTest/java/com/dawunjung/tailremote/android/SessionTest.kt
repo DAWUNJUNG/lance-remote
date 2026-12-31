@@ -1226,7 +1226,7 @@ class SessionTest {
     @Test fun everyProblemHasItsButton() {
         ui { it.showHelp() }
         for ((problem, button) in listOf("원격 컴퓨터가 응답하지 않아요" to "다시 연결해 보기", "Tailscale이 꺼지거나 연결되지 않아요" to "Tailscale 설치하기",
-            "컴퓨터에 TailRemote를 아직 설치하지 않았어요" to "설치 주소 보내기", "화면이 자꾸 끊겨요" to "와이파이 설정 열기",
+            "원격 컴퓨터에 TailRemote를 아직 설치하지 않았어요" to "설치 주소 보내기", "화면이 자꾸 끊겨요" to "와이파이 설정 열기",
             "다른 기기가 쓰고 있다고 나와요" to "다시 연결해 보기", "보안 인증서를 확인할 수 없다고 나와요" to "날짜와 시간 설정 열기")) {
             press(By.text(problem))
             assertTrue(button, device.wait(Until.hasObject(By.text(button)), 5_000))
