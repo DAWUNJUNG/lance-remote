@@ -48,6 +48,7 @@ settles() { # settles <what> <version>
     until_true 420 settled_soon "$2" || { journalctl -u "$finish" -n 20 -o cat --no-pager; fail "$1: $(installed)"; }
     [[ $(systemctl is-enabled "$finish" || true) == disabled ]] || fail "$1: $finish stays enabled"
     ! debian || [[ -z $(sudo dpkg --audit; sudo ls /var/lib/dpkg/updates) ]] || fail "$1: dpkg is still interrupted"
+    [[ -z $(package_files | while read -r f; do [[ ! -f $f || -s $f ]] || echo "$f"; done) ]] || fail "$1: empty files are left"
     ln -sf v2.5.103/latest.json "$rel/latest.json"
     sudo systemctl start "$unit" || fail "$1: the next good version does not install"
     wait_status >/dev/null; settled_soon 2.5.103 || fail "$1: the next good version: $(installed)"

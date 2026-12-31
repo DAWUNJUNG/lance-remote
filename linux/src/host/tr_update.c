@@ -496,7 +496,9 @@ bool tr_update_format_install(const char *version, const char *platform_key, con
     if (is_deb_platform(platform_key)) {
         install = back ? APT_INSTALL " --allow-downgrades --reinstall" : APT_INSTALL;
     } else if (is_rpm_platform(platform_key)) {
-        install = back ? "rpm -U --oldpackage --replacepkgs" : "dnf install -y";
+        /* rpm keeps a changed configuration file, also one that a power cut left empty, but restores a missing one */
+        install = back ? "find /etc/xdg/autostart/tailremote-host.desktop -empty -delete; rpm -U --oldpackage --replacepkgs"
+                       : "dnf install -y";
     }
     return finish_command(snprintf(out, cap, "%s '%s/tailremote-%s.%s'", install, dir, norm_ver,
                                    package_ext(platform_key)), out, cap);
