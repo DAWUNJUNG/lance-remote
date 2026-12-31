@@ -21,11 +21,12 @@ export function loadBundle(dir) {
 
 const fileFor = (bundle, method, path) => (method === 'GET' ? bundle.get(path === '/' || path.startsWith('/display/') ? '/index.html' : path) : undefined);
 
-/** A computer is only ever asked for its interface, never for a page or a script: those would get the
- *  bridge to this app. What the bundle has is let through here and answered below. */
-export const onlyInterface = (session, bundle) => session.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, ({ url, method }, done) => {
+/** A computer is only ever asked for its interface, never for a page, a script or a worker: those would get
+ *  the bridge to this app. A download is `other`. What the bundle has is let through here and answered below. */
+export const onlyInterface = (session, bundle) => session.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, ({ url, method, resourceType }, done) => {
   const u = URL.parse(url);
-  done({ cancel: Boolean(u) && /^(https?|wss?):$/.test(u.protocol) && !u.pathname.startsWith('/api/') && !fileFor(bundle, method, u.pathname) });
+  const wanted = !u || !/^(https?|wss?):$/.test(u.protocol) || (u.pathname.startsWith('/api/') ? /^(xhr|other)$/.test(resourceType) : fileFor(bundle, method, u.pathname));
+  done({ cancel: !wanted });
 });
 
 /**
