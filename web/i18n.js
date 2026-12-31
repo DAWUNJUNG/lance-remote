@@ -1,4 +1,4 @@
-export const I18N_VERSION = '3487271988c9';
+export const I18N_VERSION = 'd8aa1e82d998';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -16,7 +16,7 @@ const SUPPORTED_SET = new Set(SUPPORTED_LOCALES);
 const STORAGE_PREFIX = 'tailremote.i18n.';
 
 const EN_DICT = {
-  "stage.aria": "Remote desktop",
+  "stage.aria": "Remote screen",
   "hud.connecting": "Connecting…",
   "hud.waiting": "Waiting…",
   "hud.loss": "{pct}% loss",
@@ -38,53 +38,53 @@ const EN_DICT = {
   "mouse.right.aria": "Right click or hold to drag",
   "keys.special": "Special keys",
   "keys.hide": "Hide keyboard",
-  "conn.connecting": "Connecting to your desktop…",
+  "conn.connecting": "Connecting to the remote computer…",
   "conn.connectingTo": "Connecting to {name}…",
-  "conn.authPrompt": "Enter access code to connect",
+  "conn.authPrompt": "Enter the access code",
   "conn.authPlaceholder": "Access code",
   "conn.connect": "Connect",
-  "conn.badToken": "Incorrect passcode.",
+  "conn.badToken": "That code isn’t right. Check it on the remote computer and enter it again.",
   "conn.switchDirection": "Disconnect and switch",
   "conn.cancel": "Cancel",
   "conn.reconnect": "Reconnect",
-  "conn.failed": "Couldn’t connect to the remote desktop.",
-  "ai.copy": "Copy for AI",
+  "conn.failed": "Couldn’t connect. Check that the remote computer is on and that both devices are on Tailscale or the same network.",
+  "ai.copy": "Copy to ask an AI",
   "ai.copied": "Copied · Paste to AI",
   "conn.enableDataSaver": "Enable Data Saver",
   "conn.tryH264": "Switch to H.264",
-  "conn.diagIce": "Connecting to host…",
+  "conn.diagIce": "Connecting to the remote computer…",
   "conn.diagNoVideo": "Connected · waiting for video…",
   "conn.diagDecode": "Connected · starting video…",
   "conn.slowPicture": "The connection is slow. The picture is on its way…",
   "conn.oldPicture": "Slow connection: this is an old picture. Clicks and keys already work.",
   "conn.tooSlow": "The connection is too slow for a picture.",
-  "conn.addVirtual": "Add virtual display",
-  "conn.sameDevice": "This is your own desktop. Choose another desktop from the TailRemote menu.",
-  "conn.displayGone": "This display is no longer connected.",
-  "conn.needScreenPerm": "Enable Screen Recording on the host to view its desktop.",
-  "conn.noDisplay": "No display connected on this device.",
+  "conn.addVirtual": "Add virtual monitor",
+  "conn.sameDevice": "This is the computer you are using. Choose another one from the TailRemote menu.",
+  "conn.displayGone": "This monitor is off or unplugged. Choose another monitor.",
   "conn.displayMissing": "This monitor is off or unplugged. It comes back here when it is on again.",
-  "conn.desktopUnavailable": "Sign in to your Linux desktop to start streaming.",
-  "conn.desktopRoot": "Sign in to your Linux desktop and run TailRemote as your regular user instead of root.",
-  "conn.noWebRTC": "This browser cannot show the remote desktop. Try another browser.",
-  "conn.directionSwitched": "Control switched to the other desktop.",
-  "conn.lost": "Connection lost.",
-  "unlock.title": "Unlock your desktop",
-  "unlock.password": "Password",
+  "conn.needScreenPerm": "On the remote Mac, open System Settings › Privacy & Security and allow screen recording for TailRemote.",
+  "conn.noDisplay": "The remote computer has no monitor that is on. Turn one on or add a virtual monitor.",
+  "conn.desktopUnavailable": "Nobody is signed in on the remote computer. Sign in there, then reconnect.",
+  "conn.desktopRoot": "TailRemote runs as root on the remote computer. Sign in there and start it as your regular user.",
+  "conn.noWebRTC": "This browser can’t show the remote screen. Open this page in another browser.",
+  "conn.directionSwitched": "The remote computer started to control this one, so this connection has ended.",
+  "conn.lost": "Connection lost. Check the internet and the remote computer, then reconnect.",
+  "unlock.title": "Unlock the remote computer",
+  "unlock.password": "Sign-in password of that computer",
   "unlock.submit": "Unlock",
   "unlock.incorrect": "Incorrect password. Try again.",
   "unlock.limited": "Too many attempts. Try again in a minute.",
   "unlock.failed": "Could not unlock. Try again.",
-  "unlock.unavailable": "Unlock this desktop on the host.",
-  "conn.sessionLocked": "The host is locked. Unlock it on the host, then reconnect.",
-  "conn.reverseControl": "{name} is controlling this device. Switching will disconnect its remote desktop sessions with this device.",
+  "unlock.unavailable": "This has to be unlocked at the remote computer itself. Unlock it there, then reconnect.",
+  "conn.sessionLocked": "The remote computer is locked. Unlock it there, then reconnect.",
+  "conn.reverseControl": "{name} is controlling this computer. Switching ends that connection.",
   "conn.kept": "Existing connection kept.",
-  "toolbar.aria": "Desktop controls",
+  "toolbar.aria": "Toolbar",
   "toolbar.pin": "Pin toolbar",
   "toolbar.pinTitle": "Pin toolbar (keep visible)",
   "toolbar.unpinTitle": "Unpin toolbar (auto-hide)",
-  "toolbar.display": "Display",
-  "toolbar.displayTitle": "Display & resolution",
+  "toolbar.display": "Monitor",
+  "toolbar.displayTitle": "Monitor & resolution",
   "toolbar.stream": "Stream",
   "toolbar.streamTitle": "Stream & connection",
   "toolbar.sound": "Sound",
@@ -92,29 +92,29 @@ const EN_DICT = {
   "toolbar.unmute": "Unmute remote sound",
   "toolbar.mouse": "Mouse",
   "toolbar.mouseAria": "Toggle mouse buttons",
-  "toolbar.keys": "Keys",
+  "toolbar.keys": "Keyboard",
   "toolbar.fullscreen": "Full screen",
   "toolbar.exitFullscreen": "Exit full screen",
   "toolbar.fullscreenAria": "Toggle full screen",
   "toolbar.showControls": "Show controls",
   "toolbar.remoteInput": "Remote text input",
-  "panel.displays": "Displays",
+  "panel.displays": "Monitors",
   "panel.scale": "Scale",
   "panel.fit": "Fit",
   "panel.actual": "1:1",
   "panel.openNewTab": "Open in new tab",
   "panel.openNamedNewTab": "Open {name} in new tab",
-  "panel.removeVirtual": "Remove virtual display",
-  "panel.addVirtualRow": "+ Add virtual display",
-  "panel.addingVirtualDriver": "Setting up virtual display… approve any Windows driver prompt if shown",
-  "panel.addVirtualTitle": "Create a virtual display matched 1:1 to this screen",
+  "panel.removeVirtual": "Remove virtual monitor",
+  "panel.addVirtualRow": "+ Add virtual monitor",
+  "panel.addingVirtualDriver": "Setting up the virtual monitor… If the remote computer asks about a driver, approve it there.",
+  "panel.addVirtualTitle": "Create a virtual monitor that fits this screen",
   "panel.streamMode": "Mode",
   "panel.dataSaver": "Data Saver",
   "panel.streamModeDesc": "Sharp image with best smoothness when possible. Data Saver uses less bandwidth.",
   "panel.statsHud": "Stats HUD",
   "panel.off": "Off",
   "panel.on": "On",
-  "sas.requiresUnlock": "Enable Remote Unlock in the Windows TailRemote app to send Ctrl+Alt+Del.",
+  "sas.requiresUnlock": "To send Ctrl+Alt+Del, turn on Remote Unlock in TailRemote on the remote computer.",
   "panel.advanced": "Advanced & diagnostics",
   "panel.relayFixAction": "Copy AI fix prompt",
   "panel.relayFixCopied": "Copied",
@@ -125,12 +125,12 @@ const EN_DICT = {
   "mode.match": "Match my screen",
   "mode.matchSize": "Match my screen ({size})",
   "mode.matchedSize": "Matched ({size})",
-  "mode.matchVirtualTitle": "Apply this resolution to the virtual display",
-  "mode.matchPhysicalTitle": "Change the resolution on the host Mac’s monitor",
+  "mode.matchVirtualTitle": "Apply this resolution to the virtual monitor",
+  "mode.matchPhysicalTitle": "Change the resolution of the remote Mac’s monitor",
   "mode.restore": "Restore",
-  "mode.useVirtual": "Use a virtual display",
-  "mode.noPhysicalMonitor": "No physical monitor detected. Add a virtual display to match this screen.",
-  "mode.hostResolution": "Host resolution",
+  "mode.useVirtual": "Use a virtual monitor",
+  "mode.noPhysicalMonitor": "No monitor is connected. Add a virtual monitor to match this screen.",
+  "mode.hostResolution": "Remote resolution",
   "transfer.uploadFailed": "Upload failed.",
   "transfer.networkError": "Network error during upload.",
   "transfer.copiedOn": "Copied on {name}",
@@ -162,17 +162,17 @@ const EN_DICT = {
   "transfer.etaMinutes": "{m}m {s}s left",
   "transfer.folderProgress": "{name}/ ({done}/{total} files)",
   "transfer.multiProgress": "{count} items ({done}/{total} files)",
-  "update.buttonAria": "Update host",
-  "update.buttonTitle": "Update host to v{version}",
+  "update.buttonAria": "Update the remote computer",
+  "update.buttonTitle": "Update TailRemote on the remote computer ({version})",
   "update.panelTitle": "New Version",
-  "update.action": "Update Host",
+  "update.action": "Update remote computer",
   "update.downloading": "Downloading v{version}… {pct}%",
   "update.verifying": "Verifying update…",
   "update.installing": "Installing & restarting…",
-  "update.reconnectingTitle": "Updating host to v{version}…",
-  "update.reconnectingSub": "Reconnecting automatically once the host restarts.",
-  "update.completedToast": "Host updated to v{version}",
-  "update.failed": "Host update failed.",
+  "update.reconnectingTitle": "Updating the remote computer ({version})…",
+  "update.reconnectingSub": "This page reconnects by itself when TailRemote has restarted there.",
+  "update.completedToast": "Remote computer updated ({version})",
+  "update.failed": "Couldn’t update. The current version still works. Try again in a moment.",
   "keys.button": "Keys",
   "keys.mode": "Shortcuts",
   "keys.mode.smart": "Translate",
@@ -198,15 +198,52 @@ const EN_DICT = {
   "combo.spotlight": "Spotlight",
   "combo.mission-control": "Mission Control",
   "split.title": "Split view",
-  "split.panes": "{count} displays at once",
-  "split.single": "One display",
-  "split.refused": "This computer’s TailRemote doesn’t allow split view in a browser. Update TailRemote on it, or use the TailRemote desktop app to see several screens at once.",
+  "split.panes": "{count} screens at once",
+  "split.single": "One screen",
+  "split.refused": "TailRemote on the remote computer doesn’t allow split view in a browser. Update it there, or use the TailRemote desktop app to see several screens at once.",
   "panel.auto": "Auto",
-  "conn.full": "This computer can’t take another connection. Try again in a moment, or disconnect the others.",
+  "conn.full": "The remote computer can’t take another connection. Try again in a moment, or disconnect the others.",
   "conn.takeOver": "Disconnect the others and connect",
-  "conn.takenOver": "Another device connected and ended this connection.",
+  "conn.takenOver": "Another device connected, so this connection has ended. Reconnect to go on here.",
   "panel.licenses": "Open source licences",
   "panel.zoomHint": "Pinch to zoom. With Mouse off, you can also double-tap and drag.",
+  "stage.leave": "Press Ctrl+Alt+Shift+M to go to the toolbar.",
+  "conn.remote": "remote computer",
+  "conn.authWhere": "It is the last 6 characters of the link under LAN / VPN in the TailRemote window on the remote computer. Scanning the QR code there connects without it.",
+  "conn.notChecked": "The remote computer can’t be reached, so this wasn’t checked. Try again in a moment.",
+  "conn.troubleHost": "Something is wrong on the remote computer. Still trying. If this goes on, restart TailRemote there.",
+  "conn.troubleNetwork": "The remote computer doesn’t answer. Still trying. Check that it is on and connected.",
+  "net.direct": "Direct",
+  "net.peerRelay": "Through another device",
+  "net.relay": "Through a relay",
+  "stats.sender": "Sending side",
+  "stats.receiver": "Receiving side",
+  "stats.connection": "Connection",
+  "stats.dropped": "{count} frames skipped",
+  "err.request": "The remote computer couldn’t do that. Try again.",
+  "err.response": "The remote computer sent an answer that makes no sense here. Reconnect.",
+  "err.sessionClosed": "This connection has ended. Reconnect to go on.",
+  "err.inUse": "Another device is using this computer.",
+  "err.denied": "This device isn’t allowed to connect. Sign in to Tailscale with the same account, or use the link from the TailRemote window.",
+  "err.accessEnded": "This link no longer works. Get a new one from the TailRemote window on the remote computer.",
+  "err.tailscale": "Tailscale on the remote computer is reconnecting. Try again in a moment.",
+  "err.signIn": "Sign in on the remote computer first, then try again.",
+  "err.virtual": "The virtual monitor couldn’t be changed. Try again.",
+  "err.virtualMissing": "Virtual monitors aren’t set up there yet. Add one in the TailRemote window on the remote computer first.",
+  "err.virtualOff": "Virtual monitors aren’t available on the remote computer.",
+  "err.approval": "It was not approved on the remote computer. Try again and approve it there.",
+  "err.resolution": "This monitor can’t show that size. Choose another one.",
+  "err.sizeFixed": "The size of this monitor can’t be changed from here. A virtual monitor can.",
+  "err.onlyDisplay": "This is the only monitor, so it can’t be removed.",
+  "err.fileGone": "The file is no longer there. Copy it again on the remote computer.",
+  "err.clipboard": "Couldn’t copy between the computers. Copy it again.",
+  "err.tooBig": "That is too big to copy this way. Send it as a file.",
+  "err.save": "Couldn’t save it there. Check the folder and the free space on the remote computer.",
+  "update.none": "This is already the newest version.",
+  "update.verify": "The downloaded file isn’t right, so the update was stopped. Nothing was changed. Try again.",
+  "update.download": "Couldn’t download the update. Check the internet on the remote computer and try again.",
+  "update.manual": "This can’t be updated from here. Download the new version from GitHub on the remote computer.",
+  "update.reverted": "The new version didn’t start, so the previous one was put back. You can go on as before.",
 };
 
 const packs = Object.create(null);
@@ -435,49 +472,62 @@ export function initLanguage() {
   return pending;
 }
 
-export function localizeError(raw, code, status) {
-  if (code?.startsWith('unlock-')) {
+// What the hosts send, in the order to try; they only speak English.
+const HOST_SENTENCES = [
+  [/virtual displays? (?:is disabled|unavailable)|windows on arm/i, 'err.virtualOff'],
+  [/display mode changes are (?:only|not)/i, 'err.sizeFixed'],
+  [/virtual display (?:not found|is unavailable)/i, 'conn.displayGone'],
+  [/administrator approval/i, 'err.approval'],
+  [/only active display/i, 'err.onlyDisplay'],
+  [/virtual display/i, 'err.virtual'],
+  [/could not identify physical monitor/i, 'mode.noPhysicalMonitor'],
+  [/display mode|that resolution|original mode/i, 'err.resolution'],
+  [/^(?:the selected |this )?display (?:is )?(?:not found|unavailable|disconnected|no longer available)|could not switch display/i, 'conn.displayGone'],
+  [/session (?:is )?closed|host shutting down/i, 'err.sessionClosed'],
+  [/already controlling|is controlling this one/i, 'err.inUse'],
+  [/host is locked/i, 'conn.sessionLocked'],
+  [/session limit reached/i, 'conn.full'],
+  [/too many failed attempts/i, 'unlock.limited'],
+  [/invalid access token|(?:incorrect|enter the) passcode/i, 'conn.badToken'],
+  [/access has expired|token revoked|direct network is disabled/i, 'err.accessEnded'],
+  [/authentication required/i, 'conn.authPrompt'],
+  [/tailscale is reconnecting/i, 'err.tailscale'],
+  [/access denied|(?:access|connection) required|unknown host|open this action from|another tailnet device/i, 'err.denied'],
+  [/this is your own/i, 'conn.sameDevice'],
+  [/clipboard .*exceeds|(?:payload|body) too large/i, 'err.tooBig'],
+  [/valid clipboard files|file is no longer available/i, 'err.fileGone'],
+  [/active user session unavailable/i, 'err.signIn'],
+  [/clipboard/i, 'err.clipboard'],
+  [/destination|could not save files/i, 'err.save'],
+  [/upload failed/i, 'transfer.uploadFailed'],
+  [/no update available/i, 'update.none'],
+  [/update cancelled/i, 'transfer.cancelled'],
+  [/previous version was put back/i, 'update.reverted'],
+  [/automatic updates are|cannot update|write permission|could not open a terminal/i, 'update.manual'],
+  [/\bsha-?256\b|\b[0-9a-f]{64}\b|signature|\bsigned\b(?! in)|certificate|team id/i, 'update.verify'],
+  [/download|network request failed|^connection failed/i, 'update.download'],
+  [/^update failed/i, 'update.failed'],
+];
+
+/** A host's answer in the person's language; callers keep the original for the diagnostic copy.
+    `general` is for one that says nothing we know. */
+export function localizeError(raw, code, status, general = status ? 'err.request' : 'transfer.uploadFailed') {
+  if (code?.startsWith?.('unlock-')) {
     const key = code.slice(7);
-    return t('unlock.' + (key === 'password' ? 'password' : ['incorrect', 'limited', 'unavailable'].includes(key) ? key : 'failed'));
+    return t('unlock.' + (['incorrect', 'limited', 'unavailable'].includes(key) ? key : 'failed'));
   }
   if (code === 'no-physical-monitor') return t('mode.noPhysicalMonitor');
-  if (code === 'vdd-not-installed') {
-    return "Virtual display isn't installed yet. Add it in TailRemote on Windows.";
-  }
-  if (code === 'reverse-control') {
-    return 'Another device is already controlling this host.';
-  }
-  if (code === 'session-locked') {
-    return t('conn.sessionLocked');
-  }
+  if (code === 'vdd-not-installed') return t('err.virtualMissing');
+  if (code === 'reverse-control') return t('err.inUse');
+  if (code === 'session-locked') return t('conn.sessionLocked');
   const msg = typeof raw === 'string' ? raw.trim() : '';
-  if (/^could not identify physical monitor\.?$/i.test(msg)) {
-    return t('mode.noPhysicalMonitor');
-  }
-  if (!msg) return status ? 'Request failed. Please try again.' : 'File upload failed.';
-  if (/\bsha-?256\b/i.test(msg) || /\b[0-9a-f]{64}\b/i.test(msg)) {
-    return 'Could not verify the downloaded file. Please try again.';
-  }
+  const cleaned = msg.replace(/\s*\(\s*(?:-?\d+|0x[0-9a-f]+)\s*\)/gi, '').replace(/\s+\./g, '.').trim();
+  const known = HOST_SENTENCES.find(([pattern]) => pattern.test(msg));
+  if (known) return t(known[1]);
   if (
-    /\bhttp(?:\s+status(?:\s+code)?)?\s+\d{3}\b/i.test(msg) ||
-    /\bstatus(?:\s+code)?\s*[:=]?\s*\d{3}\b/i.test(msg)
-  ) {
-    return 'The host could not complete the request. Please try again.';
-  }
-  const cleaned = msg
-    .replace(/\s*\(\s*(?:-?\d+|0x[0-9a-f]+)\s*\)/gi, '')
-    .replace(/\s+\./g, '.')
-    .trim();
-  if (
-    !cleaned ||
-    /\b(?:coregraphics|cgerror|kcgerror|osstatus|hresult|nserror|nscocoaerrordomain|errno|webrtc|ice|sdp|hevc|h26[45]|decoder|decode|gpu|domexception|typeerror|invalidstateerror|operationerror|notallowederror|networkerror)\b/i.test(cleaned) ||
-    /\b0x[0-9a-f]{4,}\b/i.test(cleaned)
-  ) {
-    return 'The host could not complete the request. Please try again.';
-  }
+    !cleaned || currentLang !== 'en' || /\b0x[0-9a-f]{4,}\b/i.test(cleaned) ||
+    /\b(?:http|status)(?:\s+(?:status|code))*\s*[:=]?\s*\d{3}\b/i.test(msg) ||
+    /\b(?:coregraphics|cgerror|kcgerror|osstatus|hresult|nserror|nscocoaerrordomain|errno|webrtc|ice|sdp|hevc|h26[45]|decoder|decode|gpu|domexception|typeerror|invalidstateerror|operationerror|notallowederror|networkerror)\b/i.test(msg)
+  ) return t(general);
   return cleaned;
-}
-
-export function localizeUnexpectedResponse() {
-  return 'Host returned an unexpected response.';
 }

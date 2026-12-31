@@ -1,4 +1,4 @@
-import { localizeError, localizeUnexpectedResponse, t } from './i18n.js';
+import { localizeError, t } from './i18n.js';
 
 function resolveStorage(kind) {
   if (kind === 'localStorage') return localStorage;
@@ -65,7 +65,7 @@ export async function api(path, method = 'GET', body, { signal, headers } = {}) 
   try {
     data = text ? JSON.parse(text) : {};
   } catch {
-    const error = new Error(localizeUnexpectedResponse(response.status));
+    const error = new Error(t('err.response'));
     error.status = response.status;
     error.detail = `Unexpected response (HTTP ${response.status})`;
     throw error;

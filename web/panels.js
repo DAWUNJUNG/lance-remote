@@ -1,4 +1,4 @@
-import { api } from './api.js';
+import { ANSWER_MS, api } from './api.js';
 import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
 import { localizeError, onLanguageChange, t } from './i18n.js';
 import { LICENSES } from './licenses.js';
@@ -117,7 +117,7 @@ export function installPanels({
       wrap.append(track, el('div', t('update.' + update.state, { version: update.available, pct }), 'updateStatus'));
       card.append(wrap);
     }
-    if (update.state === 'error') card.append(el('div', update.error ? localizeError(update.error) : t('update.failed'), 'updateError'));
+    if (update.state === 'error') card.append(el('div', localizeError(update.error, undefined, undefined, 'update.failed'), 'updateError'));
     if (!busyUpdate()) {
       const button = el('button', t('update.action'), 'updatePrimary');
       button.onclick = async () => {
@@ -662,22 +662,30 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
       }
     };
   });
-  const showAuth = (invalid = false) => {
-    showConnection(t('conn.authPlaceholder'));
+  // `problem` is said under the boxes; they turn red only for a code that is wrong.
+  const showAuth = (problem = '', invalid = false) => {
+    showConnection(t('conn.authPrompt'));
+    $('connectionSub').textContent = t('conn.authWhere');
+    $('connectionSub').hidden = false;
     authForm.reset();
     legacyToken = '';
     authForm.hidden = false;
-    $('authError').textContent = '';
-    $('authError').hidden = true;
-    authForm.classList.toggle('invalid', Boolean(invalid));
-    for (const cell of authCells) cell.setAttribute('aria-invalid', String(Boolean(invalid)));
+    $('authError').textContent = problem;
+    $('authError').hidden = !problem;
+    authForm.classList.toggle('invalid', invalid);
+    for (const cell of authCells) cell.setAttribute('aria-invalid', String(invalid));
     authReady();
     setTimeout(() => authCells[0].focus(), 0);
   };
   onLanguageChange(() => {
-    if (!authForm.hidden) $('connectionTitle').textContent = t('conn.authPlaceholder');
+    if (!authForm.hidden) {
+      $('connectionTitle').textContent = t('conn.authPrompt');
+      $('connectionSub').textContent = t('conn.authWhere');
+    }
     if (!$('unlockForm').hidden) $('connectionTitle').textContent = t('unlock.title');
   });
+  /** Without a status nobody answered. */
+  const problemOf = (error) => (error.status ? error.message : t('conn.notChecked'));
   authForm.onsubmit = async (event) => {
     event.preventDefault();
     if (authPending || (!legacyToken && !authCells.every(cell => cell.value))) return;
@@ -685,13 +693,13 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
     authPending = true;
     authReady();
     try {
-      await api('/api/auth', 'POST', { token });
+      await api('/api/auth', 'POST', { token }, { signal: AbortSignal.timeout(ANSWER_MS) });
       authForm.reset();
       legacyToken = '';
       showConnection(t('conn.connecting'));
       await load();
-    } catch {
-      showAuth(true);
+    } catch (error) {
+      showAuth(problemOf(error), error.status === 401);
     } finally {
       authPending = false;
       authReady();
@@ -724,19 +732,19 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
     $('unlockSubmit').disabled = true;
     $('unlockError').hidden = true;
     try {
-      await api('/api/unlock', 'POST', { password });
+      await api('/api/unlock', 'POST', { password }, { signal: AbortSignal.timeout(ANSWER_MS) });
       showConnection(t('conn.connecting'));
       await load();
     } catch (error) {
-      if (error.authRequired) showAuth(true);
+      if (error.authRequired) showAuth();
       else {
+        const wrong = error.status === 401;
         unlockForm.classList.remove('invalid');
         void unlockForm.offsetWidth;
-        unlockForm.classList.add('invalid');
-        unlockInput.setAttribute('aria-invalid', 'true');
-        const showMsg = error.status === 429 || error.code === 'unlock-rate-limited';
-        $('unlockError').textContent = showMsg ? error.message : '';
-        $('unlockError').hidden = !showMsg;
+        unlockForm.classList.toggle('invalid', wrong);
+        unlockInput.setAttribute('aria-invalid', String(wrong));
+        $('unlockError').textContent = problemOf(error);
+        $('unlockError').hidden = false;
         unlockInput.focus();
       }
     } finally {

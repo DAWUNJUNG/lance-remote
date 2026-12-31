@@ -56,6 +56,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                   const fire = (type, key, code, extra = {{}}) => stage.dispatchEvent(new KeyboardEvent(type, {{
                     key, code, bubbles: true, cancelable: true, ...extra,
                   }}));
+                  document.getElementById('connection').hidden = true; // no picture comes here, and a card keeps the keys
                   stage.focus();
                   window.__imeFrames.length = 0;
                   const mappings = [

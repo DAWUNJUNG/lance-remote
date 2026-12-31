@@ -33,7 +33,7 @@ export function createKeySettings() {
   };
 }
 
-export function installBridge({ getHost, getDisplay, getCurrent, input, keySettings, selectDisplay, setSilenced, isHealing, nudge, setActive }) {
+export function installBridge({ getHost, getDisplay, getCurrent, input, keySettings, selectDisplay, setSilenced, isHealing, nudge, setActive, focusToolbar }) {
   const connection = $('connection');
 
   function phase() {
@@ -82,6 +82,7 @@ export function installBridge({ getHost, getDisplay, getCurrent, input, keySetti
       if (Object.hasOwn(modifierBits, code)) input.toggleModifier(code);
     },
     releaseAll: () => input.releaseAll(),
+    focusToolbar,
     selectDisplay(id) {
       const next = getHost()?.displays?.find((d) => d.id === id);
       if (next && next.id !== getDisplay()?.id) selectDisplay(next);

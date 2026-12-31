@@ -109,8 +109,8 @@ int main(void) {
     tr_input_x11_button(in, 0, true);
     tr_input_x11_button(in, 0, false);
     XEvent click;
-    XWindowEvent(d, w, ButtonPressMask, &click);
-    assert(click.xbutton.button == 1 && (click.xbutton.state & ControlMask));
+    do XWindowEvent(d, w, ButtonPressMask, &click); while (click.xbutton.button != 1); /* the pinch's own may still come */
+    assert(click.xbutton.state & ControlMask);
 
     /* So does one that is held while the host pastes dropped files through an input of its own. */
     tr_input_x11_t *host = tr_input_x11_create(NULL);

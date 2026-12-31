@@ -20,7 +20,7 @@ export function detectClientOS() {
 const buttonBits = [1, 4, 2, 8, 16];
 const clamp = (n) => Math.max(0, Math.min(1, n));
 
-export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getKeySettings, onBeforePaste, onRemoteClipboardAction, pasteTimeoutMs = 10000 }) {
+export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getKeySettings, onLeave, onBeforePaste, onRemoteClipboardAction, pasteTimeoutMs = 10000 }) {
   const rawTransmit = send;
   let wireButtons = 0;
   let flushPendingTapRef = null;
@@ -513,6 +513,13 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
 
   function hardwareKey(event) {
     const down = event.type === 'keydown';
+    // The way out for a person without a mouse: every other key belongs to the remote. App shells take it before the page.
+    if (down && onLeave && !event.fromShell && event.code === 'KeyM' && event.ctrlKey && event.altKey && event.shiftKey && !event.metaKey) {
+      event.preventDefault();
+      releaseAll();
+      onLeave();
+      return;
+    }
     const map = currentKeymap();
     const flags = rawEventModifiers(event) & 15;
     const code = keyResolver.resolveEvent(event, (prev) => {
@@ -596,7 +603,10 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     }
     hardwareKey(event);
   }
-  stage.addEventListener('keydown', hardwareKey);
+  stage.addEventListener('keydown', (event) => {
+    // Nobody sees what the keys would do, and Tab has to reach the buttons of the card.
+    if (!connectionEl || connectionEl.hidden) hardwareKey(event);
+  });
   stage.addEventListener('keyup', hardwareKey);
   window.addEventListener('keydown', fallbackHardwareKey);
   window.addEventListener('keyup', fallbackHardwareKey);
