@@ -260,11 +260,11 @@ test('probing never throws and never follows redirects', async () => {
 test('updates: only newer versions, only our release downloads, checksum enforced', async () => {
   assert.ok(U.newer('2.10.0', '2.9.9') && !U.newer('2.5.1', '2.5.1') && !U.newer('2.5.0', '2.5.1') && !U.newer('x', '1.0.0'));
   const sha256 = '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824'; // "hello"
-  const good = `${U.REPO}/releases/download/v3.0.0/TailRemote-Viewer-3.0.0-mac-arm64.dmg`;
+  const good = `${U.REPO}/releases/download/v3.0.0/LanceVersion-Viewer-3.0.0-mac-arm64.dmg`;
   const m = (urls, o = {}) => ({ platforms: { k: { version: '3.0.0', urls, sha256, ...o } } });
   assert.equal(U.pick(m(['https://evil.example/x.dmg', good]), ['nope', 'k']).url, good);
   assert.equal(U.pick(m([`${U.REPO}/releases/download/../../../../evil/x.dmg`]), ['k']), null);
-  assert.equal(U.pick(m(['https://github.com/DAWUNJUNG/tailremote.evil/releases/download/x']), ['k']), null);
+  assert.equal(U.pick(m(['https://github.com/DAWUNJUNG/lance-version.evil/releases/download/x']), ['k']), null);
   assert.equal(U.pick(m([good], { sha256: 'zz' }), ['k']), null);
   assert.equal(U.pick({ platforms: {} }, ['constructor']), null);
   const pkg = U.pick(m([good]), ['k']);

@@ -39,7 +39,7 @@ function parseDisplays(list) {
   }));
 }
 
-/** GET /api/status, reduced to what the app shows. Null when it is not a TailRemote host. */
+/** GET /api/status, reduced to what the app shows. Null when it is not a Lance Version host. */
 export function parseStatus(s) {
   if (!s || typeof s !== 'object') return null;
   if (s.authRequired === true) return { name: '', platform: '', displays: [], auth: true, sameDevice: false };

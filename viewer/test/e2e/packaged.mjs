@@ -298,6 +298,24 @@ async function handsOn({ shell, targets, inPeer }) {
     await until('typing here', () => local.length);
     assert.deepEqual(local.splice(0), ['KeyA'], 'no key is stuck');
     console.log('ok - Ctrl+Alt+Shift+F12 frees the keyboard');
+    // As the message about it says: what closes still goes to the remote computer, the switcher of this one does not.
+    await tile();
+    await until('back at the screen', inFront);
+    for (const codes of mac ? [['MetaLeft', 'KeyQ'], ['MetaLeft', 'KeyW'], ['MetaLeft', 'KeyM']] : [...(process.platform === 'win32' ? [['AltLeft', 'F4']] : []), ['ControlLeft', 'KeyW'], ['ControlLeft', 'KeyQ']]) {
+      await forget();
+      await input.chord(...codes);
+      await until(`${codes.join('+')} arrives there`, async () => (await log()).some((k) => k[2] === 'down' && k[3] === codes.at(-1)));
+      await wait(1000);
+      assert.ok(await inFront(), `${codes.join('+')} did nothing here, capture off`);
+      assert.equal((await targets()).filter((t) => t.url.startsWith('https:')).length, 4, `${codes.join('+')} closed nothing here, capture off`);
+    }
+    await forget();
+    await input.chord(mac ? 'MetaLeft' : 'AltLeft', 'Tab');
+    await wait(1000);
+    assert.ok(!(await log()).some((k) => k[3] === 'Tab'), 'the switcher is the one of this computer');
+    await tile();
+    await until('back from it', inFront);
+    console.log('ok - capture off: closing shortcuts still go to the remote computer, the switcher stays here');
     await ui('document.querySelector(".keys").click()');
     await until('capture on again', () => captured(true));
   }

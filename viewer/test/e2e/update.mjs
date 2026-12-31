@@ -16,7 +16,7 @@ leaveNothing(work);
 const said = path.join(work, 'stderr.txt');
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 const raw = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64');
-const NAME = 'TailRemote Viewer.app';
+const NAME = 'Lance Version Viewer.app';
 const [OLD, NEW] = ['9.0.0', '9.0.1'];
 const kind = process.argv[2] ?? { darwin: 'mac', win32: 'nsis', linux: 'appimage' }[process.platform];
 const cpu = process.arch;
@@ -42,7 +42,7 @@ mkdirSync(apps);
 const KINDS = {
   mac: {
     target: 'dmg', key: `viewer-macos-${cpu}`, file: `mac-${cpu}.dmg`,
-    exe: path.join(apps, NAME, 'Contents/MacOS/TailRemote Viewer'),
+    exe: path.join(apps, NAME, 'Contents/MacOS/Lance Version Viewer'),
     install() { run('ditto', path.join(build(OLD, 'dir'), cpu === 'arm64' ? 'mac-arm64' : 'mac', NAME), path.join(apps, NAME)); },
     version: () => run('plutil', '-extract', 'CFBundleShortVersionString', 'raw', path.join(apps, NAME, 'Contents/Info.plist')),
   },
@@ -50,34 +50,34 @@ const KINDS = {
     target: 'nsis', key: `viewer-windows-${cpu}`, file: `win-${cpu}.exe`,
     get exe() {
       const all = path.join(process.env.LOCALAPPDATA, 'Programs');
-      return readdirSync(all).map((d) => path.join(all, d, 'TailRemote Viewer.exe')).find(existsSync);
+      return readdirSync(all).map((d) => path.join(all, d, 'Lance Version Viewer.exe')).find(existsSync);
     },
-    install() { run(path.join(build(OLD, 'nsis'), `TailRemote-Viewer-${OLD}-win-${cpu}.exe`), '/S'); },
+    install() { run(path.join(build(OLD, 'nsis'), `LanceVersion-Viewer-${OLD}-win-${cpu}.exe`), '/S'); },
     version() { return run('powershell', '-NoProfile', '-Command', `(Get-Item '${this.exe}').VersionInfo.ProductVersion`).split('.').slice(0, 3).join('.'); },
   },
   appimage: {
     target: 'AppImage', key: `viewer-linux-${cpu}-appimage`, file: `linux-${cpu === 'x64' ? 'x86_64' : 'arm64'}.AppImage`,
     exe: path.join(apps, 'viewer.AppImage'),
-    install() { copyFileSync(path.join(build(OLD, 'AppImage'), `TailRemote-Viewer-${OLD}-${this.file}`), this.exe); chmodSync(this.exe, 0o755); },
+    install() { copyFileSync(path.join(build(OLD, 'AppImage'), `LanceVersion-Viewer-${OLD}-${this.file}`), this.exe); chmodSync(this.exe, 0o755); },
     version() { return createHash('sha256').update(readFileSync(this.exe)).digest('hex') === sha256 ? NEW : OLD; },
   },
   deb: {
     target: 'deb', key: `viewer-linux-${cpu}-deb`, file: `linux-${cpu === 'x64' ? 'amd64' : 'arm64'}.deb`,
-    exe: '/opt/TailRemote Viewer/tailremote-viewer',
-    install() { run('sudo', 'apt-get', 'install', '-y', '-qq', '--allow-downgrades', path.join(build(OLD, 'deb'), `TailRemote-Viewer-${OLD}-${this.file}`)); },
+    exe: '/opt/Lance Version Viewer/lance-version-viewer',
+    install() { run('sudo', 'apt-get', 'install', '-y', '-qq', '--allow-downgrades', path.join(build(OLD, 'deb'), `LanceVersion-Viewer-${OLD}-${this.file}`)); },
     // The version changes once the files are there; the app may only start after the package's own script (AppArmor).
-    version: () => run('dpkg-query', '-W', '-f', '${db:Status-Status} ${Version}', 'tailremote-viewer').replace(/^installed /, ''),
+    version: () => run('dpkg-query', '-W', '-f', '${db:Status-Status} ${Version}', 'lance-version-viewer').replace(/^installed /, ''),
   },
   rpm: {
     target: 'rpm', key: `viewer-linux-${cpu}-rpm`, file: `linux-${cpu === 'x64' ? 'x86_64' : 'aarch64'}.rpm`,
-    exe: '/opt/TailRemote Viewer/tailremote-viewer',
-    install() { run('sudo', 'dnf', 'install', '-y', '-q', path.join(build(OLD, 'rpm'), `TailRemote-Viewer-${OLD}-${this.file}`)); },
+    exe: '/opt/Lance Version Viewer/lance-version-viewer',
+    install() { run('sudo', 'dnf', 'install', '-y', '-q', path.join(build(OLD, 'rpm'), `LanceVersion-Viewer-${OLD}-${this.file}`)); },
     // As above: the new version counts once dnf has finished.
-    version: () => (run('ps', 'axo', 'comm=').split('\n').includes('dnf') ? 'installing' : run('rpm', '-q', '--qf', '%{VERSION}', 'tailremote-viewer')),
+    version: () => (run('ps', 'axo', 'comm=').split('\n').includes('dnf') ? 'installing' : run('rpm', '-q', '--qf', '%{VERSION}', 'lance-version-viewer')),
   },
 };
 const it = KINDS[kind];
-const file = `TailRemote-Viewer-${NEW}-${it.file}`;
+const file = `LanceVersion-Viewer-${NEW}-${it.file}`;
 const selfInstalls = !['deb', 'rpm'].includes(kind);
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -101,7 +101,7 @@ const beside = readdirSync(apps);
 // --- A stand-in for GitHub: `manifest` and `send` are what the next request gets --------------
 const signed = (m, key = privateKey) => { const body = JSON.stringify(m).slice(0, -1); return `${body},"signature":"${sign(null, Buffer.from(body), key).toString('base64')}"}\n`; };
 const manifest = (o = {}) => ({ version: NEW, notes: 'English', notesI18n: { ko: '화면이 더 빨리 열려요.' }, platforms: { [it.key]: {
-  version: NEW, urls: [`https://github.com/DAWUNJUNG/tailremote/releases/download/v${NEW}/${file}`], sha256, ...o } } });
+  version: NEW, urls: [`https://github.com/DAWUNJUNG/lance-version/releases/download/v${NEW}/${file}`], sha256, ...o } } });
 let latest = signed(manifest());
 let send = (r) => r.end(pkg);
 let downloads = 0;
@@ -147,7 +147,7 @@ const shows = (text) => until(`"${text}"`, async () => (await ui('document.query
 
 function stop() {
   try {
-    if (process.platform === 'win32') execFileSync('taskkill', ['/F', '/T', '/IM', 'TailRemote Viewer.exe'], { stdio: 'ignore' });
+    if (process.platform === 'win32') execFileSync('taskkill', ['/F', '/T', '/IM', 'Lance Version Viewer.exe'], { stdio: 'ignore' });
     else execFileSync('pkill', ['-f', `user-data-dir=${path.join(work, 'data')}`]);
   } catch { /* already gone */ }
 }
@@ -159,7 +159,7 @@ function finish(code) {
 /** The app as people start it, without any option: are its pages kept apart from the computer? */
 async function sandbox() {
   stop();
-  const mine = () => run('ps', 'axo', 'pid=,args=').split('\n').map((l) => l.trim()).filter((l) => /^\d+ \S*(\/opt\/TailRemote Viewer|\/\.mount_\S+)\/(tailremote-viewer|chrome-sandbox)/.test(l) || /^\d+ \/opt\/TailRemote Viewer\//.test(l));
+  const mine = () => run('ps', 'axo', 'pid=,args=').split('\n').map((l) => l.trim()).filter((l) => /^\d+ \S*(\/opt\/Lance Version Viewer|\/\.mount_\S+)\/(lance-version-viewer|chrome-sandbox)/.test(l) || /^\d+ \/opt\/Lance Version Viewer\//.test(l));
   await until('the app has ended', () => mine().length === 0);
   spawn(it.exe, [], { stdio: 'ignore', env });
   const pages = await until('pages of the plain app', () => { const l = mine().filter((x) => x.includes('--type=renderer')); return l.length > 0 && l; });
@@ -265,7 +265,7 @@ if (!selfInstalls) {
 await gone;
 if (kind === 'nsis') {
   // The installer starts the new version itself, without the arguments of this test.
-  await until('installed and started again', () => it.exe && it.version() === NEW && run('tasklist', '/FI', 'IMAGENAME eq TailRemote Viewer.exe').includes('Viewer.exe'));
+  await until('installed and started again', () => it.exe && it.version() === NEW && run('tasklist', '/FI', 'IMAGENAME eq Lance Version Viewer.exe').includes('Viewer.exe'));
   console.log('ok - the installer started the new version');
   await wait(3000);
   stop();

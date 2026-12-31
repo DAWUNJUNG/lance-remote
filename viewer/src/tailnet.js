@@ -53,7 +53,7 @@ export async function readTailscale() {
   });
 }
 
-/** Ask one computer whether it runs a TailRemote host. Certificates are always checked. */
+/** Ask one computer whether it runs a Lance Version host. Certificates are always checked. */
 export async function probe(host, fetcher, timeout = 6000) {
   try {
     const res = await fetcher(`${originOf(host)}/api/status`, {

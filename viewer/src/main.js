@@ -34,7 +34,7 @@ const NOTICE = 44;
 const NARROW = 900; // as in shell.css
 const MENU_BAR = 52; // menu bar (24) and the title bar macOS slides in below it (28), as measured on macOS 15
 
-app.setName('TailRemote Viewer');
+app.setName('Lance Version Viewer');
 if (win32) app.setAppUserModelId('com.dawunjung.tailremote.viewer');
 // Without this every connection announces throw-away .local names on the network, for which macOS
 // asks a permission. Our hosts are reached over the tailnet, where such names do not resolve.
@@ -140,8 +140,6 @@ const menuBar = () => (mac ? MENU_BAR : 0);
 /** Accessibility was allowed to an older version: without an Apple certificate macOS takes the new one for another app. */
 let access = '';
 const accessLost = () => Boolean(access && access !== app.getVersion());
-/** The name of this app in System Settings: it goes by the language of the Mac, not by the one chosen here. */
-const listedAs = () => (/^ko\b/i.test(app.getLocale()) ? '테일리모트' : 'TailRemote Viewer');
 const noticeOn = () => Boolean(tab() && mac && capture?.refused && settings.capture && !settings.hideAccess && !full());
 
 function geometry() {
@@ -179,7 +177,7 @@ function render() {
   mixSound(slots);
   const active = tab()?.active;
   win.webContents.send('shell:state', {
-    lang: lang(), bar: kbOf(win).bar, here: Boolean(kbOf(win).bar || (active && (tiles.get(active)?.popout ?? !tiles.has(active)))), name: listedAs(), platform: process.platform, mac, full: full(), page, settings,
+    lang: lang(), bar: kbOf(win).bar, here: Boolean(kbOf(win).bar || (active && (tiles.get(active)?.popout ?? !tiles.has(active)))), name: app.name, platform: process.platform, mac, full: full(), page, settings,
     login: opensAtLogin(), version: app.getVersion(), wayland, notice: noticeOn(), accessLost: accessLost(), bare, top: topInset(),
     keys: { capture: settings.capture, able: capture?.trusted ?? false, refused: capture?.refused ?? false },
     net: net_, hostHere, update, toast, undo: Boolean(undo),
@@ -520,7 +518,9 @@ function toScreen(w) {
 /** The escape chord: what a person needs to know who has no other way to the buttons than the keyboard. */
 function toggleCapture(on = !settings.capture) {
   change('capture', on);
-  if (!on) say(t('freed', { k: mac ? '⌃⌥⇧M' : 'Ctrl+Alt+Shift+M' }));
+  // What closes a window goes on to the page, which sends it away. Only on Linux the window manager is first with Alt+F4.
+  const [here, there] = mac ? ['⌘Tab, ⌘Space', '⌘Q, ⌘W, ⌘M'] : win32 ? ['Alt+Tab, Win', 'Alt+F4, Ctrl+W'] : ['Alt+Tab, Alt+F4, Win', 'Ctrl+W, Ctrl+Q'];
+  if (!on) say(t('freed', { here, there, k: mac ? '⌃⌥⇧M' : 'Ctrl+Alt+Shift+M' }));
 }
 
 function doAct({ do: what, to }, w = target ? windowOf(target) : win) {
@@ -592,8 +592,8 @@ const screensOf = (c) => (c.displays.length ? c.displays : [{ id: 'main', name: 
 
 // --- This computer as a host -------------------------------------------------------------
 
-const HOST_PATHS = mac ? ['/Applications/TailRemote.app', path.join(app.getPath('home'), 'Applications/TailRemote.app')]
-  : win32 ? [path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'TailRemote')] : ['/usr/bin/tailremote'];
+const HOST_PATHS = mac ? ['/Applications/Lance Version.app', path.join(app.getPath('home'), 'Applications/Lance Version.app')]
+  : win32 ? [path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Lance Version')] : ['/usr/bin/lance-version'];
 
 async function checkHostHere() {
   const ts = await readTailscale();
@@ -605,7 +605,7 @@ async function checkHostHere() {
 function openHost() {
   const p = HOST_PATHS.find(existsSync);
   if (mac && p) shell.openPath(p);
-  else if (win32 && p) shell.openPath(path.join(p, 'TailRemote.exe'));
+  else if (win32 && p) shell.openPath(path.join(p, 'LanceVersion.exe'));
   else if (p) spawn(p, ['panel'], { detached: true, stdio: 'ignore' }).unref();
 }
 
@@ -640,16 +640,16 @@ const bundle = () => {
   const dir = path.resolve(process.execPath, '../../..');
   try { accessSync(path.dirname(dir), constants.W_OK); return dir; } catch { return null; }
 };
-const beside = (name) => path.join(path.dirname(bundle()), `.tailremote-viewer-${name}.app`);
+const beside = (name) => path.join(path.dirname(bundle()), `.lance-version-viewer-${name}.app`);
 const selfInstalls = () => win32 || Boolean(process.env.APPIMAGE || bundle());
 const run = promisify(execFile);
 
 /** Copy the app out of a disk image to a place next to the running one. */
 async function unpack(dmg, dest) {
   rmSync(dest, { recursive: true, force: true });
-  const mount = mkdtempSync(path.join(os.tmpdir(), 'tailremote-'));
+  const mount = mkdtempSync(path.join(os.tmpdir(), 'lance-version-'));
   await run('/usr/bin/hdiutil', ['attach', dmg, '-nobrowse', '-noautoopen', '-readonly', '-mountpoint', mount]);
-  try { await run('/usr/bin/ditto', [path.join(mount, 'TailRemote Viewer.app'), dest]); } finally {
+  try { await run('/usr/bin/ditto', [path.join(mount, 'Lance Version Viewer.app'), dest]); } finally {
     await run('/usr/bin/hdiutil', ['detach', mount, '-force']).catch(() => {});
     rmSync(mount, { recursive: true, force: true });
   }
@@ -909,7 +909,7 @@ const COMMANDS = {
 };
 
 // Linux has no login item API in Electron: use the desktop's own autostart folder.
-const autostart = () => path.join(process.env.XDG_CONFIG_HOME || path.join(app.getPath('home'), '.config'), 'autostart/tailremote-viewer.desktop');
+const autostart = () => path.join(process.env.XDG_CONFIG_HOME || path.join(app.getPath('home'), '.config'), 'autostart/lance-version-viewer.desktop');
 const opensAtLogin = () => {
   if (process.platform !== 'linux') return app.getLoginItemSettings().openAtLogin;
   try { return !/^Hidden=true$/m.test(readFileSync(autostart(), 'utf8')); } catch { return false; }
@@ -917,7 +917,7 @@ const opensAtLogin = () => {
 function setLogin(on) {
   if (process.platform !== 'linux') return app.setLoginItemSettings({ openAtLogin: on });
   mkdirSync(path.dirname(autostart()), { recursive: true });
-  writeFileSync(autostart(), `[Desktop Entry]\nType=Application\nName=TailRemote Viewer\nExec="${process.env.APPIMAGE ?? process.execPath}"\nHidden=${!on}\n`);
+  writeFileSync(autostart(), `[Desktop Entry]\nType=Application\nName=Lance Version Viewer\nExec="${process.env.APPIMAGE ?? process.execPath}"\nHidden=${!on}\n`);
 }
 
 function setHover(w, on) {
@@ -1082,4 +1082,4 @@ app.on('will-quit', () => capture?.stop());
 app.on('window-all-closed', () => app.quit());
 app.on('web-contents-created', (_e, wc) => wc.on('will-attach-webview', (e) => e.preventDefault()));
 // A worker answers before onlyInterface() is asked: one that an earlier version let in goes before the first page.
-app.whenReady().then(() => session.fromPartition('persist:remote').clearStorageData({ storages: ['serviceworkers'] })).then(start).catch((e) => { dialog.showErrorBox('TailRemote Viewer', String(e?.stack ?? e)); app.exit(1); });
+app.whenReady().then(() => session.fromPartition('persist:remote').clearStorageData({ storages: ['serviceworkers'] })).then(start).catch((e) => { dialog.showErrorBox('Lance Version Viewer', String(e?.stack ?? e)); app.exit(1); });

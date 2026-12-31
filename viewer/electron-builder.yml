@@ -1,7 +1,7 @@
 appId: com.dawunjung.tailremote.viewer
-productName: TailRemote Viewer
-copyright: AGPL-3.0-only. See the source at https://github.com/DAWUNJUNG/tailremote
-artifactName: TailRemote-Viewer-${version}-${os}-${arch}.${ext}
+productName: Lance Version Viewer
+copyright: AGPL-3.0-only. See the source at https://github.com/DAWUNJUNG/lance-version
+artifactName: LanceVersion-Viewer-${version}-${os}-${arch}.${ext}
 files: [src/**, package.json]
 electronLanguages: [ko, en, en-US]
 publish: null
@@ -30,10 +30,7 @@ mac:
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
-    LSHasLocalizedDisplayName: true
     NSLocalNetworkUsageDescription: To connect to your own computers.
-  extraResources:
-    - { from: build/ko.lproj, to: ko.lproj }
 win:
   icon: build/icon-tight.png
   target: [nsis]
@@ -44,19 +41,17 @@ nsis:
   oneClick: true
   perMachine: false
   buildUniversalInstaller: false
-  shortcutName: 테일리모트
-  uninstallDisplayName: TailRemote Viewer
+  uninstallDisplayName: Lance Version Viewer
 linux:
   icon: build/icon-tight.png
-  executableName: tailremote-viewer
+  executableName: lance-version-viewer
   category: Network
-  maintainer: TailRemote fork contributors <noreply@users.noreply.github.com>
+  maintainer: Lance Version contributors <noreply@users.noreply.github.com>
   synopsis: Watch and control several computers at once over Tailscale
   syncDesktopName: true
   target: [AppImage, deb, rpm]
   desktop:
     entry:
-      Name[ko]: 테일리모트
       Categories: Network;RemoteAccess;
       Keywords: remote;desktop;tailscale;원격;
 # The defaults leave out ALSA and GBM, without which the app does not start on a minimal system.

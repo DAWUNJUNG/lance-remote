@@ -40,7 +40,7 @@ function put(el, html) {
 
 function keysChip() {
   const { capture, able, refused } = s.keys;
-  const label = s.here ? t('keysHere') : !capture ? t('keysLocal') : able ? t('keysRemote') : t('keysPartly');
+  const label = s.here ? t('keysHere') : capture && able ? t('keysRemote') : t('keysPartly');
   return `<button class="keys ${capture && !s.here ? 'on' : ''}" data-do='${s.mac && capture && refused ? '["keyHelp"]' : '["capture"]'}' aria-pressed="${capture}" aria-label="${esc(label)}" title="${esc(`${label}\n${s.wayland ? t('waylandHelp') : t(s.mac && capture && refused ? 'keysWhy' : 'keysHint')}`)}">${I.keys}<span>${esc(label)}</span></button>`;
 }
 
