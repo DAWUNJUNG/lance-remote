@@ -153,15 +153,12 @@ test('after focus moves, keys still held never reach the next computer', () => {
 test('a modifier whose release is never seen does not silence the keyboard for long', () => {
   let now = 0;
   const r = new KeyRouter(() => now);
-  // Held as capture begins, or left over from a chord: silent at first, as it may well still be down.
-  for (const begin of [() => r.hold('ControlLeft'), () => { feed(r, '+ControlLeft +AltLeft +ShiftLeft +Enter -Enter'); }]) {
-    r.reset();
-    begin();
-    now += 1000;
-    assert.equal(feed(r, '+KeyA -KeyA'), '');
-    now += 2000;
-    assert.equal(feed(r, '+KeyA -KeyA +ControlLeft +KeyC -KeyC -ControlLeft'), '+KeyA -KeyA +ControlLeft +KeyC -KeyC -ControlLeft');
-  }
+  // Held as capture begins: silent at first, as it may well still be down.
+  r.hold('ControlLeft');
+  now += 1000;
+  assert.equal(feed(r, '+KeyA -KeyA'), '');
+  now += 2000;
+  assert.equal(feed(r, '+KeyA -KeyA +ControlLeft +KeyC -KeyC -ControlLeft'), '+KeyA -KeyA +ControlLeft +KeyC -KeyC -ControlLeft');
   // Its next press counts at once.
   r.hold('ControlLeft');
   now += 2500;
@@ -174,6 +171,29 @@ test('a modifier whose release is never seen does not silence the keyboard for l
   feed(r, '+ControlLeft +AltLeft +ShiftLeft +Enter -Enter');
   now += 60000;
   assert.equal(feed(r, '+Enter -Enter +KeyA -KeyA'), '!maximize');
+});
+
+test('a modifier kept down while another screen is chosen stays silent until it is let go', () => {
+  let now = 0;
+  const r = new KeyRouter(() => now);
+  // Ctrl+C here, a click there, and V after a long look: not a plain V.
+  for (const [before, choose] of [['+ControlLeft +KeyC -KeyC', () => r.drop()], ['+ControlLeft +AltLeft +ShiftLeft +ArrowRight -ArrowRight -ShiftLeft -AltLeft', () => {}]]) {
+    r.reset();
+    feed(r, before);
+    choose();
+    now += 60000;
+    assert.equal(feed(r, '+KeyV -KeyV'), '', before);
+    r.hold('ControlLeft'); // said by some systems with every key: nothing new
+    now += 60000;
+    assert.equal(feed(r, '+KeyV -KeyV -ControlLeft +KeyV -KeyV +ControlLeft +KeyV -KeyV -ControlLeft'), '+KeyV -KeyV +ControlLeft +KeyV -KeyV -ControlLeft');
+  }
+  // One that was down as capture began is as sure once it repeats.
+  r.reset();
+  r.hold('ControlLeft');
+  now += 1000;
+  assert.equal(feed(r, '+ControlLeft'), '');
+  now += 60000;
+  assert.equal(feed(r, '+KeyV -KeyV'), '');
 });
 
 test('random key storms: every press the remote gets is released or dropped, never doubled', () => {

@@ -38,6 +38,8 @@ if (win32) app.setAppUserModelId('com.dawunjung.tailremote.viewer');
 // Without this every connection announces throw-away .local names on the network, for which macOS
 // asks a permission. Our hosts are reached over the tailnet, where such names do not resolve.
 app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
+// Through these any program on this computer could see the remote screens and what is typed there.
+if (app.isPackaged && !PACKAGE.debugPort && ['remote-debugging-port', 'remote-debugging-pipe'].some((s) => app.commandLine.hasSwitch(s))) app.exit(1);
 if (!app.requestSingleInstanceLock()) app.exit(0);
 
 // --- Saved settings and workspace -------------------------------------------------------
@@ -955,4 +957,5 @@ app.on('before-quit', (e) => {
 app.on('will-quit', () => capture?.stop());
 app.on('window-all-closed', () => app.quit());
 app.on('web-contents-created', (_e, wc) => wc.on('will-attach-webview', (e) => e.preventDefault()));
-app.whenReady().then(start).catch((e) => { dialog.showErrorBox('TailRemote Viewer', String(e?.stack ?? e)); app.exit(1); });
+// A worker answers before onlyInterface() is asked: one that an earlier version let in goes before the first page.
+app.whenReady().then(() => session.fromPartition('persist:remote').clearStorageData({ storages: ['serviceworkers'] })).then(start).catch((e) => { dialog.showErrorBox('TailRemote Viewer', String(e?.stack ?? e)); app.exit(1); });

@@ -168,6 +168,8 @@ async function test() {
       await ui(`app.do('go', '${behind.id}')`);
       const chosen = Date.now();
       assert.equal(await until('the screen behind, once in view', inView), 1);
+      const workers = (x) => x.wc.executeJavaScript('navigator.serviceWorker.getRegistrations().then((l) => l.length)');
+      assert.deepEqual(await Promise.all(tilesNow().map(workers)), [0, 0, 0]);
       await playing(1);
       console.log(`# in view after ${first - from} ms; the one behind was ${before}, its picture moved ${Date.now() - chosen} ms after its tab was chosen`);
       await trace();
@@ -469,6 +471,47 @@ async function test() {
     assert.deepEqual([await ask('/other.js'), await ask('/display/m1', { method: 'POST' }), await ask('/apis')], ['refused', 'refused', 'refused']);
     assert.equal(await ask('/api/status'), '200 status');
     assert.ok(!seen.some((r) => !/^\/api\//.test(r.path)));
+  });
+
+  await step('below /api/ a host answers neither with a page nor with a worker, but with files to download', async () => {
+    const { wc } = tilesNow()[0];
+    const before = seen.length;
+    const js = (x) => wc.executeJavaScript(x, true);
+    const told = await js(`(async () => {
+      const f = document.createElement('iframe');
+      f.src = '/api/page.html';
+      await new Promise((r) => { f.onload = r; setTimeout(r, 3000); document.body.append(f); });
+      let title; try { title = f.contentDocument.title; } catch { title = 'refused'; }
+      f.remove();
+      return [title, await navigator.serviceWorker.register('/api/worker.js', { scope: '/' }).then(() => 'registered', () => 'refused')];
+    })()`);
+    assert.deepEqual(told.map((x) => x || 'refused'), ['refused', 'refused']);
+    // A posted form, in the main window and into a frame, and <object>.
+    const url = wc.getURL();
+    await js(`(async () => {
+      window.stillHere = true;
+      const made = [];
+      const add = (tag, o) => { const e = Object.assign(document.createElement(tag), o); document.body.append(e); made.push(e); return e; };
+      add('iframe', { name: 'inside' });
+      add('object', { data: '/api/page.html', type: 'text/html' });
+      add('embed', { src: '/api/page.html', type: 'text/html' });
+      for (const action of ['/api/page.html', '/']) for (const target of ['inside', '_self']) {
+        add('form', { method: 'post', action, target }).submit();
+        await new Promise((r) => setTimeout(r, 300));
+      }
+      window.titles = [...document.querySelectorAll('iframe, object')].map((e) => { try { return e.contentDocument?.title ?? ''; } catch { return ''; } });
+      for (const e of made) e.remove();
+    })()`);
+    assert.deepEqual([wc.getURL(), await js('[stillHere, titles.includes("theirs")]')], [url, [true, false]]);
+    // The page's own rules (CSP) and the check of navigations stop those already. Without both, as the app itself loads a page:
+    for (const to of ['/api/page.html', '/']) {
+      await assert.rejects(wc.loadURL(new URL(to, url).href, { postData: [{ type: 'rawData', bytes: Buffer.from('a=1') }], extraHeaders: 'Content-Type: application/x-www-form-urlencoded' }), /ERR_BLOCKED_BY_CLIENT/);
+    }
+    assert.deepEqual(seen.slice(before).filter((r) => !r.path.startsWith('/api/') || /page|worker/.test(r.path)), []);
+    tilesNow()[0].reload();
+    await until('the page again', () => tilesNow()[0].phase === 'connected' && tilesNow()[0].bridge);
+    await js(`(() => { const a = document.createElement('a'); a.href = '/api/files/download?token=1'; a.download = 'copied.html'; document.body.append(a); a.click(); a.remove(); })()`);
+    await until('the file', () => existsSync(path.join(work, 'copied.html')) && readFileSync(path.join(work, 'copied.html'), 'utf8') === 'a copied file');
   });
 
   await step('a page that says no word: the person is told and can try again', async () => {
@@ -800,6 +843,10 @@ async function test() {
     const saved = JSON.parse(readFileSync(path.join(work, 'data/workspace.json')));
     assert.equal(saved.tabs.length, 2);
     assert.ok(JSON.stringify(saved).includes('counter.fake.test'));
+    // A worker from the time before such were refused: gone at the next start.
+    const { wc } = tilesNow()[0];
+    wc.session.webRequest.onBeforeRequest(null);
+    assert.equal(await wc.executeJavaScript('navigator.serviceWorker.register("/api/worker.js", { scope: "/" }).then(() => "registered")'), 'registered');
   });
 }
 

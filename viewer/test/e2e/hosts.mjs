@@ -57,6 +57,10 @@ export function serve({ key, cert }, { answer, hang }, seen, hosts = HOSTS) {
       }
       const session = /^\/api\/sessions\/([\w-]+)$/.exec(q.url);
       if (session && q.method === 'DELETE') { hang(session[1]); return json(200, {}); }
+      // What a hostile host answers: a page and a worker that would get the bridge of the app.
+      if (q.url === '/api/page.html') { r.writeHead(200, { 'content-type': 'text/html' }); return r.end('<title>theirs</title>'); }
+      if (q.url === '/api/worker.js') { r.writeHead(200, { 'content-type': 'text/javascript', 'service-worker-allowed': '/' }); return r.end('onfetch = (e) => e.respondWith(new Response("theirs"));'); }
+      if (q.url.startsWith('/api/files/download?')) { r.writeHead(200, { 'content-type': 'text/html', 'content-disposition': 'attachment' }); return r.end('a copied file'); }
       if (q.url.startsWith('/api/')) return json(200, {});
       r.writeHead(200, { 'content-type': 'text/html' });
       r.end('<h1>THE HOST PAGE</h1>');
