@@ -145,10 +145,10 @@ export function renderStreamPanel({
     const seconds = record[timeKey] - (previous?.[timeKey] ?? 0);
     return join(
       record[implementation],
-      record[efficient] === true && 'HW',
+      record[efficient] === true && t('stats.hardware'),
       record.frameWidth && record.frameHeight && record.frameWidth + ' × ' + record.frameHeight,
-      Number.isFinite(record.framesPerSecond) && Math.round(record.framesPerSecond) + ' fps',
-      count > 0 && seconds >= 0 && `${((seconds * 1000) / count).toFixed(1)} ms/f`,
+      Number.isFinite(record.framesPerSecond) && t('stats.fps', { n: Math.round(record.framesPerSecond) }),
+      count > 0 && seconds >= 0 && t('stats.perFrame', { ms: ((seconds * 1000) / count).toFixed(1) }),
     );
   }
   async function readSender(session) {
@@ -199,7 +199,7 @@ export function renderStreamPanel({
       Number.isFinite(inbound.framesDropped) && t('stats.dropped', { count: inbound.framesDropped }),
     );
     lastRttText = Number.isFinite(pair?.currentRoundTripTime)
-      ? `${Math.round(pair.currentRoundTripTime * 1000)} ms RTT`
+      ? t('stats.latency', { ms: Math.round(pair.currentRoundTripTime * 1000) })
       : '';
     lastMbpsText = dt > 0 && bits >= 0 ? (bits / 1e6 / dt).toFixed(1) + ' Mbps' : '';
     renderNetwork();

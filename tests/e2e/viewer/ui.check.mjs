@@ -307,7 +307,7 @@ export default function ({ check, open, wire, shot, connected, assert }) {
   check('split view on a host that refuses framing explains itself', async () => {
     const { page, close } = await open({ host: { frameOptions: 'DENY' }, at: '/?split=2', wait: false, locale: 'ko-KR', expectErrors: true });
     await page.waitForSelector('#split.refused');
-    assert.match(await page.locator('#split').innerText(), /데스크톱 앱/);
+    assert.match(await page.locator('#split').innerText(), /Lance Version Viewer 앱/);
     await shot(page, 'split-refused');
     await close();
   });

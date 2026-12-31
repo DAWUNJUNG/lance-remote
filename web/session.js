@@ -422,7 +422,10 @@ export function initSession({
         scheduleAutoReconnect(t('conn.lost'));
       };
       channel.onclose = channel.onerror = recoverInput;
-      channel.addEventListener('open', () => { if (current === session) getInput().linkUp(); });
+      channel.addEventListener('open', () => {
+        session.openedAt = performance.now();
+        if (current === session) getInput().linkUp();
+      });
       session.stopInputRecovery = () => { channel.onclose = channel.onerror = null; };
       ov()?.startSlowConnectDiag(session);
       const onDisplayConfigChanged = onDisplayChange(session);

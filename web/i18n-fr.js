@@ -231,5 +231,12 @@ export default {
   "update.verify": "Le fichier téléchargé n’est pas valide : la mise à jour a été arrêtée. Rien n’a été modifié. Réessayez.",
   "update.download": "Impossible de télécharger la mise à jour. Vérifiez Internet sur l’ordinateur distant et réessayez.",
   "update.manual": "Mise à jour impossible d’ici. Téléchargez la nouvelle version depuis GitHub sur l’ordinateur distant.",
-  "update.reverted": "La nouvelle version n’a pas démarré : la précédente a été rétablie. Vous pouvez continuer comme avant."
+  "update.reverted": "La nouvelle version n’a pas démarré : la précédente a été rétablie. Vous pouvez continuer comme avant.",
+  "stats.hardware": "HW",
+  "stats.fps": "{n} fps",
+  "stats.latency": "{ms} ms RTT",
+  "stats.perFrame": "{ms} ms/f",
+  "display.virtual": "Écran virtuel",
+  "display.builtin": "Écran intégré",
+  "display.number": "Écran {n}"
 };

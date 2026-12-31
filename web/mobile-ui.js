@@ -1,7 +1,11 @@
+import { writeStorage } from './api.js';
 import { t } from './i18n.js';
 import { modifierBits } from './input-keymap.js';
 import { nativeShell } from './native-bridge.js';
 import { isPane } from './split.js';
+
+/** How a finger works belongs to the computer, not to one of its monitors. */
+export const TOUCH_KEY = 'tailremote.touch';
 
 const $ = (id) => document.getElementById(id);
 
@@ -107,12 +111,21 @@ export function installMobileUI({
     const prefs = getPrefs();
     if (!prefs) return;
     prefs.touch = prefs.touch === 'direct' ? 'mouse' : 'direct';
+    writeStorage('localStorage', TOUCH_KEY, prefs.touch);
     save();
     refreshTouchMode();
     syncKeyBarPosition();
     tell(t(prefs.touch === 'direct' ? 'touch.direct' : 'touch.mouse'));
     restoreStageFocus?.(mouseButton);
   };
+
+  // The other screens of this computer that are open.
+  window.addEventListener('storage', ({ key, newValue }) => {
+    const prefs = getPrefs();
+    if (key !== TOUCH_KEY || !newValue || !prefs) return;
+    prefs.touch = newValue;
+    refreshTouchMode();
+  });
 
   padToggle.onclick = () => {
     const prefs = getPrefs();

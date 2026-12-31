@@ -231,5 +231,12 @@ export default {
   "update.verify": "下载的文件不正确，已停止更新。没有任何更改。请重试。",
   "update.download": "无法下载更新。请检查远程电脑的网络后重试。",
   "update.manual": "无法在此更新。请在远程电脑上从 GitHub 下载新版本。",
-  "update.reverted": "新版本未能启动，已恢复到之前的版本。您可以照常使用。"
+  "update.reverted": "新版本未能启动，已恢复到之前的版本。您可以照常使用。",
+  "stats.hardware": "HW",
+  "stats.fps": "{n} fps",
+  "stats.latency": "{ms} ms RTT",
+  "stats.perFrame": "{ms} ms/f",
+  "display.virtual": "虚拟显示器",
+  "display.builtin": "内建显示器",
+  "display.number": "显示器 {n}"
 };

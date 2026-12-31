@@ -1,6 +1,6 @@
 import { ANSWER_MS, api } from './api.js';
 import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
-import { localizeError, onLanguageChange, t } from './i18n.js';
+import { getLanguage, localizeError, onLanguageChange, t } from './i18n.js';
 import { LICENSES } from './licenses.js';
 import { nativeShell } from './native-bridge.js';
 import { renderKeysPanel } from './panel-keys.js';
@@ -105,7 +105,8 @@ export function installPanels({
     header.append(el('span', t('update.panelTitle'), 'updateTitle'),
       el('span', update.available ? `v${update.available}` : '', 'updateVersion'));
     card.append(header);
-    if (update.notes) card.append(el('div', update.notes, 'updateNotes'));
+    // They are written in English, unless a release brings Korean ones.
+    if (update.notes && (getLanguage() !== 'ko' || /[가-힣]/.test(update.notes))) card.append(el('div', update.notes, 'updateNotes'));
     if (busyUpdate()) {
       const wrap = el('div', null, 'updateProgressWrap');
       const track = el('div', null, 'updateProgressTrack');

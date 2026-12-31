@@ -627,6 +627,8 @@ def run_direct_touch_pan_and_drag_check(
         from .web_desktop_checks import run_direct_touch_thumb_zoom_and_bounce_check
         run_direct_touch_thumb_zoom_and_bounce_check(cdp, sid, video_rect, wait_until)
     finally:
+        # The choice holds for the computer; the next checks begin as a new phone does.
+        cdp.evaluate("localStorage.removeItem('tailremote.touch')", sid)
         status_state.clear()
         status_state.update(prev_status)
         try:

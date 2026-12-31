@@ -231,5 +231,12 @@ export default {
   "update.verify": "O arquivo baixado não está correto, então a atualização foi interrompida. Nada mudou. Tente de novo.",
   "update.download": "Não foi possível baixar a atualização. Verifique a internet do computador remoto e tente de novo.",
   "update.manual": "Não dá para atualizar daqui. Baixe a nova versão do GitHub no computador remoto.",
-  "update.reverted": "A nova versão não iniciou, então a anterior foi restaurada. Você pode continuar como antes."
+  "update.reverted": "A nova versão não iniciou, então a anterior foi restaurada. Você pode continuar como antes.",
+  "stats.hardware": "HW",
+  "stats.fps": "{n} fps",
+  "stats.latency": "{ms} ms RTT",
+  "stats.perFrame": "{ms} ms/f",
+  "display.virtual": "Tela virtual",
+  "display.builtin": "Tela integrada",
+  "display.number": "Tela {n}"
 };

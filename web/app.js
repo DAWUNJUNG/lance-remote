@@ -6,7 +6,7 @@ import { initLanguage, onLanguageChange, setLocale, t } from './i18n.js';
 import { createZoom, createDesktopView } from './zoom.js';
 import { installInput } from './input.js';
 import { installTransfer } from './transfer.js';
-import { installMobileUI } from './mobile-ui.js';
+import { TOUCH_KEY, installMobileUI } from './mobile-ui.js';
 import { createKeySettings, installBridge, nativeShell } from './native-bridge.js';
 import { installPanels } from './panels.js';
 import { $, initOverlay } from './overlay.js';
@@ -71,7 +71,6 @@ function startViewer() {
   document.body.classList.toggle('touch-mode', touchViewer);
   document.body.classList.toggle('pane', isPane());
   $('viewer').hidden = false;
-  $('viewer').classList.remove('booting');
   const stage = $('stage');
   // Panes load at different speeds; only the one the user is in may take the keyboard. And a phone's keyboard
   // closes when its field loses the focus: nothing but the person may do that.
@@ -446,6 +445,7 @@ function startViewer() {
       if (parsed && typeof parsed === 'object') saved = parsed;
     } catch {}
     prefs = Object.fromEntries(Object.entries(DEFAULTS).map(([key, value]) => [key, saved[key] ?? value]));
+    prefs.touch = readStorage('localStorage', TOUCH_KEY) ?? prefs.touch;
     if (saved.dataSaver === undefined) {
       const oldBitrate = String(saved.maxBitrate ?? '');
       prefs.dataSaver = oldBitrate === '1' || oldBitrate === '6' || (typeof saved.fps === 'number' && saved.fps <= 30);
@@ -790,5 +790,9 @@ function startViewer() {
     if (panel.open) panels.closePanel();
   });
   // What the connection card says is not translated again later.
-  Promise.race([language, new Promise((resolve) => setTimeout(resolve, 3000))]).then(load);
+  Promise.race([language, new Promise((resolve) => setTimeout(resolve, 3000))]).then(() => {
+    // Not before: its first texts would be English.
+    $('viewer').classList.remove('booting');
+    load();
+  });
 }
