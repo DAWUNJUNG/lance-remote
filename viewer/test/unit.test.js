@@ -128,6 +128,18 @@ test('a chord acts here and its keys stay silent until let go', () => {
   assert.equal(chord('F12', { ctrlKey: true, altKey: true, shiftKey: false }), null);
 });
 
+test('a chord works again and again while its modifiers stay down, and nothing of it is typed', () => {
+  const mods = '+ControlLeft +AltLeft +ShiftLeft';
+  const keys = ['F12', 'Enter', 'Tab', 'KeyF', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ...Array.from({ length: 9 }, (_, n) => `Digit${n + 1}`)];
+  for (const [i, key] of keys.entries()) {
+    const next = keys[(i + 1) % keys.length];
+    const did = (k) => { const c = chord(k, { ctrlKey: true, altKey: true, shiftKey: true }); return `!${c.do}${c.to ? ':' + c.to : ''}`; };
+    const r = new KeyRouter();
+    assert.equal(feed(r, `${mods} +${key} -${key} +${key} +${key} -${key} +${next} -${next} +KeyA -KeyA -ShiftLeft +Enter -Enter -AltLeft -ControlLeft +Enter -Enter`),
+      `${mods} ${did(key)} ${did(key)} ${did(next)} +Enter -Enter`, key);
+  }
+});
+
 test('after focus moves, keys still held never reach the next computer', () => {
   const r = new KeyRouter();
   assert.equal(feed(r, '+ShiftLeft +KeyA'), '+ShiftLeft +KeyA');
