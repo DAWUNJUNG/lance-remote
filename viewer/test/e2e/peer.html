@@ -37,7 +37,9 @@ async function answer({ sdp, d }) {
   const writer = track.writable.getWriter();
   const ctx = canvas.getContext('2d', { alpha: false });
   let n = 0;
+  const from = Date.now() + (d.slow ?? 0); // a host that needs long to start its encoder, for every session anew
   const timer = setInterval(() => {
+    if (Date.now() < from) return;
     paint(ctx, d, ++n);
     writer.write(new VideoFrame(canvas, { timestamp: performance.now() * 1000 })).catch(() => {});
   }, 100);
@@ -55,6 +57,11 @@ async function answer({ sdp, d }) {
   await pc.setLocalDescription();
   await new Promise((r) => { if (pc.iceGatheringState === 'complete') r(); pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && r(); }); // an answer cut short may lack the only address that works
   tell(`answered, candidates: offer ${sdp.match(/^a=candidate/gm)?.length ?? 0}, answer ${pc.localDescription.sdp.match(/^a=candidate/gm)?.length ?? 0} (${pc.iceGatheringState})`);
+  const first = setInterval(async () => {
+    const s = pc.signalingState !== 'closed' && await told.stats();
+    if (s?.encoded) tell(`first picture encoded (${s.sent} packets sent)`);
+    if (s?.encoded || pc.signalingState === 'closed') clearInterval(first);
+  }, 50);
   told.closed = () => tell('hung up');
   peers.set(id, { pc, timer, told });
   return { sessionID: id, sdp: pc.localDescription.sdp };

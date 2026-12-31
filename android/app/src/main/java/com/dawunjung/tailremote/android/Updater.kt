@@ -13,6 +13,8 @@ import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.net.toUri
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import java.io.File
 import java.io.IOException
@@ -74,22 +76,27 @@ class Updater(private val activity: AppCompatActivity, private val onFound: () -
         val sheet = Sheet(activity, activity.getString(R.string.update))
         val progress = sheet.add(LinearProgressIndicator(activity).apply { isIndeterminate = true }, side = 16, top = 8)
         val message = sheet.note(activity.getString(R.string.update_downloading))
+        lateinit var button: MaterialButton
         val job = activity.lifecycleScope.launch {
             try {
                 val apk = fetch(release) { progress.setProgressCompat(it, true) }
                 val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.files", apk)
-                activity.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                // Android silently ignores this from the background, so it waits for the person to come back.
+                activity.withResumed {
+                    activity.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                }
                 sheet.dismiss()
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 progress.isVisible = false
                 message.setText(if (error is Refused) R.string.update_refused else R.string.update_failed)
+                button.setText(R.string.close)
                 Buzz.FAILED.on(message)
             }
         }
-        sheet.button(R.string.cancel, quiet = true) { sheet.dismiss() }
+        button = sheet.button(R.string.cancel, quiet = true) { sheet.dismiss() }
         sheet.onClosed = { job.cancel() }
         sheet.show()
     }

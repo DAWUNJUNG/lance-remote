@@ -49,10 +49,12 @@ class HostAddressTest {
         assertEquals("index.html", path("$base/display/1"))
         assertEquals("app.js", path("$base/app.js?v=3"))
         assertEquals("i18n/ko.js", path("$base/i18n/ko.js"))
-        for (url in listOf("$base/api/status", "$base/api", "$base/../x", "$base/i18n/%2e%2e/x", "$base/.git/config",
+        for (url in listOf("$base/api/status", "$base/api",
             "https://desk.tail0000.ts.net/app.js", "https://evil.example/app.js", "http://desk.tail0000.ts.net:7443/app.js"))
             assertNull(url, path(url))
-        assertNull(path("$base/app.js", "POST"))
+        for (url in listOf("$base/../x", "$base/i18n/%2e%2e/x", "$base/.git/config", "$base/%61pi/status", "$base/apix/../.x")) assertEquals(url, "", path(url))
+        assertEquals("", path("$base/app.js", "POST"))
+        assertNull(path("$base/api/offer", "POST"))
     }
 
     @Test fun keepsNavigationOnTheViewer() {

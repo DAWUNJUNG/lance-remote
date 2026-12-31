@@ -95,6 +95,40 @@ export default function ({ check, open, shot, connected, assert }) {
     }
   });
 
+  check('a first picture that came just before the page looks is given time to be decoded', async () => {
+    // The page looks 4 s and 6.5 s after connecting: the picture comes 0.5 s before that and takes 1 s to decode.
+    for (const comes of [3500, 6000]) {
+      const { page, server, context, close } = await open({ wait: false, expectErrors: true, host: { statusCode: 503 } });
+      await context.addInitScript((comes) => {
+        const { getStats } = RTCPeerConnection.prototype;
+        const width = Object.getOwnPropertyDescriptor(HTMLVideoElement.prototype, 'videoWidth').get;
+        let connectedAt = Infinity;
+        const since = () => performance.now() - connectedAt;
+        window.RTCPeerConnection = class extends RTCPeerConnection {
+          constructor(...args) {
+            super(...args);
+            this.addEventListener('connectionstatechange', () => {
+              if (this !== window.__hostPeer && this.connectionState === 'connected') connectedAt = Math.min(connectedAt, performance.now());
+            });
+          }
+        };
+        RTCPeerConnection.prototype.getStats = async function (...args) {
+          const stats = await getStats.apply(this, args);
+          if (this === window.__hostPeer || since() > comes + 1000) return stats;
+          const here = Number(since() > comes);
+          return new Map([['v', { type: 'inbound-rtp', kind: 'video', framesDecoded: 0, framesReceived: here, bytesReceived: here * 90000, packetsReceived: here * 80, packetsLost: 0 }]]);
+        };
+        Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', { get() { return since() > comes + 1000 ? width.call(this) : 0; } });
+      }, comes);
+      server.statusCode = 0;
+      await page.goto('about:blank');
+      await page.goto(server.url);
+      await connected(page);
+      assert.equal(server.offers.length, 1, `${comes} ms: hanging up loses the picture`);
+      await close();
+    }
+  });
+
   check('an answer without a usable address is not waited for until the browser gives up', async () => {
     const { page, server, close } = await open({ wait: false, expectErrors: true, host: { statusCode: 503 } });
     Object.assign(server, { unreachable: 'none', statusCode: 0 });
@@ -524,7 +558,7 @@ export default function ({ check, open, shot, connected, assert }) {
         const frames = Math.round((performance.now() - began) / 66);
         return new Map([...stats].filter(([, r]) => !(r.type === 'inbound-rtp' && r.kind === 'video')).concat([
           ['c', { type: 'codec', mimeType: 'video/H265' }],
-          ['v', { type: 'inbound-rtp', kind: 'video', codecId: 'c', framesDecoded: 0, framesReceived: frames, packetsReceived: frames * 20, packetsLost: 0 }],
+          ['v', { type: 'inbound-rtp', kind: 'video', codecId: 'c', framesDecoded: 0, framesReceived: frames, bytesReceived: frames * 20000, packetsReceived: frames * 20, packetsLost: 0 }],
         ]));
       };
       window.RTCPeerConnection = class extends RTCPeerConnection {

@@ -41,6 +41,7 @@ app.commandLine.appendSwitch('disable-accelerated-video-encode'); // see run.mjs
 app.setActivationPolicy?.('accessory');
 let child;
 let story = async () => [];
+let pages = async () => '';
 
 async function run() {
   const peer = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
@@ -61,6 +62,10 @@ async function run() {
   start();
 
   const targets = async () => (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  // Which viewer each page runs, and how far it got. A request for a page itself means the app gave up on its own viewer.
+  pages = async () => `${(await Promise.all((await targets()).filter((x) => x.url.startsWith('https:')).map((x) => Promise.race([wait(5000).then(() => 'no answer'),
+    evaluate(x, 'JSON.stringify([document.readyState, typeof trViewer, document.body?.innerText.slice(0, 80), Math.round(performance.now()), performance.getEntriesByType("resource").length])').catch(String)]).then((y) => `# ${x.url}: ${y}`)))).join('\n')}
+# asked for besides /api/: ${seen.filter((r) => !r.path.startsWith('/api/')).map((r) => r.host + r.path).join(' ') || 'nothing'}`;
   const shell = await until('the app', async () => (await targets()).find((x) => x.url.startsWith('file:') && x.url.includes('index.html')));
   await until('the list', async () => (await evaluate(shell, 'document.querySelectorAll(".card").length')) === 3);
   console.log('ok - packaged app lists the computers');
@@ -219,4 +224,4 @@ function picture(name) {
   } catch (e) { console.log(`# no picture ${name}: ${e.message.split('\n')[0]}`); }
 }
 
-app.whenReady().then(run).then(() => app.exit(0), async (e) => { console.error('FAILED', e); console.error((await story().catch(String)).toString().replaceAll('},', '}\n')); if (show) picture('full-failed'); child?.kill('SIGKILL'); app.exit(1); });
+app.whenReady().then(run).then(() => app.exit(0), async (e) => { console.error('FAILED', e); console.error(await pages().catch(String)); console.error((await story().catch(String)).toString().replaceAll('},', '}\n')); if (show) picture('full-failed'); child?.kill('SIGKILL'); app.exit(1); });

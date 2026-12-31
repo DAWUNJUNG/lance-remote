@@ -4,7 +4,10 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Color
 import android.net.http.SslError
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -27,6 +30,7 @@ import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.google.android.material.button.MaterialButton
+import java.io.ByteArrayInputStream
 import java.io.IOException
 import org.json.JSONObject
 
@@ -46,13 +50,14 @@ interface SessionHost {
 
 /**
  * One remote screen: a WebView on the computer's own origin running the viewer bundled in the app.
- * The computer is not trusted. The page can only navigate within the viewer, certificate errors always
+ * The computer is not trusted. It only answers the API, so no page or script of its own ever gets the
+ * bridge. The page can only navigate within the viewer, certificate errors always
  * stop the connection, and its requests to the app are checked in [BridgeMessage].
  */
 class Session(private val host: SessionHost, private val context: android.content.Context, val address: HostAddress, var displayId: String?, val savedName: String, savedPlatform: String?) {
     enum class Problem(val text: Int, val log: Int) {
         CERTIFICATE(R.string.problem_certificate, R.string.log_certificate), STOPPED(R.string.problem_stopped, R.string.log_stopped),
-        WEBVIEW(R.string.problem_webview, R.string.log_webview)
+        WEBVIEW(R.string.problem_webview, R.string.log_webview), SILENT(R.string.problem_silent, R.string.log_silent)
     }
 
     val view = FrameLayout(context).apply { setBackgroundColor(Color.BLACK) }
@@ -67,8 +72,9 @@ class Session(private val host: SessionHost, private val context: android.conten
     val platform: String? get() = state?.hostPlatform ?: startPlatform
     private val startPlatform = savedPlatform
     private var editing = false
-    private var useHostAssets = false
     private var lastCrash = 0L
+
+    private val main = Handler(Looper.getMainLooper())
 
     /** Closed to save memory or battery; [start] brings it back. */
     val parked: Boolean get() = webView == null
@@ -130,7 +136,7 @@ class Session(private val host: SessionHost, private val context: android.conten
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun createWebView() = WebView(context).apply {
+    private fun createWebView() = WebView(ContextThemeWrapper(context, R.style.Theme_TailRemote_Stage)).apply {
         setBackgroundColor(Color.BLACK)
         overScrollMode = View.OVER_SCROLL_NEVER
         isVerticalScrollBarEnabled = false
@@ -171,7 +177,8 @@ class Session(private val host: SessionHost, private val context: android.conten
         view.removeView(web)
         // pagehide tells the computer that this viewer is gone.
         web.loadUrl("about:blank")
-        web.postDelayed({ web.destroy() }, 300)
+        // Not through the view, which runs nothing once it is taken off.
+        main.postDelayed({ web.destroy() }, 300)
         host.onStateChanged(this)
     }
 
@@ -185,14 +192,14 @@ class Session(private val host: SessionHost, private val context: android.conten
     }
 
     /** Hidden screens are silent, and beside another only the [active] one shows its controls. */
-    fun applyPane(audible: Boolean, active: Boolean) = js("window.trViewer&&(trViewer.setMuted(${muted || !audible}),window.trActive!==$active&&trViewer.setActive&&trViewer.setActive(window.trActive=$active))")
+    fun applyPane(audible: Boolean, active: Boolean) = js("window.trViewer&&(trViewer.setMuted(${muted || !audible}),window.trActive!==$active&&trViewer.setActive(window.trActive=$active))")
 
     fun applySettings() = js("window.trViewer&&trViewer.setSettings(${Settings.forViewer(host.viewerLanguage)})")
 
     /**
      * Keys of the on-screen row, pressed in order and released in reverse. The row is labelled like the
      * computer's own keyboard, so shortcuts are not translated the way a phone keyboard's are. The page
-     * already holds [latched] and adds them itself, unless its viewer is too old for that.
+     * already holds [latched] and adds them itself.
      */
     fun press(codes: List<String>, latched: List<String> = emptyList()) {
         val combo = when (codes.singleOrNull()) { "Lang1" -> "hangul"; "Lang2" -> "hanja"; else -> null }
@@ -200,15 +207,12 @@ class Session(private val host: SessionHost, private val context: android.conten
         keys.releaseAll()
         // Windows takes this one from its own service only.
         if ((latched + codes).toSet() == setOf("ControlLeft", "AltLeft", "Delete") && platform == "windows") return js("trViewer.combo('ctrl-alt-del')")
-        fun typed(codes: List<String>) = buildString { HeldKeys { append("trViewer.nativeKey(").append(it.toJson()).append(");") }.press(codes) }
-        val all = latched.filter { it !in codes } + codes
         // One key on its own means the same in every key mode.
-        val single = if (codes.size == 1) typed(codes) else "trViewer.chord(${codes.joinToString(",", "[", "]") { "'$it'" }})"
-        js(if (all.size == 1) single else "if(trViewer.chord){$single}else{trViewer.setSettings({keymap:'raw'});${typed(all)}trViewer.setSettings({keymap:'${Settings.keymap}'})}")
+        if (codes.size > 1) js("trViewer.chord(${codes.joinToString(",", "[", "]") { "'$it'" }})") else keys.press(codes)
     }
 
     /** Switches a modifier on or off for letters typed on the phone's keyboard. */
-    fun toggleModifier(code: String) = js("window.trViewer&&trViewer.toggleModifier&&trViewer.toggleModifier('$code')")
+    fun toggleModifier(code: String) = js("window.trViewer&&trViewer.toggleModifier('$code')")
 
     /** The remote picture as it is now, small. The page comes from the computer, so the answer is checked. */
     fun picture(done: (ByteArray) -> Unit) {
@@ -220,15 +224,18 @@ class Session(private val host: SessionHost, private val context: android.conten
         }
     }
 
-    /** A file is on its way, sent by the app or by the page itself. */
+    /** A file is on its way, sent by the app or by the page itself. A page that hangs sends nothing. */
     fun transferring(answer: (Boolean) -> Unit) {
         if (address in Transfers.running) return answer(true)
         val web = webView ?: return answer(false)
-        web.evaluateJavascript("!!window.trSending&&trSending()") { answer(it == "true") }
+        var open = true
+        fun once(sending: Boolean) { if (open) { open = false; answer(sending) } }
+        web.evaluateJavascript("!!window.trSending&&trSending()") { once(it == "true") }
+        main.postDelayed({ once(false) }, ANSWER_LIMIT)
     }
 
-    /** The network or the app came back: check the connection now. Older viewers have no such call. */
-    fun nudge(reason: String) = js("window.trViewer&&trViewer.nudge&&trViewer.nudge('$reason')")
+    /** The network or the app came back: check the connection now. */
+    fun nudge(reason: String) = js("window.trViewer&&trViewer.nudge('$reason')")
 
     fun releaseKeys() {
         keys.releaseAll()
@@ -260,6 +267,7 @@ class Session(private val host: SessionHost, private val context: android.conten
             BridgeMessage.LongPress -> webView?.let(Buzz.PICK::on)
             is BridgeMessage.Modifiers -> host.onModifiers(this, message.codes)
             is BridgeMessage.State -> {
+                if (problem == Problem.SILENT) showProblem(null) // only slow
                 log(message.state)
                 state = message.state
                 message.state.displayId?.let { displayId = it }
@@ -286,27 +294,20 @@ class Session(private val host: SessionHost, private val context: android.conten
     private inner class Client : WebViewClient() {
         // Runs on a background thread.
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-            if (useHostAssets) return null
             val path = WebAssets.pathFor(request.method, request.url.toString(), address) ?: return null
             val body = try {
                 context.assets.open("web/$path")
             } catch (_: IOException) {
-                return null
+                return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
             }
             val headers = mapOf("Cache-Control" to "no-store", "Content-Security-Policy" to "frame-ancestors 'none'", "X-Content-Type-Options" to "nosniff")
             return WebResourceResponse(WebAssets.mimeType(path), "utf-8", 200, "OK", headers, body)
         }
 
         override fun onPageFinished(view: WebView, url: String) {
-            if (url == "about:blank" || useHostAssets) return
-            // The bundled viewer reports its state as soon as it runs. Silence means it cannot run against
-            // this computer, whose own copy still can.
-            view.postDelayed({
-                if (webView === view && state == null && problem == null) {
-                    useHostAssets = true
-                    view.reload()
-                }
-            }, VIEWER_START_LIMIT)
+            if (url == "about:blank") return
+            // The viewer reports its state as soon as it runs.
+            main.postDelayed({ if (webView === view && state == null && problem == null) showProblem(Problem.SILENT) }, VIEWER_START_LIMIT)
         }
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -344,6 +345,7 @@ class Session(private val host: SessionHost, private val context: android.conten
 
     private companion object {
         const val VIEWER_START_LIMIT = 12_000L
+        const val ANSWER_LIMIT = 4_000L
 
         const val PICTURE = """(() => {
   const video = document.getElementById('screen');
