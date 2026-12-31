@@ -92,7 +92,7 @@ let still = false; // while the test itself decides when the app looks after its
 globalThis.setInterval = (fn, ms, ...a) => { repeating.push(fn); return every((...x) => (still && ms === 15000) || fn(...x), ms, ...a); };
 const tick = () => { for (const fn of repeating) fn(); };
 const main = await import('../../src/main.js');
-main.hooks.reveal = (w) => { w.setOpacity(0); w.setIgnoreMouseEvents(true); w.showInactive(); front(w); };
+main.hooks.reveal = (w, quiet) => { w.setOpacity(0); w.setIgnoreMouseEvents(true); w.showInactive(); if (!quiet) front(w); };
 const S = () => main.inspect();
 const ui = (js) => S().win.webContents.executeJavaScript(js);
 const click = (sel, n = 0) => until(`something to click at ${sel}`, () => ui(`(() => { const e = document.querySelectorAll(${JSON.stringify(sel)})[${n}]; e?.click(); return Boolean(e); })()`));
@@ -164,9 +164,21 @@ async function test() {
       const from = Date.now();
       assert.equal(await until('the screens in view', inView), 2);
       const first = Date.now();
+      // One is enlarged and in use, one has a window of its own, though its tab is not in front.
+      const [x, y] = S().tabs;
+      const large = S().tiles.get(L.leaves(x.root)[1].id);
+      assert.deepEqual([x.max, x.active], [large.id, large.id]);
+      const own = S().tiles.get(L.leaves(y.root)[0].id).popout;
+      const [px, py, w, h] = [140, 120, 640, 420];
+      assert.ok(await until('its own window, where it was', () => { const b = own.getBounds(); return Math.abs(b.x - px) < 4 && Math.abs(b.y - py) < 4 && Math.abs(b.width - w) < 4 && Math.abs(b.height - h) < 4; }));
+      assert.equal(S().target, large, 'it does not take the keyboard');
+      own.close();
+      await until('put back behind', () => tilesNow().filter((v) => v.view.getVisible()).length === 1);
+      await ui(`app.do('maximize', '${large.id}')`);
+      assert.equal(await until('both', async () => (await inView()) === 2 && 2), 2);
       await wait(1000);
-      const behind = S().tabs[1];
-      const before = tilesNow().find((x) => !x.view.getVisible()).phase;
+      const behind = y;
+      const before = tilesNow().find((v) => !v.view.getVisible()).phase;
       await ui(`app.do('go', '${behind.id}')`);
       const chosen = Date.now();
       assert.equal(await until('the screen behind, once in view', inView), 1);
@@ -285,6 +297,72 @@ async function test() {
     await until('enlarged', () => tilesNow().filter((x) => x.view.getVisible()).length === 1 && at(p).width > 1000);
     await ui(`app.do('maximize', '${p}')`);
     await until('back', () => tilesNow().filter((x) => x.view.getVisible()).length === 4);
+  });
+
+  await step('fewer places and then more bring the same screens back', async () => {
+    const order = () => L.leaves(S().tabs[0].root).map((l) => l.id);
+    const was = order();
+    for (const [key, tabs] of [['3', 2], ['2h', 3], ['4', 1]]) {
+      await ui(`app.do('layout', '${key}')`);
+      await until(`layout ${key}`, () => S().tabs.length === tabs && L.leaves(S().tabs[0].root).length === Number(key[0]));
+    }
+    assert.deepEqual(order(), was);
+    await connected(4);
+  });
+
+  await step('the second click of a double click closes nothing more, and what was closed comes back', async () => {
+    const mouse = (wc, x, y) => { for (const clickCount of [1, 2]) for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, x, y, button: 'left', clickCount }); };
+    const twice = async (id) => {
+      const [x, y] = await ui(`(() => { const r = document.querySelector('[data-place="${id}"] [data-do*=closePlace]').getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]; })()`);
+      mouse(S().win.webContents, x, y);
+      await until('closed', () => tilesNow().length < 4);
+      await wait(300);
+    };
+    const was = L.leaves(S().tabs[0].root);
+    // Right: the button of its neighbour comes to lie under the pointer. Left: the title bar, where a double click enlarges.
+    for (const { id, tile } of [was[1], was[0]]) {
+      await twice(id);
+      assert.equal(tilesNow().length, 3);
+      assert.equal(S().tabs[0].max, null);
+      // Or a remote screen comes to lie there: the second half is no click for it, a later one is.
+      const x = byDisplay('x1');
+      const at = { x: 200, y: 200, button: 'left', clickCount: 2 };
+      const clicks = async () => (await inPeer('() => log')).filter((k) => k[3] === 'mouse' && k[2] === 'press').length;
+      await forget();
+      const press = () => { for (const type of ['mouseDown', 'mouseUp']) x.wc.sendInputEvent({ type, ...at }); };
+      press();
+      await wait(1100);
+      assert.equal(await clicks(), 0);
+      press();
+      await until('a click', async () => (await clicks()) === 1);
+      const note = S().win.contentView.children.at(-1);
+      assert.ok(note.getVisible());
+      assert.match(await until('the way back', () => note.webContents.executeJavaScript('document.body.innerText')), /닫았어요.*되돌리기/s);
+      if (tile === was[1].tile) await shot('13-closed');
+      note.webContents.emit('focus'); // what a click does
+      await connected(4);
+      assert.deepEqual(L.leaves(S().tabs[0].root), was);
+    }
+    // Once something else has changed, there is no way back any more.
+    await twice(was[3].id);
+    await ui(`app.do('ratio', '', 0.4)`);
+    await until('the offer is gone', () => !S().toast);
+    await ui(`app.do('go', 'home')`);
+    await click(act(['beside', was[3].tile.host, was[3].tile.display]));
+    await connected(4);
+    await ui(`app.do('layout', '4')`);
+    for (const [i, l] of was.entries()) { // as it was, for the steps that follow
+      const now = L.leaves(S().tabs[0].root);
+      const there = now.find((n) => n.tile.display === l.tile.display);
+      if (there !== now[i]) await ui(`app.do('swap', '${there.id}', '${now[i].id}')`);
+    }
+    await until('in order', () => L.leaves(S().tabs[0].root).map((l) => l.tile.display).join() === was.map((l) => l.tile.display).join());
+    // The last screen of a tab: also then, from the list of computers.
+    await ui(`app.do('closeTab', '${S().tabs[0].id}')`);
+    await until('all closed', () => !tilesNow().length && S().page === 'home');
+    await click(act(['undo']));
+    await connected(4);
+    await playing(4);
   });
 
   if (unix) {
@@ -639,6 +717,8 @@ async function test() {
         const [outside, tabs] = JSON.parse(seenAll);
         assert.deepEqual(outside, [], `at ${w}`);
         assert.ok(tabs >= 80, `${tabs} px for the tabs at ${w}`);
+        const names = await ui(`[...document.querySelectorAll('.place .bar .dim')].map((e) => Math.min(e.getBoundingClientRect().width, e.scrollWidth))`);
+        assert.ok(names.length === 4 && names.every((n) => n >= 44), `monitor names at ${w}: ${names}`);
         await shot(`11-narrow-${w}`);
       }
       await click(act(['layouts']));
@@ -681,6 +761,18 @@ async function test() {
     w.close();
     await until('back in place', () => !x.popout && x.view.getVisible() && w.isDestroyed());
     assert.equal(x.phase, 'connected');
+    // Taken out again it opens where it was.
+    await ui(`app.do('popout', '${x.id}')`);
+    const [a] = [await until('own window', () => x.popout)];
+    a.setBounds({ x: 160, y: 130, width: 600, height: 400 });
+    await wait(200);
+    a.close();
+    await until('back', () => !x.popout);
+    await ui(`app.do('popout', '${x.id}')`);
+    const b = (await until('own window', () => x.popout)).getBounds();
+    assert.ok(Math.abs(b.x - 160) < 4 && Math.abs(b.y - 130) < 4 && Math.abs(b.width - 600) < 4 && Math.abs(b.height - 400) < 4, JSON.stringify(b));
+    x.popout.close();
+    await until('back', () => !x.popout);
   });
 
   await step('dark look, settings, and the narrow bar', async () => {
@@ -828,6 +920,28 @@ async function test() {
     tick();
     await connected(4);
     still = false;
+  });
+
+  if (process.platform === 'linux') await step('a request to close that comes from Alt+F4 closes nothing, one from the mouse does', async () => {
+    const { counter } = HOSTS;
+    const x = byDisplay('w1');
+    focus(x);
+    await click(act(['popout', x.id]));
+    const own = await until('own window', () => x.popout);
+    await until('it has the keyboard', () => S().target === x);
+    counter.off = true;
+    await inPeer('of', 'w1', true);
+    await until('dropped', () => x.phase !== 'connected');
+    x.wc.sendInputEvent({ type: 'keyDown', keyCode: 'Alt', modifiers: ['alt'] });
+    await wait(100);
+    own.close();
+    await wait(700);
+    assert.equal(x.popout, own, 'with Alt down');
+    await wait(2500); // nothing tells that Alt was let go
+    own.close();
+    await until('back in the window', () => !x.popout);
+    counter.off = false;
+    await connected(4);
   });
 
   await step('a monitor that is unplugged keeps its place, and comes back to it', async () => {
@@ -1075,9 +1189,16 @@ async function test() {
   });
 
   await step('the workspace is saved for the next start', async () => {
-    await wait(600);
-    const saved = JSON.parse(readFileSync(path.join(work, 'data/workspace.json')));
+    const [x, y] = S().tabs.map((v) => L.leaves(v.root).map((l) => l.id));
+    const large = x[1];
+    await ui(`app.do('go', '${S().tabs[0].id}')`);
+    await ui(`app.do('maximize', '${large}')`);
+    await ui(`app.do('popout', '${y[0]}')`);
+    (await until('own window', () => S().tiles.get(y[0]).popout)).setBounds({ x: 140, y: 120, width: 640, height: 420 });
+    const saved = await until('saved', () => { const v = JSON.parse(readFileSync(path.join(work, 'data/workspace.json'))); return v.tabs[0].max !== -1 && v; }); // late on a busy computer
     assert.equal(saved.tabs.length, 2);
+    assert.deepEqual([saved.tabs[0].max, saved.tabs[0].active], [x.indexOf(large), x.indexOf(large)]);
+    assert.ok(saved.tabs[1].root.tile.own.out);
     assert.ok(JSON.stringify(saved).includes('counter.fake.test'));
     // A worker from the time before such were refused: gone at the next start.
     const { wc } = tilesNow()[0];

@@ -64,7 +64,7 @@ function card(c) {
   return `<section class="card"><button class="open" title="${esc(c.name)}" data-do='${esc(JSON.stringify(['open', c.host, main.id]))}'>
     <span class="art">${c.os === 'macos' ? I.laptop : I.monitor}</span>
     <span class="grow"><b class="cut">${esc(c.name)}</b><span class="row dim"><i class="dot ${c.auth || c.locked ? 'auth' : 'ok'}"></i><span class="cut">${esc([{ macos: 'macOS', windows: 'Windows', linux: 'Linux' }[c.os], status].filter(Boolean).join(' · '))}</span></span></span></button>
-    ${c.displays.length > 1 ? `<div class="screens">${c.displays.map((d, i) => `<button class="screen" title="${esc(screenName(d, i))}" data-do='${esc(JSON.stringify(['open', c.host, d.id]))}'>${I.monitor}<span class="grow cut">${esc(screenName(d, i))}</span><span>${size(d)}</span></button>`).join('')}</div>` : ''}
+    ${c.displays.length > 1 ? `<div class="screens">${c.displays.map((d, i) => `<div class="row"><button class="screen" title="${esc(screenName(d, i))}" data-do='${esc(JSON.stringify(['open', c.host, d.id]))}'>${I.monitor}<span class="grow cut">${esc(screenName(d, i))}</span><span>${size(d)}</span></button>${s.tabs.length ? icon(['beside', c.host, d.id], I.plus, `${t('beside')}: ${screenName(d, i)}`) : ''}</div>`).join('')}</div>` : ''}
     ${c.displays.length > 1 || s.tabs.length ? `<div class="actions">${c.displays.length > 1 ? btn(['openMonitors', c.host], t('openMonitors', { n: c.displays.length }), 'soft') : ''}${s.tabs.length ? btn(['beside', c.host, main.id], t('beside'), 'soft') : ''}</div>` : ''}</section>`;
 }
 
@@ -126,7 +126,7 @@ function picker(id) {
   ${s.several ? `<p style="text-align:center">${btn(['closePlace', id], t('emptyClose'), 'quiet')}</p>` : ''}</div></div>`;
 }
 
-const title = (p) => `<i class="dot ${p.phase}" title="${esc(t(p.phase))}"></i><span class="grow cut">${esc(p.name)}${p.displayName ? ` <span class="dim">· ${esc(p.displayName)}</span>` : ''}</span>`;
+const title = (p) => `<i class="dot ${p.phase}" title="${esc(t(p.phase))}"></i><span class="grow who"><span class="cut">${esc(p.name)}</span>${p.displayName ? ` <span class="cut dim">· ${esc(p.displayName)}</span>` : ''}</span>`;
 const tileButtons = (id, p) => icon(['mute', id], p.muted ? I.mute : I.sound, p.muted ? t('soundOn') : t('sound'), `aria-pressed="${p.muted}"`)
   + (s.several && !popout ? icon(['maximize', id], p.max ? I.unfull : I.full, p.max ? t('restore') : t('maximize')) : '')
   + icon(['popout', id], p.out ? I.back : I.out, p.out ? t('back') : t('popout')) + icon(['menu', id], I.more, t('more'), 'aria-haspopup="menu"');
@@ -135,7 +135,7 @@ const silent = (id) => `<div class="fill"><div style="text-align:center"><h2>${e
 
 function stage() {
   const box = (r) => `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`;
-  return s.slots.map((p) => `<section class="place ${p.active ? 'active' : ''}" data-place="${p.id}" style="${box(p)}">${p.empty ? picker(p.id) : `<div class="bar" data-drag="${p.id}" title="${esc(s.several ? t('dragHint') : '')}">${title(p)}${tileButtons(p.id, p)}${icon(['closePlace', p.id], I.x, t('closeTile'))}</div>${p.out ? `<div class="fill"><div style="text-align:center"><h2>${esc(t('outTitle'))}</h2>${btn(['popout', p.id], t('back'), 'soft')}</div></div>` : p.silent ? silent(p.id) : ''}`}</section>`).join('')
+  return s.slots.map((p) => `<section class="place ${p.active ? 'active' : ''}" data-place="${p.id}" style="${box(p)}">${p.empty ? picker(p.id) : `<div class="bar" data-drag="${p.id}" title="${esc([[p.name, p.displayName].filter(Boolean).join(' · '), s.several && t('dragHint')].filter(Boolean).join('\n'))}">${title(p)}${tileButtons(p.id, p)}${icon(['closePlace', p.id], I.x, t('closeTile'))}</div>${p.out ? `<div class="fill"><div style="text-align:center"><h2>${esc(t('outTitle'))}</h2>${btn(['popout', p.id], t('back'), 'soft')}</div></div>` : p.silent ? silent(p.id) : ''}`}</section>`).join('')
     + s.dividers.map((d, i) => `<div class="div ${d.dir}" data-div="${i}" style="${box(d)}"></div>`).join('');
 }
 
@@ -170,15 +170,18 @@ function draw(state) {
   $('notice').hidden = !s.notice;
   if (s.notice) { $('notice').style.top = `${s.top}px`; put($('notice'), `<span class="grow cut" title="${esc(t(s.accessLost ? 'axLost' : 'axTitle'))}">${esc(t(s.accessLost ? 'axLost' : 'axTitle'))}</span>${btn(['permission'], t('axOpen'), 'soft')}<button class="quiet" data-hide>${esc(t('later'))}</button>`); }
   $('toast').hidden = !s.toast;
-  $('toast').textContent = s.toast ?? '';
+  put($('toast'), esc(s.toast ?? '') + (s.undo ? `<button class="undo" data-do='["undo"]'>${esc(t('undo'))}</button>` : ''));
   if (s.toast && s.slots.length) { const r = $('toast').getBoundingClientRect(); app.do('toastAt', r.x, r.y, r.width, r.height); }
   for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
 }
 
+let closes = false; // the last click closed something: the second half of a double click means nothing then
 addEventListener('click', (e) => {
+  if (e.detail > 1 && closes) return;
   // A press up here takes the keyboard from the screen in use: it goes back before anything else is done.
   if (e.detail && (popout || s?.slots.length) && !$('add').open) app.do('toScreen');
   const el = e.target.closest('[data-do],[data-add],[data-hide]');
+  closes = /^\["close/.test(el?.dataset.do);
   if (!el || el.disabled) return;
   if ('add' in el.dataset) { $('addInput').value = ''; return $('add').showModal(); }
   if ('hide' in el.dataset) return app.do('set', 'hideAccess', true);
@@ -246,7 +249,7 @@ const drop = (e) => {
 };
 $('stage').addEventListener('pointerup', drop);
 $('stage').addEventListener('pointercancel', drop);
-$('stage').addEventListener('dblclick', (e) => { const bar = !e.target.closest('button') && e.target.closest('[data-drag]'); if (bar && s.several) app.do('maximize', bar.dataset.drag); });
+$('stage').addEventListener('dblclick', (e) => { const bar = !e.target.closest('button') && e.target.closest('[data-drag]'); if (bar && s.several && !closes) app.do('maximize', bar.dataset.drag); });
 
 app.onState(draw);
 app.do('ready');
