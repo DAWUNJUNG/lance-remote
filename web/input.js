@@ -534,10 +534,20 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     }
   }
 
+  // Mouse events come in whole pixels of the page; where those are larger than the screen's, pointer events know better.
+  let exact;
+  for (const type of ['pointerdown', 'pointermove']) window.addEventListener(type, (event) => { exact = event; }, true);
+  function mouseAt(event, crop) {
+    const same = exact && Math.abs(exact.clientX - event.clientX) < 1 && Math.abs(exact.clientY - event.clientY) < 1;
+    const { clientX, clientY } = same ? exact : event;
+    return pointAt(clientX, clientY, crop);
+  }
+  let onPicture = false;
+
   stage.addEventListener('mousedown', (event) => {
     reconcileButtons(event);
     if (event.button === 3 || event.button === 4) event.preventDefault();
-    const p = pointAt(event.clientX, event.clientY);
+    const p = mouseAt(event);
     if (!p || !buttonBits[event.button]) return;
     event.preventDefault();
     stage.focus({ preventScroll: true });
@@ -549,7 +559,11 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     updateHudAvoidance(event.clientX, event.clientY);
     reconcileButtons(event);
     if (!state.buttons && !stage.contains(event.target)) return;
-    const p = pointAt(event.clientX, event.clientY, Boolean(state.buttons));
+    let p = mouseAt(event, Boolean(state.buttons));
+    // A flick into a black bar skips the last pixels: the pointer goes on to the edge, once.
+    const left = !p && onPicture;
+    onPicture = Boolean(p);
+    if (left) p = mouseAt(event, true);
     if (!p) return;
     state.pos = p;
     pointer('move', 0, modifiers(event));
@@ -564,7 +578,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       return;
     }
     event.preventDefault();
-    state.pos = pointAt(event.clientX, event.clientY, true) || state.pos;
+    state.pos = mouseAt(event, true) || state.pos;
     pointer('up', event.button, modifiers(event), event.detail);
   });
   stage.addEventListener('auxclick', (event) => {
@@ -610,10 +624,16 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     (event) => {
       if (event.defaultPrevented) return;
       if (event.ctrlKey) event.preventDefault();
-      const p = pointAt(event.clientX, event.clientY);
+      const p = mouseAt(event);
       if (!p) return;
       event.preventDefault();
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1;
+      // A turned wheel has a wheelDelta of 120 a notch, while its pixels depend on zoom and system: hosts know a
+      // notch by its 100 px. A Mac gives everything three to a pixel, and there fingers cannot be told from a wheel.
+      const pixels = (delta, wheelDelta) =>
+        wheelDelta && wheelDelta % 120 === 0 && Math.abs(wheelDelta) !== Math.abs(delta) * 3
+          ? (-wheelDelta / 120) * 100
+          : delta * unit;
+      const unit = event.deltaMode === 1 ? 100 / 3 : event.deltaMode === 2 ? stage.clientHeight : 1;
       const isPinchWheel =
         event.ctrlKey &&
         !event.deltaMode &&
@@ -632,8 +652,8 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       send({
         type: 'wheel',
         ...p,
-        dx: event.deltaX * unit,
-        dy: event.deltaY * unit,
+        dx: pixels(event.deltaX, event.wheelDeltaX),
+        dy: pixels(event.deltaY, event.wheelDeltaY),
         modifiers: modifiers(event),
       });
     },

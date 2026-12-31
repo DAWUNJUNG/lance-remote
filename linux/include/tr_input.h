@@ -55,6 +55,12 @@ typedef enum {
 void tr_input_mouse_move(tr_input_t *in, double norm_x, double norm_y);
 void tr_input_mouse_button(tr_input_t *in, uint32_t button_index, bool down);
 void tr_input_mouse_wheel(tr_input_t *in, double dx, double dy);
+/* A wheel moves by whole notches, 100 px each (120 from some viewers). Anything else is fingers: 0. */
+static inline int tr_wheel_notches(double px) {
+    if (!(px > -100000 && px < 100000)) return 0;
+    if (px == (int)(px / 100) * 100.0) return (int)(px / 100);
+    return px == (int)(px / 120) * 120.0 ? (int)(px / 120) : 0;
+}
 void tr_input_magnify(tr_input_t *in, tr_magnify_phase_t phase,
                       bool has_pos, double norm_x, double norm_y, double amount);
 void tr_input_key(tr_input_t *in, const char *dom_code, bool down, uint8_t mods);

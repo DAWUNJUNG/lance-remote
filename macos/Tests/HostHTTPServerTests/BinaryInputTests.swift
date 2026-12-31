@@ -542,6 +542,30 @@ final class BinaryInputTests: XCTestCase {
     }
 
     @MainActor
+    func testDragsMoveAndClicksCountAsThisMacIsSet() {
+        var posted: [CGEvent] = []
+        let session = PlatformInputSession(bounds: CGRect(x: 0, y: 0, width: 1001, height: 501)) { posted.append($0) }
+        func at(_ x: Int, _ y: Int) -> [UInt8] {
+            [x * 65535 / 1000, y * 65535 / 500].flatMap { [UInt8($0 & 255), UInt8($0 >> 8)] }
+        }
+        func button(_ down: Bool) { session.handle(Data([down ? 2 : 3, 0, 0] + at(100, 100) + [0, 0, 0, 0])) }
+        button(true)
+        session.handle(Data([1, 0] + at(130, 90) + [0, 0, 0, 0]))
+        XCTAssertEqual(posted.last?.type, .leftMouseDragged)
+        XCTAssertEqual(posted.last?.getIntegerValueField(.mouseEventDeltaX), 30)
+        XCTAssertEqual(posted.last?.getIntegerValueField(.mouseEventDeltaY), -10)
+        button(false)
+
+        // As slow as this Mac still takes for a double click, and later than the network may explain.
+        for (wait, clicks) in [(0, 2), (NSEvent.doubleClickInterval, 3), (NSEvent.doubleClickInterval + 0.3, 1)] {
+            Thread.sleep(forTimeInterval: wait)
+            button(true)
+            XCTAssertEqual(posted.last?.getIntegerValueField(.mouseEventClickState), Int64(clicks), "after \(wait) s")
+            button(false)
+        }
+    }
+
+    @MainActor
     func testResolvePointerMoveEdgeSnappingAndDeltas() {
         let bounds = CGRect(x: 100, y: 50, width: 1440, height: 900)
 

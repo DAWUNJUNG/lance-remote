@@ -158,8 +158,6 @@ body.view-mode {
 }
 /* The last picture of a session whose next one is still on its way. */
 #screen.old { filter: grayscale(1) brightness(0.6); }
-body:has(#screen.old) #transferToast { border-radius: 16px; }
-body:has(#screen.old) #transferToastText { white-space: normal; }
 @media (max-width: 480px) {
   body:has(#screen.old) #transferToast { flex-wrap: wrap; justify-content: flex-end; }
   body:has(#screen.old) #transferToastText { flex: 1 0 100%; }
@@ -766,7 +764,7 @@ body:has(#screen.old) #transferToastText { white-space: normal; }
   gap: 8px;
   max-width: min(420px, 100%);
   padding: 7px 10px 7px 13px;
-  border-radius: 999px;
+  border-radius: 18px;
   background: rgb(var(--glass) / 0.78);
   -webkit-backdrop-filter: blur(12px) saturate(140%);
   backdrop-filter: blur(12px) saturate(140%);
@@ -793,12 +791,8 @@ body:has(#screen.old) #transferToastText { white-space: normal; }
   }
 }
 #transferToastText {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
-body.touch-mode #transferToast { border-radius: 18px; }
-body.touch-mode #transferToastText { white-space: normal; }
 #transferToastAction {
   border: 0;
   border-radius: 999px;
