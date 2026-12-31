@@ -308,9 +308,17 @@ export default function ({ check, open, arrived, shot, connected, assert }) {
       const { page, commit, close } = await start({ agent });
       const tap = async () => { await page.touchscreen.tap(195, 700); await page.waitForTimeout(400); };
       await page.evaluate(() => HTMLElement.prototype.focus.call(document.getElementById('stage')));
+      // The first lands on the picture, where the keys were; the next on the mouse, which has moved there meanwhile.
       for (let i = 0; i < 3; i++) { await page.touchscreen.tap(195, 700); await page.waitForTimeout(80); }
       await page.waitForTimeout(400);
       assert.equal(await typed(page), '', 'the tap was a click');
+      assert.equal(await up(page), true);
+      await page.waitForTimeout(400);
+      await page.evaluate(() => HTMLElement.prototype.focus.call(document.getElementById('stage')));
+      await page.waitForTimeout(300);
+      await page.locator('.mouseRight').tap();
+      await page.waitForTimeout(400);
+      assert.equal(await typed(page), '', 'the tap was a click of the mouse buttons');
       assert.equal(await up(page), true);
       await page.waitForTimeout(400);
       await page.reload();

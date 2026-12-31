@@ -632,6 +632,7 @@ export function installSoftKeyboard({
     cancelSoftKeyboard,
     endText,
     /** The keyboard went by itself a moment ago: this tap was meant for it, and brings it back. */
+    isMissedTap: () => performance.now() < Math.max(slidingUntil, reopenUntil),
     takeMissedTap() {
       const now = performance.now();
       if (now < slidingUntil) return true;

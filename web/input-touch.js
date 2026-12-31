@@ -477,6 +477,15 @@ export function installTouchInput({
     }
   }
 
+  /** A finger that has rested so long drags when it moves on, and is a right click when it lifts. */
+  function awaitHold(ms) {
+    holdTimer = setTimeout(() => {
+      if (!gesture || gesture.moved || state.buttons) return;
+      gesture.held = true;
+      try { navigator.vibrate?.(4); } catch {}
+    }, ms);
+  }
+
   function endDrag() {
     stopEdgeAutoPan();
     if (gesture?.drag) pointer('up', 0, modifiers());
@@ -503,7 +512,7 @@ export function installTouchInput({
       const direct = mode() === 'direct' && !state.buttons;
       const now = performance.now();
       const zoomArm = Boolean(
-        direct &&
+        !state.buttons &&
         count === 1 &&
         !caughtInertia &&
         pendingTap &&
@@ -546,27 +555,12 @@ export function installTouchInput({
         gesture.target = target;
         if (target) {
           state.pos = target;
-          holdTimer = setTimeout(() => {
-            if (!gesture || !gesture.direct || gesture.moved || state.buttons) return;
-            gesture.drag = true;
-            gesture.zoomArm = false;
-            clearPendingTap();
-            pointer('move', 0, modifiers());
-            pointer('down', 0, modifiers());
-            try { navigator.vibrate?.(4); } catch {}
-          }, 380);
+          if (!zoomArm) awaitHold(380);
         }
       } else {
         moveMouse(0, 0);
         pointer('move', 0, modifiers());
-        if (!state.buttons) {
-          holdTimer = setTimeout(() => {
-            if (!gesture) return;
-            gesture.drag = true;
-            pointer('down', 0, modifiers());
-            try { navigator.vibrate?.(4); } catch {}
-          }, 480);
-        }
+        if (!state.buttons && !zoomArm) awaitHold(480);
       }
     },
     { passive: false },
@@ -621,9 +615,10 @@ export function installTouchInput({
             clearPendingTap();
             const f = zoom.frame;
             g.kind = 'oneHandZoom';
-            g.zoomAnchor = g.target
+            // Towards the finger, or towards the pointer it moves.
+            g.zoomAnchor = g.direct
               ? g.start
-              : { x: f.left + f.width / 2, y: f.top + f.height / 2 };
+              : { x: f.left + state.pos.x * f.width, y: f.top + state.pos.y * f.height };
             g.zoomStartScale = zoom.scale;
             g.zoomStartY = p.y;
           } else {
@@ -636,6 +631,12 @@ export function installTouchInput({
           g.moved = true;
           g.last = p;
           return;
+        }
+        if (g.held && !g.drag) {
+          if (travel < TAP_SLOP) return;
+          g.drag = true;
+          pointer('move', 0, modifiers());
+          pointer('down', 0, modifiers());
         }
         if (!g.moved && !g.drag) {
           if (travel < TAP_SLOP) return;
@@ -683,21 +684,27 @@ export function installTouchInput({
           pointer('move', 0, modifiers());
         }
       } else if (!gesture.moved && !gesture.caughtInertia) {
-        if (softKb.takeMissedTap()) {} // brought the keyboard back
-        else if (gesture.direct && gesture.count === 1) {
+        if (gesture.held) {
+          pulseCursorClick();
+          pointer('down', 2, modifiers());
+          pointer('up', 2, modifiers());
+        } else if (softKb.takeMissedTap()) {} // brought the keyboard back
+        else if (gesture.count === 1 && !state.buttons) {
+          const target = gesture.direct ? gesture.target : { ...state.pos };
           if (gesture.zoomArm) {
             flushPendingTap();
-            if (gesture.target) {
+            if (target) {
               const mods = modifiers();
-              state.pos = gesture.target;
+              state.pos = target;
               pulseCursorClick();
               pointer('move', 0, mods);
               pointer('down', 0, mods);
               pointer('up', 0, mods);
             }
           } else {
+            pulseCursorClick();
             pendingTap = {
-              target: gesture.target,
+              target,
               mods: modifiers(),
               x: gesture.start.x,
               y: gesture.start.y,

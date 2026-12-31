@@ -4,7 +4,7 @@ import java.net.URI
 
 /**
  * A computer's address, always `https://name:port`. Certificates are issued for the full tailnet name,
- * so an IP address or plain http can never be opened safely and is refused with its own reason.
+ * so an IP address can never be opened safely and is refused with its own reason.
  */
 data class HostAddress(val host: String, val port: Int) {
     val origin: String get() = if (port == 443) "https://$host" else "https://$host:$port"
@@ -17,7 +17,7 @@ data class HostAddress(val host: String, val port: Int) {
 
     fun displayUrl(displayId: String?): String = if (displayId == null) "$origin/" else "$origin/display/${encode(displayId)}"
 
-    enum class Problem { EMPTY, NOT_HTTPS, IP_ADDRESS, INVALID }
+    enum class Problem { EMPTY, IP_ADDRESS, INVALID }
 
     sealed interface Parsed {
         data class Ok(val address: HostAddress) : Parsed
@@ -39,9 +39,9 @@ data class HostAddress(val host: String, val port: Int) {
             if (trimmed.isEmpty()) return Parsed.Failed(Problem.EMPTY)
             val candidate = URL_IN_TEXT.find(trimmed)?.value ?: trimmed
             if (candidate.length > 300) return Parsed.Failed(Problem.INVALID)
-            val hasScheme = "://" in candidate
-            if (hasScheme && !candidate.startsWith("https://", ignoreCase = true)) return Parsed.Failed(Problem.NOT_HTTPS)
-            val uri = runCatching { URI(if (hasScheme) candidate else "https://$candidate") }.getOrNull()
+            // An address typed with http is meant, and opened, as https.
+            if ("://" in candidate && candidate.substringBefore("://").lowercase() !in setOf("http", "https")) return Parsed.Failed(Problem.INVALID)
+            val uri = runCatching { URI("https://" + candidate.substringAfter("://")) }.getOrNull()
                 ?: return Parsed.Failed(Problem.INVALID)
             if (uri.rawUserInfo != null) return Parsed.Failed(Problem.INVALID)
             // URI leaves host null when it holds characters a host name cannot have.

@@ -3,6 +3,7 @@
 import { readStorage, writeStorage } from './api.js';
 import { setLocale, t } from './i18n.js';
 import { KEYMAP_MODES, modifierBits, validChord } from './input-keymap.js';
+import { keyCombos } from './panel-keys.js';
 
 const $ = (id) => document.getElementById(id);
 export const nativeShell = () => window.trNative || null;
@@ -74,6 +75,7 @@ export function installBridge({ getHost, getDisplay, getCurrent, input, keySetti
   window.trViewer = {
     nativeKey: input.nativeKey,
     combo: input.combo,
+    combos: () => keyCombos(getHost()?.platform),
     chord(codes) {
       const keys = validChord(codes);
       if (keys) input.chord(keys);

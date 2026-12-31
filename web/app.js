@@ -728,6 +728,7 @@ function startViewer() {
     save,
     closePanel: panels.closePanel,
     restoreStageFocus,
+    tell: transfer.showToast,
   });
 
   let reloading = null;

@@ -40,6 +40,12 @@ class RowKeysTest {
         assertEquals(RowKeys.DEFAULT, RowKeys.clean(RowKeys.DEFAULT))
     }
 
+    @Test fun takesOnlyPlainCombosFromThePage() {
+        val answer = """[["esc","Esc"],["lock","화면 잠금"],["x');alert(1)//","나쁨"],["screenshot",7],["task-manager","작업 관리자"]]"""
+        assertEquals(listOf("lock" to "화면 잠금", "task-manager" to "작업 관리자"), RowKeys.combos(answer))
+        for (nothing in listOf(null, "null", "false", "{}", "[1]")) assertEquals(emptyList<Pair<String, String>>(), RowKeys.combos(nothing))
+    }
+
     @Test fun latchesForOneKeyOrUntilTappedAgain() {
         val keys = Latches()
         keys.tap("ControlLeft", 1000)
