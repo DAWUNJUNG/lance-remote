@@ -145,7 +145,7 @@ body.view-mode {
 #stage.desktopView::-webkit-scrollbar-track,
 #stage.desktopView::-webkit-scrollbar-corner { background: #18181b; }
 #desktopExtent { pointer-events: none; }
-#screen {
+#screen, #lastPicture {
   position: absolute;
   left: 0;
   top: 0;
@@ -157,12 +157,12 @@ body.view-mode {
   display: block;
 }
 /* The last picture of a session whose next one is still on its way. */
-#screen.old { filter: grayscale(1) brightness(0.6); }
+#screen.old, #lastPicture.old { filter: grayscale(1) brightness(0.6); }
 @media (max-width: 480px) {
   body:has(#screen.old) #transferToast { flex-wrap: wrap; justify-content: flex-end; }
   body:has(#screen.old) #transferToastText { flex: 1 0 100%; }
 }
-#screen.kb-pan {
+#screen.kb-pan, #lastPicture.kb-pan {
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 #connection {
