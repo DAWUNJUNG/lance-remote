@@ -547,6 +547,7 @@ final class DirectShareCard: NSObject {
         portLabel.stringValue = ":\(state.directPort)"
         portPill.customAccessibilityLabel = "\(lang.t("direct.portTitle")) :\(state.directPort)"
         portPill.toolTip = lang.t("direct.portTooltip")
+        subtitleLabel.toolTip = lang.t("direct.firewallHelp")
         iconBadge.configure(symbol: "network", tone: state.directEnabled ? .accent : .muted)
 
         if state.directError != nil {
