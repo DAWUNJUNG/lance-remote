@@ -477,9 +477,13 @@ export default function ({ check, open, arrived, shot, connected, assert }) {
       const { page, context, close } = await start({ storage: { 'tailremote.display.d1': JSON.stringify({ touch: mode }) } });
       const cdp = await context.newCDPSession(page);
       const slip = async (by) => {
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 300 }] });
-        for (let i = 1; i <= by; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195 + i, y: 300 }] });
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        // All at once: on a busy machine a finger that waits for each answer is held still long enough to drag.
+        const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+        await Promise.all([
+          touch('touchStart', { x: 195, y: 300 }),
+          ...Array.from({ length: by }, (_, i) => touch('touchMove', { x: 196 + i, y: 300 })),
+          touch('touchEnd'),
+        ]);
         await page.waitForTimeout(500);
         return typed(page);
       };
