@@ -143,13 +143,6 @@ static uint32_t dom_code_to_evdev(const char *code) {
     return 0;
 }
 
-static bool is_modifier_keycode(uint32_t keycode) {
-    return keycode == TR_KEY_LEFTSHIFT || keycode == TR_KEY_RIGHTSHIFT ||
-           keycode == TR_KEY_LEFTCTRL  || keycode == TR_KEY_RIGHTCTRL  ||
-           keycode == TR_KEY_LEFTALT   || keycode == TR_KEY_RIGHTALT   ||
-           keycode == TR_KEY_LEFTMETA  || keycode == TR_KEY_RIGHTMETA;
-}
-
 static uint32_t compute_mods_depressed(const struct tr_input *in, uint8_t hint_mods,
                                        uint32_t event_keycode, bool down) {
     uint32_t m = 0;
@@ -172,7 +165,7 @@ static uint32_t compute_mods_depressed(const struct tr_input *in, uint8_t hint_m
     }
 
     /* Merge browser modifier hints for non-modifier key events */
-    if (!is_modifier_keycode(event_keycode) || down) {
+    if (!tr_is_modifier_keycode(event_keycode) || down) {
         if (hint_mods & TR_MOD_SHIFT) m |= TR_XKB_MOD_SHIFT;
         if (hint_mods & TR_MOD_CTRL)  m |= TR_XKB_MOD_CTRL;
         if (hint_mods & TR_MOD_ALT)   m |= TR_XKB_MOD_MOD1;
@@ -268,8 +261,58 @@ void tr_input_ensure_default_keymap(struct tr_input *in) {
     in->active_group = in->xkb.active_group;
 }
 
-void tr_input_push_modifiers_locked(struct tr_input *in, uint32_t dep, uint32_t lat,
-                                    uint32_t lock, uint32_t grp, bool force) {
+static void emit_key(struct tr_input *in, uint32_t keycode, bool down) {
+    zwp_virtual_keyboard_v1_key(
+        in->vkbd, tr_input_now_ms(), keycode,
+        down ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
+    tr_input_key_bitset_set(in->sent_keys, keycode, down);
+}
+
+static struct tr_input *other_holder(const struct tr_input *in, uint32_t keycode) {
+    for (struct tr_input *o = tr_inputs; o; o = o->next) {
+        if (o != in && o->vkbd && (tr_input_key_bitset_get(o->pressed_keys, keycode) ||
+                                   (keycode == TR_KEY_LEFTCTRL && o->magnify_synth_ctrl))) {
+            return o;
+        }
+    }
+    return NULL;
+}
+
+/* Sends what a viewer did to a key, once its own state says so. Up when the last one lets go, on the keyboard that has
+ * it down. A letter that another one holds is typed all the same: up there first, the compositor may drop a second down. */
+void tr_input_send_key_locked(struct tr_input *in, uint32_t keycode, bool down, bool was_down) {
+    if (!down && other_holder(in, keycode)) return;
+    for (struct tr_input *o = tr_inputs; o; o = o->next) {
+        if (!tr_input_key_bitset_get(o->sent_keys, keycode)) continue;
+        if (down && (was_down || tr_is_modifier_keycode(keycode))) return;
+        emit_key(o, keycode, false);
+        if (o != in) wl_display_roundtrip(o->display); /* before anything that follows on this one's connection */
+    }
+    if (down) emit_key(in, keycode, true);
+}
+
+/* A keyboard that goes lets its keys go: what another viewer holds goes on on that one's. */
+void tr_input_hand_over_keys_locked(struct tr_input *in) {
+    for (uint32_t keycode = 0u; keycode < 256u; ++keycode) {
+        struct tr_input *o = tr_input_key_bitset_get(in->sent_keys, keycode) ? other_holder(in, keycode) : NULL;
+        if (!o) continue;
+        emit_key(in, keycode, false);
+        wl_display_roundtrip(in->display);
+        emit_key(o, keycode, true);
+        wl_display_flush(o->display);
+    }
+}
+
+static uint32_t own_modifiers(struct tr_input *in) {
+    uint32_t dep = 0u, lat = 0u, lock = 0u, grp = 0u;
+    if (!in->vkbd) return 0u;
+    if (!in->xkb.state) return compute_mods_depressed(in, 0u, 0u, false);
+    tr_xkb_serialize(&in->xkb, in->pressed_keys, 0u, false, &dep, &lat, &lock, &grp);
+    return dep;
+}
+
+static void push_own_modifiers(struct tr_input *in, uint32_t dep, uint32_t lat,
+                               uint32_t lock, uint32_t grp, bool force) {
     if (!in || !in->vkbd) {
         return;
     }
@@ -280,6 +323,20 @@ void tr_input_push_modifiers_locked(struct tr_input *in, uint32_t dep, uint32_t 
         in->mods_locked = lock;
         in->active_group = grp;
         zwp_virtual_keyboard_v1_modifiers(in->vkbd, dep, lat, lock, grp);
+    }
+}
+
+/* wlroots gives the programs the modifiers of the keyboard that spoke last and Hyprland those of all together, so
+ * every keyboard says what any viewer holds. */
+void tr_input_push_modifiers_locked(struct tr_input *in, uint32_t dep, uint32_t lat,
+                                    uint32_t lock, uint32_t grp, bool force) {
+    uint32_t all = own_modifiers(in);
+    for (struct tr_input *o = tr_inputs; o; o = o->next) all |= own_modifiers(o);
+    push_own_modifiers(in, dep | all, lat, lock, grp, force);
+    for (struct tr_input *o = tr_inputs; o; o = o->next) {
+        if (o == in || !o->vkbd || o->main_keymap_restore_pending || o->mods_depressed == all) continue;
+        push_own_modifiers(o, all, o->mods_latched, o->mods_locked, o->active_group, false);
+        wl_display_flush(o->display);
     }
 }
 
@@ -359,12 +416,7 @@ bool tr_input_set_magnify_ctrl_locked(struct tr_input *in, bool active) {
         }
     }
 
-    const uint32_t ts = tr_input_now_ms();
-    zwp_virtual_keyboard_v1_key(
-        in->vkbd,
-        ts,
-        TR_KEY_LEFTCTRL,
-        active ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
+    tr_input_send_key_locked(in, TR_KEY_LEFTCTRL, active, !active);
     if (in->xkb.state) {
         uint32_t dep = 0u, lat = 0u, lock = 0u, grp = 0u;
         tr_xkb_update_key(&in->xkb, TR_KEY_LEFTCTRL, active);
@@ -390,17 +442,16 @@ void tr_input_key(tr_input_t *in, const char *dom_code, bool down, uint8_t mods)
         tr_input_x11_key(in->x11, keycode, down, mods);
         return;
     }
-    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&tr_input_lock);
     tr_input_sync_events_locked(in, false, true);
     if (in->vkbd && in->display && !in->main_keymap_restore_pending) {
-        const uint32_t ts = tr_input_now_ms();
         const bool was_down = tr_input_key_bitset_get(in->pressed_keys, keycode) ||
                               (keycode == TR_KEY_LEFTCTRL && in->magnify_synth_ctrl);
         if (down && keycode == TR_KEY_LEFTCTRL && in->magnify_synth_ctrl) {
             in->magnify_synth_ctrl = false;
         }
         tr_input_key_bitset_set(in->pressed_keys, keycode, down);
-        const bool is_mod = is_modifier_keycode(keycode);
+        const bool is_mod = tr_is_modifier_keycode(keycode);
 
         if (in->xkb.state) {
             uint32_t dep = 0u, lat = 0u, lock = 0u, grp = 0u;
@@ -410,11 +461,7 @@ void tr_input_key(tr_input_t *in, const char *dom_code, bool down, uint8_t mods)
                 tr_input_push_modifiers_locked(in, dep, lat, lock, grp, false);
             }
 
-            zwp_virtual_keyboard_v1_key(
-                in->vkbd,
-                ts,
-                keycode,
-                down ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
+            tr_input_send_key_locked(in, keycode, down, was_down);
 
             if (down != was_down) {
                 tr_xkb_update_key(&in->xkb, keycode, down);
@@ -436,11 +483,7 @@ void tr_input_key(tr_input_t *in, const char *dom_code, bool down, uint8_t mods)
                                                in->mods_locked, in->active_group, false);
             }
 
-            zwp_virtual_keyboard_v1_key(
-                in->vkbd,
-                ts,
-                keycode,
-                down ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
+            tr_input_send_key_locked(in, keycode, down, was_down);
 
             if (is_mod || keycode == TR_KEY_CAPSLOCK || keycode == TR_KEY_NUMLOCK) {
                 tr_input_push_modifiers_locked(in, new_depressed, 0u,
@@ -452,7 +495,7 @@ void tr_input_key(tr_input_t *in, const char *dom_code, bool down, uint8_t mods)
     } else if (tr_input_portal_is_active(&in->portal)) {
         tr_input_portal_key(&in->portal, keycode, down);
     }
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_unlock(&tr_input_lock);
 }
 
 void tr_input_paste(tr_input_t *in) {
@@ -475,7 +518,7 @@ void tr_input_text(tr_input_t *in, const char *utf8_text) {
         return;
     }
 
-    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&tr_input_lock);
     tr_input_sync_events_locked(in, false, true);
     if (in->vkbd && in->display && !in->main_keymap_restore_pending) {
         const uint32_t saved_locked = in->mods_locked;
@@ -501,21 +544,21 @@ void tr_input_text(tr_input_t *in, const char *utf8_text) {
                 if (!size || upload_keymap(in, keymap, size) != 0) continue;
                 in->main_keymap_restore_pending = true;
                 mapped = (tr_xkb_char_key_t){247u, 0u, 0u};
-                tr_input_push_modifiers_locked(in, 0u, 0u, 0u, 0u, true);
+                push_own_modifiers(in, 0u, 0u, 0u, 0u, true);
             } else if (in->main_keymap_restore_pending) {
                 if (tr_input_upload_xkb_keymap(in) != 0) break;
-                tr_input_push_modifiers_locked(in, 0u, 0u, 0u, mapped.group, true);
+                push_own_modifiers(in, 0u, 0u, 0u, mapped.group, true);
             }
 
             const uint32_t ts = tr_input_now_ms();
             if (mapped.evdev_keycode < 256u &&
-                tr_input_key_bitset_get(in->pressed_keys, mapped.evdev_keycode) &&
+                tr_input_key_bitset_get(in->sent_keys, mapped.evdev_keycode) &&
                 !tr_input_key_bitset_get(rehold, mapped.evdev_keycode)) {
                 zwp_virtual_keyboard_v1_key(
                     in->vkbd, ts, mapped.evdev_keycode, WL_KEYBOARD_KEY_STATE_RELEASED);
                 tr_input_key_bitset_set(rehold, mapped.evdev_keycode, true);
             }
-            tr_input_push_modifiers_locked(in, mapped.mods_mask, 0u, 0u, mapped.group, false);
+            push_own_modifiers(in, mapped.mods_mask, 0u, 0u, mapped.group, false);
             zwp_virtual_keyboard_v1_key(
                 in->vkbd, ts, mapped.evdev_keycode, WL_KEYBOARD_KEY_STATE_PRESSED);
             zwp_virtual_keyboard_v1_key(
@@ -548,6 +591,6 @@ void tr_input_text(tr_input_t *in, const char *utf8_text) {
     } else if (tr_input_portal_is_active(&in->portal)) {
         tr_input_portal_text(&in->portal, utf8_text);
     }
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_unlock(&tr_input_lock);
 }
 
