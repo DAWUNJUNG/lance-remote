@@ -52,12 +52,13 @@ void tr_transfer_abort_upload(tr_transfer_t *t, tr_upload_handle_t *h);
  * Returns 0 on success, -1 on failure (unlinking temp file on error). */
 int tr_transfer_finish_upload(tr_transfer_t *t, tr_upload_handle_t *h);
 
-/* Clipboard bridge (calls tr_clipboard_read / tr_clipboard_write from tr_input.h) */
-char *tr_transfer_clipboard_get_text(tr_transfer_t *t);
-int tr_transfer_clipboard_set_text(tr_transfer_t *t, const char *text, size_t len);
-int tr_transfer_clipboard_set_html(tr_transfer_t *t, const char *html, size_t html_len,
+/* Clipboard bridge (calls tr_clipboard_*_for_display from tr_input.h; a display without a clipboard of
+ * its own, NULL and "" mean the one of the desktop) */
+char *tr_transfer_clipboard_get_text(tr_transfer_t *t, const char *display);
+int tr_transfer_clipboard_set_text(tr_transfer_t *t, const char *display, const char *text, size_t len);
+int tr_transfer_clipboard_set_html(tr_transfer_t *t, const char *display, const char *html, size_t html_len,
                                    const char *fallback_text, size_t text_len);
-int tr_transfer_clipboard_set_files(tr_transfer_t *t, const char *const *rel_paths, size_t count,
+int tr_transfer_clipboard_set_files(tr_transfer_t *t, const char *display, const char *const *rel_paths, size_t count,
                                     char *err_out, size_t err_cap);
 
 /* Build an RFC 2483 text/uri-list for staged clipboard/drop files. Caller frees *uris_out. */

@@ -2,6 +2,7 @@
 #include "host/tr_tailscale_proxy_peer.h"
 #include "tr_json.h"
 #include "tr_settings.h"
+#include "tr_wayland_dnd.h"
 #include "wol/tr_wol.h"
 
 #undef NDEBUG
@@ -14,11 +15,56 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-void tr_transfer_clipboard_begin(tr_transfer_t *t) { (void)t; }
-void tr_transfer_clipboard_suppress(tr_transfer_t *t) { (void)t; }
-void tr_transfer_download(tr_transfer_t *t, tailhttp_conn_t *conn, const tailhttp_req_t *req) {
-    (void)t; (void)req;
-    tailhttp_send_error(conn, 404, "File is no longer available.", NULL, false);
+/* One clipboard per display, "" is the one of the desktop */
+static struct { char display[64], mime[64], data[256]; } g_clipboards[3] = {
+    {.display = ""}, {.display = "tailremote-xvfb-1"}, {.display = "tailremote-xvfb-2"}};
+
+static int clipboard_index(const char *display) {
+    for (int i = 0; display && i < 3; ++i)
+        if (strcmp(g_clipboards[i].display, display) == 0) return i;
+    return display ? -1 : 0;
+}
+int tr_clipboard_read_for_display(const char *display, char *mime, size_t mime_cap, uint8_t **data, size_t *len) {
+    int i = clipboard_index(display);
+    if (i < 0) return -1;
+    snprintf(mime, mime_cap, "text/plain;charset=utf-8");
+    *data = (uint8_t *)strdup(g_clipboards[i].data);
+    *len = strlen(g_clipboards[i].data);
+    return 0;
+}
+int tr_clipboard_write_for_display(const char *display, const char *mime, const uint8_t *data, size_t len) {
+    int i = clipboard_index(display);
+    if (i < 0) return -1;
+    snprintf(g_clipboards[i].mime, sizeof(g_clipboards[i].mime), "%s", mime);
+    snprintf(g_clipboards[i].data, sizeof(g_clipboards[i].data), "%.*s", (int)len, (const char *)data);
+    return 0;
+}
+int tr_clipboard_write_html_for_display(const char *display, const char *html, size_t html_len,
+                                        const char *text, size_t text_len) {
+    (void)text; (void)text_len;
+    return tr_clipboard_write_for_display(display, "text/html", (const uint8_t *)html, html_len);
+}
+int tr_clipboard_read(char *mime, size_t mime_cap, uint8_t **data, size_t *len) {
+    return tr_clipboard_read_for_display(NULL, mime, mime_cap, data, len);
+}
+bool tr_clipboard_can_poll(void) { return false; }
+int tr_drop_target_probe(double x, double y, const char *display, tr_drop_target_t *out) {
+    (void)x; (void)y; (void)display; (void)out;
+    return -1;
+}
+int tr_drop_target_resolve_tracked_window(const char *id, int x, int y, int w, int h, double *nx, double *ny,
+                                          char *display, size_t cap) {
+    (void)id; (void)x; (void)y; (void)w; (void)h; (void)nx; (void)ny; (void)display; (void)cap;
+    return -1;
+}
+tr_wl_dnd_result_t tr_wayland_dnd_drop(double x, double y, const char *display, const char *uris, size_t len) {
+    (void)x; (void)y; (void)display; (void)uris; (void)len;
+    return TR_WL_DND_UNAVAILABLE;
+}
+void tr_input_set_output(tr_input_t *in, const char *display) { (void)in; (void)display; }
+void tr_input_mouse_move(tr_input_t *in, double x, double y) { (void)in; (void)x; (void)y; }
+void tr_input_key(tr_input_t *in, const char *code, bool down, uint8_t mods) {
+    (void)in; (void)code; (void)down; (void)mods;
 }
 
 static bool g_trusted_proxy = true;
@@ -95,18 +141,6 @@ void tr_host_handle_displays(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_re
     (void)h; (void)r;
     tailhttp_send_error(c, 404, "stub", NULL, false);
 }
-void tr_host_handle_drop_target(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t *r) {
-    (void)h; (void)r;
-    tailhttp_send_error(c, 404, "stub", NULL, false);
-}
-void tr_host_handle_clipboard(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t *r) {
-    (void)h; (void)r;
-    tailhttp_send_error(c, 404, "stub", NULL, false);
-}
-void tr_host_handle_upload(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t *r) {
-    (void)h; (void)r;
-    tailhttp_send_error(c, 404, "stub", NULL, false);
-}
 
 typedef struct {
     int status;
@@ -155,6 +189,42 @@ static http_reply_t send_http(uint16_t port, const char *raw_req) {
         snprintf(rep.body, sizeof(rep.body), "%s", sep + 4);
     }
     return rep;
+}
+
+static http_reply_t clipboard(uint16_t port, const char *viewer, const char *session, const char *body) {
+    char req[1024], sid[96] = "";
+    if (session) snprintf(sid, sizeof(sid), "X-TailRemote-Session: %s\r\n", session);
+    snprintf(req, sizeof(req), "%s /api/clipboard HTTP/1.1\r\nHost: linux.ts.net:7443\r\n"
+             "Origin: https://linux.ts.net:7443\r\nX-Forwarded-For: %s\r\n%s"
+             "Content-Type: application/json\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+             body ? "POST" : "GET", viewer, sid, body ? strlen(body) : 0, body ? body : "");
+    return send_http(port, req);
+}
+
+/* A session reads and writes the clipboard of the virtual desktop it shows, and of no other. */
+static void check_clipboard_of_session(tr_host_t *host, uint16_t port) {
+    static const char *const owners[] = {"100.64.0.98", "100.64.0.99"};
+    for (int i = 0; i < 2; ++i) {
+        tr_session_t *s = host->sessions[i] = calloc(1, sizeof(*s));
+        assert(s);
+        snprintf(s->id, sizeof(s->id), "session-%d", i + 1);
+        snprintf(s->owner, sizeof(s->owner), "%s", owners[i]);
+        snprintf(s->display_id, sizeof(s->display_id), "tailremote-xvfb-%d", i + 1);
+    }
+    assert(clipboard(port, owners[0], "session-1", "{\"text\":\"한글 one\"}").status == 200);
+    assert(clipboard(port, owners[1], "session-2", "{\"html\":\"<b>two</b>\",\"text\":\"two\"}").status == 200);
+    assert(clipboard(port, owners[0], NULL, "{\"text\":\"desktop\"}").status == 200);
+    assert(!strcmp(g_clipboards[0].data, "desktop") && !strcmp(g_clipboards[1].data, "한글 one"));
+    assert(!strcmp(g_clipboards[2].data, "<b>two</b>") && !strcmp(g_clipboards[2].mime, "text/html"));
+    assert(strstr(clipboard(port, owners[0], "session-1", NULL).body, "한글 one"));
+    assert(strstr(clipboard(port, owners[0], NULL, NULL).body, "desktop"));
+    /* the session of somebody else, and one that has ended */
+    http_reply_t foreign = clipboard(port, owners[1], "session-1", NULL);
+    assert(foreign.status == 404 && !strstr(foreign.body, "one"));
+    assert(clipboard(port, owners[1], "session-1", "{\"text\":\"x\"}").status == 404);
+    assert(clipboard(port, owners[0], "session-9", "{\"text\":\"x\"}").status == 404);
+    assert(!strcmp(g_clipboards[0].data, "desktop") && !strcmp(g_clipboards[1].data, "한글 one"));
+    for (int i = 0; i < 2; ++i) { free(host->sessions[i]); host->sessions[i] = NULL; }
 }
 
 static void assert_peer_row_json(const char *body) {
@@ -309,6 +379,8 @@ int main(void) {
     snprintf(host->ts.peers[255].os, sizeof(host->ts.peers[255].os), "linux");
     host->ts.peers[255].online = true;
 
+    host->transfer = tr_transfer_create();
+    assert(host->transfer != NULL);
     assert(tr_host_start_http(host) == 0);
     uint16_t main_port = tailhttp_port(host->http);
     assert(main_port > 0);
@@ -446,6 +518,8 @@ int main(void) {
              (unsigned)direct_port, (unsigned)direct_port, host->direct_token);
     assert(send_http(direct_port, req).status == 200);
 
+    check_clipboard_of_session(host, main_port);
+
     /* 3. Direct Network authenticated remote request -> 403 */
     snprintf(req, sizeof(req),
              "GET /api/peers HTTP/1.1\r\n"
@@ -554,6 +628,7 @@ int main(void) {
     pthread_mutex_destroy(&host->direct_ctrl_mu);
     pthread_mutex_destroy(&host->mu);
     tr_ts_status_free(&host->ts);
+    tr_transfer_destroy(host->transfer);
     free(host);
     shutdown(slow, SHUT_RDWR);
     close(slow);
