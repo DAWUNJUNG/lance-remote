@@ -87,9 +87,6 @@ ln -s /Applications "$staging/Applications"
 
 hdiutil create -volname "Lance Version" -srcfolder "$staging" -fs HFS+ -fsargs "-c c=64,a=16,e=16" -layout NONE -ov -format ULMO "$dmg_path" >/dev/null
 rm -rf "$staging"
-if [[ "$arch" == "arm64" ]]; then
-    python3 repack-dmg.py "$dmg_path" "$app/Contents/MacOS/LanceVersion"
-fi
 
 if [[ -z "${NOTARY_PROFILE:-}" ]]; then
     codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$dmg_path"
