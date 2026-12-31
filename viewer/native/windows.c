@@ -147,7 +147,7 @@ static BOOL handle(const KBDLLHOOKSTRUCT *k) {
     if (!down) {
         if (!forget(code)) return FALSE;
         if (armed) sayKey(code, FALSE, caps);
-        return TRUE;
+        return !known((int)k->vkCode); /* it repeated while a window with more rights was in front */
     }
     int at = placeOf(code);
     BOOL noRelease = k->scanCode == 0xF2 || k->scanCode == 0xF1; /* 한/영 and 한자 of Korean keyboards */
