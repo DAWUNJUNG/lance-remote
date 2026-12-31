@@ -545,15 +545,13 @@ def run_direct_touch_pan_and_drag_check(
         if tap_ops != [2, 3]:
             raise RuntimeError(f"Expected 1 balanced down/up pair on quick tap, got {tap_ops!r}")
 
-        # 3) 1-finger long-press (~430ms) + drag: emits down -> move -> up without panning
+        # 3) 1-finger long-press (>380ms) + drag: nothing while it rests, then emits down -> move -> up without panning
         cdp.evaluate("window.__directInputEvents = []", sid)
         drag_before = video_rect()
         touch("touchStart", [{"x": 200, "y": 400, "id": 1}])
-        wait_until(
-            lambda: any(e["op"] == 2 for e in cdp.evaluate("window.__directInputEvents", sid)),
-            "Timed out waiting for op=2 down after long-press",
-            timeout=1.2,
-        )
+        time.sleep(0.6)
+        if any(e["op"] == 2 for e in cdp.evaluate("window.__directInputEvents", sid)):
+            raise RuntimeError("A long-press pressed a button before the finger moved on or lifted")
         for step in range(1, 5):
             touch("touchMove", [{"x": 200 + step * 18, "y": 400 + step * 10, "id": 1}])
             time.sleep(0.02)
@@ -601,6 +599,8 @@ def run_direct_touch_pan_and_drag_check(
         # 5) Edge auto-pan during long-press drag near right edge
         cdp.evaluate("window.__directInputEvents = []", sid)
         cdp.call("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 200, "y": 400, "id": 1}]}, session_id=sid)
+        time.sleep(0.6)
+        touch("touchMove", [{"x": 230, "y": 400, "id": 1}])  # the drag begins once the held finger moves on
         wait_until(
             lambda: any(e["op"] == 2 for e in cdp.evaluate("window.__directInputEvents", sid)),
             "Timed out waiting for op=2 before edge auto-pan check",

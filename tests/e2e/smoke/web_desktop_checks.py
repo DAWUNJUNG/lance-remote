@@ -510,32 +510,27 @@ def run_direct_touch_thumb_zoom_and_bounce_check(
     finally:
         cdp.evaluate("window.__restoreClipForTap?.(); document.getElementById('softKeyboard')?.blur()", sid)
 
-    # 3) Tap + 2nd touch long-press (>380ms) + vertical move stays a drag (does not enter thumb zoom)
-    drag_before = video_rect()
+    # 3) Tap + 2nd touch that rests (>380ms) + vertical move is still the thumb zoom, and presses nothing
+    zoom_before = video_rect()
     touch("touchStart", [{"x": 200, "y": 320, "id": 1}])
     time.sleep(0.02)
     touch("touchEnd", [])
     time.sleep(0.05)
-    cdp.evaluate("window.__directInputEvents = []", sid)
     touch("touchStart", [{"x": 200, "y": 320, "id": 1}])
-    wait_until(
-        lambda: any(e["op"] == 2 for e in cdp.evaluate("window.__directInputEvents", sid)),
-        "Timed out waiting for op=2 on 2nd-touch long press",
-        timeout=1.2,
-    )
-    for step in range(1, 5):
-        touch("touchMove", [{"x": 200, "y": 320 + step * 16, "id": 1}])
+    time.sleep(0.6)
+    cdp.evaluate("window.__directInputEvents = []", sid)
+    ys = [320 - step * 12 for step in range(1, 5)]
+    for y in ys:
+        touch("touchMove", [{"x": 200, "y": y, "id": 1}])
+        time.sleep(0.015)
+    zoom_during = video_rect()
+    for y in [*reversed(ys[:-1]), 320]:
+        touch("touchMove", [{"x": 200, "y": y, "id": 1}])
         time.sleep(0.015)
     touch("touchEnd", [])
-    wait_until(
-        lambda: any(e["op"] == 3 for e in cdp.evaluate("window.__directInputEvents", sid)),
-        "Timed out waiting for op=3 on 2nd-touch long press release",
-        timeout=1.0,
-    )
-    drag_ops = [e["op"] for e in cdp.evaluate("window.__directInputEvents", sid)]
-    drag_after = video_rect()
-    if abs(drag_after["width"] - drag_before["width"]) >= 1.5 or 1 not in drag_ops:
-        raise RuntimeError(f"2nd-touch long-press entered thumb zoom instead of drag: before={drag_before!r} after={drag_after!r} ops={drag_ops!r}")
+    rest_ops = [e["op"] for e in cdp.evaluate("window.__directInputEvents", sid) if e["op"] in (2, 3)]
+    if abs(zoom_during["width"] - zoom_before["width"]) < 20 or rest_ops:
+        raise RuntimeError(f"2nd touch that rested did not zoom: before={zoom_before!r} during={zoom_during!r} ops={rest_ops!r}")
 
     # 4) 2-finger scroll flick emits decaying op=4 wheel frames after touchEnd, and catch-tap brakes it
     cdp.evaluate("window.__directInputEvents = []", sid)
