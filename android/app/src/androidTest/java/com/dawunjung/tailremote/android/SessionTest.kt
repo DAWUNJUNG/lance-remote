@@ -157,8 +157,16 @@ class SessionTest {
     /** As [press], in the page. */
     private fun tap(session: Session, id: String) {
         SystemClock.sleep(500)
-        val at = js(session, "(r => [(r.left + r.width / 2) * devicePixelRatio, (r.top + r.height / 2) * devicePixelRatio].join())(document.getElementById('$id').getBoundingClientRect())")
-        val (x, y) = at.trim('"').split(',').map { it.toFloat().toInt() }
+        // For a moment after the keyboard has gone, its button is out of sight and not yet in its place.
+        var at = ""
+        until("$id can be pressed") {
+            at = js(session, """(e => {
+                const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+                return e.getAnimations().length || !e.contains(document.elementFromPoint(x, y)) ? '' : [x * devicePixelRatio, y * devicePixelRatio].join();
+            })(document.getElementById('$id'))""").trim('"')
+            at.isNotEmpty()
+        }
+        val (x, y) = at.split(',').map { it.toFloat().toInt() }
         val corner = IntArray(2).also { ui { _ -> session.webView!!.getLocationOnScreen(it) } }
         FakeHost.note("tap $id at ${corner[0] + x},${corner[1] + y} taken: ${device.click(corner[0] + x, corner[1] + y)}")
     }
@@ -1257,7 +1265,7 @@ class SessionTest {
         until("written") { js(session, "__done") == "\"written\"" }
         assertEquals("컴퓨터에서 온 글", ui { clipboard.primaryClip!!.getItemAt(0).text.toString() })
         ui { clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, "휴대폰에서 복사한 글")) }
-        tap(session, "screen")
+        tap(session, "stage")
         js(session, "window.__clip = ''; trNative.clipboardRead().then(t => __clip = t, e => __clip = e.message)")
         until("read") { js(session, "__clip") == "\"휴대폰에서 복사한 글\"" }
     }
