@@ -121,7 +121,7 @@ struct FakeService {
     uint32_t changeConfig() { return 0; }
     uint32_t deleteService() { return 1; }
     void closeService() {}
-    void setDescription() {}
+    void setDetails() {}
     uint32_t queryStatus(ServiceStatusInfo& out) {
         if (status.currentState == kSvcStopPending && ++polls == 60) status.currentState = kSvcStopped; // 6 s
         out = status;

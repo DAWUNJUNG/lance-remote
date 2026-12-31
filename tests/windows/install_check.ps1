@@ -58,6 +58,19 @@ Check ($direct.turnedOff -and -not $direct.enabled) 'and the panel is told so'
 Check ($LASTEXITCODE -eq 0) 'the host answers its own command line'
 Restart-Service 'Lance Version'
 Check ((Page).StatusCode -eq 403) 'answers again after a service restart'
+foreach ($part in 'the service', 'the host') {
+    $processes = Get-CimInstance Win32_Process -Filter "Name='LanceVersion.exe'"
+    $victim = $processes | Where-Object CommandLine -Like $(if ($part -eq 'the service') { '*--service*' } else { '*--host*' })
+    Stop-Process -Id $victim.ProcessId -Force
+    foreach ($i in 1..60) {
+        Start-Sleep 1
+        $now = Get-CimInstance Win32_Process -Filter "Name='LanceVersion.exe'"
+        $watcher = $now | Where-Object CommandLine -Like '*--service*'
+        $child = @($now | Where-Object CommandLine -Like '*--host*')
+        if ($watcher -and $child.Count -eq 1 -and $child[0].ParentProcessId -eq $watcher.ProcessId) { break }
+    }
+    Check ($i -lt 60 -and (Page).StatusCode -eq 403) "comes back $i s after $part crashed"
+}
 
 # A viewer that disappears with a key down: Ctrl would change everything that is typed next.
 $urls = & (Join-Path $dir 'lance-version.com') direct on | Out-String

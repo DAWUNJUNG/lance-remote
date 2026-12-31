@@ -240,6 +240,7 @@ VOID WINAPI serviceMain(DWORD, LPWSTR*) {
     WinHandle stopEvt{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
     WinHandle sessEvt{CreateEventW(nullptr, FALSE, FALSE, nullptr)};
     WinHandle childStopEvt{CreateEventW(nullptr, TRUE, FALSE, kStopEventName)};
+    const bool orphan = childStopEvt && GetLastError() == ERROR_ALREADY_EXISTS;
     gServiceStop = stopEvt;
     gSessionEvent = sessEvt;
     if (!stopEvt || !sessEvt || !childStopEvt) {
@@ -251,6 +252,13 @@ VOID WINAPI serviceMain(DWORD, LPWSTR*) {
     ensureFirewallRules(fs::join(executableDirectory(), L"LanceVersion.exe"));
     WinHandle recovery{CreateThread(nullptr, 0, finishInterruptedInstall, nullptr, 0, nullptr)};
     WinHandle sasEvt{ensureSoftwareSasPolicy() ? createSystemOnlyEvent(kSasEventName) : nullptr};
+
+    // A service that crashed leaves its host behind, which nobody would watch any more.
+    if (orphan) {
+        SetEvent(childStopEvt);
+        WaitForSingleObject(stopEvt, 3000);
+        ResetEvent(childStopEvt);
+    }
 
     HANDLE child = nullptr;
     DWORD childSession = 0xFFFFFFFF;
@@ -518,10 +526,17 @@ int installService(bool restart) {
                 svc.h = nullptr;
             }
         }
-        void setDescription() {
+        void setDetails() {
             auto text = i18n::text(std::wstring(kServiceDesc));
             SERVICE_DESCRIPTIONW desc{text.data()};
             ChangeServiceConfig2W(svc, SERVICE_CONFIG_DESCRIPTION, &desc);
+            // Windows starts it again however often it crashes. Its host goes on meanwhile, and a setup that had to
+            // end a hanging service gets the time to replace the files.
+            SC_ACTION again{SC_ACTION_RESTART, 30000};
+            SERVICE_FAILURE_ACTIONSW failure{};
+            failure.cActions = 1;
+            failure.lpsaActions = &again;
+            ChangeServiceConfig2W(svc, SERVICE_CONFIG_FAILURE_ACTIONS, &failure);
         }
         uint32_t queryStatus(ServiceStatusInfo& out) {
             SERVICE_STATUS_PROCESS ssp{};
