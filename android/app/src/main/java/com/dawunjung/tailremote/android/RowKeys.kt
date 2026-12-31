@@ -100,10 +100,8 @@ class Latches {
         }
     }
 
-    /** A key was sent. */
-    fun used() {
-        states.entries.removeAll { it.value == State.ONCE }
-    }
+    /** A key was sent, or the row goes away. Returns what is off now. */
+    fun used() = states.filterValues { it == State.ONCE }.keys.toList().onEach(states::remove)
 
     fun drop(code: String) {
         states.remove(code)

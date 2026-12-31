@@ -349,11 +349,10 @@ class SessionTest {
         ui { fun ctrl(at: android.view.View): android.view.View? = if (at is android.widget.TextView && at.text == "Ctrl") at else (at as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { i -> ctrl(g.getChildAt(i)) } }
             ctrl(row)!!.run { performClick(); performClick() } }
         repeat(2) { device.findObject(By.text("Tab")).click(); SystemClock.sleep(300) }
-        until({ "still held: ${office.keys}" }) { office.keys.count { it == "+Tab" } == 2 && office.keys.last() == "+ControlLeft" }
+        expect("+ControlLeft", "+Tab", "-Tab", "+Tab", "-Tab")
         shot("key-row-locked")
         device.findObject(By.text("Ctrl")).click()
-        until({ "let go: ${office.keys}" }) { office.keys.last() == "-ControlLeft" }
-        office.keys.clear()
+        expect("-ControlLeft")
         // Arrows repeat while held.
         device.findObject(By.text("←")).click(1_200)
         until({ "repeats: ${office.keys.size}" }) { office.keys.count { it == "+ArrowLeft" } >= 5 }
@@ -375,6 +374,73 @@ class SessionTest {
         device.findObject(By.desc("키보드 내리기")).click()
         until("keyboard gone") { !keyboardShown && ui { !row.isShown } }
         assertTrue(ui { session.takesKeys })
+    }
+
+    /** Out of sight a modifier would turn every click into a shortcut. */
+    @Test fun modifiersDoNotOutliveTheirRow() {
+        val session = open(office)
+        openKeyboard(session)
+        val row = ui { it.findViewById<KeyRow>(R.id.keyRow) }
+        fun tap(times: Int) = ui {
+            fun ctrl(at: View): View? = if ((at as? TextView)?.text == "Ctrl") at else (at as? ViewGroup)?.children?.firstNotNullOfOrNull(::ctrl)
+            repeat(times) { ctrl(row)!!.performClick() }
+        }
+        fun expect(vararg keys: String) {
+            until({ "${keys.toList()}: ${office.keys}" }) { office.keys.toList() == keys.toList() }
+            office.keys.clear()
+        }
+        tap(1)
+        expect("+ControlLeft")
+        val stage = IntArray(2).also { ui { _ -> session.webView!!.getLocationOnScreen(it) } }
+        device.click(stage[0] + 300, stage[1] + 300)
+        until({ "clicked: ${office.clicks}" }) { office.clicks.size == 2 }
+        expect("-ControlLeft")
+        tap(1)
+        press(By.desc("키보드 내리기"))
+        expect("+ControlLeft", "-ControlLeft")
+        until("row gone") { ui { !row.isShown } }
+
+        openKeyboard(session)
+        tap(2)
+        press(By.desc("키보드 내리기"))
+        until("keyboard gone") { !keyboardShown }
+        SystemClock.sleep(1_000)
+        expect("+ControlLeft")
+        assertTrue("what stays on stays in sight", ui { row.isShown })
+        shot("locked-without-keyboard")
+        press(By.text("Ctrl"))
+        expect("-ControlLeft")
+        until("row gone") { ui { !row.isShown } }
+    }
+
+    /** The keyboard closes when the person closes it, and never by itself. */
+    @Test fun typingGoesOnThroughADropAndAReload() {
+        val session = open(office)
+        openKeyboard(session)
+        fun type(word: String) = ui { session.webView!!.onCreateInputConnection(EditorInfo())!!.commitText(word, 1) }
+        val gone = CopyOnWriteArrayList<Long>()
+        type("one ")
+        until({ "one: ${office.texts}" }) { office.texts.joinToString("") == "one " }
+        val done = java.util.concurrent.atomic.AtomicBoolean()
+        val watching = Thread { while (!done.get()) { if (!keyboardShown) gone += SystemClock.uptimeMillis(); Thread.sleep(50) } }.apply { start() }
+        office.drop()
+        until("noticed") { ui { session.state?.phase == Phase.CONNECTING } }
+        type("two ")
+        until("connected again", 30) { office.offers.size >= 2 && ui { session.state?.phase == Phase.CONNECTED } }
+        until({ "two: ${office.texts}" }) { office.texts.joinToString("") == "one two " }
+        SystemClock.sleep(1_500)
+        done.set(true)
+        watching.join()
+        assertEquals("the keyboard was gone", emptyList<Long>(), gone.toList())
+
+        js(session, "location.reload()")
+        until("picture again", 40) { js(session, "performance.now()").toDouble() < 30_000 && playing(session) }
+        until("keyboard again") { keyboardShown && js(session, "document.activeElement.id + document.activeElement.inputMode") == "\"softKeyboardtext\"" }
+        SystemClock.sleep(600) // as in openKeyboard
+        type("three")
+        until({ "three: ${office.texts}" }) { office.texts.joinToString("") == "one two three" }
+        assertEquals("nothing was clicked", emptyList<String>(), office.clicks.toList())
+        shot("typing-after-reload")
     }
 
     @Test fun ownShortcutsOrderAndArrowPad() {

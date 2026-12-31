@@ -119,7 +119,8 @@ class MainActivity : AppCompatActivity(), SessionHost {
         binding.moreButton.setOnClickListener { showMore() }
         binding.panes.onPaneTouched = { space.activate(it); renderSessions() }
         binding.keyRow.onKeys = ::pressKeys
-        binding.keyRow.onLatch = { current?.toggleModifier(it) }
+        binding.keyRow.onLatch = { code, lock -> current?.toggleModifier(code, lock) }
+        binding.keyRow.onMarked = { renderKeyRow(binding.keyRow.typing) }
         binding.keyRow.onMore = { keySheet.show() }
         binding.keyRow.onHideKeyboard = { WindowCompat.getInsetsController(window, binding.root).hide(WindowInsetsCompat.Type.ime()) }
         binding.keyPad.onKey = binding.keyRow::press
@@ -462,8 +463,14 @@ class MainActivity : AppCompatActivity(), SessionHost {
 
     /** Always there above the phone's keyboard, which has no Esc or Ctrl; otherwise when asked for. */
     private fun renderKeyRow(typing: Boolean = ViewCompat.getRootWindowInsets(binding.root)?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
-        binding.keyRow.isVisible = keyRowWanted || typing
-        binding.keyRow.typing = typing
+        val row = binding.keyRow
+        val closed = row.typing && !typing
+        row.typing = typing
+        // A modifier that stays on changes every click, so it stays in sight with its way out.
+        val show = keyRowWanted || typing || row.locked
+        if (closed && !keyRowWanted || row.isVisible && !show) row.dropOnce()
+        row.isVisible = show
+        if (closed) row.showLocked()
     }
 
     private fun renderPad() {
@@ -592,6 +599,12 @@ class MainActivity : AppCompatActivity(), SessionHost {
 
     override fun onModifiers(session: Session, held: List<String>) {
         if (session === current) binding.keyRow.pageHolds(held)
+    }
+
+    override fun showKeyboard(session: Session) {
+        if (session !== current || !binding.sessionScreen.isVisible || !hasWindowFocus()) return
+        session.webView?.requestFocus()
+        WindowCompat.getInsetsController(window, binding.root).show(WindowInsetsCompat.Type.ime())
     }
 
     override fun onKeySettings(session: Session, chosen: BridgeMessage.KeySettings) {

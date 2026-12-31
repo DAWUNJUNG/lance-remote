@@ -48,8 +48,10 @@ class KeyRow(context: Context, attrs: AttributeSet?) : LinearLayout(context, att
     /** Codes in the order they go down; they come up in reverse. */
     var onKeys: (codes: List<String>, latched: List<String>) -> Unit = { _, _ -> }
 
-    /** A modifier went on or off, for letters typed on the phone's keyboard. */
-    var onLatch: (String) -> Unit = {}
+    /** A modifier went on or off or stays on now. The page holds it, for letters and clicks too. */
+    var onLatch: (code: String, lock: Boolean) -> Unit = { _, _ -> }
+    /** Something was switched on or off. */
+    var onMarked: () -> Unit = {}
     var onMore: () -> Unit = {}
     var onHideKeyboard: () -> Unit = {}
 
@@ -66,6 +68,7 @@ class KeyRow(context: Context, attrs: AttributeSet?) : LinearLayout(context, att
         }
 
     private val latches = Latches()
+    val locked get() = latches.on.any { latches[it] == Latches.State.LOCKED }
     private val caps = LinkedHashMap<String, TextView>()
     private val keys = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), 0, dp(4), 0) }
     private val scroll = HorizontalScrollView(context).apply {
@@ -109,11 +112,20 @@ class KeyRow(context: Context, attrs: AttributeSet?) : LinearLayout(context, att
         mark()
     }
 
-    /** What the page still holds. A key or a letter used up the rest; what is locked goes back on. */
+    /** What the page still holds. A key, a letter or a click used up the rest. */
     fun pageHolds(codes: List<String>) {
-        for (code in latches.on - codes.toSet()) if (latches[code] == Latches.State.LOCKED) onLatch(code) else latches.drop(code)
+        (latches.on - codes.toSet()).forEach(latches::drop)
         mark()
     }
+
+    /** The row goes out of sight: what was meant for the next key goes with it. */
+    fun dropOnce() {
+        val gone = latches.used().ifEmpty { return }
+        gone.forEach { onLatch(it, false) }
+        mark()
+    }
+
+    fun showLocked() = caps.entries.firstOrNull { latches[it.key] == Latches.State.LOCKED }?.value?.let { it.requestRectangleOnScreen(android.graphics.Rect(0, 0, it.width, it.height)) }
 
     fun clear() {
         latches.clear()
@@ -121,9 +133,8 @@ class KeyRow(context: Context, attrs: AttributeSet?) : LinearLayout(context, att
     }
 
     private fun tapModifier(code: String) {
-        val was = latches[code] != null
         latches.tap(code, SystemClock.uptimeMillis())
-        if (was != (latches[code] != null)) onLatch(code)
+        onLatch(code, latches[code] == Latches.State.LOCKED)
         Buzz.PICK.on(this)
         mark()
     }
@@ -139,6 +150,7 @@ class KeyRow(context: Context, attrs: AttributeSet?) : LinearLayout(context, att
                 null -> R.string.key_off
             })
         }
+        onMarked()
     }
 
     /**

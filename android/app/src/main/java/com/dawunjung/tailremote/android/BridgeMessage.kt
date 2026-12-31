@@ -33,6 +33,9 @@ sealed interface BridgeMessage {
     /** Something was picked up under the finger. */
     data object LongPress : BridgeMessage
 
+    /** The page loaded again while the person was typing. Only the app can open the keyboard without a tap. */
+    data object ShowKeyboard : BridgeMessage
+
     companion object {
         val KEYMAPS = setOf("smart", "swap", "raw")
         const val MAX_CLIPBOARD = 1_000_000
@@ -50,6 +53,7 @@ sealed interface BridgeMessage {
                     "settings" -> KeySettings(json.getString("keymap"), json.getBoolean("capsHangul")).takeIf { it.keymap in KEYMAPS }
                     "modifiers" -> json.getJSONArray("codes").let { codes -> Modifiers(RowKeys.MODIFIERS.filter { code -> (0 until codes.length()).any { codes.opt(it) == code } }) }
                     "longPress" -> LongPress
+                    "showKeyboard" -> ShowKeyboard
                     "editing" -> Editing(json.getBoolean("active"))
                     else -> null
                 }
