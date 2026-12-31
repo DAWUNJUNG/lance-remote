@@ -8,34 +8,34 @@ import { REQUIRED, buildRelease, checkRelease, manifestKeys, rawPublicKey, signM
 
 const V = '2.5.101';
 const files = {
-  [`TailRemote-${V}-arm64.zip`]: ['macos-arm64'],
-  [`TailRemote-${V}-arm64.dmg`]: ['macos-arm64-dmg'],
-  [`TailRemote-${V}-x86_64.zip`]: ['macos-x86_64'],
-  [`TailRemote-${V}-x86_64.dmg`]: ['macos-x86_64-dmg'],
-  [`TailRemote-${V}-windows-x64.zip`]: ['windows-x64'],
-  [`TailRemote-${V}-windows-x64-setup.exe`]: ['windows-x64-setup'],
-  [`TailRemote-${V}-windows-arm64.zip`]: ['windows-arm64'],
-  [`TailRemote-${V}-windows-arm64-setup.exe`]: ['windows-arm64-setup'],
-  [`tailremote-host_${V}_amd64.deb`]: ['linux-deb-amd64', 'linux-deb-x86_64'],
-  [`tailremote-host_${V}_arm64.deb`]: ['linux-deb-arm64'],
-  [`tailremote-host_${V}_amd64_compat.deb`]: ['linux-deb-amd64-compat', 'linux-deb-x86_64-compat'],
-  [`tailremote-host_${V}_arm64_compat.deb`]: ['linux-deb-arm64-compat'],
-  [`tailremote-host-${V}-1.x86_64.rpm`]: ['linux-rpm-x86_64'],
-  [`tailremote-host-${V}-1.aarch64.rpm`]: ['linux-rpm-aarch64', 'linux-rpm-arm64'],
-  [`tailremote-host-${V}-1-x86_64.pkg.tar.zst`]: ['linux-arch-x86_64'],
-  [`TailRemote-Viewer-${V}-mac-arm64.dmg`]: ['viewer-macos-arm64'],
-  [`TailRemote-Viewer-${V}-mac-x64.dmg`]: ['viewer-macos-x64'],
-  [`TailRemote-Viewer-${V}-win-x64.exe`]: ['viewer-windows-x64'],
-  [`TailRemote-Viewer-${V}-win-arm64.exe`]: ['viewer-windows-arm64'],
-  [`TailRemote-Viewer-${V}-linux-x86_64.AppImage`]: ['viewer-linux-x64-appimage'],
-  [`TailRemote-Viewer-${V}-linux-amd64.deb`]: ['viewer-linux-x64-deb'],
-  [`TailRemote-Viewer-${V}-linux-x86_64.rpm`]: ['viewer-linux-x64-rpm'],
-  [`TailRemote-Viewer-${V}-linux-arm64.AppImage`]: ['viewer-linux-arm64-appimage'],
-  [`TailRemote-Viewer-${V}-linux-arm64.deb`]: ['viewer-linux-arm64-deb'],
-  [`TailRemote-Viewer-${V}-linux-aarch64.rpm`]: ['viewer-linux-arm64-rpm'],
-  [`TailRemote-Android-${V}.apk`]: ['android'],
-  [`TailRemote-${V}-arm64.tar.xz`]: [],
-  [`TailRemote-9.9.9-arm64.zip`]: [],
+  [`LanceVersion-${V}-arm64.zip`]: ['macos-arm64'],
+  [`LanceVersion-${V}-arm64.dmg`]: ['macos-arm64-dmg'],
+  [`LanceVersion-${V}-x86_64.zip`]: ['macos-x86_64'],
+  [`LanceVersion-${V}-x86_64.dmg`]: ['macos-x86_64-dmg'],
+  [`LanceVersion-${V}-windows-x64.zip`]: ['windows-x64'],
+  [`LanceVersion-${V}-windows-x64-setup.exe`]: ['windows-x64-setup'],
+  [`LanceVersion-${V}-windows-arm64.zip`]: ['windows-arm64'],
+  [`LanceVersion-${V}-windows-arm64-setup.exe`]: ['windows-arm64-setup'],
+  [`lance-version-host_${V}_amd64.deb`]: ['linux-deb-amd64', 'linux-deb-x86_64'],
+  [`lance-version-host_${V}_arm64.deb`]: ['linux-deb-arm64'],
+  [`lance-version-host_${V}_amd64_compat.deb`]: ['linux-deb-amd64-compat', 'linux-deb-x86_64-compat'],
+  [`lance-version-host_${V}_arm64_compat.deb`]: ['linux-deb-arm64-compat'],
+  [`lance-version-host-${V}-1.x86_64.rpm`]: ['linux-rpm-x86_64'],
+  [`lance-version-host-${V}-1.aarch64.rpm`]: ['linux-rpm-aarch64', 'linux-rpm-arm64'],
+  [`lance-version-host-${V}-1-x86_64.pkg.tar.zst`]: ['linux-arch-x86_64'],
+  [`LanceVersion-Viewer-${V}-mac-arm64.dmg`]: ['viewer-macos-arm64'],
+  [`LanceVersion-Viewer-${V}-mac-x64.dmg`]: ['viewer-macos-x64'],
+  [`LanceVersion-Viewer-${V}-win-x64.exe`]: ['viewer-windows-x64'],
+  [`LanceVersion-Viewer-${V}-win-arm64.exe`]: ['viewer-windows-arm64'],
+  [`LanceVersion-Viewer-${V}-linux-x86_64.AppImage`]: ['viewer-linux-x64-appimage'],
+  [`LanceVersion-Viewer-${V}-linux-amd64.deb`]: ['viewer-linux-x64-deb'],
+  [`LanceVersion-Viewer-${V}-linux-x86_64.rpm`]: ['viewer-linux-x64-rpm'],
+  [`LanceVersion-Viewer-${V}-linux-arm64.AppImage`]: ['viewer-linux-arm64-appimage'],
+  [`LanceVersion-Viewer-${V}-linux-arm64.deb`]: ['viewer-linux-arm64-deb'],
+  [`LanceVersion-Viewer-${V}-linux-aarch64.rpm`]: ['viewer-linux-arm64-rpm'],
+  [`LanceVersion-Android-${V}.apk`]: ['android'],
+  [`LanceVersion-${V}-arm64.tar.xz`]: [],
+  [`LanceVersion-9.9.9-arm64.zip`]: [],
 };
 
 test('release files map to the manifest keys the updaters ask for', () => {
@@ -48,7 +48,7 @@ test('a complete release is written, an incomplete one is refused', () => {
   const { manifest, checksums } = buildRelease({ version: V, dir, notes: 'n' });
   for (const key of REQUIRED) assert.ok(manifest.platforms[key], key);
   assert.equal(manifest.platforms.android.urls[0],
-    `https://github.com/DAWUNJUNG/tailremote/releases/download/v${V}/TailRemote-Android-${V}.apk`);
+    `https://github.com/DAWUNJUNG/lance-version/releases/download/v${V}/LanceVersion-Android-${V}.apk`);
   assert.equal(checksums.trim().split('\n').length, Object.keys(files).length);
   assert.throws(() => buildRelease({ version: '2.5.102', dir, notes: 'n' }), /Missing release files/);
 });
@@ -71,7 +71,7 @@ test('a finished release is checked like an updater does', () => {
   write({ ...manifest, platforms: { ...others, android: { ...android, urls: ['https://example.com/a.apk'] } } });
   assert.throws(check, /android|ENOENT/);
   write(manifest);
-  writeFileSync(join(dir, `TailRemote-Android-${V}.apk`), 'truncated');
+  writeFileSync(join(dir, `LanceVersion-Android-${V}.apk`), 'truncated');
   assert.throws(check, /android: wrong/);
 });
 

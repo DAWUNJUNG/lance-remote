@@ -84,8 +84,8 @@ jobs:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
           NOTES: ${{ inputs.notes }}
         run: |
-          find other -type f \( -name 'TailRemote-Viewer-*' -o -name '*.apk' \) ! -name '*.blockmap' -exec mv -n -t release {} +
-          printf '%s\n' "${NOTES:-TailRemote $VERSION}" > notes.txt
+          find other -type f \( -name 'LanceVersion-Viewer-*' -o -name '*.apk' \) ! -name '*.blockmap' -exec mv -n -t release {} +
+          printf '%s\n' "${NOTES:-Lance Version $VERSION}" > notes.txt
           node scripts/generate-latest-json.mjs --version "$VERSION" --artifacts-dir release --notes-file notes.txt
           node scripts/generate-latest-json.mjs --check --version "$VERSION" --artifacts-dir release
           cat release/SHA256SUMS
@@ -102,7 +102,7 @@ jobs:
         # Fails when the release exists: published files are never replaced. The draft becomes
         # visible in one step, so nobody sees a manifest whose files are still uploading.
         run: |
-          gh release create "v$VERSION" release/* --draft --title "TailRemote $VERSION" --target "$GITHUB_SHA" --notes-file notes.txt
+          gh release create "v$VERSION" release/* --draft --title "Lance Version $VERSION" --target "$GITHUB_SHA" --notes-file notes.txt
           gh release download "v$VERSION" --dir uploaded
           node scripts/generate-latest-json.mjs --check --version "$VERSION" --artifacts-dir uploaded
           gh release edit "v$VERSION" --draft=false --latest

@@ -11,10 +11,10 @@ Requires Xcode Command Line Tools (Swift 5.10+) and macOS 13.0+:
 
 ```sh
 ./macos/install.sh
-open ~/Applications/TailRemote.app
+open ~/Applications/"Lance Version.app"
 ```
 
-This builds `TailRemote.app`, installs it to `~/Applications/TailRemote.app`, and symlinks the CLI to `/opt/homebrew/bin/tailremote`.
+This builds `Lance Version.app`, installs it to `~/Applications/Lance Version.app`, and symlinks the CLI to `/opt/homebrew/bin/lance-version`.
 
 Settings are persisted in `~/Library/Application Support/com.dawunjung.tailremote/settings.json`.
 

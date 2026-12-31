@@ -1,6 +1,7 @@
 # Changelog
 
-All notable changes to TailRemote are documented in this file.
+The history of upstream [TailRemote](https://github.com/LewisOrton/tailremote) up to v2.5.1, on which Lance Version is based. What changed in Lance Version is in the notes of [its releases](https://github.com/DAWUNJUNG/lance-version/releases).
+
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
 ## v2.5.1 (2026-12-27)
