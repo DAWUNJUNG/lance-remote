@@ -11,6 +11,9 @@ on:
       notes:
         description: Release notes
         default: ''
+      notes_ko:
+        description: Release notes in Korean
+        default: ''
       publish:
         description: Publish to every installed copy (off = rehearsal, builds and checks everything only)
         type: boolean
@@ -83,10 +86,12 @@ jobs:
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
           NOTES: ${{ inputs.notes }}
+          NOTES_KO: ${{ inputs.notes_ko }}
         run: |
           find other -type f \( -name 'LanceVersion-Viewer-*' -o -name '*.apk' \) ! -name '*.blockmap' -exec mv -n -t release {} +
           printf '%s\n' "${NOTES:-Lance Version $VERSION}" > notes.txt
-          node scripts/generate-latest-json.mjs --version "$VERSION" --artifacts-dir release --notes-file notes.txt
+          jq -n --arg ko "$NOTES_KO" 'if $ko == "" then {} else {$ko} end' > notes-i18n.json
+          node scripts/generate-latest-json.mjs --version "$VERSION" --artifacts-dir release --notes-file notes.txt --notes-i18n-file notes-i18n.json
           node scripts/generate-latest-json.mjs --check --version "$VERSION" --artifacts-dir release
           cat release/SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
