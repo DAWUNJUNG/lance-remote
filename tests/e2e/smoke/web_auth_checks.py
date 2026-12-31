@@ -85,7 +85,7 @@ def run_auth_checks(ws_url, url, handler):
           const form = document.getElementById('authForm');
           return {
             title: title.textContent,
-            titles: [...card.querySelectorAll('*')].filter(e => e.checkVisibility() && e.textContent.trim() === 'Access code').length,
+            titles: [...card.querySelectorAll('*')].filter(e => e.checkVisibility() && e.textContent.trim() === 'Enter the access code').length,
             badge: document.querySelector('.connectionBadge').checkVisibility(),
             alert: document.querySelector('.alertIcon').checkVisibility(),
             border: getComputedStyle(card).borderColor,
@@ -94,8 +94,8 @@ def run_auth_checks(ws_url, url, handler):
           };
         })()""")
         expected = {
-            'title': 'Access code', 'titles': 1, 'badge': False, 'alert': False, 'border': 'rgba(255, 255, 255, 0.16)',
-            'label': 'connectionTitle', 'descriptions': ['connectionTitle authError'],
+            'title': 'Enter the access code', 'titles': 1, 'badge': False, 'alert': False, 'border': 'rgba(255, 255, 255, 0.16)',
+            'label': 'connectionTitle', 'descriptions': ['connectionTitle connectionSub authError', 'connectionTitle authError'],
         }
         assert found == expected, {k: v for k, v in found.items() if v != expected[k]}
 
@@ -180,7 +180,7 @@ def run_auth_checks(ws_url, url, handler):
         assert handler.auth_requests[before:] == ['ABCDEF'], handler.auth_requests[before:]
         open_auth()
         paste('xxxxxx')
-        wait("document.getElementById('authError').hidden && document.getElementById('authForm').classList.contains('invalid')")
+        wait("document.getElementById('authError').textContent.startsWith('That code isn’t right') && document.getElementById('authForm').classList.contains('invalid')")
         assert js("[...document.querySelectorAll('.authCode input')].every(c => c.getAttribute('aria-invalid') === 'true' && !c.value) && !document.getElementById('authForm').classList.contains('pending') && document.activeElement.id === 'authToken'")
         cdp.call('Emulation.setEmulatedMedia', {'features': [
             {'name': 'prefers-reduced-motion', 'value': 'no-preference'},
@@ -196,7 +196,7 @@ def run_auth_checks(ws_url, url, handler):
         assert handler.auth_requests[before:] == ['ABCDEF'], handler.auth_requests[before:]
         open_auth()
         paste('f' * 64)
-        wait("document.getElementById('authError').hidden && document.getElementById('authForm').classList.contains('invalid')")
+        wait("document.getElementById('authError').textContent.startsWith('That code isn’t right') && document.getElementById('authForm').classList.contains('invalid')")
         assert js("!document.getElementById('authForm').classList.contains('pending') && [...document.querySelectorAll('.authCode input')].every(c => !c.value)")
         before = len(handler.auth_requests)
         type_text('ABCDEF')

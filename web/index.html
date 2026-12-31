@@ -52,7 +52,8 @@
   </head>
   <body class="view-mode">
     <main id="viewer" class="booting">
-      <div id="stage" tabindex="0" aria-label="Remote desktop" data-i18n-aria="stage.aria">
+      <span id="stageLeave" data-i18n="stage.leave" hidden>Press Ctrl+Alt+Shift+M to go to the toolbar.</span>
+      <div id="stage" tabindex="0" aria-label="Remote screen" aria-describedby="stageLeave" data-i18n-aria="stage.aria">
         <div id="desktopExtent" aria-hidden="true" hidden></div>
         <video id="screen" autoplay muted playsinline></video>
         <div id="touchCursor" aria-hidden="true" hidden>
@@ -161,11 +162,11 @@
               <path d="M10 6.5v4.2M10 13.5h.01" />
             </svg>
           </div>
-          <div id="connectionTitle" data-i18n="conn.connecting">Connecting to your desktop…</div>
+          <div id="connectionTitle" data-i18n="conn.connecting">Connecting to the remote computer…</div>
           <div id="connectionSub" class="connectionSub" hidden></div>
           <form id="authForm" class="authForm" hidden>
             <div class="authCode" role="group" aria-labelledby="connectionTitle">
-              <input id="authToken" type="text" aria-label="1 / 6" aria-describedby="connectionTitle authError" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="text" required />
+              <input id="authToken" type="text" aria-label="1 / 6" aria-describedby="connectionTitle connectionSub authError" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="text" required />
               <input id="authDigit2" type="text" aria-label="2 / 6" aria-describedby="connectionTitle authError" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="text" required />
               <input id="authDigit3" type="text" aria-label="3 / 6" aria-describedby="connectionTitle authError" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="text" required />
               <input id="authDigit4" type="text" aria-label="4 / 6" aria-describedby="connectionTitle authError" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="text" required />
@@ -175,7 +176,7 @@
             <p id="authError" class="authError" role="alert" hidden></p>
           </form>
           <form id="unlockForm" class="authForm" hidden>
-            <input id="unlockInput" type="password" data-i18n-placeholder="unlock.password" data-i18n-aria="unlock.password" placeholder="Password" aria-label="Password" aria-describedby="unlockError" autocomplete="current-password" required />
+            <input id="unlockInput" type="password" data-i18n-placeholder="unlock.password" data-i18n-aria="unlock.password" placeholder="Sign-in password of that computer" aria-label="Sign-in password of that computer" aria-describedby="unlockError" autocomplete="current-password" required />
             <button id="unlockSubmit" type="submit" data-i18n="unlock.submit">Unlock</button>
             <p id="unlockError" class="authError" role="alert" hidden></p>
           </form>
@@ -186,12 +187,12 @@
             <button id="reconnect" hidden data-i18n="conn.reconnect">Reconnect</button>
             <button id="dataSaverButton" type="button" hidden data-i18n="conn.enableDataSaver">Enable Data Saver</button>
             <button id="fallbackH264Button" type="button" hidden data-i18n="conn.tryH264">Switch to H.264</button>
-            <button id="copyForAI" type="button" hidden data-i18n="ai.copy">Copy for AI</button>
-            <button id="addVirtualButton" hidden data-i18n="conn.addVirtual">Add virtual display</button>
+            <button id="copyForAI" type="button" hidden data-i18n="ai.copy">Copy to ask an AI</button>
+            <button id="addVirtualButton" hidden data-i18n="conn.addVirtual">Add virtual monitor</button>
           </div>
         </div>
       </div>
-      <nav id="toolbar" aria-label="Desktop controls" data-i18n-aria="toolbar.aria">
+      <nav id="toolbar" aria-label="Toolbar" data-i18n-aria="toolbar.aria">
         <button id="pinBarButton" class="iconOnly" aria-pressed="false" aria-label="Pin toolbar" data-i18n-aria="toolbar.pin" title="Pin toolbar (keep visible)" data-i18n-title="toolbar.pinTitle">
           <svg class="icon pinIcon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M5.5 2.75h5l-.75 4 1.75 2H4.5l1.75-2-.75-4Z" />
@@ -203,13 +204,13 @@
             <rect x="1.75" y="2.5" width="12.5" height="8.5" rx="1.5" />
             <path d="M5.5 13.75h5M8 11v2.75" />
           </svg>
-          <span class="btnLabel" data-i18n="toolbar.display">Display</span>
+          <span class="btnLabel" data-i18n="toolbar.display">Monitor</span>
           <span class="badgeDot" id="displayMismatchDot" hidden aria-hidden="true"></span>
         </button>
         <div id="displaySwitcher" hidden>
           <span class="divider" aria-hidden="true"></span>
-          <div id="displaySwitcherItems" role="group" aria-label="Displays" data-i18n-aria="panel.displays"></div>
-          <button type="button" id="displayMoreButton" class="disp-more" aria-haspopup="dialog" aria-expanded="false" aria-label="Display &amp; resolution" data-i18n-aria="toolbar.displayTitle" title="Display &amp; resolution" data-i18n-title="toolbar.displayTitle">
+          <div id="displaySwitcherItems" role="group" aria-label="Monitors" data-i18n-aria="panel.displays"></div>
+          <button type="button" id="displayMoreButton" class="disp-more" aria-haspopup="dialog" aria-expanded="false" aria-label="Monitor &amp; resolution" data-i18n-aria="toolbar.displayTitle" title="Monitor &amp; resolution" data-i18n-title="toolbar.displayTitle">
             <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M4.25 6.25 8 10l3.75-3.75" />
             </svg>

@@ -8,7 +8,7 @@ from .cdp import CDPClient
 from .web_harness import Diagnostics, open_cdp_target
 
 
-_NO_WEBRTC_TITLE = "This browser cannot show the remote desktop. Try another browser."
+_NO_WEBRTC_TITLE = "This browser can’t show the remote screen. Open this page in another browser."
 
 
 def _run_missing_webrtc_case(ws_url: str, url: str, offer_requests: list, stub_js: str, label: str) -> None:
@@ -58,7 +58,7 @@ def _run_missing_webrtc_case(ws_url: str, url: str, offer_requests: list, stub_j
         if not state or state["overlayHidden"] or state["title"] != _NO_WEBRTC_TITLE:
             raise RuntimeError(f"[{label}] Missing WebRTC overlay did not settle: {state!r}")
         if state["reconnectHidden"] or state["copyHidden"]:
-            raise RuntimeError(f"[{label}] Expected reconnect and Copy for AI visible: {state!r}")
+            raise RuntimeError(f"[{label}] Expected reconnect and Copy to ask an AI visible: {state!r}")
         if len(offer_requests) != offers_before:
             raise RuntimeError(f"[{label}] Unexpected /api/offer request when WebRTC unavailable")
 
@@ -91,7 +91,7 @@ def _run_missing_webrtc_case(ws_url: str, url: str, offer_requests: list, stub_j
         if not after or after["overlayHidden"] or after["title"] != _NO_WEBRTC_TITLE:
             raise RuntimeError(f"[{label}] Missing WebRTC state regressed after recovery events: {after!r}")
         if after["reconnectHidden"] or after["copyHidden"]:
-            raise RuntimeError(f"[{label}] Expected reconnect and Copy for AI still visible: {after!r}")
+            raise RuntimeError(f"[{label}] Expected reconnect and Copy to ask an AI still visible: {after!r}")
         if any("Connecting" in title for title in after["observedTitles"]):
             raise RuntimeError(f"[{label}] Saw Connecting after recovery/reconnect: {after['observedTitles']!r}")
         if len(offer_requests) != offers_before:
