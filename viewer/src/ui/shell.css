@@ -110,6 +110,14 @@ kbd { font: inherit; font-size: 12px; background: var(--bg); border: 1px solid v
 .bare .place { border-radius: 0; box-shadow: none; background: #000; }
 .bar { height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 11px; font-size: 12.5px; font-weight: 550; flex: none; }
 .bar .icon { width: 26px; height: 24px; border-radius: 6px; }
+.who { display: flex; gap: 4px; }
+/* What is left out of a narrow one is in its menu. */
+.place { container-type: inline-size; }
+@container (max-width: 300px) {
+  .bar { gap: 3px; }
+  .bar [data-do^='["maximize"'], .bar [data-do^='["popout"'] { display: none; }
+  .who .cut:first-child:not(:last-child) { max-width: 45%; }
+}
 .bar svg { width: 15px; height: 15px; }
 .bare .bar { display: none; }
 .place.drop { box-shadow: 0 0 0 3px var(--accent); }
@@ -130,6 +138,8 @@ kbd { font: inherit; font-size: 12px; background: var(--bg); border: 1px solid v
 #toast { position: fixed; left: 50%; translate: -50%; bottom: 22px; max-width: 80vw; padding: 11px 18px; border-radius: 12px; background: light-dark(#23262d, #f0f2f6); color: light-dark(#fff, #17181b); z-index: 9; box-shadow: 0 6px 24px #0004; }
 /* Over remote screens this one is hidden: main.js puts toast.html exactly on top of it. */
 body.note { padding: 11px 18px; background: light-dark(#23262d, #f0f2f6); color: light-dark(#fff, #17181b); }
+.undo { margin-left: 14px; padding: 0; font: inherit; font-weight: 700; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+button.undo:hover { background: none; }
 dialog { margin: auto; border: 1px solid var(--line); border-radius: 18px; padding: 24px; width: min(440px, 90vw); background: var(--panel); color: inherit; }
 dialog::backdrop { background: #0006; }
 dialog p { color: var(--dim); margin: 4px 0 14px; }

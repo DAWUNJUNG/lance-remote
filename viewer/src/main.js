@@ -71,6 +71,8 @@ let net_ = { state: 'searching', suffix: '', self: null, computers: [] };
 let hostHere = 'none'; // none | installed | running
 let update = { phase: 'idle', version: '', notes: '' };
 let toast = null;
+let undo = null; // how things were before something was closed, while the message about it is there
+let closedAt = 0;
 let win;
 let hover = false;
 let capture;
@@ -86,8 +88,13 @@ const leafOf = (id) => { const x = tabOf(id); return x && L.leaves(x.root).find(
 
 function reviveTile(v) {
   if (!v || !G.isHost(v.host) || !G.isDisplay(v.display)) return null;
-  return { host: v.host, name: G.text(v.name) || v.host.split('.')[0], display: v.display, displayName: G.text(v.displayName) };
+  return { host: v.host, name: G.text(v.name) || v.host.split('.')[0], display: v.display, displayName: G.text(v.displayName), own: reviveOwn(v.own) };
 }
+/** Where a screen had its own window, and whether it still has: `out`. */
+const reviveOwn = (o) => (isBox(o) ? { x: o.x, y: o.y, width: o.width, height: o.height, full: o.full === true, out: o.out === true } : undefined);
+const isBox = (b) => Boolean(b) && [b.x, b.y, b.width, b.height].every(Number.isInteger);
+/** Enough of its title bar is on a monitor to take hold of it. */
+const onScreen = (b) => isBox(b) && screen.getAllDisplays().some(({ workArea: a }) => b.x < a.x + a.width - 80 && b.x + b.width > a.x + 80 && b.y >= a.y - 10 && b.y < a.y + a.height - 80);
 
 const filled = (root) => L.leaves(root).some((l) => l.tile);
 function restore() {
@@ -95,7 +102,9 @@ function restore() {
   const saved = readJson('workspace.json');
   for (const s of Array.isArray(saved.tabs) ? saved.tabs.slice(0, 30) : []) {
     const root = L.revive(s?.root, reviveTile);
-    if (root && filled(root)) tabs.push({ id: L.leaf().id, name: '', root, max: null, active: L.leaves(root)[0].id });
+    if (!root || !filled(root)) continue;
+    const all = L.leaves(root);
+    tabs.push({ id: L.leaf().id, name: '', root, max: all[s.max]?.id ?? null, active: (all[s.active] ?? all[0]).id });
   }
   page = tabs[saved.current]?.id ?? 'home';
   return saved.bounds;
@@ -110,7 +119,7 @@ function saveNow() {
   clearTimeout(saveTimer);
   const kept = tabs.filter((x) => filled(x.root));
   writeJson('workspace.json', {
-    tabs: kept.map(({ root }) => ({ root })), current: kept.findIndex((x) => x.id === page),
+    tabs: kept.map(({ root, max, active }) => { const ids = L.leaves(root).map((l) => l.id); return { root, max: ids.indexOf(max), active: ids.indexOf(active) }; }), current: kept.findIndex((x) => x.id === page),
     bounds: win && !win.isDestroyed() ? { ...win.getNormalBounds(), max: win.isMaximized() } : undefined,
   });
 }
@@ -150,6 +159,7 @@ function geometry() {
 /** Put every view where it belongs and tell the shell page what to draw. */
 function render() {
   if (quitting || !win || win.isDestroyed()) return;
+  if (undo && (tabs.length !== undo.now.length || tabs.some((x, i) => x.root !== undo.now[i]))) toast = undo = null;
   const { slots, dividers } = geometry();
   const bare = full() && slots.length === 1 && !barShown(win);
   const head = bare ? 0 : HEAD;
@@ -172,7 +182,7 @@ function render() {
     lang: lang(), bar: kbOf(win).bar, here: Boolean(kbOf(win).bar || (active && (tiles.get(active)?.popout ?? !tiles.has(active)))), name: listedAs(), platform: process.platform, mac, full: full(), page, settings,
     login: opensAtLogin(), version: app.getVersion(), wayland, notice: noticeOn(), accessLost: accessLost(), bare, top: topInset(),
     keys: { capture: settings.capture, able: capture?.trusted ?? false, refused: capture?.refused ?? false },
-    net: net_, hostHere, update, toast,
+    net: net_, hostHere, update, toast, undo: Boolean(undo),
     tabs: tabs.map((x) => ({ id: x.id, name: tabName(x), n: L.leaves(x.root).filter((l) => l.tile).length })),
     slots: slots.map((s) => ({ ...s, ...describe(s.id), active: s.id === active, max: tab().max === s.id })), dividers,
     several: tab() ? L.leaves(tab().root).length > 1 : false, layout: tab() && layoutName(tab().root),
@@ -217,6 +227,9 @@ function openTile(id, info) {
   tile.used = Date.now();
   tiles.set(id, tile);
   win.contentView.addChildView(tile.view);
+  // The second half of a double click on a closing button is not meant for the screen that comes to lie there.
+  tile.wc.on('before-mouse-event', (e, m) => { if (m.clickCount > 1 && Date.now() - closedAt < 1000) e.preventDefault(); });
+  if (info.own?.out) popOut(tile);
 }
 
 const closing = new Set(); // screens that are telling their computer that they end
@@ -340,6 +353,22 @@ function closeTab(id) {
   go(page === id ? tabs[Math.min(i, tabs.length - 1)]?.id ?? 'home' : page);
 }
 
+/** What was closed by mistake comes back, as long as nothing else was changed since. Trees are never changed in place. */
+const undoable = (close) => (id) => {
+  const count = () => tabs.flatMap((x) => L.leaves(x.root)).filter((l) => l.tile).length;
+  const was = { page, tabs: tabs.map((x) => ({ ...x })), n: count() };
+  close(id);
+  closedAt = Date.now();
+  if (count() < was.n) say(t('closed'), { ...was, now: tabs.map((x) => x.root) });
+};
+function takeBack() {
+  if (!undo) return;
+  ({ tabs } = undo);
+  const to = undo.page;
+  toast = undo = null;
+  go(to);
+}
+
 // --- Own windows for single screens ------------------------------------------------------
 
 function windowOf(tile) { return tile.popout ?? win; }
@@ -367,9 +396,11 @@ const shellWindow = (options, mode) => {
 
 function popOut(tile, monitor) {
   if (!tile.popout) {
+    const { own } = tile.info;
     const area = monitor?.bounds ?? win.getBounds();
     const w = shellWindow({
-      x: area.x + 40, y: area.y + 40, width: Math.min(1280, area.width - 80), height: Math.min(800, area.height - 80),
+      ...(!monitor && onScreen(own) ? { x: own.x, y: own.y, width: own.width, height: own.height }
+        : { x: area.x + 40, y: area.y + 40, width: Math.min(1280, area.width - 80), height: Math.min(800, area.height - 80) }),
       title: `${tile.info.name} · ${t('app')}`,
     }, 'popout');
     win.contentView.removeChildView(tile.view);
@@ -377,14 +408,18 @@ function popOut(tile, monitor) {
     w.contentView.addChildView(tile.view);
     kbOf(w).view = tile;
     w.hover = false;
-    for (const e of ['resize', 'enter-full-screen', 'leave-full-screen']) w.on(e, () => layoutPopout(tile));
+    const keep = () => { if (tile.popout === w) { tile.info.own = { ...w.getNormalBounds(), full: w.isFullScreen(), out: true }; save(); } };
+    for (const e of ['resize', 'enter-full-screen', 'leave-full-screen']) w.on(e, () => { layoutPopout(tile); keep(); });
+    w.on('move', keep);
+    keep();
     w.on('close', (e) => {
       if (quitting || tile.popout !== w) return;
       e.preventDefault();
       bringBack(tile);
     });
     w.webContents.on('did-finish-load', () => layoutPopout(tile));
-    w.once('ready-to-show', () => { reveal(w); tile.wc.focus(); });
+    // One that comes back with the app, or with its tab, leaves the keyboard where it is.
+    w.once('ready-to-show', () => { reveal(w, own?.out); if (!own?.out) tile.wc.focus(); else if (own.full) w.setFullScreen(true); });
   }
   if (monitor) {
     const w = tile.popout;
@@ -398,6 +433,7 @@ function bringBack(tile) {
   const w = tile?.popout;
   if (!w) return;
   tile.popout = null;
+  Object.assign(tile.info.own, { out: false, full: false });
   w.contentView.removeChildView(tile.view);
   w.destroy();
   if (tabOf(tile.id)) { win.contentView.addChildView(tile.view); setActive(tile.id, tabOf(tile.id).id === page); }
@@ -685,20 +721,21 @@ function toastAt(x, y, width, height) {
   if (!note) {
     note = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, focusOnNavigation: false } });
     note.setBorderRadius(12);
-    note.webContents.on('focus', () => { toast = null; toScreen(win); render(); }); // a click takes it away
+    note.webContents.on('focus', () => { if (undo) return takeBack(); toast = null; toScreen(win); render(); }); // a click takes it away
     note.webContents.loadFile(path.join(HERE, 'ui/toast.html'));
   }
-  note.webContents.executeJavaScript(`document.body.textContent = ${JSON.stringify(toast)}; 0`).catch(() => {});
+  note.webContents.executeJavaScript(`document.body.textContent = ${JSON.stringify(toast)}; if (${Boolean(undo)}) document.body.append(Object.assign(document.createElement('b'), { className: 'undo', textContent: ${JSON.stringify(t('undo'))} })); 0`).catch(() => {});
   note.setBounds({ x: Math.floor(x), y: Math.floor(y), width: Math.ceil(width), height: Math.ceil(height) });
   win.contentView.addChildView(note);
   note.setVisible(true);
 }
 
 let toastTimer;
-function say(message) {
+function say(message, back = null) {
   toast = message;
+  undo = back;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toast = null; render(); }, 6000);
+  toastTimer = setTimeout(() => { toast = undo = null; render(); }, back ? 10000 : 6000);
   render();
 }
 
@@ -741,7 +778,7 @@ function tileMenu(id, left, top) {
       })),
     },
     { type: 'separator' },
-    { label: t('closeTile'), click: () => removePlace(id) },
+    { label: t('closeTile'), click: () => COMMANDS.closePlace[1](id) },
   ], w, left, top);
 }
 
@@ -782,7 +819,8 @@ const openInfo = (host, display) => {
 const COMMANDS = {
   go: [['page'], go],
   newTab: [[], () => newTab([])],
-  closeTab: [['tab'], closeTab],
+  closeTab: [['tab'], undoable(closeTab)],
+  undo: [[], takeBack],
   open: [['up', 'str'], (host, display) => show(openInfo(host, display))],
   openMonitors: [['up'], (host) => newTab(screensOf(computer(host)).slice(0, 9).map((d) => infoOf(computer(host), d)))],
   openAll: [[], () => newTab(net_.computers.filter((c) => c.up).flatMap((c) => screensOf(c).map((d) => infoOf(c, d))).slice(0, 9))],
@@ -802,13 +840,21 @@ const COMMANDS = {
     const x = tab();
     if (!x) return;
     if (key === '1' && L.leaves(x.root).length > 1) { x.max = x.active; return setActive(x.active); }
+    // Screens that had to make room before come back first.
+    let room = L.PRESETS[key].n - L.leaves(x.root).filter((l) => l.tile).length;
+    for (const id of x.spill ?? []) {
+      const there = room > 0 && tabOf(id) !== x && leafOf(id)?.tile;
+      if (there) { x.root = { dir: 'row', ratio: 0.5, a: x.root, b: take(there) }; room--; }
+    }
     const { root, overflow } = L.applyPreset(x.root, key);
     x.root = root;
+    x.spill = [...overflow.map((l) => l.id), ...(x.spill ?? [])];
     x.max = null;
     if (!L.leaves(root).some((l) => l.id === x.active)) x.active = L.leaves(root)[0].id;
     // Screens that do not fit move to a tab of their own instead of being closed.
     if (overflow.length) tabs.splice(tabs.indexOf(x) + 1, 0, { id: L.leaf().id, max: null, active: overflow[0].id, root: L.applyPreset(overflow.reduce((a, b) => ({ dir: 'row', ratio: 0.5, a, b })), L.presetFor(overflow.length)).root });
     if (overflow.length) say(t('overflow', { n: overflow.length }));
+    sayMoved();
     render();
     focusActive(x);
   }],
@@ -816,7 +862,7 @@ const COMMANDS = {
   swap: [['place', 'place'], (a, b) => { const x = tabOf(a); if (x === tabOf(b)) { x.root = L.swapLeaves(x.root, a, b); setActive(a); } }],
   focus: [['place'], (id) => setActive(id)],
   maximize: [['place'], (id) => { const x = tabOf(id); x.max = x.max ? null : id; setActive(id); }],
-  closePlace: [['place'], removePlace],
+  closePlace: [['place'], undoable(removePlace)],
   popout: [['tile'], (id) => (tiles.get(id).popout ? bringBack(tiles.get(id)) : popOut(tiles.get(id)))],
   menu: [['tile', 'num', 'num'], tileMenu],
   layouts: [['num', 'num'], layoutMenu],
@@ -946,9 +992,9 @@ export const hooks = {
   startAgain: (file) => spawn('/usr/bin/env', ['bash', '-c', 'for f in /proc/$$/fd/*; do n=${f##*/}; ((n > 2)) && eval "exec $n>&-"; done; while kill -0 "$0" 2>/dev/null; do sleep 0.1; done; exec "$@"',
     String(process.pid), file, ...process.argv.slice(1)], { cwd: '/', detached: true, stdio: 'ignore' }).unref(),
   updateKey: PACKAGE.updateKey,
-  reveal: (w) => { if (!app.commandLine.hasSwitch('background')) w.show(); },
+  reveal: (w, quiet) => { if (!app.commandLine.hasSwitch('background')) w[quiet ? 'showInactive' : 'show'](); },
 };
-const reveal = (w) => hooks.reveal(w);
+const reveal = (w, quiet) => hooks.reveal(w, quiet);
 export const inspect = () => ({ toast, win, tabs, tiles, page, capture, target, settings, update, net: net_, keyboards });
 
 function start() {
@@ -970,8 +1016,7 @@ function start() {
   capture.on('lost', () => { target?.releaseAll(); router.drop(); render(); });
   capture.on('escape', () => { target?.releaseAll(); router.drop(); toggleCapture(false); });
 
-  const fits = bounds && [bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isInteger)
-    && screen.getAllDisplays().some(({ workArea: a }) => bounds.x < a.x + a.width - 80 && bounds.x + bounds.width > a.x + 80 && bounds.y >= a.y - 10 && bounds.y < a.y + a.height - 80);
+  const fits = onScreen(bounds);
   win = shellWindow({
     width: 1200, height: 780, ...(fits && { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }), title: t('app'),
     ...(mac && { titleBarStyle: 'hidden', trafficLightPosition: { x: 16, y: 15 } }),
@@ -982,7 +1027,11 @@ function start() {
   win.on('move', save);
   win.on('close', (e) => { if (tiles.size || closing.size) { e.preventDefault(); app.quit(); } });
   win.on('closed', () => app.quit());
-  win.once('ready-to-show', () => { reveal(win); go(page); });
+  win.once('ready-to-show', () => {
+    reveal(win);
+    go(page);
+    for (const l of tabs.flatMap((x) => L.leaves(x.root))) if (l.tile?.own?.out && !tiles.has(l.id)) openTile(l.id, l.tile);
+  });
   nativeTheme.on('updated', render);
   refresh();
   checkHostHere();

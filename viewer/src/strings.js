@@ -36,7 +36,7 @@ const ko = {
   upFound: '새 버전({v})이 나왔어요.', upGet: '받기', upLoading: '받고 있어요…', upRestart: '다시 시작하고 업데이트', upReady: '새 버전({v})을 받았어요. 다시 시작하면 바로 바뀌어요.',
   upOpened: '설치 파일을 열었어요. 이 앱을 끄고, 열린 창에서 설치해 주세요.', upMac: '설치 파일을 열었어요. 이 앱을 끄고, 열린 창에서 앱을 응용 프로그램(Applications) 폴더로 옮겨 주세요.', dlFailed: '받지 못했어요. 잠시 뒤 다시 해 주세요.',
   saved: '다운로드 폴더에 저장했어요: {f}', saveFailed: '파일을 저장하지 못했어요: {f}', quit: '끝내기', about: '정보', edit: '편집', window: '창', source: '소스 코드 보기 (AGPL-3.0)', licenses: '오픈소스 라이선스', chromium: 'Chromium 라이선스 보기',
-  moved: '이미 열려 있던 화면을 이리로 옮겼어요: {names}', already: '이미 열려 있는 화면이라 그 자리로 왔어요', overflow: '다 들어가지 않는 화면 {n}개는 옆 탭으로 옮겼어요',
+  moved: '이미 열려 있던 화면을 이리로 옮겼어요: {names}', already: '이미 열려 있는 화면이라 그 자리로 왔어요', closed: '화면을 닫았어요', undo: '되돌리기', overflow: '다 들어가지 않는 화면 {n}개는 옆 탭으로 옮겼어요',
   keysWhy: '눌러서 이유와 해결 방법을 볼 수 있어요',
 };
 const en = {
@@ -76,7 +76,7 @@ const en = {
   upFound: 'Version {v} is available.', upGet: 'Download', upLoading: 'Downloading…', upRestart: 'Restart and update', upReady: 'Version {v} is ready. Restart to use it.',
   upOpened: 'The installer is open. Quit this app and install from there.', upMac: 'The disk image is open. Quit this app, then drag the new one to Applications.', dlFailed: 'The download failed. Try again in a moment.',
   saved: 'Saved to Downloads: {f}', saveFailed: 'Could not save the file: {f}', quit: 'Quit', about: 'About', edit: 'Edit', window: 'Window', source: 'View source code (AGPL-3.0)', licenses: 'Open source licences', chromium: 'Chromium licences',
-  moved: 'Moved here, it was already open: {names}', already: 'Already open, here it is', overflow: 'Screens that did not fit moved to the next tab: {n}',
+  moved: 'Moved here, it was already open: {names}', already: 'Already open, here it is', closed: 'Screen closed', undo: 'Undo', overflow: 'Screens that did not fit moved to the next tab: {n}',
   keysWhy: 'Click to see why and what to do',
 };
 export const dicts = { ko, en };
