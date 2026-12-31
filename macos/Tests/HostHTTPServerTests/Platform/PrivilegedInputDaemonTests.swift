@@ -7,7 +7,7 @@ import XCTest
 final class PrivilegedInputDaemonTests: XCTestCase {
     @MainActor
     func testRemoteUnlockIsRegisteredAgainAfterTheProgramWasReplaced() async throws {
-        XCTAssertEqual(PrivilegedDaemonService.codeIdentity?.count, 40)
+        XCTAssertEqual(PrivilegedDaemonService.codeHash(of: URL(fileURLWithPath: "/bin/ls"))?.count, 40)
         let suite = "RemoteUnlockRenewal-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }

@@ -80,7 +80,8 @@ fi
 rm -f "$app/Contents/Resources/Assets.car"
 cp Packaging/TailRemote.icns ../LICENSE ../THIRD_PARTY_LICENSES.md "$app/Contents/Resources/"
 cp -R Packaging/*.lproj "$app/Contents/Resources/"
-cp Packaging/com.dawunjung.tailremote.daemon.plist "$app/Contents/Library/LaunchDaemons/"
+rm -f "$app/Contents/Library/LaunchDaemons/"*
+cp Packaging/com.dawunjung.tailremote.unlock.plist "$app/Contents/Library/LaunchDaemons/"
 cp "$products/TailRemote" "$app/Contents/MacOS/LanceVersion"
 rsync -a --delete ../web/ "$app/Contents/Resources/Web/"
 
@@ -122,6 +123,19 @@ elif [[ "$identity" == "Developer ID Application:"* || ( "$configuration" == rel
     sign_flags+=(--options runtime --timestamp=none)
 else
     sign_flags+=(--timestamp=none)
+fi
+# macOS ties the helper of Remote Unlock to its exact bytes and takes the approval back after a few changes. So every
+# version carries the same file, and only a build with another certificate makes its own. See docs/RELEASING.md.
+helper="$app/Contents/MacOS/LanceVersionUnlock"
+rm -f "$helper"
+cp "$app/Contents/MacOS/LanceVersion" "$helper"
+codesign "${sign_flags[@]}" --identifier com.dawunjung.tailremote "$helper"
+kept="Packaging/UnlockHelper/LanceVersionUnlock-$arch"
+requirement=$(codesign -d -r- "$helper" 2>/dev/null | sed -n 's/^.*designated => //p')
+if [[ -f "$kept" ]] && codesign --verify --strict -R="$requirement" "$kept" 2>/dev/null; then
+    cp "$kept" "$helper"
+else
+    echo "Remote Unlock: made a new helper for this build"
 fi
 codesign "${sign_flags[@]}" "$app"
 codesign --verify --deep --strict "$app"

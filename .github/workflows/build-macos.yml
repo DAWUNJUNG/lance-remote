@@ -73,6 +73,8 @@ jobs:
           app="$RUNNER_TEMP/app/Lance Version.app"
           codesign --verify --deep --strict "$app"
           lipo -archs "$app/Contents/MacOS/LanceVersion" | grep -Fx "$ARCH"
+          kept="macos/Packaging/UnlockHelper/LanceVersionUnlock-$ARCH"
+          [[ ! -f "$kept" || "$SIGN_IDENTITY" == - ]] || cmp "$kept" "$app/Contents/MacOS/LanceVersionUnlock"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION"
           "$app/Contents/MacOS/LanceVersion" --headless > "$RUNNER_TEMP/host.log" 2>&1 & pid=$!
           code=000

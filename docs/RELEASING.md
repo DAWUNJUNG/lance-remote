@@ -35,6 +35,13 @@ A new key means changing the public half in the source: `shared/update_trust.h` 
 
 `scripts/generate-latest-json.mjs` makes and checks the file; `tests/release_manifest.test.mjs` covers it. The update itself is tested from packages with an older version: `tests/windows/update_check.ps1` and `tests/macos/update_check.sh` in the workflows, `tests/linux/vm/vm.sh ubuntu update` (and `rocky`) in local VMs.
 
+## The helper of Remote Unlock (macOS)
+
+Without an Apple certificate macOS ties a background helper to its exact bytes. With every other helper the person has to be asked again sooner or later. So all versions carry the same two files, `macos/Packaging/UnlockHelper/LanceVersionUnlock-<arch>`: the program itself, started with `--daemon`, as built from the commit in `SOURCE` next to them. Make new ones only for a fault in the helper or a change to what goes over its socket, and say in the notes that Remote Unlock must be allowed again:
+
+1. Delete the two files, commit, and run `build-macos.yml`. A build without them makes its own.
+2. Take `Contents/MacOS/LanceVersionUnlock` out of the apps in both artifacts, put them back under the old names, and write that commit into `SOURCE`.
+
 ## With an Apple certificate
 
 A `Developer ID Application` certificate would also remove Gatekeeper's warning at the first installation:

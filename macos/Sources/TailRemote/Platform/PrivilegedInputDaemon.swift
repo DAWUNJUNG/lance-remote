@@ -8,7 +8,7 @@ import SystemConfiguration
 /// Manages the embedded SMAppService LaunchDaemon used to inject HID events on the macOS Lock Screen.
 @MainActor
 enum PrivilegedDaemonService {
-    nonisolated static let plistName = "com.dawunjung.tailremote.daemon.plist"
+    nonisolated static let plistName = "com.dawunjung.tailremote.unlock.plist"
     nonisolated static let socketDirectory = "/var/run/com.dawunjung.tailremote"
     nonisolated static let socketPath = "/var/run/com.dawunjung.tailremote/input.sock"
 
@@ -27,22 +27,24 @@ enum PrivilegedDaemonService {
 
     private static let registeredCodeKey = "RemoteUnlockRegisteredCode"
 
-    /// Hash of the running program, which every build changes.
-    static let codeIdentity: String? = {
-        var code: SecCode?
-        var staticCode: SecStaticCode?
+    /// Hash of the helper, a file of its own that stays the same from version to version.
+    static let codeIdentity = Bundle.main.url(forAuxiliaryExecutable: "LanceVersionUnlock").flatMap(codeHash)
+
+    static func codeHash(of file: URL) -> String? {
+        var code: SecStaticCode?
         var info: CFDictionary?
-        guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
-              SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
-              SecCodeCopySigningInformation(staticCode, [], &info) == errSecSuccess,
+        guard SecStaticCodeCreateWithPath(file as CFURL, [], &code) == errSecSuccess, let code,
+              SecCodeCopySigningInformation(code, [], &info) == errSecSuccess,
               let hash = (info as? [CFString: Any])?[kSecCodeInfoUnique] as? Data else { return nil }
         return hash.map { String(format: "%02x", $0) }.joined()
-    }()
+    }
 
-    /// launchd ties a helper of an app without a team ID to the very build that registered it: after an update it
-    /// refuses to start the new one ("needs LWCR update"), while the status stays `enabled`. Registering again helps
-    /// and needs no new approval. macOS sometimes keeps the tie to the old build even then and reports success, so
-    /// only a helper that answers counts. The empty mark makes the next start try again after one that was cut off.
+    /// For a version with another helper. launchd ties a helper of an app without a team ID to the bytes that were
+    /// registered and refuses others ("needs LWCR update"), while the status stays `enabled`. Registering again
+    /// reports success but reuses the record with the old tie; macOS replaces it only when launchd tries again, 10 s
+    /// later, and the job never learns of it. So each round waits longer, and only a helper that answers counts.
+    /// macOS withdraws the approval after a few such records, which is why the helper should hardly ever change.
+    /// The empty mark makes the next start try again after one that was cut off.
     static func renewAfterReplacement(
         current: String? = codeIdentity,
         defaults: UserDefaults = .standard,
@@ -64,7 +66,7 @@ enum PrivilegedDaemonService {
                 }
             }
             guard isEnabled() else { return }
-            for _ in 1...5 {
+            for _ in 1...15 {
                 if answers() { return defaults.set(current, forKey: registeredCodeKey) }
                 try? await Task.sleep(for: retryDelay)
             }
@@ -227,7 +229,8 @@ final class PrivilegedInputClient: @unchecked Sendable {
     }
 }
 
-/// Headless root daemon entry point (`TailRemote --daemon`), registered via SMAppService.daemon.
+/// Headless root daemon entry point (`LanceVersionUnlock --daemon`), registered via SMAppService.daemon. The program
+/// that installed versions run may be years older than the app: what goes over the socket has to stay readable for it.
 enum PrivilegedInputDaemon {
     struct BinaryIdentity: Equatable, Sendable {
         let device: dev_t

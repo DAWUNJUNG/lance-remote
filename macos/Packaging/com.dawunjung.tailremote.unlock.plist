@@ -3,12 +3,12 @@
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.dawunjung.tailremote.daemon</string>
+    <string>com.dawunjung.tailremote.unlock</string>
     <key>BundleProgram</key>
-    <string>Contents/MacOS/LanceVersion</string>
+    <string>Contents/MacOS/LanceVersionUnlock</string>
     <key>ProgramArguments</key>
     <array>
-        <string>Contents/MacOS/LanceVersion</string>
+        <string>Contents/MacOS/LanceVersionUnlock</string>
         <string>--daemon</string>
     </array>
     <key>RunAtLoad</key>
