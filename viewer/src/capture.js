@@ -2,12 +2,14 @@ import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { createInterface } from 'node:readline';
 
-/** Owns the key helper process. Emits 'key' {down, code, capsLock}, 'escape', 'lost', 'trusted'. */
+/** Owns the key helper process. Emits 'key' {down, code, capsLock}, 'held' code,
+ *  'escape', 'lost', 'trusted'. */
 export class Capture extends EventEmitter {
   trusted = false;
+  refused = false; // the system does not allow it; without a helper nobody knows
   armed = false;
   #child = null;
-  #restarts = 0;
+  #ends = [];
   #file;
 
   constructor(file) {
@@ -28,15 +30,16 @@ export class Capture extends EventEmitter {
     child.on('exit', () => {
       if (this.#child !== child) return;
       this.#child = null;
-      this.#set(false);
+      this.#set(false, false);
       this.#lost();
-      if (this.#restarts++ < 3) setTimeout(() => this.#start(), 1000).unref();
+      this.#ends = [...this.#ends.filter((at) => Date.now() - at < 60000), Date.now()];
+      setTimeout(() => this.#start(), this.#ends.length > 3 ? 60000 : 1000).unref();
     });
   }
 
-  #set(trusted) {
-    if (this.trusted === trusted) return;
-    this.trusted = trusted;
+  #set(trusted, refused) {
+    if (this.trusted === trusted && this.refused === refused) return;
+    Object.assign(this, { trusted, refused });
     this.emit('trusted', trusted);
   }
 
@@ -51,7 +54,8 @@ export class Capture extends EventEmitter {
     if (key) {
       // Lines already on their way when we let go are not for the remote computer any more.
       if (this.armed) this.emit('key', { down: key[1] === 'd', code: key[2], capsLock: key[3] === '1' });
-    } else if (line === 'trusted 1' || line === 'trusted 0') this.#set(line.endsWith('1'));
+    } else if (line === 'trusted 1' || line === 'trusted 0') this.#set(line.endsWith('1'), line.endsWith('0'));
+    else if (/^h \w{1,24}$/.test(line)) this.armed && this.emit('held', line.slice(2));
     else if (line === 'escape' || line === 'lost') this.#lost(line);
   }
 

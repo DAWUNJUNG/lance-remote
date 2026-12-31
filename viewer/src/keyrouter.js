@@ -40,6 +40,11 @@ export class KeyRouter {
     this.#muted.clear();
   }
 
+  /** A modifier that was already down when capture began. */
+  hold(code) {
+    if (!this.#held.has(code)) this.#muted.add(code);
+  }
+
   /** One key event in; `{send}` for the remote viewer, `{act}` for this app, or `{}`. */
   route({ down, code, capsLock }) {
     if (!down) {

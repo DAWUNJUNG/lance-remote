@@ -12,9 +12,10 @@ contextBridge.exposeInMainWorld('trNative', {
   state: (s) => ipcRenderer.send('tile:state', JSON.stringify(s)),
 });
 
-// While a text field of the page itself has the focus (access code, password), typing belongs
-// there and system shortcuts stay with this computer.
+// While a text field of the page itself has the focus (access code, password) or its settings are open,
+// typing belongs there and system shortcuts stay with this computer.
 const editing = () => {
+  if (document.querySelector('dialog[open]')) return true;
   const el = document.activeElement;
   return Boolean(el && el.matches('input:not([type=checkbox],[type=radio],[type=range],[type=button]), textarea, select') && el.offsetParent);
 };

@@ -37,9 +37,9 @@ function put(el, html) {
 }
 
 function keysChip() {
-  const { capture, able } = s.keys;
+  const { capture, able, refused } = s.keys;
   const label = !capture ? t('keysLocal') : able ? t('keysRemote') : t('keysPartly');
-  return `<button class="keys ${capture ? 'on' : ''}" data-do='${s.mac && capture && !able ? '["keyHelp"]' : '["capture"]'}' aria-pressed="${capture}" title="${esc(`${label}\n${s.wayland ? t('waylandHelp') : t(s.mac && capture && !able ? 'keysWhy' : 'keysHint')}`)}">${I.keys}<span>${esc(label)}</span></button>`;
+  return `<button class="keys ${capture ? 'on' : ''}" data-do='${s.mac && capture && refused ? '["keyHelp"]' : '["capture"]'}' aria-pressed="${capture}" title="${esc(`${label}\n${s.wayland ? t('waylandHelp') : t(s.mac && capture && refused ? 'keysWhy' : 'keysHint')}`)}">${I.keys}<span>${esc(label)}</span></button>`;
 }
 
 function top() {
@@ -105,7 +105,7 @@ function settings() {
     <div><div class="grow">${esc(t('sKeymap'))}<p>${esc(t('sSmartHelp'))}</p></div>${select('keymap', [['smart', t('kSmart')], ['swap', t('kSwap')], ['raw', t('kRaw')]])}</div>
     ${toggle('capsHangul', t('sCaps'))}
     ${toggle('capture', t('sCapture'), s.wayland ? t('waylandHelp') : t('sCaptureHelp'))}
-    ${s.mac && !s.keys.able ? `<div><p class="grow">${esc(t(s.accessLost ? 'axLost' : 'axTitle'))}<br>${esc(t(s.accessLost ? 'axAgain' : 'axHelp'))}</p>${btn(['permission'], t('axOpen'), 'soft')}</div>` : ''}
+    ${s.mac && s.keys.refused ? `<div><p class="grow">${esc(t(s.accessLost ? 'axLost' : 'axTitle'))}<br>${esc(t(s.accessLost ? 'axAgain' : 'axHelp'))}</p>${btn(['permission'], t('axOpen'), 'soft')}</div>` : ''}
   </div>
   <h2>${esc(t('sHost'))}</h2><div class="set"><div><p class="grow">${esc(t({ running: 'hostRunning', installed: 'hostInstalled', none: 'hostNone' }[s.hostHere]))}</p>${s.hostHere === 'none' ? btn(['hostInstall'], t('hostGet'), 'soft') : btn(['hostOpen'], t('hostOpen'), 'soft')}</div></div>
   <h2>${esc(t('sGeneral'))}</h2><div class="set">
@@ -129,9 +129,11 @@ const tileButtons = (id, p) => icon(['mute', id], p.muted ? I.mute : I.sound, p.
   + (s.several && !popout ? icon(['maximize', id], p.max ? I.unfull : I.full, p.max ? t('restore') : t('maximize')) : '')
   + icon(['popout', id], p.out ? I.back : I.out, p.out ? t('back') : t('popout')) + icon(['menu', id], I.more, t('more'));
 
+const silent = (id) => `<div class="fill"><div style="text-align:center"><h2>${esc(t('silent'))}</h2>${btn(['reload', id], t('reload'), 'soft')}</div></div>`;
+
 function stage() {
   const box = (r) => `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`;
-  return s.slots.map((p) => `<section class="place ${p.active ? 'active' : ''}" data-place="${p.id}" style="${box(p)}">${p.empty ? picker(p.id) : `<div class="bar" data-drag="${p.id}" title="${esc(s.several ? t('dragHint') : '')}">${title(p)}${tileButtons(p.id, p)}${icon(['closePlace', p.id], I.x, t('closeTile'))}</div>${p.out ? `<div class="fill"><div style="text-align:center"><h2>${esc(t('outTitle'))}</h2>${btn(['popout', p.id], t('back'), 'soft')}</div></div>` : ''}`}</section>`).join('')
+  return s.slots.map((p) => `<section class="place ${p.active ? 'active' : ''}" data-place="${p.id}" style="${box(p)}">${p.empty ? picker(p.id) : `<div class="bar" data-drag="${p.id}" title="${esc(s.several ? t('dragHint') : '')}">${title(p)}${tileButtons(p.id, p)}${icon(['closePlace', p.id], I.x, t('closeTile'))}</div>${p.out ? `<div class="fill"><div style="text-align:center"><h2>${esc(t('outTitle'))}</h2>${btn(['popout', p.id], t('back'), 'soft')}</div></div>` : p.silent ? silent(p.id) : ''}`}</section>`).join('')
     + s.dividers.map((d, i) => `<div class="div ${d.dir}" data-div="${i}" style="${box(d)}"></div>`).join('');
 }
 
@@ -144,6 +146,7 @@ function draw(state) {
   document.body.className = [popout && 'popout', s.mac ? 'mac' : s.platform === 'win32' ? 'win' : '', s.full && 'full', slim && 'slim', s.bare && 'bare', s.slots?.length && 'tiled'].filter(Boolean).join(' ');
   if (popout) {
     document.title = s.tile.name;
+    put($('stage'), s.tile.silent ? `<section class="place" style="inset:${s.top}px 0 0">${silent(s.popout)}</section>` : '');
     return put($('top'), `${title(s.tile)}${keysChip()}${tileButtons(s.popout, s.tile)}${icon(['full'], s.full ? I.unfull : I.full, t('fullscreen'))}`);
   }
   document.title = t('app');

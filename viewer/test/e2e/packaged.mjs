@@ -81,7 +81,7 @@ async function run() {
   assert.ok(!seen.some((r) => !r.path.startsWith('/api/')), 'the bundled viewer was used');
   console.log('ok - the bundled viewer was used');
   if (show) await handsOn({ shell, targets, inPeer });
-  // Closing the window, as people do: kill() would end the process on Windows whatever state it is in.
+  // As people do: on Windows by the window (kill() would end the process whatever state it is in), else by quitting.
   let slowest = 0;
   const rounds = process.env.CI ? 20 : 1;
   for (let n = 1; n <= rounds; n++) {
@@ -93,11 +93,13 @@ async function run() {
       });
     }
     const gone = new Promise((r) => child.once('exit', (code, signal) => r({ code, signal })));
-    const page = (await targets()).find((x) => x.url.startsWith('file:') && x.url.includes('index.html'));
     const asked = Date.now();
-    evaluate(page, 'window.close()').catch(() => {});
+    seen.length = 0;
+    if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(child.pid)]);
+    else child.kill('SIGTERM');
     const how = await Promise.race([gone, wait(8000).then(() => { throw new Error(`the app did not quit, time ${n}`); })]);
-    assert.deepEqual(how, { code: 0, signal: null });
+    assert.deepEqual(how, { code: 0, signal: null }, `time ${n}`);
+    assert.equal(seen.filter((r) => r.method === 'DELETE').length, 4, `every computer is told, time ${n}: ${seen.map((r) => `${r.at - asked} ${r.method} ${r.host}${r.path.slice(0, 24)}`)}, quit after ${Date.now() - asked} ms`);
     slowest = Math.max(slowest, Date.now() - asked);
   }
   console.log(`# quit ${rounds} times with four screens open, slowest ${slowest} ms`);

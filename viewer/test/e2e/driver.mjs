@@ -64,6 +64,7 @@ const front = (w) => {
 };
 const began = Date.now();
 const loads = []; // what every page went through, for trace()
+const loadsOf = (wc) => loads.find((l) => l.wc === wc);
 app.on('web-contents-created', (_e, wc) => {
   wc.focus = () => wc.emit('focus');
   const told = { wc, events: [`${Date.now() - began} created`] };
@@ -346,12 +347,39 @@ async function test() {
       assert.deepEqual([...new Set(list.map((y) => y[3]))].filter((k) => !/^(Control|Alt|Shift)/.test(k)), ['KeyZ'], wire(list).join(' '));
     });
 
+    await step("with the page's settings open every key works in them", async () => {
+      const x = S().target;
+      const js = (code) => x.wc.mainFrame.executeJavaScript(code);
+      await until('captured', () => S().capture.armed);
+      const focused = (enabled) => x.wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled }); // the window never has it
+      await focused(true);
+      await js(`document.querySelector('#qualityButton').click(); 0`);
+      await until('open', () => js(`document.querySelector('#panel').open`));
+      await until('keys stay here', () => !S().capture.armed && kb.said.at(-1) === 'disarm');
+      for (const type of ['keyDown', 'keyUp']) x.wc.sendInputEvent({ type, keyCode: 'Escape' });
+      await until('closed', async () => !(await js(`document.querySelector('#panel').open`)));
+      await until('captured again', () => S().capture.armed);
+      await focused(false);
+    });
+
     await step('the escape chord gives the keyboard back, and again takes it', async () => {
       helper('escape');
       await until('off', () => !S().capture.armed && S().settings.capture === false);
       const mods = ['control', 'alt', 'shift'];
       S().target.wc.sendInputEvent({ type: 'keyDown', keyCode: 'F12', modifiers: mods });
       await until('on', () => S().settings.capture && S().capture.armed);
+      // Their modifiers are still down: what is pressed now must not arrive without them.
+      await forget();
+      helper('h ControlLeft', 'h AltLeft', 'h ShiftLeft');
+      const x = S().tabs[0];
+      press('Enter'); letGo('Enter');
+      await until('enlarged', () => x.max);
+      press('Enter'); letGo('Enter');
+      await until('back', () => !x.max);
+      press('KeyA'); letGo('KeyA', 'ShiftLeft', 'AltLeft', 'ControlLeft');
+      press('KeyZ'); letGo('KeyZ');
+      await until('typed', async () => (await received()).length === 2);
+      assert.deepEqual((await received()).map((k) => k[3]), ['KeyZ', 'KeyZ']);
     });
 
     if (process.platform === 'darwin') await step('the permission banner stays away once dismissed; the keyboard button explains', async () => {
@@ -374,13 +402,22 @@ async function test() {
       await until('captured again', () => kb.said.at(-1) === 'arm' || Promise.reject(new Error(JSON.stringify([kb.said.slice(-6), S().capture.armed, S().capture.trusted, S().target?.info, S().target?.phase, S().target?.editing, S().target?.bridge, [...S().keyboards.values()].map((k) => [k.front, k.view?.info.display])]))));
     });
 
-    await step('a crashed key helper frees the keyboard and comes back', async () => {
-      const old = kb.socket;
-      old.destroy();
-      await until('let go', () => !S().capture.armed);
-      await until('restarted', () => kb.socket !== old);
-      helper('trusted 1');
-      await until('armed', () => S().capture.armed);
+    await step('a crashed key helper frees the keyboard and comes back, however often; the permission is not blamed', async () => {
+      const real = Date.now;
+      S().settings.hideAccess = false;
+      try {
+        for (let n = 0; n < 6; n++) {
+          const old = kb.socket;
+          old.destroy();
+          await until('let go', () => !S().capture.armed);
+          await wait(80);
+          assert.equal(await banner(), false, 'no word about a permission');
+          await until(`restarted, time ${n + 1}`, () => kb.socket !== old);
+          helper('trusted 1');
+          await until('armed', () => S().capture.armed);
+          Date.now = ((back) => () => real() + back)((n + 1) * 30000); // half a minute later
+        }
+      } finally { Date.now = real; S().settings.hideAccess = true; }
     });
   }
 
@@ -411,23 +448,53 @@ async function test() {
     assert.equal(await x.wc.executeJavaScript('fetch("https://counter.fake.test:7443/api/status").then(() => "reached", () => "blocked")'), 'blocked');
   });
 
-  await step("a slow page is waited for; only a broken one gives way to the host's own", async () => {
-    const { Tile } = await import('../../src/tile.js');
-    const { loadBundle } = await import('../../src/assets.js');
-    const open = (id, script) => {
-      const files = loadBundle(path.join(import.meta.dirname, '../../../web'));
-      const { type, body } = files.get('/app.js');
-      files.set('/app.js', { type, body: Buffer.from(script + Buffer.from(body, 'base64')).toString('base64') });
-      const x = new Tile(id, { host: 'storage.fake.test', display: id }, files, { change() {}, focus() {}, input() {}, full() {} });
-      S().tiles.set(id, x);
-      return x;
-    };
-    const own = (id) => seen.some((r) => r.path === `/display/${id}`);
-    const all = [open('broken', 'throw new Error("broken on purpose");'), open('slow', '{ const end = Date.now() + 13000; while (Date.now() < end); }')];
-    await until("the host's own page for the broken one", () => own('broken'));
-    await until('the slow one speaks', () => all[1].bridge, 30000);
-    assert.equal(own('slow'), false);
-    for (const x of all) { S().tiles.delete(x.id); x.destroy(); }
+  await step('nothing but the interface of a host is ever asked for', async () => {
+    const x = byDisplay('m1');
+    const ask = (p, o = {}) => x.wc.executeJavaScript(`fetch(${JSON.stringify(p)}, ${JSON.stringify(o)}).then((r) => r.status + ' ' + r.url.split('/').at(-1), () => 'refused')`);
+    assert.deepEqual([await ask('/other.js'), await ask('/display/m1', { method: 'POST' }), await ask('/apis')], ['refused', 'refused', 'refused']);
+    assert.equal(await ask('/api/status'), '200 status');
+    assert.ok(!seen.some((r) => !/^\/api\//.test(r.path)));
+  });
+
+  await step('a page that says no word: the person is told and can try again', async () => {
+    const x = byDisplay('m1');
+    const { bundle } = x;
+    const with_ = (script) => { const { type, body } = bundle.get('/app.js'); return new Map(bundle).set('/app.js', { type, body: Buffer.from(script + Buffer.from(body, 'base64')).toString('base64') }); };
+    const place = (id) => `[data-place="${id}"]`;
+    const said = async () => (await ui(`document.querySelector('${place(x.id)}').innerText`)).includes('화면을 열지 못했어요');
+    x.bundle = with_('throw new Error("broken on purpose");');
+    x.reload();
+    await until('told', said, 20000);
+    assert.equal(x.view.getVisible(), false);
+    await shot('10-not-opened');
+    // One that is only slow is waited for.
+    x.bundle = with_('{ const end = Date.now() + 14000; while (Date.now() < end); }');
+    await click(`${place(x.id)} [data-do*=reload]`);
+    await until('gone', async () => !(await said()));
+    const saw = [];
+    await until('it speaks', async () => { saw.push(await said()); return x.phase === 'connected'; }, 30000);
+    assert.ok(!saw.includes(true) && x.view.getVisible());
+    x.bundle = bundle;
+    x.reload();
+    await connected(4);
+  });
+
+  await step('a page that crashes comes back, but not for ever', async () => {
+    const x = byDisplay('m1');
+    const loads = () => told.events.filter((e) => e.endsWith('did-navigate')).length;
+    const told = loadsOf(x.wc);
+    const crash = async () => { const n = loads(); x.wc.forcefullyCrashRenderer(); await until('came back', () => loads() > n && x.bridge, 5000); };
+    for (let n = 0; n < 3; n++) await crash();
+    const n = loads();
+    x.wc.forcefullyCrashRenderer();
+    await until('given up', () => x.phase === 'failed' && !x.view.getVisible(), 5000);
+    await wait(2500);
+    assert.equal(loads(), n);
+    await ui(`app.do('reload', '${x.id}')`);
+    await connected(4);
+    await crash();
+    await connected(4);
+    assert.ok(!seen.some((r) => !r.path.startsWith('/api/')));
   });
 
   await step('own window for one screen, and back', async () => {
@@ -594,6 +661,23 @@ async function test() {
     await until('back', () => S().settings.keymap === 'smart' && !S().settings.capsHangul);
   });
 
+  await step('a computer added by its name is there at once, also during a search; so is one taken off', async () => {
+    const real = net.fetch;
+    const waiting = [];
+    net.fetch = (u, o) => (String(u).includes('nas.') ? new Promise((_, no) => waiting.push(no)) : real(u, o)); // one that does not answer
+    const listed = async () => (await ui('document.querySelector("#page").innerText')).includes('extra');
+    try {
+      await ui(`app.do('go', 'home')`);
+      await ui(`app.do('refresh')`);
+      await wait(300);
+      await ui(`app.do('add', 'extra')`);
+      await until('listed', listed, 1500);
+      await ui(`app.do('forget', 'extra.fake.test')`);
+      await until('taken off', async () => !(await listed()), 1500);
+    } finally { net.fetch = real; for (const no of waiting) no(new Error('no answer')); }
+    await ui(`app.do('go', '${S().tabs[0].id}')`);
+  });
+
   await step('without Tailscale the list says what to do', async () => {
     const saved = process.env.TAILREMOTE_VIEWER_TAILSCALE;
     process.env.TAILREMOTE_VIEWER_TAILSCALE = path.join(work, 'nowhere');
@@ -670,6 +754,14 @@ async function test() {
     assert.match(S().toast, /2개는 옆 탭/);
     await ui(`app.do('split', 1)`); // unknown requests are ignored
     await ui(`app.do('newTab')`);
+    await ui(`app.do('go', '${S().tabs[0].id}')`);
+    const made = S().tabs.splice(-1); // an empty tab before the others is not kept
+    S().tabs.unshift(...made);
+    await wait(600);
+    const { tabs: kept, current } = JSON.parse(readFileSync(path.join(work, 'data/workspace.json')));
+    assert.deepEqual([kept.length, current], [2, 0]);
+    S().tabs.push(S().tabs.shift());
+    await ui(`app.do('go', '${S().tabs.at(-1).id}')`);
     await until('picker', async () => (await ui('document.querySelector("#stage").innerText')).includes('여기에 화면 넣기'));
     await shot('7-picker');
     await click(act(['fill']));
@@ -711,7 +803,7 @@ app.whenReady().then(test).then(
     for (const e of ['before-quit', 'window-all-closed', 'will-quit', 'quit']) app.on(e, () => writeFileSync(path.join(work, 'ending'), `${new Date().toISOString()} ${e}\n`, { flag: 'a' }));
     process.on('exit', () => writeFileSync(path.join(work, 'ending'), `${new Date().toISOString()} exit, open: ${process.getActiveResourcesInfo()}\n`, { flag: 'a' }));
     if (missing.length && process.env.CI) app.exit(1);
-    else app.quit(); // the way the app itself ends; exit() would leave the key helper running
+    else S().win.close(); // as a person does; exit() would leave the key helper running
   },
   async (e) => { console.error('FAILED', e); await trace().catch(() => {}); await shot('failed').catch(() => {}); app.exit(1); },
 );
