@@ -21,6 +21,15 @@ export default function ({ check, open, arrived, connected, shot, assert }) {
       await context.addInitScript(() => {
         const inUse = () => { if (!window.__inUse) throw new DOMException('no focus', 'NotAllowedError'); };
         Document.prototype.hasFocus = () => Boolean(window.__inUse);
+        // Except on a Mac the browser itself answers Ctrl+V, with what this machine really has on its clipboard.
+        window.addEventListener('paste', async (event) => {
+          if (!event.isTrusted) return;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          const clipboardData = new DataTransfer();
+          for (const [type, data] of Object.entries(await window.__read())) if (type.startsWith('text/')) clipboardData.setData(type, data);
+          window.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+        }, true);
         navigator.permissions.query = async () => ({ state: 'granted' });
         navigator.clipboard.read = async () => {
           inUse();
