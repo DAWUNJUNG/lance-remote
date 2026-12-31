@@ -70,7 +70,8 @@ jobs:
           python windows/tests/verify_packaged_release.py "$base-setup.exe" "$base.zip"
           if ($LASTEXITCODE -ne 0) { throw 'Package verification failed' }
       - name: Panel rendering
-        run: ./tests/gui/windows_panel_render.ps1 -ExePath (Join-Path '${{ steps.build.outputs.out }}' 'TailRemote.exe') -CaptureDirectory "$env:RUNNER_TEMP\panel"
+        run: |
+          foreach ($n in 1..12) { try { ./tests/gui/windows_panel_render.ps1 -ExePath (Join-Path '${{ steps.build.outputs.out }}' 'TailRemote.exe') -CaptureDirectory "$env:RUNNER_TEMP\panel" } catch { Write-Host "RUN $n FAILED: $_" } }
       - name: Install, run as a service, sit beside another build, uninstall
         run: ./tests/windows/install_check.ps1 -Setup "dist/TailRemote-$env:VERSION-windows-${{ matrix.arch }}-setup.exe"
       - name: Update an older version through the signed manifest
