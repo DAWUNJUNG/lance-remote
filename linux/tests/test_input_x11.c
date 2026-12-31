@@ -100,6 +100,37 @@ int main(void) {
     assert(XQueryPointer(d, root, &rr, &child, &rx, &ry, &wx, &wy, &mask));
     assert(!(mask & (Button1Mask | Button2Mask | Button3Mask)));
 
+    /* A Ctrl that the person presses during a pinch stays down when the pinch ends. */
+    tr_input_x11_magnify(in, TR_MAGNIFY_BEGIN, false, 0, 0, 0);
+    tr_input_x11_magnify(in, TR_MAGNIFY_CHANGE, false, 0, 0, 0.5);
+    tr_input_x11_key(in, 29, true, TR_MOD_CTRL);
+    tr_input_x11_magnify(in, TR_MAGNIFY_END, false, 0, 0, 0);
+    XSync(d, True);
+    tr_input_x11_button(in, 0, true);
+    tr_input_x11_button(in, 0, false);
+    XEvent click;
+    XWindowEvent(d, w, ButtonPressMask, &click);
+    assert(click.xbutton.button == 1 && (click.xbutton.state & ControlMask));
+
+    /* So does one that is held while the host pastes dropped files through an input of its own. */
+    tr_input_x11_t *host = tr_input_x11_create(NULL);
+    assert(host);
+    for (int held = 1; held >= 0; --held) {
+        tr_input_x11_key(in, 29, held, held ? TR_MOD_CTRL : 0);
+        usleep(30000);
+        XSync(d, True);
+        tr_input_x11_paste(host);
+        XEvent v;
+        do XWindowEvent(d, w, KeyPressMask, &v); while (v.xkey.keycode == 37);
+        assert(v.xkey.keycode == 55 && (v.xkey.state & ControlMask));
+        usleep(30000);
+        XQueryKeymap(d, keys);
+        assert(!(keys[55 / 8] & (1 << (55 % 8))));
+        assert(!(keys[37 / 8] & (1 << (37 % 8))) == !held);
+    }
+    tr_input_x11_destroy(host);
+    XSync(d, True);
+
     /* Korean/English and Hanja keys carry their keysym on a layout that does not bind them. */
     KeySym none = NoSymbol;
     XChangeKeyboardMapping(d, 130, 1, &none, 1);
