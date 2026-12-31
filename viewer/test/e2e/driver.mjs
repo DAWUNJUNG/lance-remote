@@ -200,7 +200,7 @@ async function test() {
   await step('the list shows reachable computers and why others are not', async () => {
     await until('three computers', async () => (await ui('document.querySelectorAll(".card").length')) === 3);
     const text = await until('list settled', async () => { const x = await ui('document.querySelector("#page").innerText'); return x.includes('응답하지') && x; });
-    for (const s of ['매장 계산대', '사무실 맥', '창고 리눅스', 'LG 세로', 'old-laptop', '꺼져 있어요', 'nas']) assert.ok(text.includes(s), s);
+    for (const s of ['매장 계산대', '사무실 맥', '창고 리눅스', '가상 모니터', 'old-laptop', '꺼져 있어요', 'nas']) assert.ok(text.includes(s), s);
     assert.ok(!text.includes('phone') && !text.includes('this-computer'));
     assert.equal(fooled.length, 0, 'nothing is sent to a host with an unknown certificate');
     await shot('1-list');
@@ -808,7 +808,12 @@ async function test() {
     await shot('6-four-dark');
     await ui(`app.do('set', 'lang', 'en')`);
     await until('English', async () => (await ui('document.querySelector("#top").innerText')).includes('My computers'));
+    const { page } = S();
+    await ui(`app.do('go', 'home')`);
+    await until('a monitor the host named, in English', async () => (await ui('document.querySelector("#page").innerText')).includes('Virtual monitor'));
     await ui(`app.do('set', 'lang', 'ko')`);
+    await until('and in Korean', async () => (await ui('document.querySelector("#page").innerText')).includes('가상 모니터'));
+    await ui(`app.do('go', '${page}')`);
     nativeTheme.themeSource = 'light';
   });
 

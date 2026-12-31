@@ -2,7 +2,11 @@ appId: com.dawunjung.tailremote.viewer
 productName: Lance Version Viewer
 copyright: AGPL-3.0-only. See the source at https://github.com/DAWUNJUNG/lance-version
 artifactName: LanceVersion-Viewer-${version}-${os}-${arch}.${ext}
-files: [src/**, package.json]
+files:
+  - src/**
+  - package.json
+  # For the app itself. The pages get theirs from the folder below.
+  - { from: ../web, to: web, filter: [i18n.js, i18n-ko.js] }
 electronLanguages: [ko, en, en-US]
 publish: null
 afterSign: build/sign.mjs

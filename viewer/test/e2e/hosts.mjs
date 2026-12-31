@@ -15,7 +15,7 @@ export function leaveNothing(work) {
 
 const display = (id, name, width, height, primary = false) => ({ id, name, width, height, pixelWidth: width, pixelHeight: height, refreshRate: 60, primary, modes: [] });
 export const HOSTS = {
-  counter: { name: '매장 계산대', platform: 'windows', hue: 210, displays: [display('w1', '삼성 27인치', 1920, 1080, true), display('w2', 'LG 세로', 1080, 1920)] },
+  counter: { name: '매장 계산대', platform: 'windows', hue: 210, displays: [display('w1', '삼성 27인치', 1920, 1080, true), display('w2', 'Virtual Display', 1080, 1920)] },
   office: { name: '사무실 맥', platform: 'macos', hue: 265, displays: [display('m1', 'Studio Display', 2560, 1440, true)] },
   storage: { name: '창고 리눅스', platform: 'linux', hue: 150, displays: [display('x1', 'HDMI-1', 1920, 1080, true)] },
 };
