@@ -330,7 +330,7 @@ static bool hasReparsePoint(const std::wstring &p) {
 
 static bool installFiles(const std::wstring &targetDirStr, bool installService, bool desktopShortcut,
                          std::wstring &errOut, uint32_t *codeOut, std::optional<fs::InstallRollback> &previous,
-                         const std::function<void()> &startHost) {
+                         const std::function<void()> &startTray) {
     if (codeOut) *codeOut = 0;
     auto failCode = [&](uint32_t code) {
         if (codeOut) *codeOut = code;
@@ -600,8 +600,8 @@ static bool installFiles(const std::wstring &targetDirStr, bool installService, 
             return failCode(packed);
         }
     }
-    if (answered && !previousExe.empty() && (installService || startHost)) {
-        if (!installService) startHost();
+    if (answered && !previousExe.empty() && (installService || startTray)) {
+        if (!installService) startTray();
         if (!tv::updater::waitForHost(hostExe)) {
             runPrevious();
             const auto code = tv::packSetupError(tv::SetupStage::HostSilent, ERROR_TIMEOUT);
@@ -616,7 +616,7 @@ static bool installFiles(const std::wstring &targetDirStr, bool installService, 
 }
 
 bool performInstall(const std::wstring &targetDir, bool installService, bool desktopShortcut,
-                    std::wstring &errOut, uint32_t *codeOut, const std::function<void()> &startHost) {
+                    std::wstring &errOut, uint32_t *codeOut, const std::function<void()> &startTray) {
     const bool hadService = isServiceInstalled();
     HANDLE installing = fs::lockInstallation(tv::installLockPath(), 2 * 60 * 1000); // a repair takes about one
     if (installing == INVALID_HANDLE_VALUE) {
@@ -627,7 +627,7 @@ bool performInstall(const std::wstring &targetDir, bool installService, bool des
     bool ok;
     {
         std::optional<fs::InstallRollback> previous;
-        ok = installFiles(targetDir, installService, desktopShortcut, errOut, codeOut, previous, startHost);
+        ok = installFiles(targetDir, installService, desktopShortcut, errOut, codeOut, previous, startTray);
         const bool restored = previous && previous->restore(); // nothing to do after a successful setup
         if (restored) tv::updater::clearLogonRecovery(true);
         if (!ok && hadService) {

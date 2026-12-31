@@ -79,7 +79,43 @@ bool launchTrayInActiveUserSession(const std::wstring &app, const std::wstring &
     return ok != FALSE;
 }
 
+// With the rights of the desktop's own user: setup runs as administrator, the host should not.
+bool launchAsShellUser(const std::wstring &app, const wchar_t *args, const std::wstring &installDir) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(GetShellWindow(), &pid);
+    HANDLE shell = pid ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) : nullptr;
+    if (!shell) return false;
+    HANDLE token = nullptr, primary = nullptr;
+    BOOL ok = OpenProcessToken(shell, TOKEN_DUPLICATE, &token) &&
+              DuplicateTokenEx(token, TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY | TOKEN_DUPLICATE | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID,
+                               nullptr, SecurityImpersonation, TokenPrimary, &primary);
+    if (ok) {
+        std::wstring cmd = quoteWin32Arg(app) + L" " + args;
+        STARTUPINFOW si{};
+        si.cb = sizeof(si);
+        PROCESS_INFORMATION pi{};
+        ok = CreateProcessWithTokenW(primary, 0, app.c_str(), cmd.data(), 0, nullptr, installDir.c_str(), &si, &pi);
+        if (ok) {
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+        }
+    }
+    if (primary) CloseHandle(primary);
+    if (token) CloseHandle(token);
+    CloseHandle(shell);
+    return ok != FALSE;
+}
+
 } // namespace
+
+void startHost(const std::wstring &installDir, bool openPanel) {
+    const auto app = tv::fs::join(installDir, L"TailRemote.exe");
+    if (!tv::fs::exists(app)) return;
+    const wchar_t *args = openPanel ? L"" : L"--tray";
+    if (isRunningAsSystem()) launchTrayInActiveUserSession(app, installDir, openPanel);
+    else if (!isElevated() || !launchAsShellUser(app, args, installDir))
+        ShellExecuteW(nullptr, L"open", app.c_str(), args, installDir.c_str(), SW_SHOWNORMAL);
+}
 
 InstallerLaunchArgs parseInstallerCommandLine(const std::wstring &defaultDir, std::string &langOut) {
     InstallerLaunchArgs out;
@@ -128,7 +164,8 @@ std::optional<int> runInstallerWorkerOrSilent(const InstallerLaunchArgs &args, c
     if (args.runInstallWorker) {
         std::wstring err;
         uint32_t code = 0;
-        bool ok = performInstall(args.workerDir, args.workerSvc, args.workerDesk, err, &code);
+        bool ok = performInstall(args.workerDir, args.workerSvc, args.workerDesk, err, &code,
+                                 [&] { startHost(args.workerDir, false); });
         return ok ? 0 : static_cast<int>(code ? code : 1u);
     }
     if (args.runUninstallWorker) {
@@ -172,17 +209,8 @@ std::optional<int> runInstallerWorkerOrSilent(const InstallerLaunchArgs &args, c
         std::wstring err;
         uint32_t code = 0;
         bool installSvc = args.silentRemoteUnlock.value_or(isServiceInstalled());
-        auto app = tv::fs::join(installDir, L"TailRemote.exe");
-        const bool isUpdate = tv::fs::exists(app);
-        auto launch = [&] {
-            if (!tv::fs::exists(app)) return;
-            if (isRunningAsSystem()) {
-                launchTrayInActiveUserSession(app, installDir, args.openPanelAfterSilent);
-            } else {
-                ShellExecuteW(nullptr, L"open", app.c_str(), args.openPanelAfterSilent ? nullptr : L"--tray",
-                              installDir.c_str(), SW_SHOWNORMAL);
-            }
-        };
+        const bool isUpdate = tv::fs::exists(tv::fs::join(installDir, L"TailRemote.exe"));
+        auto launch = [&] { startHost(installDir, args.openPanelAfterSilent); };
         bool ok = args.uninstall ? performUninstall(err, &code)
                                  : performInstall(installDir, installSvc, false, err, &code, launch);
         if ((ok || isUpdate) && !args.uninstall) launch(); // after a failed update the previous version is back

@@ -422,7 +422,7 @@ void startWork() {
         std::wstring err;
         if (isElevated()) {
             uint32_t code = 0;
-            ok = uninstall ? performUninstall(err, &code) : performInstall(dir, svc, desk, err, &code);
+            ok = uninstall ? performUninstall(err, &code) : performInstall(dir, svc, desk, err, &code, [&] { startHost(dir, false); });
             if (!ok && err.empty() && code != 0) err = tv::formatSetupError(code, uninstall);
         } else {
             ok = runElevatedSetupWorker(owner, uninstall, dir, svc, desk, err);
@@ -618,18 +618,16 @@ LRESULT CALLBACK wndProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
         std::unique_ptr<std::wstring> err(reinterpret_cast<std::wstring *>(b));
         if (ok) {
             gState = State::Done;
-            if (gMode == Mode::Install && gWasUserHostRunning && !gAutoRelaunched) {
-                auto app = tv::fs::join(gInstallDir, L"TailRemote.exe");
-                if (tv::fs::exists(app)) {
-                    gAutoRelaunched = true;
-                    ShellExecuteW(nullptr, L"open", app.c_str(), L"--tray", gInstallDir.c_str(), SW_SHOWNORMAL);
-                }
-            }
         } else if (err && *err == L"CANCELLED") {
             gState = State::Ready;
         } else {
             gState = State::Error;
             gErrorMsg = err ? *err : (gMode == Mode::Uninstall ? L"Uninstall could not be completed." : L"Installation could not be completed.");
+        }
+        // Also after a failure: then the previous version is back.
+        if (gState != State::Ready && gMode == Mode::Install && gWasUserHostRunning && !gAutoRelaunched) {
+            gAutoRelaunched = true;
+            startHost(gInstallDir, false);
         }
         layoutControls();
         return 0;

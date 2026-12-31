@@ -119,9 +119,11 @@ std::wstring defaultInstallDir();
 bool hardenInstallDirAcl(const std::wstring &targetDir, std::wstring &errOut, DWORD *winErrOut = nullptr);
 bool extractProtectedPayloadFromSetupExe(const std::wstring &setupExePath, std::wstring &stageDirOut,
                                          std::wstring &errOut, DWORD *winErrOut = nullptr);
-// startHost starts a host that has no service; without it such a host is not checked after an update.
+// The tray host of the person at this PC, for an installation without the service.
+void startHost(const std::wstring &installDir, bool openPanel);
+// startTray starts a host that has no service, which then has to answer before the update counts.
 bool performInstall(const std::wstring &targetDirStr, bool installService, bool desktopShortcut,
-                    std::wstring &errOut, uint32_t *codeOut = nullptr, const std::function<void()> &startHost = {});
+                    std::wstring &errOut, uint32_t *codeOut, const std::function<void()> &startTray);
 bool performUninstall(std::wstring &errOut, uint32_t *codeOut = nullptr);
 InstallerLaunchArgs parseInstallerCommandLine(const std::wstring &defaultDir, std::string &langOut);
 std::optional<int> runInstallerWorkerOrSilent(const InstallerLaunchArgs &args, const std::wstring &installDir);
