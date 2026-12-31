@@ -1,4 +1,4 @@
-import { localizeError, localizeUnexpectedResponse, t } from './i18n.js';
+import { localizeError, t } from './i18n.js';
 
 function resolveStorage(kind) {
   if (kind === 'localStorage') return localStorage;
@@ -29,7 +29,7 @@ export function removeStorage(kind, key) {
 /** For how long to wait for a host that has gone quiet: browsers set no limit of their own. A busy one may take many seconds. */
 export const ANSWER_MS = 30000;
 
-export async function api(path, method = 'GET', body, { signal } = {}) {
+export async function api(path, method = 'GET', body, { signal, headers } = {}) {
   if (method === 'GET' && path === '/api/status' && body === undefined && window.__trInitialStatus) {
     const initial = window.__trInitialStatus;
     window.__trInitialStatus = null;
@@ -46,7 +46,7 @@ export async function api(path, method = 'GET', body, { signal } = {}) {
       response = await fetch(path, {
         method,
         cache: 'no-store',
-        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+        headers: body === undefined ? { ...headers } : { 'Content-Type': 'application/json', ...headers },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal,
       });
@@ -65,7 +65,7 @@ export async function api(path, method = 'GET', body, { signal } = {}) {
   try {
     data = text ? JSON.parse(text) : {};
   } catch {
-    const error = new Error(localizeUnexpectedResponse(response.status));
+    const error = new Error(t('err.response'));
     error.status = response.status;
     error.detail = `Unexpected response (HTTP ${response.status})`;
     throw error;

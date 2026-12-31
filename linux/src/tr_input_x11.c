@@ -426,6 +426,7 @@ void tr_input_x11_key(tr_input_x11_t *in, uint32_t evdev, bool down, uint8_t mod
         if (evdev == left[i] || evdev == right[i]) modifier = true;
     pthread_mutex_lock(&in->lock);
     if (!in->display) { pthread_mutex_unlock(&in->lock); return; }
+    if (down && evdev == 29) in->magnify_synth_ctrl = false; /* now the person's own */
     if (!modifier) {
         for (unsigned i = 0; i < 4; ++i) {
             bool want = (mods & (1u << i)) != 0;
@@ -440,6 +441,24 @@ void tr_input_x11_key(tr_input_x11_t *in, uint32_t evdev, bool down, uint8_t mod
     if (down) ensure_korean_keysym_locked(in, evdev);
     key_locked(in, evdev + 8, down);
     XFlush(in->display);
+    pthread_mutex_unlock(&in->lock);
+}
+
+void tr_input_x11_paste(tr_input_x11_t *in) {
+    const unsigned left = 29 + 8, right = 97 + 8, v = 47 + 8;
+    if (!in) return;
+    pthread_mutex_lock(&in->lock);
+    if (in->display) {
+        /* All connections share the server's keys: letting go of Ctrl here would lift the one a session holds. */
+        char keys[32];
+        XQueryKeymap(in->display, keys);
+        bool held = (keys[left / 8] & (1 << (left % 8))) || (keys[right / 8] & (1 << (right % 8)));
+        if (!held) key_locked(in, left, true);
+        key_locked(in, v, true);
+        key_locked(in, v, false);
+        if (!held) key_locked(in, left, false);
+        XFlush(in->display);
+    }
     pthread_mutex_unlock(&in->lock);
 }
 

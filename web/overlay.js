@@ -286,11 +286,11 @@ export function initOverlay({
         $('connection').hidden = true;
         $('connectionSub').hidden = true;
         session.armFirstFrameWatchdog?.();
-      } else showConnection(update.error ? localizeError(update.error) : t('update.failed'), true, {
+      } else showConnection(localizeError(update.error, undefined, undefined, 'update.failed'), true, {
         context: 'Host update',
         error: update.error || 'Update failed',
       });
-      if (update.state === 'error') getTransfer().showToast(update.error ? localizeError(update.error) : t('update.failed'), 5000);
+      if (update.state === 'error') getTransfer().showToast(localizeError(update.error, undefined, undefined, 'update.failed'), 5000);
       return;
     }
     const installing = update?.state === 'installing';
@@ -575,6 +575,7 @@ export function initOverlay({
     $('switchDirection').hidden = true;
     $('keepDirection').hidden = true;
     $('takeOver').hidden = true;
+    $('otherDisplays').hidden = true;
     $('addVirtualButton').hidden = true;
     $('dataSaverButton').hidden = true;
     $('fallbackH264Button').hidden = true;
@@ -606,8 +607,20 @@ export function initOverlay({
       lastAIDiag = null;
       copyBtn.hidden = true;
     }
-    if (failed) clearSlowConnect();
+    if (failed) {
+      clearSlowConnect();
+      // Once the caller has chosen the buttons.
+      setTimeout(focusCard, 0);
+    }
     reveal();
+  };
+
+  /** The screen is no place for the keyboard any more: on to the harmless way out of the card. */
+  const focusCard = () => {
+    const { activeElement: active, body } = document;
+    if (![$('stage'), $('softKeyboard'), body].includes(active) || !document.hasFocus()) return;
+    if ($('connection').hidden || !$('connection').classList.contains('failed')) return;
+    [$('reconnect'), $('keepDirection')].find((button) => !button.hidden)?.focus({ preventScroll: true });
   };
 
   const clearSlowConnect = () => {
@@ -634,7 +647,7 @@ export function initOverlay({
       if (hostUpdating || getCurrent() !== curSession || $('connection').hidden || $('connection').classList.contains('failed')) return;
       const sub = $('connectionSub');
       if (ice !== 'connected' && ice !== 'completed') {
-        sub.textContent = t('conn.diagIce');
+        sub.textContent = curSession.trouble || t('conn.diagIce');
       } else if (pkts === 0) {
         const cause = await probeHostCaptureCause();
         if (hostUpdating || getCurrent() !== curSession || $('connection').hidden || $('connection').classList.contains('failed')) return;
@@ -652,7 +665,7 @@ export function initOverlay({
         sub.textContent = t('conn.diagDecode');
       }
       sub.hidden = false;
-      $('reconnect').hidden = !curSession.slowPicture;
+      $('reconnect').hidden = !curSession.slowPicture && !curSession.trouble;
       const host = getHost();
       const prefs = getPrefs();
       const hostCodecs = Array.isArray(host?.codecs) ? host.codecs : [];

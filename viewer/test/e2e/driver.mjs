@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, nativeTheme, net, powerMonitor, screen, shell } from 'electron';
+import { app, BrowserWindow, clipboard, Menu, nativeTheme, net, powerMonitor, screen, shell } from 'electron';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import * as L from '../../src/layout.js';
-import { certificate, fakeTailscale, IMPOSTOR, serve } from './hosts.mjs';
+import { certificate, fakeTailscale, HOSTS, IMPOSTOR, serve } from './hosts.mjs';
 
 const { E2E_WORK: work, E2E_OUT: out } = process.env;
 const unix = process.platform !== 'win32';
@@ -88,7 +88,9 @@ shell.openPath = async (u) => { opened.push(u); return ''; };
 
 const repeating = []; // what the app does again and again
 const { setInterval: every } = globalThis;
-globalThis.setInterval = (fn, ...a) => { repeating.push(fn); return every(fn, ...a); };
+let still = false; // while the test itself decides when the app looks after its computers
+globalThis.setInterval = (fn, ms, ...a) => { repeating.push(fn); return every((...x) => (still && ms === 15000) || fn(...x), ms, ...a); };
+const tick = () => { for (const fn of repeating) fn(); };
 const main = await import('../../src/main.js');
 main.hooks.reveal = (w) => { w.setOpacity(0); w.setIgnoreMouseEvents(true); w.showInactive(); front(w); };
 const S = () => main.inspect();
@@ -168,6 +170,8 @@ async function test() {
       await ui(`app.do('go', '${behind.id}')`);
       const chosen = Date.now();
       assert.equal(await until('the screen behind, once in view', inView), 1);
+      const workers = (x) => x.wc.executeJavaScript('navigator.serviceWorker.getRegistrations().then((l) => l.length)');
+      assert.deepEqual(await Promise.all(tilesNow().map(workers)), [0, 0, 0]);
       await playing(1);
       console.log(`# in view after ${first - from} ms; the one behind was ${before}, its picture moved ${Date.now() - chosen} ms after its tab was chosen`);
       await trace();
@@ -215,14 +219,15 @@ async function test() {
     await click(act(['go', 'home']));
     await until('all button', () => has(act(['openAll'])));
     const before = tilesNow().map((x) => x.id);
+    const from = seen.length;
     await click(act(['openAll']));
     await connected(4);
     await playing(4);
     // Screens that were open already moved here with their connection.
     assert.equal(S().tabs.length, 1);
     assert.ok(before.every((id) => S().tiles.has(id)));
-    const offers = seen.filter((r) => r.path === '/api/offer').map((r) => r.screen);
-    assert.deepEqual(offers.toSorted(), ['m1', 'w1', 'w2', 'x1'], JSON.stringify(seen.filter((r) => r.method !== 'GET')));
+    const offers = seen.slice(from).filter((r) => r.path === '/api/offer').map((r) => r.screen);
+    assert.deepEqual(offers.toSorted(), ['w2', 'x1'], JSON.stringify(seen.filter((r) => r.method !== 'GET')));
     assert.match(S().toast, /옮겼어요: .*사무실 맥/, 'and the person is told');
     await shot('3-four-screens');
     // Asked for again, they are shown where they are.
@@ -288,7 +293,7 @@ async function test() {
       helper('trusted 1');
       kb.said.length = 0;
       focus(byDisplay('w1'));
-      await until('armed', () => kb.said.at(-1) === 'arm' || S().capture.armed);
+      await until('armed', () => S().capture.armed);
       await forget();
       press('ShiftLeft', 'KeyC'); letGo('KeyC', 'ShiftLeft');
       const list = await until('captured keys', async () => { const l = await received(); return l.length >= 4 && l; });
@@ -314,6 +319,15 @@ async function test() {
       assert.equal((await received()).length, 4, 'nothing after the blur');
       front(S().win);
       await until('armed again', () => S().capture.armed);
+      const times = Number((await until('told again', () => /^arm (\d+)$/.exec(kb.said.at(-1))))[1]);
+      helper(`lost ${times - 1}`); // said before it was armed again
+      await wait(150);
+      assert.equal(S().capture.armed, true, 'an old message does not count');
+      helper(`lost ${times}`);
+      await until('lost', () => !S().capture.armed);
+      S().win.emit('blur');
+      front(S().win);
+      await until('armed once more', () => S().capture.armed);
     });
 
     await step('switching screens with the keyboard leaves nothing pressed', async () => {
@@ -327,9 +341,27 @@ async function test() {
       assert.ok(balanced(list), wire(list).join(' '));
       assert.deepEqual(list.filter((x) => x[1] === to.info.display).map((x) => x[3] + x[4]), ['KeyZ0', 'KeyZ0']);
       assert.ok(!list.some((x) => x[3] === 'ArrowRight'));
+
+      // Ctrl+C here, a click there with Ctrl still down, and V: a paste there.
+      const [a, b] = [byDisplay('w1'), byDisplay('w2')];
+      focus(a);
+      await until('armed', () => S().target === a && S().capture.armed);
+      await forget();
+      press('ControlLeft', 'KeyC'); letGo('KeyC');
+      await until('copied', async () => (await received()).length === 3);
+      kb.said.length = 0;
+      focus(b);
+      await until('chosen', () => S().target === b);
+      await wait(150);
+      assert.deepEqual([(await received()).filter((x) => x[1] === 'w2'), kb.said], [[], []], 'nothing there yet, and the capture did not end');
+      press('KeyV'); letGo('KeyV', 'ControlLeft');
+      const pasted = await until('pasted', async () => { const l = (await received()).filter((x) => x[1] === 'w2'); return l.length >= 4 && l; });
+      assert.deepEqual(pasted.map((x) => (x[2] === 'down' ? '+' : '-') + x[3]), ['+ControlLeft', '+KeyV', '-KeyV', '-ControlLeft']);
+      assert.ok(pasted[1][4], 'with Ctrl');
+      focus(to);
     });
 
-    await step('chords pressed again with the modifiers still down type nothing', async () => {
+    await step('chords pressed again with the modifiers still down type nothing, and the next key goes with them', async () => {
       await forget();
       const x = S().tabs[0];
       const hit = (...keys) => { for (const k of keys) { press(k); letGo(k); } };
@@ -350,7 +382,9 @@ async function test() {
       hit('KeyZ');
       const list = await until('typed', async () => { const l = await received(); return l.at(-1)?.[2] === 'up' && l.at(-1)[3] === 'KeyZ' && l; });
       assert.ok(balanced(list), wire(list).join(' '));
-      assert.deepEqual([...new Set(list.map((y) => y[3]))].filter((k) => !/^(Control|Alt|Shift)/.test(k)), ['KeyZ'], wire(list).join(' '));
+      assert.deepEqual([...new Set(list.map((y) => y[3]))].filter((k) => !/^(Control|Alt|Shift)/.test(k)), ['KeyA', 'KeyZ'], wire(list).join(' '));
+      const a = list.find((y) => y[3] === 'KeyA');
+      assert.deepEqual([a[1], a[4]], [left.info.display, list.findLast((y) => /^(Control|Alt|Shift)/.test(y[3]) && y[2] === 'down')[4]], 'all three, in the new screen');
     });
 
     await step("with the page's settings open every key works in them", async () => {
@@ -405,7 +439,7 @@ async function test() {
       assert.equal(S().settings.capture, true, 'nothing is switched off by asking');
       helper('trusted 1');
       await ui(`app.do('go', '${tab}')`);
-      await until('captured again', () => kb.said.at(-1) === 'arm' || Promise.reject(new Error(JSON.stringify([kb.said.slice(-6), S().capture.armed, S().capture.trusted, S().target?.info, S().target?.phase, S().target?.editing, S().target?.bridge, [...S().keyboards.values()].map((k) => [k.front, k.view?.info.display])]))));
+      await until('captured again', () => /^arm \d+$/.test(kb.said.at(-1)) || Promise.reject(new Error(JSON.stringify([kb.said.slice(-6), S().capture.armed, S().capture.trusted, S().target?.info, S().target?.phase, S().target?.editing, S().target?.bridge, [...S().keyboards.values()].map((k) => [k.front, k.view?.info.display])]))));
     });
 
     await step('a crashed key helper frees the keyboard and comes back, however often; the permission is not blamed', async () => {
@@ -462,6 +496,47 @@ async function test() {
     assert.ok(!seen.some((r) => !/^\/api\//.test(r.path)));
   });
 
+  await step('below /api/ a host answers neither with a page nor with a worker, but with files to download', async () => {
+    const { wc } = tilesNow()[0];
+    const before = seen.length;
+    const js = (x) => wc.executeJavaScript(x, true);
+    const told = await js(`(async () => {
+      const f = document.createElement('iframe');
+      f.src = '/api/page.html';
+      await new Promise((r) => { f.onload = r; setTimeout(r, 3000); document.body.append(f); });
+      let title; try { title = f.contentDocument.title; } catch { title = 'refused'; }
+      f.remove();
+      return [title, await navigator.serviceWorker.register('/api/worker.js', { scope: '/' }).then(() => 'registered', () => 'refused')];
+    })()`);
+    assert.deepEqual(told.map((x) => x || 'refused'), ['refused', 'refused']);
+    // A posted form, in the main window and into a frame, and <object>.
+    const url = wc.getURL();
+    await js(`(async () => {
+      window.stillHere = true;
+      const made = [];
+      const add = (tag, o) => { const e = Object.assign(document.createElement(tag), o); document.body.append(e); made.push(e); return e; };
+      add('iframe', { name: 'inside' });
+      add('object', { data: '/api/page.html', type: 'text/html' });
+      add('embed', { src: '/api/page.html', type: 'text/html' });
+      for (const action of ['/api/page.html', '/']) for (const target of ['inside', '_self']) {
+        add('form', { method: 'post', action, target }).submit();
+        await new Promise((r) => setTimeout(r, 300));
+      }
+      window.titles = [...document.querySelectorAll('iframe, object')].map((e) => { try { return e.contentDocument?.title ?? ''; } catch { return ''; } });
+      for (const e of made) e.remove();
+    })()`);
+    assert.deepEqual([wc.getURL(), await js('[stillHere, titles.includes("theirs")]')], [url, [true, false]]);
+    // The page's own rules (CSP) and the check of navigations stop those already. Without both, as the app itself loads a page:
+    for (const to of ['/api/page.html', '/']) {
+      await assert.rejects(wc.loadURL(new URL(to, url).href, { postData: [{ type: 'rawData', bytes: Buffer.from('a=1') }], extraHeaders: 'Content-Type: application/x-www-form-urlencoded' }), /ERR_BLOCKED_BY_CLIENT/);
+    }
+    assert.deepEqual(seen.slice(before).filter((r) => !r.path.startsWith('/api/') || /page|worker/.test(r.path)), []);
+    tilesNow()[0].reload();
+    await until('the page again', () => tilesNow()[0].phase === 'connected' && tilesNow()[0].bridge);
+    await js(`(() => { const a = document.createElement('a'); a.href = '/api/files/download?token=1'; a.download = 'copied.html'; document.body.append(a); a.click(); a.remove(); })()`);
+    await until('the file', () => existsSync(path.join(work, 'copied.html')) && readFileSync(path.join(work, 'copied.html'), 'utf8') === 'a copied file');
+  });
+
   await step('a page that says no word: the person is told and can try again', async () => {
     const x = byDisplay('m1');
     const { bundle } = x;
@@ -503,6 +578,93 @@ async function test() {
     assert.ok(!seen.some((r) => !r.path.startsWith('/api/')));
   });
 
+  const chordM = (wc) => wc.sendInputEvent({ type: 'keyDown', keyCode: 'M', modifiers: ['control', 'alt', 'shift'] });
+  const inUse = (js) => ui(`((e) => ${js})(document.activeElement)`);
+  await step('a chord leads from a screen to the top bar, on to the toolbar of the page, and Esc back', async () => {
+    const x = byDisplay('m1');
+    focus(x);
+    await until('in use', () => S().target === x);
+    await x.wc.executeJavaScript('window.trViewer.focusToolbar = () => { window.asked = (window.asked ?? 0) + 1; }; 0');
+    await forget();
+    chordM(x.wc);
+    await until('the tab has the keyboard', () => !S().target && inUse('e.matches(".tabs .tab.on")'));
+    const { debugger: dev } = S().win.webContents;
+    dev.attach();
+    await dev.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true }); // the window is not really in front
+    assert.equal(await inUse('getComputedStyle(e).outlineStyle'), 'solid', 'and shows it');
+    dev.detach();
+    if (unix) assert.equal(S().capture.armed, false);
+    S().win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    await until('back at the screen', () => S().target === x);
+    assert.equal(await x.wc.executeJavaScript('window.asked'), undefined);
+    chordM(x.wc);
+    await until('up again', () => !S().target);
+    chordM(S().win.webContents);
+    await until('the page is asked', () => x.wc.executeJavaScript('window.asked === 1'));
+    assert.equal(S().target, x);
+    assert.deepEqual(wire(await received()).filter((k) => /KeyM/.test(k)), [], 'nothing of it is typed there');
+  });
+
+  await step('a message covers neither the tabs nor the buttons', async () => {
+    const { win, tiles } = S();
+    S().target.wc.sendInputEvent({ type: 'keyDown', keyCode: 'F12', modifiers: ['control', 'alt', 'shift'] });
+    const note = await until('message', () => win.contentView.children.find((v) => v.webContents?.getURL().endsWith('toast.html') && v.getVisible()));
+    assert.equal(win.contentView.children.at(-1), note, 'above the screens');
+    assert.match(await until('its text', () => note.webContents.executeJavaScript('document.body.textContent')), /M을 누르면 위쪽 막대로 가요/);
+    const b = note.getBounds();
+    const [w, h] = win.getContentSize();
+    assert.ok(b.y > h / 2 && b.y + b.height < h && b.x > 0 && b.x + b.width < w, JSON.stringify(b));
+    assert.ok(await note.webContents.executeJavaScript('document.body.scrollHeight <= innerHeight'), 'all of it is seen');
+    await shot('10-message');
+    note.webContents.emit('focus'); // what a click does
+    await until('gone', () => !note.getVisible() && S().target);
+    assert.equal(tiles.size, 4);
+    await ui(`app.do('set', 'capture', true)`);
+  });
+
+  await step('the smallest window still shows the tab and every button', async () => {
+    const { win } = S();
+    const size = win.getContentSize();
+    const { popup } = Menu.prototype;
+    let menu;
+    Menu.prototype.popup = function (o) { menu = { items: this.items, ...o }; o.callback(); };
+    try {
+      for (const [w, h] of [[640, 400], [480, 320]]) {
+        win.setContentSize(w, h);
+        await until('narrow', () => ui(`innerWidth <= ${w + 2}`));
+        const seenAll = await ui(`(() => {
+          const out = [...document.querySelectorAll('#top > *, #top button')].filter((e) => e.checkVisibility() && e.getBoundingClientRect().width).map((e) => ({ r: e.getBoundingClientRect(), what: e.dataset.do ?? e.className }));
+          return JSON.stringify([out.filter((x) => x.r.right > innerWidth - ${process.platform === 'win32' ? 138 : 0}).map((x) => x.what), document.querySelector('.tabs').getBoundingClientRect().width]);
+        })()`);
+        const [outside, tabs] = JSON.parse(seenAll);
+        assert.deepEqual(outside, [], `at ${w}`);
+        assert.ok(tabs >= 80, `${tabs} px for the tabs at ${w}`);
+        await shot(`11-narrow-${w}`);
+      }
+      await click(act(['layouts']));
+      await until('the list of layouts', () => menu);
+      assert.deepEqual(menu.items.map((i) => [i.label, i.checked]), [['한 화면', false], ['좌우로 두 화면', false], ['위아래로 두 화면', false], ['세 화면', false], ['네 화면', true], ['여섯 화면', false], ['아홉 화면', false]]);
+      assert.ok(menu.x > 100 && menu.y > 30 && menu.y < 50, 'below its button');
+      menu.items[5].click();
+      await until('six', () => L.leaves(S().tabs[0].root).length === 6);
+      menu.items[4].click();
+      await until('four', () => L.leaves(S().tabs[0].root).length === 4);
+    } finally { Menu.prototype.popup = popup; win.setContentSize(...size); }
+    await until('wide again', () => ui(`innerWidth >= ${size[0] - 2} && document.querySelector('.wide').checkVisibility()`));
+  });
+
+  await step('lists and fields have names that can be read out; a long name stays in its card', async () => {
+    const tab = S().page;
+    await ui(`app.do('go', 'settings')`);
+    await until('settings', () => has('[data-set=keymap]'));
+    assert.equal(await ui('[...document.querySelectorAll("select")].map((e) => e.ariaLabel).join()'), '단축키 맞추기,언어,화면 색');
+    assert.equal(await ui('[...document.querySelectorAll("dialog, dialog input")].map((e) => e.ariaLabelledByElements[0].textContent).join()'), '컴퓨터 주소로 추가하기,컴퓨터 주소로 추가하기');
+    await ui(`app.do('go', 'home')`);
+    await until('monitors', () => has('.screen .cut'));
+    assert.ok(await ui(`(() => { const e = document.querySelector('.screen .cut'); const was = e.textContent; e.textContent = '아주 긴 이름의 모니터 '.repeat(9); const ok = e.parentElement.getBoundingClientRect().right < e.closest('.card').getBoundingClientRect().right; e.textContent = was; return ok; })()`));
+    await ui(`app.do('go', '${tab}')`);
+  });
+
   await step('own window for one screen, and back', async () => {
     const x = byDisplay('w2');
     await ui(`app.do('popout', '${x.id}')`);
@@ -511,6 +673,10 @@ async function test() {
     assert.ok(x.view.getBounds().width >= w.getContentSize()[0] - 2);
     await until('keyboard follows', () => S().target?.id === x.id);
     assert.equal(x.phase, 'connected', 'the connection survives the move');
+    chordM(x.wc);
+    await until('its own bar has the keyboard', () => !S().target && w.webContents.executeJavaScript('document.activeElement.matches("#top button")'));
+    w.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    await until('and gives it back', () => S().target === x);
     await shot('4-own-window', w);
     w.close();
     await until('back in place', () => !x.popout && x.view.getVisible() && w.isDestroyed());
@@ -637,6 +803,121 @@ async function test() {
     assert.equal(await js('window.cards'), 0, 'and no error card');
   });
 
+  await step('a computer that was away for long comes back by itself, and is asked once for all its screens', async () => {
+    still = true;
+    const [a, b] = [byDisplay('w1'), byDisplay('w2')];
+    const { counter } = HOSTS;
+    counter.off = true;
+    for (const x of ['w1', 'w2']) await inPeer('of', x, true);
+    await until('dropped', () => a.phase !== 'connected' && b.phase !== 'connected');
+    for (const x of [a, b]) await x.wc.executeJavaScript('{ const now = Date.now; Date.now = () => now() + 200000; } 0'); // the two minutes are over
+    await until('given up', () => a.phase === 'failed' && b.phase === 'failed', 20000);
+    tick();
+    await wait(500);
+    assert.equal(a.phase, 'failed');
+    counter.off = false;
+    const from = seen.length;
+    tick();
+    await connected(4);
+    assert.equal(seen.slice(from).filter((r) => r.host === 'counter' && r.path === '/api/status').length, 1);
+    // The same when it was off already as the app started.
+    counter.off = true;
+    a.reload();
+    await until('not reached', () => a.phase === 'failed', 20000);
+    counter.off = false;
+    tick();
+    await connected(4);
+    still = false;
+  });
+
+  await step('a monitor that is unplugged keeps its place, and comes back to it', async () => {
+    still = true;
+    const x = byDisplay('w2');
+    const { counter } = HOSTS;
+    const all = counter.displays;
+    const card = () => x.wc.executeJavaScript('document.querySelector("#connection").checkVisibility() ? document.querySelector("#connection").innerText : ""');
+    const gone = async (how) => {
+      await until(`told, ${how}`, async () => (await card()).includes('이 모니터가 꺼졌거나 빠졌어요'), 15000);
+      assert.deepEqual([x.info.display, x.phase], ['w2', 'failed'], how);
+    };
+    const back = async () => { counter.displays = all; tick(); await connected(4); assert.equal(x.info.display, 'w2'); };
+    const unplug = () => { counter.displays = all.filter((d) => d.id !== 'w2'); };
+    unplug();
+    await inPeer('of', 'w2', false);
+    await gone('announced by the host');
+    await shot('12-monitor-gone');
+    await wait(600);
+    assert.ok(readFileSync(path.join(work, 'data/workspace.json'), 'utf8').includes('"w2"'), 'and it is kept so');
+    tick();
+    await wait(500);
+    await gone('and asked again');
+    x.reload(); // as after a restart
+    await gone('at the start');
+    await back();
+    unplug();
+    tick();
+    await gone('not announced: the picture just stands still');
+    await back();
+    unplug();
+    await inPeer('of', 'w2', true);
+    await gone('the session ended, a new one is refused');
+    assert.ok((await card()).includes('삼성 27인치'), 'another one is offered');
+    await x.wc.executeJavaScript(`[...document.querySelectorAll('#connection button')].find((e) => e.innerText.includes('삼성 27인치')).click()`);
+    await until('the other one', () => x.info.display === 'w1' && x.phase === 'connected');
+    counter.displays = all;
+    x.reload();
+    await until('reloading', () => x.phase !== 'connected');
+    await connected(4);
+    x.showDisplay('w2');
+    await until('as before', () => x.info.display === 'w2' && x.phase === 'connected');
+    still = false;
+  });
+
+  await step('after a click up here the keyboard is back at the screen; sent up here, the frame says so', async () => {
+    const x = byDisplay('w1');
+    const { popup } = Menu.prototype;
+    let menu;
+    Menu.prototype.popup = (o) => { menu = o; };
+    const wc = S().win.webContents;
+    const mouse = (type, p, more) => wc.sendInputEvent({ type, ...p, button: 'left', clickCount: 1, ...more });
+    const middle = (sel) => ui(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+    const tap = async (sel, dx = 0) => {
+      const p = await middle(sel);
+      focus(x);
+      await until('in use', () => S().target === x);
+      wc.emit('focus'); // what a press does to the window in front
+      assert.equal(S().target, null);
+      mouse('mouseDown', p);
+      if (dx) mouse('mouseMove', { x: p.x + dx, y: p.y }, { modifiers: ['leftButtonDown'] });
+      mouse('mouseUp', { x: p.x + dx, y: p.y });
+    };
+    const typed = (how) => until(`back at the screen after ${how}`, () => S().target === x, 3000);
+    const of = (y) => `[data-place="${y.id}"]`;
+    for (const n of [1, 2]) { await tap(`${of(byDisplay('m1'))} [data-do*=mute]`); await typed(`mute ${n}`); }
+    await tap(`${of(x)} [data-do*=menu]`);
+    await until('menu', () => menu);
+    menu.callback();
+    await typed('a menu');
+    for (const d of [30, -30]) { await tap('.div.row', d); await typed('a divider'); }
+    await tap('.keys'); await typed('the keyboard button');
+    assert.equal(S().settings.capture, false);
+    await tap('.keys'); await typed('the keyboard button again');
+    assert.equal(S().settings.capture, true);
+    await tap('#top .grow'); await typed('the empty part of the bar');
+    Menu.prototype.popup = popup;
+
+    const look = () => ui(`[getComputedStyle(document.querySelector('.place.active')).boxShadow, document.querySelector('.keys').getAttribute('aria-label')]`);
+    const [frame, label] = await look();
+    chordM(x.wc);
+    await until('up here', () => !S().target);
+    const [frame2, label2] = await until('drawn', async () => { const l = await look(); return l[1] !== label && l; });
+    assert.notEqual(frame2, frame);
+    assert.deepEqual([label, label2], [/원격|일부/.exec(label) && label, '키보드: 위쪽 단추']);
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    await until('back', () => S().target === x);
+    assert.deepEqual(await look(), [frame, label]);
+  });
+
   await step('only the screen in use shows the toolbar, and may change the key settings', async () => {
     const [a, b] = [byDisplay('w1'), byDisplay('m1')];
     const bar = (x) => x.wc.mainFrame.executeJavaScript(`['#toolbar', '#revealBar'].some((q) => getComputedStyle(document.querySelector(q)).display !== 'none')`);
@@ -716,6 +997,11 @@ async function test() {
       await until('bar shown', () => x.view.getBounds().y > 40);
       point(200, 300);
       await until('bar gone', () => x.view.getBounds().y === 2);
+      focus(x);
+      chordM(x.wc);
+      await until('bar shown for the keyboard', () => x.view.getBounds().y > 40 && inUse('e.matches(".tabs .tab.on") && e.checkVisibility({ visibilityProperty: true })'));
+      win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+      await until('bar gone again', () => x.view.getBounds().y === 2 && S().target === x);
       screen.getCursorScreenPoint = real;
       delete win.isFocused;
       await ui(`app.do('full')`);
@@ -749,12 +1035,14 @@ async function test() {
       });
       const before = ended();
       const from = Date.now();
+      assert.ok(x.session, 'the app knows the session');
       if (how === 'stuck') x.wc.executeJavaScript('for (;;);').catch(() => {});
       await ui(how === 'closeTab' ? `app.do('closeTab', '${S().page}')` : `app.do('closePlace', '${x.id}')`);
       await until('gone', () => x.wc.isDestroyed(), 5000);
-      console.log(`# ${how}: page gone after ${Date.now() - from} ms, ${ended() - before} session ended, wire: ${wire(await received()).join(' ')}`);
-      if (how === 'stuck') continue;
+      const slow = Date.now() - from >= 2000; // the page did not answer in time, the app ended the session
+      console.log(`# ${how}: page gone after ${Date.now() - from} ms (load ${os.loadavg()[0].toFixed()}), ${ended() - before} session ended, wire: ${wire(await received()).join(' ')}`);
       await until('session ended', () => ended() === before + 1, 3000);
+      if (slow) continue; // the computer lets go of its keys with the session
       assert.deepEqual(wire(await received()), ['storage+KeyA', 'storage-KeyA'], how);
     }
     await ui(`app.do('go', '${S().tabs[0].id}')`);
@@ -791,6 +1079,10 @@ async function test() {
     const saved = JSON.parse(readFileSync(path.join(work, 'data/workspace.json')));
     assert.equal(saved.tabs.length, 2);
     assert.ok(JSON.stringify(saved).includes('counter.fake.test'));
+    // A worker from the time before such were refused: gone at the next start.
+    const { wc } = tilesNow()[0];
+    wc.session.webRequest.onBeforeRequest(null);
+    assert.equal(await wc.executeJavaScript('navigator.serviceWorker.register("/api/worker.js", { scope: "/" }).then(() => "registered")'), 'registered');
   });
 }
 
@@ -817,7 +1109,7 @@ app.whenReady().then(test).then(
     for (const e of ['before-quit', 'window-all-closed', 'will-quit', 'quit']) app.on(e, () => writeFileSync(path.join(work, 'ending'), `${new Date().toISOString()} ${e}\n`, { flag: 'a' }));
     process.on('exit', () => writeFileSync(path.join(work, 'ending'), `${new Date().toISOString()} exit, open: ${process.getActiveResourcesInfo()}\n`, { flag: 'a' }));
     if (missing.length && process.env.CI) app.exit(1);
-    else S().win.close(); // as a person does; exit() would leave the key helper running
+    else { S().win.close(); S().win.close(); } // as a hasty person does; exit() would leave the key helper running
   },
   async (e) => { console.error('FAILED', e); await trace().catch(() => {}); await shot('failed').catch(() => {}); app.exit(1); },
 );

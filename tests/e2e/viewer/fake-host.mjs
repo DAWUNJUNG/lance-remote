@@ -27,6 +27,8 @@ export async function startHost({ webDir, platform = 'windows', displays = 3, fr
     // A busy host: how many ms its answer and the first packets of its picture take.
     answerAfter: 0,
     pictureAfter: 0,
+    // Answers of its own per path: { status, body }.
+    answers: {},
     // Takes the request and never answers it, as a computer that falls asleep.
     silent: '',
     // What stands for the addresses in its answer: nothing at all, or one where nobody is.
@@ -52,6 +54,8 @@ export async function startHost({ webDir, platform = 'windows', displays = 3, fr
     let body = '';
     for await (const chunk of req) body += chunk;
     const silent = host.silent && url.pathname === host.silent;
+    const own = host.answers[url.pathname];
+    if (own) return json(own.body, own.status);
     if (url.pathname === '/api/status') {
       host.statusCalls++;
       if (silent) return;
@@ -66,6 +70,7 @@ export async function startHost({ webDir, platform = 'windows', displays = 3, fr
       if (host.offerStatus) host.refusedAt.push(Date.now());
       if (host.offerStatus) return json({ error: host.offerError || 'unreachable' }, host.offerStatus);
       const { clientId = '', displayID } = JSON.parse(body);
+      if (!host.displays.some((d) => d.id === displayID)) return json({ error: 'Display unavailable' }, 404);
       // As the real hosts do: 8 places, and a clientId ends every session of another one.
       const staying = clientId ? host.sessions.filter((s) => s.clientId === clientId) : host.sessions;
       if (staying.length >= host.slots) return json({ error: 'Host session limit reached' }, 429);

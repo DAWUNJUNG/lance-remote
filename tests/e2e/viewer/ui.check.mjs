@@ -287,7 +287,7 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     const { page, close } = await open({ client: 'macos' });
     await page.mouse.move(640, 30);
     await page.locator('#displayMoreButton').click();
-    await page.getByRole('button', { name: '2 displays at once' }).click();
+    await page.getByRole('button', { name: '2 screens at once' }).click();
     await page.waitForFunction(() => document.querySelectorAll('#split iframe').length === 2);
     const [first] = paneFrames(page);
     await connected(first);
@@ -297,7 +297,7 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     assert.equal(await pictureOf(first), 'Right');
     assert.equal(await first.evaluate(() => document.body.dataset.name), 'Right');
     await first.evaluate(() => document.getElementById('displayButton').click());
-    await first.getByRole('button', { name: 'One display' }).click();
+    await first.getByRole('button', { name: 'One screen' }).click();
     await page.waitForURL(/\/display\/d3$/);
     await connected(page);
     await close();

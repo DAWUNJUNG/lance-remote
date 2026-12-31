@@ -582,6 +582,9 @@ struct tailrtc_s {
     double io_rtt_ms;
     double slow_bps;              /* what a link below TAILRTC_SLOW_LINK_BPS carries, 0 on any other */
     unsigned slow_reports;
+    double slow_carried_bps;      /* what arrived before the rate was lowered */
+    double slow_loss;             /* the share lost before the rate was lowered */
+    uint64_t lossy_until_ms;      /* loses as much at a low rate: loss alone does not make it slow */
     int link_proven;              /* has carried more than TAILRTC_SLOW_LINK_BPS */
     uint16_t reported_seq;        /* transport-wide sequence number after the last one reported */
     uint64_t probe_ms;

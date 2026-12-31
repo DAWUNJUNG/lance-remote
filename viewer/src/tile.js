@@ -15,6 +15,7 @@ export class Tile {
   htmlFull = false;
   muted = false; // by the person
   popout = null;
+  session = ''; // its id at the computer
   #crashed = 0;
   #active = true;
   #timer;
@@ -89,6 +90,7 @@ export class Tile {
     this.#active = true;
     this.editing = false;
     this.phase = 'connecting';
+    this.session = '';
     this.on.change(this);
   }
 
@@ -96,6 +98,7 @@ export class Tile {
     this.bridge = true;
     this.silent = false;
     this.phase = state.phase;
+    this.session = state.session;
     if (state.displays.length) this.displays = state.displays;
     if (state.hostName) this.info.name = state.hostName;
     if (state.displayId && state.displayId !== this.info.display) {
@@ -134,22 +137,29 @@ export class Tile {
   }
 
   /** Just closed, a page neither lets go of its keys nor ends its session. So it is told that it goes, and
-   *  closed when the computer has answered. One that does not answer is closed all the same. */
+   *  closed when the computer has answered. For one that is stuck or gone the app ends the session itself. */
   async destroy() {
     clearTimeout(this.#timer);
     const { wc } = this;
     if (wc.isDestroyed()) return;
     wc.setAudioMuted(true);
-    await Promise.race([
+    const { session } = wc;
+    const told = await Promise.race([
       wc.mainFrame.executeJavaScript(`(async () => {
         const { fetch } = window, sent = [];
         window.fetch = (...a) => { const r = fetch(...a); sent.push(r); return r; };
         window.trViewer?.releaseAll?.();
         dispatchEvent(new PageTransitionEvent('pagehide'));
         await Promise.allSettled(sent);
+        return true;
       })()`).catch(() => {}),
       new Promise((r) => setTimeout(r, 2000)),
     ]);
+    if (!told && this.session) {
+      await session.fetch(`${this.origin}/api/sessions/${this.session}`, {
+        method: 'DELETE', headers: { origin: this.origin }, signal: AbortSignal.timeout(1500),
+      }).catch(() => {});
+    }
     if (!wc.isDestroyed()) wc.close();
   }
 }

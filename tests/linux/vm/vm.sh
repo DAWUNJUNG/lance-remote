@@ -6,6 +6,7 @@
 #   tests/linux/vm/vm.sh ubuntu headless    # run the host on its own Xvfb desktop
 #   tests/linux/vm/vm.sh ubuntu view        # connect a browser, send keys and clicks, print what X or Wayland saw
 #   tests/linux/vm/vm.sh ubuntu held        # a viewer whose link is gone must not keep a key down
+#   tests/linux/vm/vm.sh ubuntu clipboard   # copy and paste both ways (after `headless`)
 #   tests/linux/vm/vm.sh ubuntu update      # update an installed package, refusing every damaged release
 #   tests/linux/vm/vm.sh ubuntu update interrupted # power cuts and a full disk in the middle of an update
 #   tests/linux/vm/vm.sh ubuntu slow [kbit/s ...] # time to the first picture over a slow link (60 100 300)

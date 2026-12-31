@@ -45,6 +45,7 @@ export function serve({ key, cert }, { answer, hang }, seen, hosts = HOSTS) {
       seen.push({ at: Date.now(), host: id, method: q.method, path: q.url, origin: q.headers.origin, screen: q.url === '/api/offer' ? JSON.parse(body).displayID : undefined });
       const json = (code, o) => { r.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-frame-options': 'DENY' }); r.end(JSON.stringify(o)); };
       if (!host) return json(404, { error: 'no such host' });
+      if (host.off) return q.socket.destroy();
       if (q.url === '/api/status') {
         return json(200, { name: host.name, platform: host.platform, displays: host.displays, codecs: ['H264'], sessions: [], connections: 0, screenRecording: true, accessibility: true, update: { state: 'idle', current: '2.5.1' }, sameDevice: false });
       }
@@ -57,6 +58,10 @@ export function serve({ key, cert }, { answer, hang }, seen, hosts = HOSTS) {
       }
       const session = /^\/api\/sessions\/([\w-]+)$/.exec(q.url);
       if (session && q.method === 'DELETE') { hang(session[1]); return json(200, {}); }
+      // What a hostile host answers: a page and a worker that would get the bridge of the app.
+      if (q.url === '/api/page.html') { r.writeHead(200, { 'content-type': 'text/html' }); return r.end('<title>theirs</title>'); }
+      if (q.url === '/api/worker.js') { r.writeHead(200, { 'content-type': 'text/javascript', 'service-worker-allowed': '/' }); return r.end('onfetch = (e) => e.respondWith(new Response("theirs"));'); }
+      if (q.url.startsWith('/api/files/download?')) { r.writeHead(200, { 'content-type': 'text/html', 'content-disposition': 'attachment' }); return r.end('a copied file'); }
       if (q.url.startsWith('/api/')) return json(200, {});
       r.writeHead(200, { 'content-type': 'text/html' });
       r.end('<h1>THE HOST PAGE</h1>');

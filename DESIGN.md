@@ -66,6 +66,7 @@ interface TrViewer {
   chord(codes: string[]): void;  // host keys together, not remapped; 1-5 known codes; C/X/V with Ctrl/⌘ syncs the clipboard
   toggleModifier(code: string): void;  // hold or release a modifier for the next key or text
   releaseAll(): void;            // shell calls it when a tile loses focus
+  focusToolbar(): void;          // opens the toolbar and gives it the keyboard; Esc there gives it back
   selectDisplay(id: string): void;
   setSettings(s: Partial<TrNative['settings']>): void;
   nudge(reason: 'resume' | 'network'): void;  // check now, reconnect at once if dead
@@ -75,7 +76,7 @@ interface TrViewer {
 }
 ```
 
-Members marked `?`, `nudge`, `setActive`, `chord` and `toggleModifier` may be missing on older hosts' own pages: guard for that.
+Members marked `?`, `nudge`, `setActive`, `chord`, `toggleModifier` and `focusToolbar` may be missing on older hosts' own pages: guard for that.
 Absent `trNative` = plain browser; everything still works.
 
 Mobile UX benchmark: Orca Mobile (MIT). Short drops heal silently with the last frame kept;
@@ -142,6 +143,27 @@ desktop viewer captures them while a remote tile has focus and forwards them via
 ordinary down and up, CapsLock too.
 Capture must stop the moment the window or tile loses focus, and there is always a local escape:
 **Ctrl+Alt+Shift+F12** (also ⌃⌥⇧⌘⎋ on macOS) toggles capture.
+**Ctrl+Alt+Shift+M** leads to the bars: the app's, then the page's toolbar (`focusToolbar`; in a plain
+browser at once), and Esc back to the screen. The toolbar carries `data-keys-here` while the keyboard
+is in it. While a card covers the screen no key goes to the remote.
+
+## Words
+
+One word per thing in every product; Korean in 해요체. A message says what happened and what to do next.
+What a host sends in English is translated by the viewer (`localizeError`); the original only goes
+into the copied diagnostics.
+
+| Thing | Korean | English | Not |
+|---|---|---|---|
+| the computer being controlled | 원격 컴퓨터 | remote computer | 호스트, 상대 컴퓨터, 데스크톱 |
+| the one in front | 이 컴퓨터, 이 기기 | this computer, this device | |
+| six characters at the end of the link | 접속 코드 | access code | 암호, 토큰, 액세스 코드 |
+| a screen of the remote computer | 모니터 | monitor | 디스플레이 |
+| one made by software | 가상 모니터 | virtual monitor | 가상 디스플레이 |
+| a tile of the viewer | 화면 | screen | |
+| key mode `smart` | 자동으로 맞추기 | Translate | |
+| key mode `swap` | Ctrl과 ⌘ 맞바꾸기 | Swap Ctrl/⌘ | |
+| key mode `raw` | 누른 그대로 | As pressed | |
 
 ## Identity and updates
 

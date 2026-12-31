@@ -291,6 +291,12 @@ function startViewer() {
     $('revealBar').classList.remove('visible');
     scheduleHide(delay);
   }
+  /** For the keyboard: marked, so that an app that captures the keys leaves them to the toolbar meanwhile. */
+  function focusToolbar() {
+    reveal();
+    toolbar.dataset.keysHere = '';
+    [...toolbar.querySelectorAll('button')].find((button) => button.offsetWidth && !button.disabled)?.focus();
+  }
   function collapse() {
     clearTimeout(hideTimer);
     if (!hasPlayedFirstFrame || toolbarPinned || panel.open || !$('connection').hidden) return;
@@ -309,12 +315,51 @@ function startViewer() {
   }
   refreshPin();
 
+  /** What a host that is there has against this device; otherwise that it could not be reached. */
+  const refusal = (error) => (error.status >= 400 && error.status < 500 ? error.message : t('conn.failed'));
+
   function showNoDisplay(status) {
     const message = status.desktopSessionUnavailable
       ? t(status.runningAsRoot ? 'conn.desktopRoot' : 'conn.desktopUnavailable')
       : t('conn.noDisplay');
     overlay.showConnection(message, true);
     $('addVirtualButton').hidden = status.virtualDisplays === false;
+  }
+
+  /** Several screens stand side by side in the desktop app: each stays with its own monitor. */
+  const keepsDisplay = () => nativeShell()?.kind === 'desktop';
+
+  function showMissing(displays) {
+    overlay.showConnection(t('conn.displayMissing'), true);
+    $('otherDisplays').hidden = false;
+    $('otherDisplays').replaceChildren(...displays.map((next, i) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = next.name || `${i + 1}`;
+      button.onclick = () => selectDisplay(next, false);
+      return button;
+    }));
+  }
+
+  /** The monitor in use may have been unplugged. True if it was: then another one, or a word about it, is shown. */
+  async function leaveMissing(status) {
+    if (status.displays.some((d) => d.id === display?.id)) return false;
+    const fallback = keepsDisplay() ? null : status.displays.find((d) => d.primary) || status.displays[0];
+    if (fallback) {
+      history.replaceState(null, '', '/display/' + encodeURIComponent(fallback.id) + location.search);
+      await selectDisplay(fallback, false, beginSelection(), false);
+      return true;
+    }
+    panels?.closePanel();
+    session.stopSession();
+    display = null;
+    syncCursorBaked();
+    displaySwitcher?.refresh();
+    prefs = null;
+    session.setSuppressAutoReconnect(true);
+    if (status.displays.length) showMissing(status.displays);
+    else showNoDisplay(status);
+    return true;
   }
 
   async function load() {
@@ -348,6 +393,8 @@ function startViewer() {
       const id = routeID ?? readStorage('localStorage', 'tailremote.lastDisplay');
       let next = host.displays.find((d) => d.id === id);
       const fellBackFromRoute = Boolean(routeID && !next);
+      // 'main' is what the app asks for while it does not know the monitors yet.
+      if (fellBackFromRoute && routeID !== 'main' && keepsDisplay() && host.displays.length) return showMissing(host.displays);
       next ??= host.displays.find((d) => d.primary) || host.displays[0];
       if (!host.screenRecording && host.platform === 'macos')
         throw new Error(t('conn.needScreenPerm'));
@@ -367,7 +414,7 @@ function startViewer() {
       }
       const isPrereq = error.message === t('conn.needScreenPerm') || error.message === t('conn.displayGone');
       if (isPrereq) overlay.showConnection(error.message, true);
-      else overlay.showConnection(t('conn.failed'), true, { context: 'Web Viewer status', error: error.detail || error.message || String(error) });
+      else overlay.showConnection(refusal(error), true, { context: 'Web Viewer status', error: error.detail || error.message || String(error) });
     }
   }
 
@@ -477,24 +524,8 @@ function startViewer() {
         if (getCurrent() !== activeSession || !isSelectionCurrent(gen)) return;
         host = status;
         const next = display ? status.displays.find((d) => d.id === display.id) : null;
-        if (next) {
-          await selectDisplay(next, false, beginSelection(), false);
-        } else {
-          const fallback = status.displays.find((d) => d.primary) || status.displays[0];
-          if (fallback) {
-            history.replaceState(null, '', '/display/' + encodeURIComponent(fallback.id) + location.search);
-            await selectDisplay(fallback, false, beginSelection(), false);
-          } else {
-            panels?.closePanel();
-            session.stopSession();
-            display = null;
-            syncCursorBaked();
-            displaySwitcher?.refresh();
-            prefs = null;
-            session.setSuppressAutoReconnect(true);
-            showNoDisplay(status);
-          }
-        }
+        if (next) await selectDisplay(next, false, beginSelection(), false);
+        else await leaveMissing(status);
       } catch (err) {
         if (getCurrent() === activeSession && isSelectionCurrent(gen)) {
           overlay.showConnection(t('conn.failed'), true, { context: 'Display refresh', error: err.detail || err.message || String(err) });
@@ -521,6 +552,13 @@ function startViewer() {
       }
     },
     onDisplayChange: createDisplayConfigHandler,
+    onDisplayRefused: async () => {
+      const gen = selectionGeneration;
+      const status = await api('/api/status').catch(() => null);
+      if (!status?.displays || !isSelectionCurrent(gen)) return false;
+      host = status;
+      return leaveMissing(status);
+    },
     onSessionReady: applyViewerFps,
     onHealing: () => bridge?.notify(),
     getInput: () => input,
@@ -573,7 +611,7 @@ function startViewer() {
     } catch (error) {
       if (!isSelectionCurrent(generation)) return;
       if (error.code === 'vdd-not-installed') overlay.showConnection(error.message, true);
-      else overlay.showConnection(t('conn.failed'), true, { context: 'Add virtual display', error: error.detail || error.message || String(error) });
+      else overlay.showConnection(error.status ? error.message : t('conn.failed'), true, { context: 'Add virtual display', error: error.detail || error.message || String(error) });
       button.hidden = false;
     } finally {
       button.disabled = false;
@@ -588,6 +626,17 @@ function startViewer() {
       collapse();
     }
   });
+  const keysElsewhere = (event) => {
+    if (event.type === 'pointerdown' || !event.target.closest?.('#toolbar, #panel')) delete toolbar.dataset.keysHere;
+  };
+  document.addEventListener('focusin', keysElsewhere);
+  document.addEventListener('pointerdown', keysElsewhere, true);
+  // Whoever presses Tab may be looking for the toolbar; said once per browser.
+  stage.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey || nativeShell() || readStorage('localStorage', 'tailremote.leaveHint')) return;
+    writeStorage('localStorage', 'tailremote.leaveHint', '1');
+    transfer.showToast(t('stage.leave'), 8000);
+  });
   stage.addEventListener('pointerdown', () => {
     if (!toolbar.classList.contains('collapsed') && !panel.open) collapse();
   });
@@ -598,7 +647,7 @@ function startViewer() {
     zoom,
     getCurrent,
     getDisplay,
-    getHostName: () => host?.name || 'host',
+    getHostName: () => host?.name || t('conn.remote'),
     restoreStageFocus,
   });
   input = installInput({
@@ -610,6 +659,7 @@ function startViewer() {
     mode: () => (prefs?.touch === 'direct' ? 'direct' : 'mouse'),
     getHost,
     getKeySettings: keySettings.get,
+    onLeave: focusToolbar,
     send: (data) => getCurrent()?.sendInput(data) ?? false,
     cancelPending: () => getCurrent()?.sendInput.cancelPending?.(),
     onBeforePaste: transfer.syncClipboardBeforePaste,
@@ -681,11 +731,13 @@ function startViewer() {
   bridge = installBridge({
     getHost,
     getDisplay,
+    getCurrent,
     input,
     keySettings,
     selectDisplay: (next) => selectDisplay(next, false),
     setSilenced: session.setSilenced,
     isHealing: () => session.healing,
+    focusToolbar,
     // One of several panes: only the one in use has controls on its picture.
     setActive(active) {
       if (document.body.classList.toggle('idlePane', !active)) {
@@ -695,13 +747,23 @@ function startViewer() {
       }
     },
     // A refusal that needs the person (sign-in, locked, direction) is left alone; repeated calls share one check.
-    nudge(reason) {
-      if (display) session.recoverConnection({ type: reason });
-      else if ($('connection').classList.contains('failed') && !$('reconnect').hidden) {
-        reloading ||= load().finally(() => { reloading = null; });
-      }
-    },
+    nudge,
   });
+  function nudge(reason) {
+    // The app saw that the monitor is gone; not every host tells its sessions.
+    if (reason === 'displays') { if (getCurrent()) createDisplayConfigHandler(getCurrent())(); }
+    else if (display) session.recoverConnection({ type: reason });
+    else if (gaveUp()) reloading ||= load().finally(() => { reloading = null; });
+  }
+  const gaveUp = () => $('connection').classList.contains('failed') && !$('connection').hidden && !$('reconnect').hidden;
+  // Given up, a page left open still notices when the computer is back. The desktop app asks for all its screens at once.
+  if (!keepsDisplay()) {
+    setInterval(async () => {
+      if (document.visibilityState !== 'visible' || !gaveUp()) return;
+      const there = await api('/api/status', 'GET', undefined, { signal: AbortSignal.timeout(6000) }).then(() => true, (e) => Boolean(e.status));
+      if (there && gaveUp()) nudge('back');
+    }, 15000);
+  }
 
   window.addEventListener('popstate', load);
   window.addEventListener('pagehide', () => {

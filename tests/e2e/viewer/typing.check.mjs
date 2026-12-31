@@ -222,11 +222,20 @@ export default function ({ check, open, arrived, shot, assert }) {
   check('copy and paste from the key row of the app carry the clipboard', async () => {
     const { page, close } = await start({ host: { platform: 'windows' }, native: { kind: 'android', clientPlatform: 'android', ownsKeyRow: true, settings: { keymap: 'smart', capsHangul: false } } });
     const requests = [];
-    page.on('request', (r) => { if (r.url().includes('/api/clipboard')) requests.push(r.method()); });
+    page.on('request', (r) => { if (r.url().includes('/api/clipboard')) requests.push({ session: r.headers()['x-tailremote-session'], body: r.postDataJSON() }); });
     await page.evaluate(() => window.trViewer.chord(['ControlLeft', 'KeyV']));
     await page.waitForTimeout(500);
     assert.equal(await typed(page), '2+ControlLeft 2+KeyV');
-    assert.ok(requests.length, 'the clipboard stayed behind');
+    assert.ok(requests.some((r) => r.body?.text), 'the clipboard stayed behind');
+    // A picture goes as a file
+    await page.evaluate(() => {
+      navigator.clipboard.read = async () => [{ types: ['image/png'], getType: async () => new Blob(['picture'], { type: 'image/png' }) }];
+      window.trViewer.chord(['ControlLeft', 'KeyV']);
+    });
+    await page.waitForTimeout(500);
+    assert.ok(requests.some((r) => r.body?.files), 'the picture stayed behind');
+    // Several desktops of one Linux host have a clipboard each
+    assert.deepEqual([...new Set(requests.map((r) => typeof r.session))], ['string'], 'a request does not say whose clipboard it means');
     await close();
   });
 }

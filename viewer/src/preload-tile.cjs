@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('trNative', {
 const editing = () => {
   if (document.querySelector('dialog[open]')) return true;
   const el = document.activeElement;
+  if (el?.closest('[data-keys-here]')) return true; // the keyboard was sent to the page's toolbar
   return Boolean(el && el.matches('input:not([type=checkbox],[type=radio],[type=range],[type=button]), textarea, select') && el.offsetParent);
 };
 let last = false;

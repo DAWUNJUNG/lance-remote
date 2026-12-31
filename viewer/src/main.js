@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, net, powerMonitor, screen, session, shell } from 'electron';
+import { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, net, powerMonitor, screen, session, shell, WebContentsView } from 'electron';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -31,6 +31,7 @@ const SHELL_PAGE = pathToFileURL(path.join(HERE, 'ui/index.html'));
 const TOP = 46;
 const HEAD = 30;
 const NOTICE = 44;
+const NARROW = 900; // as in shell.css
 const MENU_BAR = 52; // menu bar (24) and the title bar macOS slides in below it (28), as measured on macOS 15
 
 app.setName('TailRemote Viewer');
@@ -38,6 +39,8 @@ if (win32) app.setAppUserModelId('com.dawunjung.tailremote.viewer');
 // Without this every connection announces throw-away .local names on the network, for which macOS
 // asks a permission. Our hosts are reached over the tailnet, where such names do not resolve.
 app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
+// Through these any program on this computer could see the remote screens and what is typed there.
+if (app.isPackaged && !PACKAGE.debugPort && ['remote-debugging-port', 'remote-debugging-pipe'].some((s) => app.commandLine.hasSwitch(s))) app.exit(1);
 if (!app.requestSingleInstanceLock()) app.exit(0);
 
 // --- Saved settings and workspace -------------------------------------------------------
@@ -120,19 +123,23 @@ const visiblePlaces = (x) => {
   return only ? [only] : all;
 };
 const full = () => win.isFullScreen();
-const topInset = () => (full() && hover ? TOP + menuBar() : full() && tab() ? 2 : TOP);
+/** In full screen a bar comes for the pointer, or when the keyboard is sent there. */
+const barShown = (w) => Boolean((w === win ? hover : w.hover) || kbOf(w).bar);
+const topInset = () => (full() && barShown(win) ? TOP + menuBar() : full() && tab() ? 2 : TOP);
 /** In full screen the menu bar and title bar of a Mac slide over the upper edge: our bar goes below them. */
 const menuBar = () => (mac ? MENU_BAR : 0);
 /** Accessibility was allowed to an older version: without an Apple certificate macOS takes the new one for another app. */
 let access = '';
 const accessLost = () => Boolean(access && access !== app.getVersion());
+/** The name of this app in System Settings: it goes by the language of the Mac, not by the one chosen here. */
+const listedAs = () => (/^ko\b/i.test(app.getLocale()) ? '테일리모트' : 'TailRemote Viewer');
 const noticeOn = () => Boolean(tab() && mac && capture?.refused && settings.capture && !settings.hideAccess && !full());
 
 function geometry() {
   const x = tab();
   const [w, h] = win.getContentSize();
   if (!x) return { slots: [], dividers: [] };
-  const top = topInset() + (noticeOn() ? NOTICE : 0);
+  const top = topInset() + (noticeOn() ? NOTICE + (w <= NARROW ? 22 : 0) : 0);
   const pad = full() ? 0 : 6;
   const box = { x: pad, y: top + (full() ? 0 : 2), w: Math.max(0, w - pad * 2), h: Math.max(0, h - top - pad - (full() ? 0 : 2)) };
   const places = visiblePlaces(x);
@@ -144,7 +151,7 @@ function geometry() {
 function render() {
   if (quitting || !win || win.isDestroyed()) return;
   const { slots, dividers } = geometry();
-  const bare = full() && slots.length === 1 && !hover;
+  const bare = full() && slots.length === 1 && !barShown(win);
   const head = bare ? 0 : HEAD;
   for (const s of slots) {
     const place = leafOf(s.id);
@@ -158,10 +165,11 @@ function render() {
     tile.view.setVisible(Boolean(s) && !tile.silent);
     tile.setActive(id === tab()?.active);
   }
+  if (!toast || !slots.length) note?.setVisible(false);
   mixSound(slots);
   const active = tab()?.active;
   win.webContents.send('shell:state', {
-    lang: lang(), platform: process.platform, mac, full: full(), page, settings,
+    lang: lang(), bar: kbOf(win).bar, here: Boolean(kbOf(win).bar || (active && (tiles.get(active)?.popout ?? !tiles.has(active)))), name: listedAs(), platform: process.platform, mac, full: full(), page, settings,
     login: opensAtLogin(), version: app.getVersion(), wayland, notice: noticeOn(), accessLost: accessLost(), bare, top: topInset(),
     keys: { capture: settings.capture, able: capture?.trusted ?? false, refused: capture?.refused ?? false },
     net: net_, hostHere, update, toast,
@@ -198,7 +206,7 @@ function mixSound(slots) {
 function openTile(id, info) {
   const tile = new Tile(id, info, BUNDLE, {
     change: () => { updateCapture(); render(); },
-    focus: (x) => { x.used = Date.now(); kbOf(windowOf(x)).view = x; setActive(x.id, false); },
+    focus: (x) => { x.used = Date.now(); Object.assign(kbOf(windowOf(x)), { view: x, bar: 0 }); setActive(x.id, false); },
     input: onInput,
     full: (x, on) => {
       const w = windowOf(x);
@@ -211,6 +219,8 @@ function openTile(id, info) {
   win.contentView.addChildView(tile.view);
 }
 
+const closing = new Set(); // screens that are telling their computer that they end
+
 function closeTile(id) {
   const tile = tiles.get(id);
   if (!tile) return;
@@ -218,7 +228,8 @@ function closeTile(id) {
   for (const k of keyboards.values()) if (k.view === tile) k.view = null;
   if (tile.popout) { const w = tile.popout; tile.popout = null; w.contentView.removeChildView(tile.view); w.destroy(); }
   else if (!win.isDestroyed()) win.contentView.removeChildView(tile.view);
-  return tile.destroy();
+  const end = tile.destroy().finally(() => closing.delete(end));
+  closing.add(end);
 }
 
 function setActive(id, focus = true) {
@@ -282,7 +293,7 @@ function go(where) {
   page = where;
   render();
   const x = tab();
-  if (x) focusActive(x);
+  if (x) { focusActive(x); lookAfter(); }
   else { win.webContents.focus(); if (where === 'home') refresh(); if (where === 'settings') checkHostHere(); }
 }
 const focusActive = (x) => (tiles.get(x.active) && !tiles.get(x.active).popout ? tiles.get(x.active).wc.focus() : win.webContents.focus());
@@ -342,6 +353,7 @@ const shellWindow = (options, mode) => {
   w.webContents.on('will-frame-navigate', (e) => e.preventDefault());
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   w.webContents.on('focus', () => { kbOf(w).view = null; updateCapture(); });
+  w.webContents.on('before-input-event', (e, input) => onInput(null, e, input, w));
   w.on('focus', () => { kbOf(w).front = true; updateCapture(); });
   w.on('blur', () => {
     kbOf(w).front = false;
@@ -396,21 +408,21 @@ function layoutPopout(tile) {
   const w = tile.popout;
   if (!w || w.isDestroyed()) return;
   const [width, height] = w.getContentSize();
-  const top = !w.isFullScreen() ? 34 : !w.hover ? 2 : 34 + menuBar();
+  const top = !w.isFullScreen() ? 34 : !barShown(w) ? 2 : 34 + menuBar();
   tile.view.setBorderRadius(0);
   tile.view.setVisible(!tile.silent);
   tile.view.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
   w.setTitle([tile.info.name, tile.info.displayName, t('app')].filter(Boolean).join(' · '));
   w.webContents.send('shell:state', {
-    popout: tile.id, lang: lang(), full: w.isFullScreen(), mac, top,
+    popout: tile.id, lang: lang(), bar: kbOf(w).bar, here: Boolean(kbOf(w).bar), full: w.isFullScreen(), mac, top,
     keys: { capture: settings.capture, able: capture?.trusted ?? false, refused: capture?.refused ?? false }, tile: describe(tile.id),
   });
 }
 
 // --- Keyboard ----------------------------------------------------------------------------
 
-const keyboards = new Map(); // window -> {front, view: Tile with the keyboard, or null for the shell page}
-const kbOf = (w) => { if (!keyboards.has(w)) keyboards.set(w, { front: false, view: null }); return keyboards.get(w); };
+const keyboards = new Map(); // window -> {front, view: Tile with the keyboard, or null for the shell page, bar: it was sent to the top bar}
+const kbOf = (w) => { if (!keyboards.has(w)) keyboards.set(w, { front: false, view: null, bar: 0 }); return keyboards.get(w); };
 let target = null; // the tile typing goes to right now
 
 function updateCapture() {
@@ -430,25 +442,46 @@ function updateCapture() {
 }
 
 /** Keys on their normal way into the page: only our own chords are taken out. */
-function onInput(tile, e, input) {
+function onInput(tile, e, input, w = windowOf(tile)) {
   if (input.type !== 'keyDown') return;
   const act = chord(input.code, { shiftKey: input.shift, ctrlKey: input.control, altKey: input.alt, metaKey: input.meta });
   if (!act) return;
   e.preventDefault();
-  tile.releaseAll();
-  if (!input.isAutoRepeat) doAct(act);
+  tile?.releaseAll();
+  if (!input.isAutoRepeat) doAct(act, w);
 }
 
 function onKey(key) {
-  const { send, act } = router.route(key);
-  if (send) target?.call('nativeKey', send);
+  const { first = [], send, act } = router.route(key);
+  if (send) for (const k of [...first, send]) target?.call('nativeKey', k);
   if (act) { target?.releaseAll(); doAct(act); }
 }
 
-function doAct({ do: what, to }) {
-  const x = target?.popout ? null : tab();
-  if (what === 'toggleCapture') return change('capture', !settings.capture);
-  if (what === 'fullscreen') { const w = target ? windowOf(target) : win; return w.setFullScreen(!w.isFullScreen()); }
+let bars = 0;
+const screenIn = (w) => (w === win ? tiles.get(tab()?.active) : [...tiles.values()].find((x) => x.popout === w));
+/** The keyboard goes from a screen to the top bar, and from there to the toolbar of the page. */
+function toBar(w) {
+  const tile = screenIn(w);
+  if (kbOf(w).bar && tile && windowOf(tile) === w) { tile.wc.focus(); return tile.call('focusToolbar'); }
+  kbOf(w).bar = ++bars;
+  w.webContents.focus();
+  render();
+}
+function toScreen(w) {
+  if (w !== win) screenIn(w)?.wc.focus();
+  else if (tab()) focusActive(tab());
+}
+/** The escape chord: what a person needs to know who has no other way to the buttons than the keyboard. */
+function toggleCapture(on = !settings.capture) {
+  change('capture', on);
+  if (!on) say(t('freed', { k: mac ? '⌃⌥⇧M' : 'Ctrl+Alt+Shift+M' }));
+}
+
+function doAct({ do: what, to }, w = target ? windowOf(target) : win) {
+  const x = w === win ? tab() : null;
+  if (what === 'toggleCapture') return toggleCapture();
+  if (what === 'bar') return toBar(w);
+  if (what === 'fullscreen') return w.setFullScreen(!w.isFullScreen());
   if (what === 'nextTab') return tabs.length && go(tabs[(tabs.findIndex((y) => y.id === page) + 1) % tabs.length].id);
   if (!x) return;
   if (what === 'maximize') { x.max = x.max ? null : x.active; return setActive(x.active); }
@@ -494,6 +527,20 @@ function refresh(changed) {
 const rank = (c) => (c.up ? 0 : c.up === null ? 1 : c.online ? 2 : 3);
 const sort = (list) => [...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 const computer = (host) => net_.computers.find((c) => c.host === host && c.up);
+/** Every computer on view is asked now and then, once for all its screens: is it back, and are the monitors
+ *  there? A host may let the picture of an unplugged one just stand still, and tells nobody. */
+async function lookAfter() {
+  const shown = [...tiles.values()].filter((x) => x.bridge && x.view.getVisible());
+  const remote = session.fromPartition('persist:remote');
+  await Promise.all([...new Set(shown.map((x) => x.info.host))].map(async (host) => {
+    const s = await probe(host, (url, o) => remote.fetch(url, { ...o, credentials: 'include' })); // it may ask for a code
+    if (!s) return;
+    for (const x of shown.filter((y) => y.info.host === host)) {
+      const there = !s.displays.length || x.info.display === 'main' || s.displays.some((d) => d.id === x.info.display);
+      if (x.phase === (there ? 'failed' : 'connected')) x.call('nudge', there ? 'back' : 'displays');
+    }
+  }));
+}
 /** A computer that asks for a code first shows its displays only afterwards; any id opens the main one. */
 const screensOf = (c) => (c.displays.length ? c.displays : [{ id: 'main', name: '' }]);
 
@@ -631,6 +678,22 @@ function applyUpdate() {
 
 // --- Menus and messages ------------------------------------------------------------------
 
+let note;
+/** Over remote screens nothing of the shell page is seen: there a view of its own lies where the page put the message. */
+function toastAt(x, y, width, height) {
+  if (!toast || !tab()) return;
+  if (!note) {
+    note = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, focusOnNavigation: false } });
+    note.setBorderRadius(12);
+    note.webContents.on('focus', () => { toast = null; toScreen(win); render(); }); // a click takes it away
+    note.webContents.loadFile(path.join(HERE, 'ui/toast.html'));
+  }
+  note.webContents.executeJavaScript(`document.body.textContent = ${JSON.stringify(toast)}; 0`).catch(() => {});
+  note.setBounds({ x: Math.floor(x), y: Math.floor(y), width: Math.ceil(width), height: Math.ceil(height) });
+  win.contentView.addChildView(note);
+  note.setVisible(true);
+}
+
 let toastTimer;
 function say(message) {
   toast = message;
@@ -640,20 +703,24 @@ function say(message) {
 }
 
 /** Native menus lie above the remote screens; keys belong to the menu while it is open. */
-function popup(items, w) {
+function popup(items, w, x, y) {
   menusOpen++;
   updateCapture();
-  Menu.buildFromTemplate(items).popup({ window: w, callback: () => { menusOpen--; updateCapture(); } });
+  Menu.buildFromTemplate(items).popup({ window: w, x: Math.round(x), y: Math.round(y), callback: () => { menusOpen--; updateCapture(); } });
 }
 
-function tileMenu(id) {
+const layoutMenu = (x, y) => tab() && popup(Object.keys(L.PRESETS).sort((a, b) => parseInt(a) - parseInt(b)).map((k) => ({
+  label: t('layout' + k), type: 'checkbox', checked: layoutName(tab().root) === k, click: () => COMMANDS.layout[1](k),
+})), win, x, y);
+
+function tileMenu(id, left, top) {
   const tile = tiles.get(id);
   if (!tile) return;
   const x = tabOf(id);
   const w = windowOf(tile);
   const here = screen.getDisplayMatching(w.getBounds()).id;
   popup([
-    ...(tile.displays.length > 1 ? [{
+    ...(tile.displays.some((d) => d.id !== tile.info.display) ? [{
       label: t('switchDisplay'),
       submenu: tile.displays.map((d, i) => ({
         label: `${d.name || t('monitorN', { n: i + 1 })}${d.width ? `  ${d.width}×${d.height}` : ''}`, type: 'radio', checked: d.id === tile.info.display, click: () => tile.showDisplay(d.id),
@@ -675,7 +742,7 @@ function tileMenu(id) {
     },
     { type: 'separator' },
     { label: t('closeTile'), click: () => removePlace(id) },
-  ], w);
+  ], w, left, top);
 }
 
 function appMenu() {
@@ -751,7 +818,9 @@ const COMMANDS = {
   maximize: [['place'], (id) => { const x = tabOf(id); x.max = x.max ? null : id; setActive(id); }],
   closePlace: [['place'], removePlace],
   popout: [['tile'], (id) => (tiles.get(id).popout ? bringBack(tiles.get(id)) : popOut(tiles.get(id)))],
-  menu: [['tile'], tileMenu],
+  menu: [['tile', 'num', 'num'], tileMenu],
+  layouts: [['num', 'num'], layoutMenu],
+  toastAt: [['num', 'num', 'num', 'num'], toastAt],
   mute: [['tile'], (id) => { tiles.get(id).muted = !tiles.get(id).muted; tiles.get(id).used = Date.now(); render(); }],
   refresh: [[], () => refresh()],
   reload: [['tile'], (id) => tiles.get(id).reload()],
@@ -781,7 +850,6 @@ const COMMANDS = {
   checkUpdate: [[], () => checkUpdate(true)],
   getUpdate: [[], getUpdate],
   applyUpdate: [[], applyUpdate],
-  dismiss: [[], () => { toast = null; render(); }],
 };
 
 // Linux has no login item API in Electron: use the desktop's own autostart folder.
@@ -817,6 +885,7 @@ function listen() {
     if (!w || e.senderFrame !== e.sender.mainFrame || !e.senderFrame.url.startsWith(SHELL_PAGE.href)) return;
     if (name === 'ready') return w === win ? render() : [...tiles.values()].forEach((x) => x.popout === w && layoutPopout(x));
     if (name === 'hover' && is.bool(args[0])) return void (mac || setHover(w, args[0]));
+    if (name === 'toScreen') return toScreen(w);
     if (name === 'full') return w.setFullScreen(!w.isFullScreen());
     const [types, fn] = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : [];
     if (fn && types.length === args.length && types.every((k, i) => is[k](args[i]))) fn(...args);
@@ -899,7 +968,7 @@ function start() {
     render();
   });
   capture.on('lost', () => { target?.releaseAll(); router.drop(); render(); });
-  capture.on('escape', () => { target?.releaseAll(); router.drop(); change('capture', false); });
+  capture.on('escape', () => { target?.releaseAll(); router.drop(); toggleCapture(false); });
 
   const fits = bounds && [bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isInteger)
     && screen.getAllDisplays().some(({ workArea: a }) => bounds.x < a.x + a.width - 80 && bounds.x + bounds.width > a.x + 80 && bounds.y >= a.y - 10 && bounds.y < a.y + a.height - 80);
@@ -911,7 +980,7 @@ function start() {
   if (fits && bounds.max) win.maximize();
   for (const e of ['resize', 'enter-full-screen', 'leave-full-screen']) win.on(e, render);
   win.on('move', save);
-  win.on('close', (e) => { if (tiles.size) { e.preventDefault(); app.quit(); } });
+  win.on('close', (e) => { if (tiles.size || closing.size) { e.preventDefault(); app.quit(); } });
   win.on('closed', () => app.quit());
   win.once('ready-to-show', () => { reveal(win); go(page); });
   nativeTheme.on('updated', render);
@@ -927,6 +996,7 @@ function start() {
   // The window goes a moment before the app does; an error in between would show a message and keep the app open.
   const every = (ms, fn) => setInterval(() => win.isDestroyed() || fn(), ms).unref();
   every(3000, () => { const now = network(); if (now !== was) { was = now; nudge('network'); } });
+  every(15000, lookAfter);
   every(15000, () => { if (win.isVisible() && (page === 'home' || net_.state !== 'ok')) refresh(); });
   clearOldUpdate();
   if (mac) every(120, watchEdge);
@@ -940,15 +1010,17 @@ app.on('activate', comeForward);
 function leave() {
   if (!quitting && win && !win.isDestroyed()) saveNow();
   quitting = true;
-  return Promise.all([...tiles.keys()].map(closeTile));
+  for (const id of [...tiles.keys()]) closeTile(id);
+  return Promise.all(closing);
 }
 app.on('before-quit', (e) => {
   if (!win || win.isDestroyed()) return; // its screens went with it
-  if (!tiles.size) return void leave();
+  if (!tiles.size && !closing.size) return void leave();
   e.preventDefault();
   leave().then(() => app.quit());
 });
 app.on('will-quit', () => capture?.stop());
 app.on('window-all-closed', () => app.quit());
 app.on('web-contents-created', (_e, wc) => wc.on('will-attach-webview', (e) => e.preventDefault()));
-app.whenReady().then(start).catch((e) => { dialog.showErrorBox('TailRemote Viewer', String(e?.stack ?? e)); app.exit(1); });
+// A worker answers before onlyInterface() is asked: one that an earlier version let in goes before the first page.
+app.whenReady().then(() => session.fromPartition('persist:remote').clearStorageData({ storages: ['serviceworkers'] })).then(start).catch((e) => { dialog.showErrorBox('TailRemote Viewer', String(e?.stack ?? e)); app.exit(1); });

@@ -129,6 +129,23 @@ export default function ({ check, open, shot, connected, assert }) {
     }
   });
 
+  check('a screen that comes back into view while its first picture is on the way keeps its session', async () => {
+    const { page, server, context, close } = await open({ wait: false, host: { statusCode: 503 }, expectErrors: true });
+    await context.addInitScript(() => {
+      let state = 'visible';
+      Object.defineProperty(Document.prototype, 'visibilityState', { get: () => state });
+      window.__show = (next) => { state = next; document.dispatchEvent(new Event('visibilitychange')); };
+    });
+    Object.assign(server, { statusCode: 0, pictureAfter: 5000 });
+    await page.reload();
+    await until(page, () => window.__hostPeer?.connectionState === 'connected');
+    await page.waitForTimeout(300);
+    for (const state of ['hidden', 'visible']) await page.evaluate((next) => window.__show(next), state);
+    await connected(page);
+    assert.equal(server.offers.length, 1);
+    await close();
+  });
+
   check('pagehide ends the session on the host, connected or still being answered', async () => {
     // The desktop app sends this event itself before it closes a screen, and waits for the requests.
     const { page, server, close } = await open({ expectErrors: true });
@@ -152,7 +169,7 @@ export default function ({ check, open, shot, connected, assert }) {
     Object.assign(server, { unreachable: 'none', statusCode: 0 });
     await page.reload();
     await offered(server, 1, 0, 0);
-    await until(page, () => document.getElementById('connectionSub').textContent === 'Connecting to host…');
+    await until(page, () => document.getElementById('connectionSub').textContent === 'Connecting to the remote computer…');
     server.unreachable = 'dead';
     await offered(server, 2, server.offeredAt[0], 9900);
     await page.waitForTimeout(1000);
@@ -268,7 +285,7 @@ export default function ({ check, open, shot, connected, assert }) {
     await connected(second.page);
     await first.page.evaluate(() => window.__hostChannel.send('session-replaced'));
     await until(first.page, () => window.trViewer.state().phase === 'failed');
-    assert.match(await card(first.page), /다른 기기가 연결하면서/);
+    assert.match(await card(first.page), /다른 기기가 연결해서/);
     await first.page.waitForTimeout(1500);
     assert.equal(first.server.offers.length, 2, 'the two must not fight over the place');
     await second.close();
@@ -590,5 +607,36 @@ export default function ({ check, open, shot, connected, assert }) {
     // As fast as ever: the second session that shows nothing is the last one with H.265.
     await offered(server, before + 3, 0, 0);
     await close();
+  });
+
+  check('given up, a page left open still finds the computer again by itself', async () => {
+    const { page, server, context, close } = await open({ wait: false, expectErrors: true, host: { statusCode: 503 } });
+    await context.addInitScript(() => {
+      const every = window.setInterval;
+      window.setInterval = (fn, ms, ...rest) => every(fn, ms === 15000 ? 300 : ms, ...rest);
+    });
+    await page.reload();
+    await until(page, () => document.getElementById('connection').classList.contains('failed'));
+    server.statusCode = 0;
+    await connected(page);
+    await close();
+  });
+
+  check('a new session for a monitor that was unplugged: a browser tab goes to another one, the desktop app says so', async () => {
+    for (const shell of [null, { ...native, kind: 'desktop', clientPlatform: 'windows' }]) {
+      const { page, server, close } = await open({ at: '/display/d2', native: shell, host: { displays: 2 }, expectErrors: true });
+      server.displays = server.displays.slice(0, 1);
+      await page.evaluate(() => window.__hostPeer.close());
+      if (shell) {
+        await until(page, () => /off or unplugged/.test(document.getElementById('connectionTitle').textContent));
+        await page.waitForTimeout(500); // it fades in
+        await shot(page, 'monitor-gone');
+        assert.equal(new URL(page.url()).pathname, '/display/d2');
+        await page.click('#otherDisplays button');
+      }
+      await until(page, () => location.pathname === '/display/d1');
+      await connected(page);
+      await close();
+    }
   });
 }

@@ -87,9 +87,34 @@ void tr_host_handle_drop_target(tr_host_t *host, tailhttp_conn_t *conn, const ta
     free(json);
 }
 
-void tr_host_handle_clipboard(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req) {
+/* A virtual desktop has a clipboard of its own: use the one of the desktop that the caller's own session shows. */
+static bool clipboard_display(tr_host_t *host, const tailhttp_req_t *req, bool is_direct_req, char display[64]) {
+    display[0] = '\0';
+    const char *sid = tailhttp_header(req, "X-TailRemote-Session");
+    if (!sid || !sid[0]) return true;
+    char owner[64];
+    tr_host_get_caller_ip(host, req, is_direct_req, owner, sizeof(owner));
+    bool found = false;
+    pthread_mutex_lock(&host->mu);
+    for (int i = 0; i < TR_MAX_SESSIONS && !found; ++i) {
+        const tr_session_t *s = host->sessions[i];
+        if (!s || strcmp(s->id, sid) != 0 || strcmp(s->owner, owner) != 0) continue;
+        snprintf(display, 64, "%s", s->display_id);
+        found = true;
+    }
+    pthread_mutex_unlock(&host->mu);
+    return found;
+}
+
+void tr_host_handle_clipboard(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req,
+                              bool is_direct_req) {
+    char display[64];
+    if (!clipboard_display(host, req, is_direct_req, display)) {
+        tailhttp_send_error(conn, 404, "Session closed", NULL, false);
+        return;
+    }
     if (strcmp(req->method, "GET") == 0) {
-        char *text = tr_transfer_clipboard_get_text(host->transfer);
+        char *text = tr_transfer_clipboard_get_text(host->transfer, display);
         tr_jb_t jb;
         tr_jb_init(&jb, (text ? strlen(text) : 0) + 64);
         tr_jb_obj_begin(&jb);
@@ -117,7 +142,7 @@ void tr_host_handle_clipboard(tr_host_t *host, tailhttp_conn_t *conn, const tail
     if (tr_jv_is_str(jhtml)) {
         const char *h = tr_jv_str(jhtml, "");
         const char *t = tr_jv_str(jtext, "");
-        int rc = tr_transfer_clipboard_set_html(host->transfer, h, strlen(h), t, strlen(t));
+        int rc = tr_transfer_clipboard_set_html(host->transfer, display, h, strlen(h), t, strlen(t));
         tr_json_free(body);
         if (rc != 0) tailhttp_send_error(conn, 400, "Clipboard write failed.", NULL, false);
         else tailhttp_send_json(conn, 200, "{}", 2, NULL);
@@ -125,7 +150,7 @@ void tr_host_handle_clipboard(tr_host_t *host, tailhttp_conn_t *conn, const tail
     }
     if (tr_jv_is_str(jtext)) {
         const char *t = tr_jv_str(jtext, "");
-        int rc = tr_transfer_clipboard_set_text(host->transfer, t, strlen(t));
+        int rc = tr_transfer_clipboard_set_text(host->transfer, display, t, strlen(t));
         tr_json_free(body);
         if (rc != 0) tailhttp_send_error(conn, 400, "Clipboard write failed.", NULL, false);
         else tailhttp_send_json(conn, 200, "{}", 2, NULL);
@@ -148,7 +173,7 @@ void tr_host_handle_clipboard(tr_host_t *host, tailhttp_conn_t *conn, const tail
             double nx = tr_jv_num(tr_jv_get(body, "x"), 0.5);
             double ny = tr_jv_num(tr_jv_get(body, "y"), 0.5);
             char disp[64] = {0};
-            snprintf(disp, sizeof(disp), "%s", tr_jv_str(tr_jv_get(body, "display"), ""));
+            snprintf(disp, sizeof(disp), "%s", tr_jv_str(tr_jv_get(body, "display"), display));
 
             const char *window_id = tr_jv_str(tr_jv_get(body, "windowId"), "");
             bool has_window_track = (window_id[0] != '\0');
@@ -191,7 +216,7 @@ void tr_host_handle_clipboard(tr_host_t *host, tailhttp_conn_t *conn, const tail
                         return;
                     }
                 }
-                int clip_rc = tr_clipboard_write("text/uri-list", (const uint8_t *)uris, uri_len);
+                int clip_rc = tr_clipboard_write_for_display(display, "text/uri-list", (const uint8_t *)uris, uri_len);
                 free(uris);
                 free(paths);
                 tr_json_free(body);
@@ -232,7 +257,7 @@ void tr_host_handle_clipboard(tr_host_t *host, tailhttp_conn_t *conn, const tail
                 }
             }
 
-            int clip_rc = tr_clipboard_write("text/uri-list", (const uint8_t *)uris, uri_len);
+            int clip_rc = tr_clipboard_write_for_display(display, "text/uri-list", (const uint8_t *)uris, uri_len);
             free(uris);
             free(paths);
             if (clip_rc != 0) {
@@ -244,10 +269,7 @@ void tr_host_handle_clipboard(tr_host_t *host, tailhttp_conn_t *conn, const tail
             if (host->input) {
                 tr_input_set_output(host->input, disp[0] ? disp : NULL);
                 tr_input_mouse_move(host->input, nx, ny);
-                tr_input_key(host->input, "ControlLeft", true, TR_MOD_CTRL);
-                tr_input_key(host->input, "KeyV", true, TR_MOD_CTRL);
-                tr_input_key(host->input, "KeyV", false, TR_MOD_CTRL);
-                tr_input_key(host->input, "ControlLeft", false, 0);
+                tr_input_paste(host->input);
                 pasted = true;
             }
             tr_json_free(body);
@@ -256,7 +278,7 @@ void tr_host_handle_clipboard(tr_host_t *host, tailhttp_conn_t *conn, const tail
             return;
         }
 
-        int rc = tr_transfer_clipboard_set_files(host->transfer, paths, valid, err, sizeof(err));
+        int rc = tr_transfer_clipboard_set_files(host->transfer, display, paths, valid, err, sizeof(err));
         free(paths);
         if (rc != 0) {
             tr_json_free(body);

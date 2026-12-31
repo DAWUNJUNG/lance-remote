@@ -157,6 +157,12 @@ export function installClipboard({
     return sess.id !== undefined ? sess.id : sess;
   }
 
+  /** Tells the host whose desktop is meant: virtual ones on Linux have a clipboard each. */
+  function sessionHeaders() {
+    const id = getCurrent?.()?.id;
+    return id ? { 'X-TailRemote-Session': id } : {};
+  }
+
   function abortClipboardGet() {
     clipboardGetDirty = false;
     try { clipboardGetAbort?.abort(); } catch {}
@@ -257,7 +263,7 @@ export function installClipboard({
     });
     try {
       return await Promise.race([
-        api('/api/clipboard', method, body, { signal: controller.signal }),
+        api('/api/clipboard', method, body, { signal: controller.signal, headers: sessionHeaders() }),
         abortPromise,
       ]);
     } catch (err) {
@@ -298,7 +304,7 @@ export function installClipboard({
     pendingRemoteAfterPost = false;
     pendingRemoteAfterPostSessionKey = null;
     abortClipboardGet();
-    const commitRes = await api('/api/clipboard', 'POST', payload);
+    const commitRes = await api('/api/clipboard', 'POST', payload, { headers: sessionHeaders() });
     if (commitSess && activeSessionKey() === commitSess && commitVersion === remoteClipboardVersion) {
       remoteOwnsClipboard = false;
       leftSinceRemoteOwnership = false;
@@ -411,7 +417,7 @@ export function installClipboard({
       clipboardPostInFlight++;
       try {
         if (local.kind === 'files') {
-          await uploadPastedFiles(local.files, { signal: postCtrl.signal, timeoutMs: PASTE_UPLOAD_STALL_TIMEOUT_MS, keepAlive });
+          await uploadPastedFiles(local.files, { signal: postCtrl.signal, timeoutMs: PASTE_UPLOAD_STALL_TIMEOUT_MS, keepAlive, headers: sessionHeaders() });
         } else if (local.kind === 'html') {
           await fetchClipboardJson('POST', { html: local.html, text: local.text }, { signal: postCtrl.signal, timeoutMs: CLIPBOARD_POST_TIMEOUT_MS });
         } else if (local.kind === 'text') {

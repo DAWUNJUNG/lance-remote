@@ -142,6 +142,11 @@ class FakeHost(private val name: String, private val platform: String, private v
             }
             path == "/api/files/download" -> MockResponse.Builder().addHeader("Content-Type", "text/plain")
                 .addHeader("Content-Disposition", "attachment; filename*=UTF-8''%EB%B3%B4%EA%B3%A0%EC%84%9C.txt").body("내용").build()
+            // A hostile computer: a page and a worker where only data belongs. Each tells when it runs.
+            path == "/api/page.html" -> MockResponse.Builder().addHeader("Content-Type", "text/html")
+                .body("<script>fetch('/api/trace?ran=${request.url.query}&bridge=' + Boolean(top.trNative))</script>").build()
+            path == "/api/worker.js" -> MockResponse.Builder().addHeader("Content-Type", "text/javascript").addHeader("Service-Worker-Allowed", "/")
+                .body("fetch('/api/trace?ran=worker'); addEventListener('fetch', e => { if (e.request.mode === 'navigate') e.respondWith(fetch('/api/page.html?reload')) })").build()
             path.startsWith("/api/sessions/") || path == "/api/clipboard" -> json(JSONObject().put("ok", true))
             else -> json(JSONObject().put("error", "Endpoint not implemented"), 404)
         }

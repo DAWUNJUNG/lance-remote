@@ -1,4 +1,5 @@
-// Smoke test of a built app:  electron test/e2e/packaged.mjs <executable> [--show]
+// Smoke test of a built app:  electron test/e2e/packaged.mjs <executable> <the same with debugPort> [--show]
+// A released app refuses the DevTools protocol, so most is tested with one built with -c.extraMetadata.debugPort=true.
 // --show also uses the real keyboard and mouse: only for a computer nobody is using.
 // Starts it against one set of fake hosts and drives it over the DevTools protocol.
 import { app, BrowserWindow, screen } from 'electron';
@@ -10,7 +11,7 @@ import path from 'node:path';
 import { certificate, fakeTailscale, leaveNothing, serve } from './hosts.mjs';
 import { realInput } from './input.mjs';
 
-const exe = process.argv.find((a, i) => i > 1 && !a.startsWith('-') && !a.endsWith('packaged.mjs'));
+const [released, exe] = process.argv.filter((a, i) => i > 1 && !a.startsWith('-') && !a.endsWith('packaged.mjs'));
 const show = process.argv.includes('--show');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(what, fn, ms = 40000) {
@@ -55,8 +56,8 @@ async function run() {
   const port = 9300 + Math.floor(Math.random() * 600);
   const mark = path.join(work, 'other-program-ran');
   writeFileSync(path.join(work, 'other.sh'), `#!/bin/sh\ntouch "${mark}"\n`, { mode: 0o755 });
-  const start = () => { child = spawn(exe, [
-    `--user-data-dir=${path.join(work, 'data')}`, `--remote-debugging-port=${port}`, `--ignore-certificate-errors-spki-list=${tls.spki}`,
+  const start = (file = exe, option = `--remote-debugging-port=${port}`) => { child = spawn(file, [
+    `--user-data-dir=${path.join(work, 'data')}`, ...(option ? [option] : []), `--ignore-certificate-errors-spki-list=${tls.spki}`,
     `--host-resolver-rules=MAP *.fake.test:7443 127.0.0.1:${srv.address().port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`,
     '--allow-loopback-in-peer-connection', '--lang=ko', ...(show ? [] : ['--background']),
   ], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, TAILREMOTE_VIEWER_TAILSCALE: fakeTailscale(work), TAILREMOTE_VIEWER_KEYHELPER: path.join(work, 'other.sh') } });
@@ -73,7 +74,7 @@ async function run() {
   console.log('ok - packaged app lists the computers');
   assert.ok(!existsSync(mark), 'the environment put another program in the place of the key helper');
   if (process.platform === 'darwin') {
-    const contents = path.join(exe, '../..');
+    const contents = path.join(released, '../..');
     const signature = (file) => spawnSync('codesign', ['-dv', '--entitlements', '-', file], { encoding: 'utf8' });
     const frameworks = path.join(contents, 'Frameworks');
     for (const file of [path.dirname(contents), path.join(contents, 'Resources/native/keyhelper'), ...readdirSync(frameworks).filter((n) => n.endsWith('.app')).map((n) => path.join(frameworks, n))]) {
@@ -121,6 +122,28 @@ async function run() {
   }
   console.log(`# quit ${rounds} times with four screens open, slowest ${slowest} ms`);
   console.log('ok - it quits');
+
+  for (const option of [`--remote-debugging-port=${port}`, '--remote-debugging-pipe']) {
+    seen.length = 0;
+    start(released, option);
+    const gone = new Promise((r) => child.once('exit', (code) => r(code)));
+    let ended;
+    gone.then((code) => { ended = code; });
+    await until(`the end with ${option}`, async () => {
+      assert.ok(!await targets().catch(() => null), 'the DevTools protocol answers');
+      return ended !== undefined;
+    });
+    assert.deepEqual([ended, seen.length], [1, 0]);
+  }
+  start(released, '');
+  const offers = () => seen.filter((r) => r.path === '/api/offer').length;
+  await until('four screens in the released app', async () => offers() === 4 && (await story()).slice(-4).every((l) => /\d connected/.test(l)));
+  assert.equal(await targets().catch(() => null), null);
+  const gone = new Promise((r) => child.once('exit', r));
+  if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(child.pid)]);
+  else child.kill('SIGTERM');
+  assert.equal(await Promise.race([gone, wait(8000)]), 0);
+  console.log('ok - the released app connects four screens, and does not start with a debugging port or pipe');
 }
 
 /** With a real keyboard and mouse, where nobody else uses them. */
@@ -204,22 +227,71 @@ async function handsOn({ shell, targets, inPeer }) {
     } finally { busy.forEach((p) => p.kill('SIGKILL')); }
     console.log(`ok - 100 shortcuts in a row with every core busy, slowest ${slowest} ms`);
 
+    // A shortcut in one screen, a click on the next with the modifier still down, and another shortcut there.
+    const second = await ui(`[...document.querySelectorAll('.place')].find((n) => n.innerText.includes('LG 세로')).dataset.place`);
+    const hold = mac ? 'MetaLeft' : 'ControlLeft';
+    await forget();
+    await input.down(hold);
+    await input.chord('KeyX');
+    await until('used here', async () => (await log()).some((k) => k[3] === 'KeyX' && k[2] === 'up'));
+    await input.click(...await middle(`[data-place="${second}"]`));
+    await wait(700);
+    const there = async () => (await log()).filter((k) => k[1] === 'w2').map((k) => (k[2] === 'down' ? '+' : '-') + k[3].replace(/^(Control|Meta)Left$/, 'Mod')); // which one it is depends on the two systems
+    // Where the click itself says that the key is down (X11), it is one with that key there too.
+    assert.ok(['', '+Mod'].includes((await there()).join()), `the click: ${await there()}`);
+    await input.chord('KeyA');
+    await input.up(hold);
+    await until('used there', async () => { const l = await there(); if (l.length < 4) throw new Error(JSON.stringify(await log())); return true; });
+    assert.deepEqual(await there(), ['+Mod', '+KeyA', '-KeyA', '-Mod']);
+    console.log(`ok - ${hold} kept down over a click on another screen works there too`);
+    await tile();
+    await until('back at the first', inFront);
+    await wait(500);
+
+    // A click on a button of a tile, and typing goes on in the screen in use.
+    for (let i = 0; i < 2; i++) {
+      await input.click(...await middle('.place.active [data-do*=mute]'));
+      await until('the keyboard is back at the screen', inFront);
+      await check(chords[0]);
+    }
+    console.log('ok - after a click on a button up here typing goes on in the screen');
+
+    // From the screen to the top bar, along it, and back, with nothing but the keyboard.
+    await forget();
+    await input.chord('ControlLeft', 'AltLeft', 'ShiftLeft', 'KeyM');
+    const at = (sel) => ui(`document.hasFocus() && document.activeElement.matches(${JSON.stringify(sel)})`);
+    await until('the tab has the keyboard', () => at('.tabs .tab.on'));
+    await input.chord('Tab');
+    await until('the next button', () => at('.tabs .x'));
+    await input.chord('Escape');
+    await until('back at the screen', inFront);
+    await wait(500);
+    assert.deepEqual((await log()).map((k) => k[3]).filter((k) => /KeyM|Tab|Escape/.test(k)), [], 'nothing of it is typed there');
+    await check(chords[0]);
+    console.log('ok - Ctrl+Alt+Shift+M: to the top bar and back, with the keyboard alone');
+
     // Off, and pressed again with the modifiers still down: nothing may be typed there without them.
     const captured = (on) => ui(`document.querySelector(".keys").getAttribute("aria-pressed") === "${on}"`);
     const [modifiers, tap] = [['ControlLeft', 'AltLeft', 'ShiftLeft'], async (code) => { await input.down(code); await wait(60); await input.up(code); }];
-    await forget();
-    for (const m of modifiers) await input.down(m);
-    await tap('F12');
-    await until('capture off', () => captured(false));
-    await tap('F12');
-    await wait(500);
-    await tap('KeyA');
-    for (const m of modifiers) await input.up(m);
-    await wait(300);
-    const typed = (await log()).filter((k) => !modifiers.includes(k[3]));
-    assert.deepEqual(typed, []);
-    if (await captured(true)) await input.chord(...modifiers, 'F12');
-    await until('capture off', () => captured(false));
+    for (let n = 0; n < 10; n++) {
+      if (await captured(false)) await ui('document.querySelector(".keys").click()');
+      await until('capture on', () => captured(true));
+      await wait(300);
+      await forget();
+      for (const m of modifiers) await input.down(m);
+      await tap('F12');
+      await until('capture off', () => captured(false));
+      await tap('F12');
+      await wait(500);
+      const again = await captured(true);
+      await tap('KeyA');
+      for (const m of modifiers) await input.up(m);
+      await wait(300);
+      const all = await log();
+      assert.deepEqual(all.filter((k) => !modifiers.includes(k[3])), [], `round ${n}, captured again: ${again}, sent: ${all.map((k) => `${k[2]} ${k[3]} ${k[4]}`)}`);
+      if (await captured(true)) await input.chord(...modifiers, 'F12');
+      await until('capture off', () => captured(false));
+    }
     await toOther();
     await input.chord('KeyA');
     await until('typing here', () => local.length);

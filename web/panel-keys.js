@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { KEYMAP_MODES, comboIds, resolveCombo } from './input-keymap.js';
+import { nativeShell } from './native-bridge.js';
 import { el, segmentedField } from './panel-stream.js';
 
 const SYMBOLS = {
@@ -55,4 +56,5 @@ export function renderKeysPanel({ content, hostOS, keySettings, input, closePane
   content.append(about);
   segmentedField(content, t('keys.capsHangul'), [['off', t('panel.off')], ['on', t('panel.on')]],
     capsHangul ? 'on' : 'off', (value) => keySettings.save({ capsHangul: value === 'on' }));
+  if (!nativeShell()) content.append(el('p', t('stage.leave'), 'sub'));
 }
