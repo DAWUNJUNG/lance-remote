@@ -479,15 +479,12 @@ static void *update_launch_worker(void *arg) {
             snprintf(toast, sizeof(toast), "No update available");
         } else if (tr_update_launch_terminal(job->info.latest, job->info.pkg_url, job->info.sha256)) {
             snprintf(toast, sizeof(toast), "Opening terminal to update...");
+        } else if (!tr_update_platform_key()) {
+            snprintf(toast, sizeof(toast), "No update command available");
+        } else if (tr_omarchy_copy_text("tailremote update")) {
+            snprintf(toast, sizeof(toast), "Copied update command");
         } else {
-            char cmd[1024];
-            if (!tr_update_format_command(job->info.latest, job->info.pkg_url, job->info.sha256, cmd, sizeof(cmd))) {
-                snprintf(toast, sizeof(toast), "No update command available");
-            } else if (tr_omarchy_copy_text(cmd)) {
-                snprintf(toast, sizeof(toast), "Copied update command");
-            } else {
-                snprintf(toast, sizeof(toast), "Install wl-clipboard to copy");
-            }
+            snprintf(toast, sizeof(toast), "Install wl-clipboard to copy");
         }
     }
 

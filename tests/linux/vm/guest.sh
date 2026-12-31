@@ -9,20 +9,21 @@ mkdir -p "$out" ~/dist
 debian() { [[ $ID == ubuntu ]]; }
 arch=$(uname -m)
 
-package() { # package <version>: prints the package path
-    cmake -S ~/src/linux -B ~/rel -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DTAILREMOTE_VERSION="$1" >/dev/null
-    nice ninja -j2 -C ~/rel tailremote >/dev/null
+package() { # package <version> [program]: prints the package path
+    local binary=${2:-~/rel/tailremote}
+    [[ -n "${2:-}" ]] || cmake -S ~/src/linux -B ~/rel -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DTAILREMOTE_VERSION="$1" >/dev/null
+    [[ -n "${2:-}" ]] || nice ninja -j2 -C ~/rel tailremote >/dev/null
     if debian; then
         local deb_arch; deb_arch=$(dpkg --print-architecture)
-        bash ~/src/linux/packaging/deb/build-deb.sh --binary ~/rel/tailremote --version "$1" --arch "$deb_arch" --out-dir ~/dist >/dev/null
+        bash ~/src/linux/packaging/deb/build-deb.sh --binary "$binary" --version "$1" --arch "$deb_arch" --out-dir ~/dist >/dev/null
         echo ~/dist/tailremote-host_"$1"_"$deb_arch".deb
     else
-        bash ~/src/linux/packaging/rpm/build-rpm.sh --binary ~/rel/tailremote --version "$1" --arch "$arch" --out-dir ~/dist >/dev/null
+        bash ~/src/linux/packaging/rpm/build-rpm.sh --binary "$binary" --version "$1" --arch "$arch" --out-dir ~/dist >/dev/null
         echo ~/dist/tailremote-host-"$1"-1."$arch".rpm
     fi
 }
 install_package() { # this very file, whatever version is there
-    if debian; then sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 apt-get install -y -qq --allow-downgrades --reinstall "$1" >/dev/null
+    if debian; then sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 apt-get -o DPkg::Lock::Timeout=300 install -y -qq --allow-downgrades --reinstall "$1" >/dev/null
     elif rpm -q tailremote-host >/dev/null; then sudo rpm -U --oldpackage --replacepkgs "$1"
     else sudo dnf -q -y install "$1"; fi
     systemctl --user daemon-reload; sudo systemctl daemon-reload

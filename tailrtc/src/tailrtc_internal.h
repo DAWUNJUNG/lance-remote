@@ -545,6 +545,7 @@ struct tailrtc_s {
     size_t pending_peer_count;
     int dtls_rx_seen;
     _Atomic uint64_t last_consent_ms;
+    _Atomic uint64_t last_heard_ms; /* anything authenticated from the peer; consent needs a reply to our own check */
 
     tailrtc_dtls_t *dtls;
     tailrtc_sctp_t *sctp;

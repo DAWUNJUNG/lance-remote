@@ -158,7 +158,7 @@ std::optional<int> runInstallerWorkerOrSilent(const InstallerLaunchArgs &args, c
             if (!ShellExecuteExW(&sei)) return 1;
             DWORD code = 1;
             if (sei.hProcess) {
-                DWORD wait = WaitForSingleObject(sei.hProcess, 120000);
+                DWORD wait = WaitForSingleObject(sei.hProcess, 300000);
                 if (wait == WAIT_OBJECT_0) {
                     GetExitCodeProcess(sei.hProcess, &code);
                 } else if (wait == WAIT_TIMEOUT) {
@@ -174,18 +174,18 @@ std::optional<int> runInstallerWorkerOrSilent(const InstallerLaunchArgs &args, c
         bool installSvc = args.silentRemoteUnlock.value_or(isServiceInstalled());
         auto app = tv::fs::join(installDir, L"TailRemote.exe");
         const bool isUpdate = tv::fs::exists(app);
-        bool ok = args.uninstall ? performUninstall(err, &code)
-                                 : performInstall(installDir, installSvc, false, err, &code);
-        if ((ok || isUpdate) && !args.uninstall) { // after a failed update the previous version is back
-            if (tv::fs::exists(app)) {
-                if (isRunningAsSystem()) {
-                    launchTrayInActiveUserSession(app, installDir, args.openPanelAfterSilent);
-                } else {
-                    ShellExecuteW(nullptr, L"open", app.c_str(), args.openPanelAfterSilent ? nullptr : L"--tray",
-                                  installDir.c_str(), SW_SHOWNORMAL);
-                }
+        auto launch = [&] {
+            if (!tv::fs::exists(app)) return;
+            if (isRunningAsSystem()) {
+                launchTrayInActiveUserSession(app, installDir, args.openPanelAfterSilent);
+            } else {
+                ShellExecuteW(nullptr, L"open", app.c_str(), args.openPanelAfterSilent ? nullptr : L"--tray",
+                              installDir.c_str(), SW_SHOWNORMAL);
             }
-        }
+        };
+        bool ok = args.uninstall ? performUninstall(err, &code)
+                                 : performInstall(installDir, installSvc, false, err, &code, launch);
+        if ((ok || isUpdate) && !args.uninstall) launch(); // after a failed update the previous version is back
         return ok ? 0 : static_cast<int>(code ? code : 1u);
     }
     return std::nullopt;
@@ -216,7 +216,7 @@ bool runElevatedSetupWorker(HWND owner, bool uninstall, const std::wstring &dir,
         errOut = uninstall ? L"Uninstall could not be completed." : L"Installation could not be completed.";
         return false;
     }
-    DWORD wait = WaitForSingleObject(sei.hProcess, 120000);
+    DWORD wait = WaitForSingleObject(sei.hProcess, 300000);
     DWORD code = 1;
     if (wait == WAIT_OBJECT_0) {
         GetExitCodeProcess(sei.hProcess, &code);

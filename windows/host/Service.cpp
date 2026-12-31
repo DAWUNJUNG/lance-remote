@@ -464,7 +464,7 @@ bool serviceManaged() {
     return !isServiceDisabled(svc);
 }
 
-int installService() {
+int installService(bool restart) {
     const std::wstring exeDir = executableDirectory();
     const std::wstring exePath = fs::join(exeDir, L"TailRemote.exe");
     if (!fs::isTrustedServiceExecutable(exePath)) {
@@ -531,13 +531,17 @@ int installService() {
             out.win32ExitCode = ssp.dwWin32ExitCode;
             return 0u;
         }
+        uint32_t stopService() {
+            SERVICE_STATUS status{};
+            return ControlService(svc, SERVICE_CONTROL_STOP, &status) ? 0u : lastErr();
+        }
         uint32_t startService() {
             return StartServiceW(svc, 0, nullptr) ? 0u : lastErr();
         }
         void sleepMs(uint32_t ms) { Sleep(ms); }
     } ops{binPath, {}, {}};
 
-    return static_cast<int>(runInstallServiceFlow(ops));
+    return static_cast<int>(runInstallServiceFlow(ops, restart));
 }
 
 int uninstallService() {

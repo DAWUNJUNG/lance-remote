@@ -323,10 +323,13 @@ extension AppUpdater {
         targetAppURL: URL,
         stageDir: URL,
         pid: Int32 = ProcessInfo.processInfo.processIdentifier,
-        relaunchExecutable: String = "/usr/bin/open"
+        relaunchExecutable: String = "/usr/bin/open",
+        port: UInt16 = TSAccess.localPort,
+        secondsToAnswer: Int = 60,
+        failedUpdateFile: URL = failedUpdateFile
     ) throws -> Process {
         let script = """
-        PID="$1";NEW_APP="$2";TARGET_APP="$3";STAGE_DIR="$4";RELAUNCH_BIN="$5"
+        PID="$1";NEW_APP="$2";TARGET_APP="$3";STAGE_DIR="$4";RELAUNCH_BIN="$5";PORT="$6";SECONDS_TO_ANSWER="$7";FAILED_FILE="$8"
         cleanup_stage(){
         case "$STAGE_DIR" in /*)
         base=$(/usr/bin/basename -- "$STAGE_DIR" 2>/dev/null || true)
@@ -353,6 +356,22 @@ extension AppUpdater {
         [ -f "$app/Contents/MacOS/$exec_name" ] && [ ! -L "$app/Contents/MacOS/$exec_name" ] || return 1
         return 0
         }
+        host_pids(){ /bin/ps -axo pid=,comm= | while read -r pid comm; do case "$comm" in "$TARGET_APP"/*)echo "$pid";;esac; done; }
+        answers(){
+        for pid in $(/usr/sbin/lsof -nP -t -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null); do
+        case "$(/bin/ps -o comm= -p "$pid")" in "$TARGET_APP"/*)/usr/bin/curl -s -o /dev/null -m 2 "http://127.0.0.1:$PORT/"; return;;esac
+        done
+        return 1
+        }
+        stays_up(){
+        up=0;end=$(($(/bin/date +%s) + SECONDS_TO_ANSWER))
+        while [ "$(/bin/date +%s)" -lt "$end" ]; do
+        /bin/sleep 1
+        if answers; then up=$((up + 1)); else up=0; fi
+        [ "$up" -ge 3 ] && return 0
+        done
+        return 1
+        }
         case "$PID" in ""|*[!0-9]*)cleanup_stage;exit 1;;esac
         [ "$PID" -le 0 ] 2>/dev/null && { cleanup_stage;exit 1; }
         wait_ticks=0
@@ -368,7 +387,11 @@ extension AppUpdater {
         if /usr/bin/ditto "$NEW_APP" "$STAGED_NEXT" 2>/dev/null && validate_app "$STAGED_NEXT"; then
         if /bin/mv -- "$TARGET_APP" "$BACKUP" 2>/dev/null; then
         if [ ! -e "$TARGET_APP" ] && [ ! -L "$TARGET_APP" ] && /bin/mv -- "$STAGED_NEXT" "$TARGET_APP" 2>/dev/null; then
-        if "$RELAUNCH_BIN" "$TARGET_APP"; then /bin/rm -rf -- "$BACKUP";cleanup_stage;exit 0; fi
+        if "$RELAUNCH_BIN" "$TARGET_APP" && stays_up; then /bin/rm -rf -- "$BACKUP";cleanup_stage;exit 0; fi
+        /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$TARGET_APP/Contents/Info.plist" 2>/dev/null | /usr/bin/tr -d '\\n' >"$FAILED_FILE"
+        for signal in TERM KILL; do
+        [ -n "$(host_pids)" ] && { /bin/kill -"$signal" $(host_pids) 2>/dev/null; /bin/sleep 2; }
+        done
         /bin/rm -rf -- "$TARGET_APP"
         fi
         [ ! -e "$TARGET_APP" ] && [ ! -L "$TARGET_APP" ] && /bin/mv -- "$BACKUP" "$TARGET_APP" 2>/dev/null || true
@@ -384,7 +407,8 @@ extension AppUpdater {
         proc.executableURL = URL(fileURLWithPath: "/bin/sh")
         proc.arguments = [
             "-c", script, "tailremote-updater",
-            String(pid), newAppURL.path, targetAppURL.path, stageDir.path, relaunchExecutable
+            String(pid), newAppURL.path, targetAppURL.path, stageDir.path, relaunchExecutable,
+            String(port), String(secondsToAnswer), failedUpdateFile.path
         ]
         try proc.run()
         return proc

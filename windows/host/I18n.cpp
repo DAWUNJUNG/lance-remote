@@ -103,6 +103,7 @@ constexpr char kEnBlob[] =
     "Verifying update…\0"
     "Installing update…\0" "Update Now\0" "Later\0"
     "Update automatically when nobody is connected\0"
+    "Version {version} could not be installed. The previous version is running.\0"
     "Add Virtual Display\0"
     "Remove Virtual Display\0"
     "Install Virtual Display\0"

@@ -2,6 +2,7 @@
 #include "I18n.h"
 #include "OtherBuild.h"
 #include "ProtectedFs.h"
+#include "SetupError.h"
 #include "VirtualDisplay.h"
 #include "updater/Updater.h"
 #include "../installer/InstallerInternal.h"
@@ -110,6 +111,34 @@ bool writeText(const std::wstring& path, const char* text) {
     return std::fclose(f) == 0;
 }
 
+// A service that runs from another program: `restart` moves it, without it it stays as it is.
+struct FakeService {
+    ServiceStatusInfo status{kSvcRunning, 0};
+    int polls = 0, starts = 0;
+    uint32_t openScm() { return 0; }
+    uint32_t openService() { return 0; }
+    uint32_t createService() { return 1; }
+    uint32_t changeConfig() { return 0; }
+    uint32_t deleteService() { return 1; }
+    void closeService() {}
+    void setDescription() {}
+    uint32_t queryStatus(ServiceStatusInfo& out) {
+        if (status.currentState == kSvcStopPending && ++polls == 60) status.currentState = kSvcStopped; // 6 s
+        out = status;
+        return 0;
+    }
+    uint32_t stopService() { status.currentState = kSvcStopPending; return 0; }
+    uint32_t startService() { ++starts; status.currentState = kSvcRunning; return 0; }
+    void sleepMs(uint32_t) {}
+};
+
+int testServiceRestart() {
+    FakeService service;
+    CHECK(runInstallServiceFlow(service) == 0 && service.starts == 0);
+    CHECK(runInstallServiceFlow(service, true) == 0 && service.starts == 1 && service.status.currentState == kSvcRunning);
+    return 0;
+}
+
 int testInstallRollback() {
     const auto dir = fs::join(fs::tempDirectory(), L"TailRemoteRollback-" + fs::randomHexNonce(8));
     const auto exe = fs::join(dir, L"TailRemote.exe"), page = fs::join(fs::join(dir, L"web"), L"index.html");
@@ -147,6 +176,17 @@ int testInstallRollback() {
     CHECK(restored && readText(page) == "page");
     CHECK(writeText(exe, "newer"));
     { fs::InstallRollback previous(dir, false); CHECK(writeText(exe, "bad")); }
+    CHECK(readText(exe) == "newer" && !fs::exists(dir + fs::kPreviousSuffix));
+    { // a virus scanner reads the new program just when it has to go
+        fs::InstallRollback previous(dir, false);
+        CHECK(previous.ready() && writeText(exe, "bad"));
+        HANDLE scanned = CreateFileW(exe.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        CHECK(scanned != INVALID_HANDLE_VALUE);
+        HANDLE scanner = CreateThread(nullptr, 0, [](void* file) -> DWORD { Sleep(700); CloseHandle(file); return 0; },
+                                      scanned, 0, nullptr);
+        CHECK(scanner && previous.restore());
+        CloseHandle(scanner);
+    }
     CHECK(readText(exe) == "newer" && !fs::exists(dir + fs::kPreviousSuffix));
     // Killed again before anything was repaired: the installation is a mix now, only the copy is whole.
     auto* killedFirst = new fs::InstallRollback(dir, false);
@@ -569,6 +609,7 @@ int main(int argc, char** argv) {
 
     // 6. Service install path & executable trust
     if (int rc = testServiceDirectoryTrust(); rc != 0) return rc;
+    if (int rc = testServiceRestart(); rc != 0) return rc;
     if (int rc = testInstallRollback(); rc != 0) return rc;
 
     std::printf("PASS: test_privileged_boundaries\n");

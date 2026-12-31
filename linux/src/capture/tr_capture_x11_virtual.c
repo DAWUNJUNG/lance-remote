@@ -35,7 +35,6 @@ static struct { Display *display; bool owned; } connections[128];
 
 typedef struct { _Atomic(Display *) display; atomic_bool failed; } x_error_trap_t;
 static x_error_trap_t error_traps[32];
-static int (*previous_x_error_handler)(Display *, XErrorEvent *);
 
 static int dispatch_x_error(Display *display, XErrorEvent *event) {
     for (size_t i = 0; i < sizeof(error_traps) / sizeof(error_traps[0]); ++i) {
@@ -44,7 +43,11 @@ static int dispatch_x_error(Display *display, XErrorEvent *event) {
             return 0;
         }
     }
-    return previous_x_error_handler ? previous_x_error_handler(display, event) : 0;
+    /* Xlib's own handler would end the host because another program closed its window. */
+    char text[128] = {0};
+    XGetErrorText(display, event->error_code, text, sizeof(text));
+    fprintf(stderr, "[x11] %s (request %d.%d)\n", text, event->request_code, event->minor_code);
+    return 0;
 }
 
 /* Xlib calls exit(1) after an I/O error when no handlers are installed.
@@ -163,7 +166,7 @@ static void cleanup(void) {
 }
 static void initialize(void) {
     XInitThreads();
-    previous_x_error_handler = XSetErrorHandler(dispatch_x_error);
+    (void)XSetErrorHandler(dispatch_x_error);
     (void)XSetIOErrorHandler(dispatch_x_io_error);
     atexit(cleanup);
 }
@@ -225,7 +228,7 @@ static bool write_authority(const char *number) {
     return fclose(file) == 0 && ok;
 }
 
-static pid_t launch(const char *program, const char *argument, bool with_bus) {
+static pid_t launch(const char *program, const char *argument, const char *argument2, bool with_bus) {
     char executable[4096], display_env[64], auth_env[192];
     char config_env[192], cache_env[192], data_env[192];
     if (!executable_path(with_bus ? "dbus-run-session" : program, executable, sizeof(executable))) return -1;
@@ -256,8 +259,8 @@ static pid_t launch(const char *program, const char *argument, bool with_bus) {
         env[n++] = cache_env;
         env[n++] = data_env;
     }
-    char *const direct[] = {(char *)program, (char *)argument, NULL};
-    char *const bus[] = {"dbus-run-session", "--", (char *)program, (char *)argument, NULL};
+    char *const direct[] = {(char *)program, (char *)argument, (char *)argument2, NULL};
+    char *const bus[] = {"dbus-run-session", "--", (char *)program, (char *)argument, (char *)argument2, NULL};
     pid_t parent = getpid(), pid = fork();
     if (pid != 0) {
         if (pid > 0) setpgid(pid, pid);
@@ -286,11 +289,13 @@ static Display *open_locked(const char *name, bool owned) {
     return display;
 }
 
+static bool running_locked(void);
+
 Display *tr_x11_open_display(const char *output) {
     pthread_once(&once, initialize);
     pthread_mutex_lock(&mu);
     bool owned = tr_x11_virtual_id(output);
-    if (owned && (!desktop.server || strcmp(output, desktop.id) != 0)) {
+    if (owned && (strcmp(output, desktop.id) != 0 || !running_locked())) {
         pthread_mutex_unlock(&mu);
         return NULL;
     }
@@ -348,23 +353,6 @@ int tr_x11_display_environment(Display *display, char *name, size_t name_capacit
     return rc;
 }
 
-int tr_x11_virtual_list(tr_display_t *out, int capacity) {
-    if (!out || capacity <= 0) return 0;
-    pthread_mutex_lock(&mu);
-    int count = 0;
-    if (desktop.server) {
-        memset(out, 0, sizeof(*out));
-        snprintf(out->id, sizeof(out->id), "%s", desktop.id);
-        snprintf(out->name, sizeof(out->name), "TailRemote virtual desktop (%s)", desktop.display);
-        out->width = desktop.width; out->height = desktop.height;
-        out->refresh_hz = desktop.fps; out->scale = desktop.scale;
-        out->headless = true;
-        count = 1;
-    }
-    pthread_mutex_unlock(&mu);
-    return count;
-}
-
 static bool fill_random_bytes(unsigned char *buf, size_t len) {
     size_t off = 0;
     while (off < len) {
@@ -376,22 +364,7 @@ static bool fill_random_bytes(unsigned char *buf, size_t len) {
     return true;
 }
 
-int tr_x11_virtual_ensure(int width, int height, int fps, float scale,
-                         char *name, size_t capacity, bool *out_created) {
-    if (out_created) *out_created = false;
-    if (width < 640 || height < 480 || width > 7680 || height > 4320 ||
-        fps < 1 || fps > 240 || !isfinite(scale) || scale < 1 || scale > 4 ||
-        !name || capacity < 64 || !tr_x11_virtual_available()) return -1;
-    pthread_once(&once, initialize);
-    pthread_mutex_lock(&mu);
-    if (desktop.server && desktop.width == width && desktop.height == height) {
-        desktop.fps = fps; desktop.scale = scale;
-        snprintf(name, capacity, "%s", desktop.id);
-        pthread_mutex_unlock(&mu);
-        return 0;
-    }
-    if (desktop.refs) { pthread_mutex_unlock(&mu); return -1; }
-    clear_locked();
+static bool start_locked(int width, int height, int fps, float scale) {
     snprintf(desktop.directory, sizeof(desktop.directory), "/tmp/tailremote-xvfb-XXXXXX");
     if (!mkdtemp(desktop.directory)) goto fail;
     desktop.owns_directory = true;
@@ -423,9 +396,15 @@ int tr_x11_virtual_ensure(int width, int height, int fps, float scale,
     struct pollfd ready = {.fd = pipefd[0], .events = POLLIN};
     char number[24] = {0};
     /* Xvfb waits in steps of 2 s for another server that is starting; a booting machine is slow too. */
-    ssize_t n = poll(&ready, 1, 15000) > 0 ? read(pipefd[0], number, sizeof(number) - 1) : -1;
+    /* The number and its line end come in two writes, and Xvfb gives up if nobody reads the second. */
+    size_t length = 0;
+    ssize_t n = 1;
+    while (n > 0 && !strchr(number, '\n') && length < sizeof(number) - 1) {
+        n = poll(&ready, 1, 15000) > 0 ? read(pipefd[0], number + length, sizeof(number) - 1 - length) : -1;
+        if (n > 0) length += (size_t)n;
+    }
     close(pipefd[0]);
-    if (desktop.server < 0 || n <= 0) goto fail;
+    if (desktop.server < 0 || !strchr(number, '\n')) goto fail;
     char *end = NULL;
     long display_number = strtol(number, &end, 10);
     if (end == number || (*end != '\n' && *end != '\0') || display_number < 0 || display_number > 65535) goto fail;
@@ -441,8 +420,9 @@ int tr_x11_virtual_ensure(int width, int height, int fps, float scale,
     XCloseDisplay(probe);
     if (!geometry_ok) goto fail;
     desktop.width = width; desktop.height = height; desktop.fps = fps; desktop.scale = scale;
-    desktop.wm = launch("xfwm4", "--compositor=off", true);
-    desktop.terminal = launch("xterm", "-ls", false);
+    /* The terminal is the only way to start anything here, so a closed one comes back. */
+    desktop.wm = launch("xfwm4", "--compositor=off", NULL, true);
+    desktop.terminal = launch("sh", "-c", "while :; do xterm -ls; sleep 1; done", false);
     usleep(250000);
     int wm_status = 0, terminal_status = 0;
     pid_t wm_exit = desktop.wm > 0 ? waitpid(desktop.wm, &wm_status, WNOHANG) : -1;
@@ -452,14 +432,77 @@ int tr_x11_virtual_ensure(int width, int height, int fps, float scale,
                 (long)wm_exit, wm_status, (long)terminal_exit, terminal_status);
         goto fail;
     }
-    if (out_created) *out_created = true;
-    snprintf(name, capacity, "%s", desktop.id);
-    pthread_mutex_unlock(&mu);
-    return 0;
+    return true;
 fail:
     clear_locked();
+    return false;
+}
+
+/* The X server can die under the host (killed for memory, or crashed). Nothing else would bring the
+ * desktop back, so start it again under the same id: the host and its viewers know it by that. */
+static bool running_locked(void) {
+    if (!desktop.server) return false;
+    if (desktop.server > 0 && waitpid(desktop.server, NULL, WNOHANG) == 0) return true;
+    fprintf(stderr, "[x11] the X server of the virtual desktop is gone, starting it again\n");
+    char id[sizeof(desktop.id)];
+    memcpy(id, desktop.id, sizeof(id));
+    int width = desktop.width, height = desktop.height, fps = desktop.fps;
+    float scale = desktop.scale;
+    desktop.server = 0; /* reaped */
+    for (int i = 0; i < 128; ++i) if (connections[i].owned) {
+        connections[i].display = NULL; /* its user still closes it */
+        connections[i].owned = false;
+    }
+    clear_locked();
+    bool started = start_locked(width, height, fps, scale);
+    if (!started) {
+        desktop.server = -1; /* the next caller tries again */
+        desktop.width = width; desktop.height = height; desktop.fps = fps; desktop.scale = scale;
+    }
+    memcpy(desktop.id, id, sizeof(id));
+    return started;
+}
+
+int tr_x11_virtual_list(tr_display_t *out, int capacity) {
+    if (!out || capacity <= 0) return 0;
+    pthread_mutex_lock(&mu);
+    int count = 0;
+    if (running_locked()) {
+        memset(out, 0, sizeof(*out));
+        snprintf(out->id, sizeof(out->id), "%s", desktop.id);
+        snprintf(out->name, sizeof(out->name), "TailRemote virtual desktop (%s)", desktop.display);
+        out->width = desktop.width; out->height = desktop.height;
+        out->refresh_hz = desktop.fps; out->scale = desktop.scale;
+        out->headless = true;
+        count = 1;
+    }
     pthread_mutex_unlock(&mu);
-    return -1;
+    return count;
+}
+
+int tr_x11_virtual_ensure(int width, int height, int fps, float scale,
+                         char *name, size_t capacity, bool *out_created) {
+    if (out_created) *out_created = false;
+    if (width < 640 || height < 480 || width > 7680 || height > 4320 ||
+        fps < 1 || fps > 240 || !isfinite(scale) || scale < 1 || scale > 4 ||
+        !name || capacity < 64 || !tr_x11_virtual_available()) return -1;
+    pthread_once(&once, initialize);
+    pthread_mutex_lock(&mu);
+    if (running_locked() && desktop.width == width && desktop.height == height) {
+        desktop.fps = fps; desktop.scale = scale;
+        snprintf(name, capacity, "%s", desktop.id);
+        pthread_mutex_unlock(&mu);
+        return 0;
+    }
+    if (desktop.refs) { pthread_mutex_unlock(&mu); return -1; }
+    clear_locked();
+    bool started = start_locked(width, height, fps, scale);
+    if (started) {
+        if (out_created) *out_created = true;
+        snprintf(name, capacity, "%s", desktop.id);
+    }
+    pthread_mutex_unlock(&mu);
+    return started ? 0 : -1;
 }
 
 int tr_x11_virtual_remove(const char *id) {

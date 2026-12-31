@@ -78,6 +78,7 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
         if (geteuid() == 0) tr_jb_kv_bool(&jb, "runningAsRoot", true);
     }
     tr_jb_kv_bool(&jb, "accessibility", true);
+    if (local && tr_host_restart_asks_consent()) tr_jb_kv_bool(&jb, "restartAsksConsent", true);
     tr_jb_kv_bool(&jb, "stylus", tr_stylus_uinput_available());
 
     tr_jb_kv_arr_begin(&jb, "codecs");

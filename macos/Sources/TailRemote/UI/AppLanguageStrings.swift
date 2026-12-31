@@ -117,6 +117,7 @@ extension AppLanguage {
     time.dayAgo
     update.auto
     update.permissionsLost
+    update.rolledBack
     """
 
     private static let rawTables: [(String, String)] = [
@@ -196,6 +197,7 @@ extension AppLanguage {
         {n}d ago
         Update automatically when nobody is connected
         After this update, allow Screen Recording and Accessibility again on that Mac. Until then the remote screen stays empty.
+        Version {version} did not start, so the previous version was put back.
         """),
         ("zh-Hans", """
         TailRemote · 仅本地
@@ -273,6 +275,7 @@ extension AppLanguage {
         {n} 天前
         无人连接时自动更新
         更新后，需要在那台 Mac 上重新允许“屏幕录制”和“辅助功能”。在此之前，远程画面为空白。
+        版本 {version} 无法启动，已恢复到之前的版本。
         """),
         ("zh-Hant", """
         TailRemote · 僅本機
@@ -350,6 +353,7 @@ extension AppLanguage {
         {n} 天前
         無人連線時自動更新
         更新後，需要在那台 Mac 上重新允許「螢幕錄製」和「輔助使用」。在此之前，遠端畫面會是空白的。
+        版本 {version} 無法啟動，已還原為先前的版本。
         """),
         ("ja", """
         TailRemote · ローカル
@@ -427,6 +431,7 @@ extension AppLanguage {
         {n}日前
         接続がないときに自動でアップデート
         アップデート後、そのMacで「画面収録」と「アクセシビリティ」をもう一度許可してください。許可するまでリモート画面は表示されません。
+        バージョン {version} が起動しなかったため、以前のバージョンに戻しました。
         """),
         ("ko", """
         TailRemote · 로컬
@@ -504,6 +509,7 @@ extension AppLanguage {
         {n}일 전
         아무도 연결하지 않았을 때 자동 업데이트
         업데이트한 뒤에는 그 Mac에서 화면 기록과 손쉬운 사용을 다시 허용해 주세요. 허용하기 전에는 원격 화면이 보이지 않아요.
+        {version} 버전이 실행되지 않아 이전 버전으로 되돌렸습니다.
         """),
         ("de", """
         TailRemote · Lokal
@@ -581,6 +587,7 @@ extension AppLanguage {
         vor {n} T.
         Automatisch aktualisieren, wenn niemand verbunden ist
         Nach diesem Update müssen Bildschirmaufnahme und Bedienungshilfen auf diesem Mac erneut erlaubt werden. Bis dahin bleibt der entfernte Bildschirm leer.
+        Version {version} ist nicht gestartet, daher wurde die vorherige Version wiederhergestellt.
         """),
         ("fr", """
         TailRemote · Local
@@ -658,6 +665,7 @@ extension AppLanguage {
         il y a {n} j
         Mettre à jour automatiquement quand personne n’est connecté
         Après cette mise à jour, autorisez de nouveau l’enregistrement de l’écran et l’accessibilité sur ce Mac. D’ici là, l’écran distant reste vide.
+        La version {version} n’a pas démarré ; la version précédente a été rétablie.
         """),
         ("es", """
         TailRemote · Local
@@ -735,6 +743,7 @@ extension AppLanguage {
         hace {n} d
         Actualizar automáticamente cuando no haya nadie conectado
         Después de esta actualización, vuelve a permitir Grabación de pantalla y Accesibilidad en ese Mac. Hasta entonces, la pantalla remota queda vacía.
+        La versión {version} no se inició, así que se restauró la versión anterior.
         """),
         ("pt", """
         TailRemote · Local
@@ -812,6 +821,7 @@ extension AppLanguage {
         há {n} d
         Atualizar automaticamente quando ninguém estiver conectado
         Após esta atualização, permita novamente Gravação de Tela e Acessibilidade nesse Mac. Até lá, a tela remota fica vazia.
+        A versão {version} não iniciou, por isso a versão anterior foi restaurada.
         """),
     ]
 }

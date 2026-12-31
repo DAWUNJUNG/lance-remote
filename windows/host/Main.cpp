@@ -491,6 +491,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     if (stopForOtherBuild(arg.empty() || arg == L"--tray")) return 1;
     if (arg == L"--service") return tv::runService();
     if (arg == L"--install-service") return tv::installService();
+    if (arg == L"--install-service --restart") return tv::installService(true);
+    if (arg == L"--finish-update") return tv::updater::finishInterruptedUpdate();
     if (arg == L"--uninstall-service") return tv::uninstallService();
     if (arg == L"--start-service") return tv::startService();
     if (arg == L"--request-start-service") return tv::requestStartService();

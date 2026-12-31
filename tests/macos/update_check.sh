@@ -11,7 +11,7 @@ app=/Applications/TailRemote.app
 bin=$app/Contents/MacOS/TailRemote
 installed() { /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null || true; }
 answers() { curl -s -o /dev/null http://127.0.0.1:17581/; }
-wait_for() { for _ in $(seq 60); do "$@" && return; sleep 1; done; echo "FAIL: timed out: $*"; exit 1; }
+wait_for() { for _ in $(seq "${WAIT:-60}"); do "$@" && return; sleep 1; done; echo "FAIL: timed out: $*"; exit 1; }
 
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=github.com -addext subjectAltName=DNS:github.com \
     -addext extendedKeyUsage=serverAuth -keyout "$tls/key.pem" -out "$tls/cert.pem" 2>/dev/null
@@ -30,6 +30,25 @@ before=$(installed)
 requirement=$(codesign -d -r- "$app" 2>/dev/null | sed -n 's/^.*designated => //p')
 
 cp "$release/latest.json" "$tls/latest.json"
+
+# A signed update that does not run: the older app has to come back and say so.
+broken=$tls/broken bad=$tls/app/TailRemote.app arch=$(lipo -archs "$bin")
+mkdir "$broken" "$tls/app"
+ditto "$app" "$bad"
+/usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.0.1' "$bad/Contents/Info.plist"
+echo 'int main(void) { return 0; }' | cc -arch "$arch" -x c -o "$bad/Contents/MacOS/TailRemote" -
+codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$bad"
+ditto -c -k --norsrc --noextattr --keepParent "$bad" "$broken/TailRemote-1.0.1-$arch.zip"
+node "$root/scripts/generate-latest-json.mjs" --version 1.0.1 --artifacts-dir "$broken" --allow-missing
+cp "$broken"/*.zip "$broken/latest.json" "$release/"
+"$bin" update
+undone() {
+    [[ "$(installed)" == "$before" ]] && curl -sf -H "X-TailRemote-Local: $(cat "$key")" http://127.0.0.1:17581/api/status |
+        grep 'Version 1\.0\.1 did not start' >/dev/null
+}
+WAIT=150 wait_for undone
+echo "PASS: an update that does not start is undone and reported"
+
 sed "s/\"$version\"/\"99.0.0\"/" "$tls/latest.json" >"$release/latest.json"
 if out=$("$bin" update 2>&1); then echo "FAIL: a changed manifest was accepted: $out"; exit 1; fi
 echo "PASS: a changed manifest is refused: $out"
@@ -43,7 +62,9 @@ new_requirement=$(codesign -d -r- "$app" 2>/dev/null | sed -n 's/^.*designated =
 [[ "$requirement" == *"certificate leaf"* && "$new_requirement" == "$requirement" ]] || { echo "FAIL: $requirement became $new_requirement"; exit 1; }
 codesign --verify -R="$requirement" "$app"
 echo "PASS: the identity that permissions are tied to stays the same: $requirement"
-wait_for answers
+swap_done() { ! ls -d "$app".backup-* >/dev/null 2>&1; } # the older app goes once the new one has answered
+wait_for swap_done
+answers || { echo "FAIL: no answer"; exit 1; }
 running() { pgrep -f "$bin" >/dev/null; }
 wait_for running
 echo "PASS: updated $before -> $(installed) and the new app answers"

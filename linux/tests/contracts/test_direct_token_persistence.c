@@ -56,6 +56,7 @@ void tr_host_peers_cancel(tr_host_t *host) { (void)host; }
 void tr_host_peers_stop(tr_host_t *host) { (void)host; }
 
 const char *tr_update_platform_key(void) { return NULL; }
+bool tr_update_failed_before(const char *v) { (void)v; return false; }
 bool tr_update_launch_terminal(const char *v, const char *u, const char *s) {
     (void)v; (void)u; (void)s; return false;
 }

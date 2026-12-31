@@ -124,6 +124,7 @@ static void set_nonblocking(tailrtc_sock_t fd)
     if (flags >= 0) {
         (void)fcntl(fd, F_SETFL, flags | O_NONBLOCK);
     }
+    (void)fcntl(fd, F_SETFD, FD_CLOEXEC);
 #endif
 }
 
@@ -774,7 +775,8 @@ void tailrtc_get_stats(tailrtc_t *rtc, tailrtc_stats_t *out)
 
 uint64_t tailrtc_silent_ms(const tailrtc_t *rtc)
 {
-    uint64_t last = rtc ? rtc->last_consent_ms : 0u, now = tailrtc_now_ms();
+    uint64_t last = rtc ? rtc->last_consent_ms : 0u, heard = rtc ? rtc->last_heard_ms : 0u, now = tailrtc_now_ms();
+    if (last && heard > last) last = heard;
     return last && now > last ? now - last : 0u;
 }
 
