@@ -452,8 +452,8 @@ function onInput(tile, e, input, w = windowOf(tile)) {
 }
 
 function onKey(key) {
-  const { send, act } = router.route(key);
-  if (send) target?.call('nativeKey', send);
+  const { first = [], send, act } = router.route(key);
+  if (send) for (const k of [...first, send]) target?.call('nativeKey', k);
   if (act) { target?.releaseAll(); doAct(act); }
 }
 

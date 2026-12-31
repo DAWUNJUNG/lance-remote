@@ -338,9 +338,27 @@ async function test() {
       assert.ok(balanced(list), wire(list).join(' '));
       assert.deepEqual(list.filter((x) => x[1] === to.info.display).map((x) => x[3] + x[4]), ['KeyZ0', 'KeyZ0']);
       assert.ok(!list.some((x) => x[3] === 'ArrowRight'));
+
+      // Ctrl+C here, a click there with Ctrl still down, and V: a paste there.
+      const [a, b] = [byDisplay('w1'), byDisplay('m1')];
+      focus(a);
+      await until('armed', () => S().target === a && S().capture.armed);
+      await forget();
+      press('ControlLeft', 'KeyC'); letGo('KeyC');
+      await until('copied', async () => (await received()).length === 3);
+      kb.said.length = 0;
+      focus(b);
+      await until('chosen', () => S().target === b);
+      await wait(150);
+      assert.deepEqual([(await received()).filter((x) => x[1] === 'm1'), kb.said], [[], []], 'nothing there yet, and the capture did not end');
+      press('KeyV'); letGo('KeyV', 'ControlLeft');
+      const pasted = await until('pasted', async () => { const l = (await received()).filter((x) => x[1] === 'm1'); return l.length >= 4 && l; });
+      assert.deepEqual(pasted.map((x) => (x[2] === 'down' ? '+' : '-') + x[3]), ['+ControlLeft', '+KeyV', '-KeyV', '-ControlLeft']);
+      assert.ok(pasted[1][4], 'with Ctrl');
+      focus(to);
     });
 
-    await step('chords pressed again with the modifiers still down type nothing', async () => {
+    await step('chords pressed again with the modifiers still down type nothing, and the next key goes with them', async () => {
       await forget();
       const x = S().tabs[0];
       const hit = (...keys) => { for (const k of keys) { press(k); letGo(k); } };
@@ -361,7 +379,9 @@ async function test() {
       hit('KeyZ');
       const list = await until('typed', async () => { const l = await received(); return l.at(-1)?.[2] === 'up' && l.at(-1)[3] === 'KeyZ' && l; });
       assert.ok(balanced(list), wire(list).join(' '));
-      assert.deepEqual([...new Set(list.map((y) => y[3]))].filter((k) => !/^(Control|Alt|Shift)/.test(k)), ['KeyZ'], wire(list).join(' '));
+      assert.deepEqual([...new Set(list.map((y) => y[3]))].filter((k) => !/^(Control|Alt|Shift)/.test(k)), ['KeyA', 'KeyZ'], wire(list).join(' '));
+      const a = list.find((y) => y[3] === 'KeyA');
+      assert.deepEqual([a[1], a[4]], [left.info.display, list.findLast((y) => /^(Control|Alt|Shift)/.test(y[3]) && y[2] === 'down')[4]], 'all three, in the new screen');
     });
 
     await step("with the page's settings open every key works in them", async () => {

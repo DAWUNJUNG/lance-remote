@@ -227,6 +227,26 @@ async function handsOn({ shell, targets, inPeer }) {
     } finally { busy.forEach((p) => p.kill('SIGKILL')); }
     console.log(`ok - 100 shortcuts in a row with every core busy, slowest ${slowest} ms`);
 
+    // A shortcut in one screen, a click on the next with the modifier still down, and another shortcut there.
+    const second = await ui(`[...document.querySelectorAll('.place')].find((n) => n.innerText.includes('LG 세로')).dataset.place`);
+    const hold = mac ? 'MetaLeft' : 'ControlLeft';
+    await forget();
+    await input.down(hold);
+    await input.chord('KeyX');
+    await until('used here', async () => (await log()).some((k) => k[3] === 'KeyX' && k[2] === 'up'));
+    await input.click(...await middle(`[data-place="${second}"]`));
+    await wait(700);
+    const there = async () => (await log()).filter((k) => k[1] === 'm1').map((k) => (k[2] === 'down' ? '+' : '-') + k[3].replace(/^(Control|Meta)Left$/, 'Mod')); // which one it is depends on the two systems
+    assert.deepEqual(await there(), [], 'the click alone presses nothing there');
+    await input.chord('KeyA');
+    await input.up(hold);
+    await until('used there', async () => { const l = await there(); if (l.length < 4) throw new Error(l.join(' ')); return true; });
+    assert.deepEqual(await there(), ['+Mod', '+KeyA', '-KeyA', '-Mod']);
+    console.log(`ok - ${hold} kept down over a click on another screen works there too`);
+    await tile();
+    await until('back at the first', inFront);
+    await wait(500);
+
     // From the screen to the top bar, along it, and back, with nothing but the keyboard.
     await forget();
     await input.chord('ControlLeft', 'AltLeft', 'ShiftLeft', 'KeyM');
