@@ -11,7 +11,7 @@ import { Capture } from './capture.js';
 import * as G from './guard.js';
 import { KeyRouter, chord } from './keyrouter.js';
 import * as L from './layout.js';
-import { pickLang, translator } from './strings.js';
+import { LANGUAGES, pickLang, translator } from './strings.js';
 import { probe, readTailscale } from './tailnet.js';
 import { Tile } from './tile.js';
 import * as U from './update.js';
@@ -49,7 +49,7 @@ const DEFAULTS = {
   keymap: 'smart', capsHangul: false, capture: true, lang: 'auto', theme: 'system', hideAccess: false, manual: [],
 };
 const VALID = {
-  keymap: (v) => ['smart', 'swap', 'raw'].includes(v), lang: (v) => ['auto', 'ko', 'en'].includes(v),
+  keymap: (v) => ['smart', 'swap', 'raw'].includes(v), lang: (v) => v === 'auto' || Object.hasOwn(LANGUAGES, v),
   theme: (v) => ['system', 'light', 'dark'].includes(v), manual: (v) => Array.isArray(v) && v.length < 100 && v.every(G.isHost),
 };
 const validSetting = (k, v) => k in DEFAULTS && (VALID[k]?.(v) ?? typeof v === typeof DEFAULTS[k]);
@@ -79,11 +79,11 @@ let capture;
 const router = new KeyRouter();
 let menusOpen = 0;
 let quitting = false;
-let t = translator('ko');
+let t = translator('en');
 /** The page's own texts: a host names some monitors in English only ("Virtual Display"), and the page knows them. */
 let texts;
 const monitorName = (name) => texts.localizeDisplayName(name);
-const lang = () => pickLang(settings.lang, app.getLocale());
+const lang = () => pickLang(settings.lang, texts?.normalizeLanguage(app.getLocale()));
 
 const tabOf = (id) => tabs.find((x) => L.leaves(x.root).some((l) => l.id === id));
 const tab = () => tabs.find((x) => x.id === page);
@@ -737,7 +737,7 @@ function toastAt(x, y, width, height) {
     note.webContents.on('focus', () => { if (undo) return takeBack(); toast = null; toScreen(win); render(); }); // a click takes it away
     note.webContents.loadFile(path.join(HERE, 'ui/toast.html'));
   }
-  note.webContents.executeJavaScript(`document.body.textContent = ${JSON.stringify(toast)}; if (${Boolean(undo)}) document.body.append(Object.assign(document.createElement('b'), { className: 'undo', textContent: ${JSON.stringify(t('undo'))} })); 0`).catch(() => {});
+  note.webContents.executeJavaScript(`document.documentElement.lang = '${lang()}'; document.body.textContent = ${JSON.stringify(toast)}; if (${Boolean(undo)}) document.body.append(Object.assign(document.createElement('b'), { className: 'undo', textContent: ${JSON.stringify(t('undo'))} })); 0`).catch(() => {});
   note.setBounds({ x: Math.floor(x), y: Math.floor(y), width: Math.ceil(width), height: Math.ceil(height) });
   win.contentView.addChildView(note);
   note.setVisible(true);
@@ -1014,8 +1014,8 @@ export const inspect = () => ({ toast, win, tabs, tiles, page, capture, target, 
 
 async function start() {
   const bounds = restore();
-  t = translator(lang());
   texts = await import(app.isPackaged ? '../web/i18n.js' : '../../web/i18n.js');
+  t = translator(lang());
   await texts.setLocale(lang());
   nativeTheme.themeSource = settings.theme;
   secureSession();
