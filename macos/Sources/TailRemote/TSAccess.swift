@@ -140,9 +140,11 @@ struct TSAccess: Sendable {
             self.LastSeen = dict["LastSeen"] as? String
         }
 
-        var url: URL? {
+        var url: URL? { url(port: TSAccess.remotePort) }
+
+        func url(port: Int) -> URL? {
             let host = DNSName.trimmingCharacters(in: CharacterSet(charactersIn: "."))
-            return host.isEmpty ? nil : URL(string: "https://\(host):\(TSAccess.remotePort)")
+            return host.isEmpty ? nil : URL(string: "https://\(host):\(port)")
         }
 
         var networkPath: String? {

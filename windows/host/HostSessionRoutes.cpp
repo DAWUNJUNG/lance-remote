@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 namespace tv::host_detail {
 namespace {
@@ -204,8 +205,13 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
                 hostIPs = net.candidateIps();
                 if (hostIPs.empty()) return replyError(res, "No Tailscale IP address", 400);
                 if (!test) {
-                    for (const auto& peer : net.peers) for (const auto& address : peer.ips)
-                        if (address == owner) dns = peer.dns;
+                    for (const auto& peer : net.peers) {
+                        if (std::find(peer.ips.begin(), peer.ips.end(), owner) == peer.ips.end()) continue;
+                        const char* os = peer.os.c_str();
+                        if (_stricmp(os, "iOS") && _stricmp(os, "android") && _stricmp(os, "tvOS"))
+                            dns = peer.dns;
+                        break;
+                    }
                 }
             }
             auto outputs=available();
@@ -247,7 +253,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             }
             return replyError(res, msg, 400);
         };
-        if (!isDirect && !test && reverseActive(dns, offer.boolean("switchDirection",false))) {
+        if (!dns.empty() && reverseActive(dns, offer.boolean("switchDirection",false))) {
             std::lock_guard lock(mutex);
             sessions.erase(key);
             auto doc = MutJsonDoc::object();
