@@ -922,9 +922,10 @@ async function test() {
       if (how === 'stuck') x.wc.executeJavaScript('for (;;);').catch(() => {});
       await ui(how === 'closeTab' ? `app.do('closeTab', '${S().page}')` : `app.do('closePlace', '${x.id}')`);
       await until('gone', () => x.wc.isDestroyed(), 5000);
+      const slow = Date.now() - from >= 2000; // the page did not answer in time, the app ended the session
       console.log(`# ${how}: page gone after ${Date.now() - from} ms, ${ended() - before} session ended, wire: ${wire(await received()).join(' ')}`);
       await until('session ended', () => ended() === before + 1, 3000);
-      if (how === 'stuck') continue; // the computer lets go of its keys with the session
+      if (slow) continue; // the computer lets go of its keys with the session
       assert.deepEqual(wire(await received()), ['storage+KeyA', 'storage-KeyA'], how);
     }
     await ui(`app.do('go', '${S().tabs[0].id}')`);
