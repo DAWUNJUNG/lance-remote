@@ -2,7 +2,7 @@
 // session; on macOS only the helper's own dry run is used, because a real one needs a permission.
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, test } from 'node:test';
@@ -16,8 +16,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const running = new Set(); // a helper that outlives a failed test would keep the test run from ending
 afterEach(() => { for (const p of running) p.kill(); running.clear(); });
 
-function start(...args) {
-  const p = spawn(helper, args);
+const start = (...args) => startFile(helper, ...args);
+function startFile(file, ...args) {
+  const p = spawn(file, args);
   running.add(p);
   const said = [];
   let [rest, times] = ['', 0];
@@ -163,6 +164,8 @@ async function windows(use) {
       [DllImport("user32")] static extern uint SendInput(uint n, I[] all, int size);
       public static void Key(ushort vk, ushort scan, uint flags) { I i = new I(); i.type = 1; i.vk = vk; i.scan = scan; i.flags = flags; if (SendInput(1, new I[] { i }, Marshal.SizeOf(typeof(I))) != 1) throw new Exception("SendInput"); }
       [DllImport("user32")] public static extern IntPtr GetForegroundWindow();
+      [DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr w);
+      [DllImport("user32")] public static extern bool ShowWindow(IntPtr w, int how);
       [DllImport("user32")] public static extern uint GetWindowThreadProcessId(IntPtr w, out uint pid);
       [DllImport("user32")] public static extern short GetAsyncKeyState(int vk);
       [DllImport("user32", CharSet = CharSet.Unicode)] public static extern IntPtr LoadKeyboardLayout(string id, uint flags);
@@ -189,6 +192,12 @@ async function windows(use) {
         'k' { [K]::Key($p[1], $p[2], $p[3]); Start-Sleep -Milliseconds 20 }
         'unseen' { [K]::Hide($true); [K]::Key($p[1], $p[2], $p[3]); [K]::Hide($false) }
         'desktop' { if (-not [K]::Away()) { [Console]::Error.WriteLine('the desktop did not switch') } }
+        'bring' { # the window of that process to the front, or this one again
+          if ($p[1] -eq $PID) { [void][K]::ShowWindow([K]::GetForegroundWindow(), 6); [void][K]::SetForegroundWindow($f.Handle) }
+          else { $o = Get-Process -Id $p[1]; for ($n = 0; $n -lt 100 -and $o.MainWindowHandle -eq 0; $n++) { Start-Sleep -Milliseconds 50; $o.Refresh() }
+            [void][K]::ShowWindow($o.MainWindowHandle, 9); [void][K]::SetForegroundWindow($o.MainWindowHandle) }
+          Start-Sleep -Milliseconds 300
+          [void][K]::GetWindowThreadProcessId([K]::GetForegroundWindow(), [ref]$front); [Console]::WriteLine("typed $front") }
         'layout' { [void][K]::LoadKeyboardLayout($p[1], 1) }
       }
       [Windows.Forms.Application]::DoEvents()
@@ -210,6 +219,7 @@ async function windows(use) {
       async repeat(c, ms) { for (const end = Date.now() + ms; Date.now() < end;) { one(c, 0); await wait(60); } },
       unseen: (c) => one(c, 2, 'unseen'),
       typed: () => { tell('typed'); return answer(/typed ([^\r\n]*)\r?\n/); },
+      bring: (pid) => { tell(`bring ${pid}`); return answer(/typed (\d+)\s/); },
       isDown: (vk) => { tell(`down ${vk}`); return answer(/typed (True|False)\s/).then((x) => x === 'True'); },
     });
   } finally {
@@ -274,6 +284,41 @@ test('Windows: a release that nobody sees leaves the keyboard alive', onWindows,
   assert.deepEqual(await h.heard(), [], 'nothing counts as held');
   k.press('KeyA');
   assert.deepEqual(await h.heard('k u KeyA 0'), ['k d KeyA 0', 'k u KeyA 0']);
+  await end(h);
+}));
+
+test('Windows: a key let go in a window with more rights, which hides it from the helper', onWindows, () => windows(async (k) => {
+  // The other way round here: this window has more rights than the helper and the app in front.
+  const dir = mkdtempSync(path.join(tmpdir(), 'low-'));
+  const low = (file) => { const to = path.join(dir, path.basename(file)); copyFileSync(file, to); execFileSync('icacls', [to, '/setintegritylevel', 'low']); return to; };
+  const viewer = spawn(low(path.join(process.env.SystemRoot, 'System32', 'charmap.exe')));
+  running.add(viewer);
+  const h = startFile(low(helper), viewer.pid);
+  await h.heard('trusted 1');
+  assert.equal(await k.bring(viewer.pid), String(viewer.pid));
+  await h.arm();
+  k.hold('ControlLeft', true);
+  assert.deepEqual(await h.heard('k d ControlLeft 0'), ['k d ControlLeft 0']);
+  assert.equal(await k.bring(k.front), k.front);
+  await h.heard();
+  await k.typed();
+  k.hold('ControlLeft', false);
+  k.press('KeyA');
+  assert.equal(await k.typed(), 'A');
+  assert.deepEqual(await h.heard(), [], 'Windows hides these keys from the helper');
+  assert.equal(await k.bring(viewer.pid), String(viewer.pid));
+  h.tell('disarm');
+  const from = Date.now();
+  for (let typed = false; !typed;) {
+    k.hold('KeyB', true);
+    typed = await k.isDown(0x42);
+    k.hold('KeyB', false);
+    assert.ok(Date.now() - from < 2000, 'typing works again');
+  }
+  console.log(`# typing works again after ${Date.now() - from} ms`);
+  await h.arm();
+  k.press('KeyA');
+  assert.deepEqual(await h.heard('k u KeyA 0'), ['k d KeyA 0', 'k u KeyA 0'], 'nothing counts as held');
   await end(h);
 }));
 
