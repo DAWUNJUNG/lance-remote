@@ -22,7 +22,7 @@ function paint(ctx, d, n) {
 async function answer({ sdp, d }) {
   const id = crypto.randomUUID();
   const pc = new RTCPeerConnection();
-  const told = { screen: `${d.host}/${d.id}`, at: Date.now(), events: [] };
+  const told = { screen: `${d.host}/${d.id}`, at: Date.now(), events: [], written: 0 };
   story.push(told);
   const tell = (x) => told.events.push(`${Date.now() - told.at} ${x}`);
   pc.onconnectionstatechange = () => {
@@ -35,13 +35,16 @@ async function answer({ sdp, d }) {
   const canvas = new OffscreenCanvas(d.width / 2, d.height / 2);
   const track = new MediaStreamTrackGenerator({ kind: 'video' });
   const writer = track.writable.getWriter();
-  const ctx = canvas.getContext('2d', { alpha: false });
+  // Drawn without the graphics processor. On GitHub's Macs all pictures stopped at times; losing it is the likely cause, not a proven one.
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
   let n = 0;
   const from = Date.now() + (d.slow ?? 0); // a host that needs long to start its encoder, for every session anew
   const timer = setInterval(() => {
     if (Date.now() < from) return;
-    paint(ctx, d, ++n);
-    writer.write(new VideoFrame(canvas, { timestamp: performance.now() * 1000 })).catch(() => {});
+    try {
+      paint(ctx, d, ++n);
+      writer.write(new VideoFrame(canvas, { timestamp: performance.now() * 1000 })).then(() => told.written++, (e) => { told.fault = String(e); });
+    } catch (e) { told.fault = String(e); }
   }, 100);
   const channels = [];
   pc.ondatachannel = ({ channel }) => {
@@ -73,5 +76,5 @@ function hang(id) { const p = peers.get(id); if (p) { p.told.closed(); clearInte
 function of(screen, end) {
   for (const [id, p] of [...peers]) if (p.d.id === screen) { if (end) hang(id); else for (const c of p.channels) if (c.readyState === 'open') c.send('display-configuration-changed'); }
 }
-async function tellAll() { return Promise.all(story.slice(-16).map(async ({ screen, at, events, stats }) => `${new Date(at).toISOString().slice(11, 23)} ${screen}: ${events.join(', ')} ${JSON.stringify(await stats())}`)); }
+async function tellAll() { return Promise.all(story.slice(-16).map(async ({ screen, at, events, stats, written, fault }) => `${new Date(at).toISOString().slice(11, 23)} ${screen}: ${events.join(', ')} ${JSON.stringify(await stats())}, pictures given: ${written}${fault ? `, ${fault}` : ''}`)); }
 </script>

@@ -444,9 +444,13 @@ static void test_direct_live_and_stop_up(const char *bin, const char *settings_p
     }
     g_clean.child_pid = pid;
 
+    /* The host writes local.key just after it opened the port, and refuses a command that comes between. */
+    char key_path[320];
+    snprintf(key_path, sizeof(key_path), "%.*s/local.key",
+             (int)(strrchr(settings_path, '/') - settings_path), settings_path);
     bool up = false;
     for (int i = 0; i < 80; ++i) {
-        if (tcp_port_open(host_port)) {
+        if (tcp_port_open(host_port) && access(key_path, R_OK) == 0) {
             up = true;
             break;
         }
@@ -463,6 +467,7 @@ static void test_direct_live_and_stop_up(const char *bin, const char *settings_p
     cmd_result_t r;
     const char *a_on[] = { "direct", "on", "--port", direct_port_s, NULL };
     run_cli(bin, a_on, env, &r);
+    if (r.exit_code != 0) fprintf(stderr, "%s", r.err);
     CHECK(r.exit_code == 0);
     CHECK(strstr(r.out, "Direct:   enabled") != NULL);
     CHECK(strstr(r.out, "starts on next") == NULL);

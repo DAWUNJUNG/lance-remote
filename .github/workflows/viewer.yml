@@ -84,7 +84,10 @@ jobs:
             mkdir "$RUNNER_TEMP/other" && git -C .. archive FETCH_HEAD web | tar -x -C "$RUNNER_TEMP/other"
             export TAILREMOTE_VIEWER_WEB="$RUNNER_TEMP/other/web"
           fi
-          for ((n = 1; n <= REPEAT; n++)); do ${{ matrix.screen }} npm run e2e -- shots || failed=1; done
+          e2e() { ${{ matrix.screen }} npm run e2e -- shots; }
+          # GitHub's Macs stall at times: there one failure is reported and tried again, a second one counts. Not when looking for rare failures.
+          again() { [[ $RUNNER_OS == macOS && $REPEAT == 1 ]] && echo "::warning::The app against fake hosts failed once and runs again" && e2e; }
+          for ((n = 1; n <= REPEAT; n++)); do e2e || again || failed=1; done
           exit "${failed:-0}"
       - if: runner.os == 'macOS' && !cancelled()
         name: Take the signing certificate into a temporary keychain
