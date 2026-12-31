@@ -1,5 +1,6 @@
 package com.dawunjung.tailremote.android
 
+import android.net.NetworkCapabilities
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -65,6 +66,15 @@ class RowKeysTest {
         assertFalse("gone: nothing to try", filter.changed(""))
         assertTrue("back", filter.changed("mobile b"))
         assertTrue(filter.changed("mobile c"))
+    }
+
+    @Test fun mobileBesideWifiIsNoChange() {
+        val wifi = Link(listOf(NetworkCapabilities.TRANSPORT_WIFI), true)
+        val mobile = Link(listOf(NetworkCapabilities.TRANSPORT_CELLULAR), true)
+        val tailscale = Link(listOf(NetworkCapabilities.TRANSPORT_CELLULAR, NetworkCapabilities.TRANSPORT_VPN), true)
+        assertEquals(mapOf("w" to wifi, "v" to tailscale), inUse(mapOf("w" to wifi, "m" to mobile, "v" to tailscale)))
+        assertEquals("Wi-Fi without internet", setOf("w", "m"), inUse(mapOf("w" to wifi.copy(validated = false), "m" to mobile)).keys)
+        assertEquals("out of the house", setOf("m", "v"), inUse(mapOf("m" to mobile, "v" to tailscale)).keys)
     }
 
     @Test fun logRepeatsNothingAndKnowsAShakyLine() {

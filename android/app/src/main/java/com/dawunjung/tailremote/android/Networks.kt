@@ -16,18 +16,18 @@ import android.os.Looper
 class Networks(context: Context, private val changed: () -> Unit) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val main = Handler(Looper.getMainLooper())
-    private val transports = sortedMapOf<String, String>()
+    private val transports = sortedMapOf<String, Link>()
     private val addresses = sortedMapOf<String, String>()
     private var filter = ChangeFilter()
 
     // One change arrives as several callbacks.
     private val settle = Runnable {
-        if (filter.changed(transports.map { (id, kind) -> "$id $kind ${addresses[id]}" }.joinToString())) changed()
+        if (filter.changed(inUse(transports).map { (id, kind) -> "$id $kind ${addresses[id]}" }.joinToString())) changed()
     }
 
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(network: Network, now: NetworkCapabilities) {
-            transports["$network"] = (KINDS.filter(now::hasTransport) + now.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)).toString()
+            transports["$network"] = Link(KINDS.filter(now::hasTransport), now.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
             later()
         }
         override fun onLinkPropertiesChanged(network: Network, now: LinkProperties) {
