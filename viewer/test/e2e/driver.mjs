@@ -932,6 +932,11 @@ async function test() {
     counter.off = true;
     await inPeer('of', 'w1', true);
     await until('dropped', () => x.phase !== 'connected');
+    const told = [];
+    const from = Date.now();
+    const note = (who, what) => (_e, i) => told.push([Date.now() - from, who, what, i?.type, i?.code, i?.alt, i?.modifiers].join(' '));
+    for (const [who, wc] of [['page', x.wc], ['shell', own.webContents]]) for (const what of ['before-input-event', 'before-mouse-event']) wc.on(what, note(who, what));
+    own.on('close', note('own', 'close'));
     x.wc.sendInputEvent({ type: 'keyDown', keyCode: 'Alt', modifiers: ['alt'] });
     await wait(100);
     own.close();
@@ -940,7 +945,7 @@ async function test() {
     x.wc.sendInputEvent({ type: 'mouseMove', x: 50, y: 50 }); // the release of Alt went to the window manager
     await wait(700);
     own.close();
-    await until('back in the window', () => !x.popout);
+    await until('back in the window', () => !x.popout || Promise.reject(new Error(told.join(' | '))));
     counter.off = false;
     await connected(4);
   });

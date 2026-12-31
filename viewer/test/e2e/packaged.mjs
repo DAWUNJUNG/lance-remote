@@ -114,6 +114,7 @@ async function run() {
     const asked = Date.now();
     seen.length = 0;
     if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(child.pid)]);
+    else if (process.platform === 'linux' && show && n === 1) execFileSync('wmctrl', ['-c', ':ACTIVE:']); // the button of the window, after Alt+F4 was refused
     else child.kill('SIGTERM');
     const how = await Promise.race([gone, wait(8000).then(() => { throw new Error(`the app did not quit, time ${n}`); })]);
     assert.deepEqual(how, { code: 0, signal: null }, `time ${n}`);
