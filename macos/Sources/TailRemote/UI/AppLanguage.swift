@@ -12,7 +12,25 @@ final class AppLanguage {
         }
     }
 
-    private init() {}
+    /// Every language by its own name, in the order of the menu.
+    nonisolated static let names: [(code: String, name: String)] = [
+        ("en", "English"), ("ko", "한국어"), ("ja", "日本語"), ("zh-Hans", "简体中文"), ("zh-Hant", "繁體中文"),
+        ("de", "Deutsch"), ("fr", "Français"), ("es", "Español"), ("pt", "Português"),
+    ]
+
+    private init() {
+        overrideCode = Self.savedChoice()
+    }
+
+    nonisolated static func savedChoice(_ defaults: UserDefaults = .standard) -> String? {
+        defaults.string(forKey: "Language").flatMap { saved in names.first { $0.code == saved }?.code }
+    }
+
+    /// nil follows macOS, and English stands in for a language we do not have.
+    func choose(_ code: String?) {
+        UserDefaults.standard.set(code, forKey: "Language")
+        overrideCode = code
+    }
 
     nonisolated static func resolveSystem(_ preferredLanguages: [String] = Locale.preferredLanguages) -> String {
         for raw in preferredLanguages {

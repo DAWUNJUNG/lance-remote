@@ -7,7 +7,7 @@ One action makes a release. Every product gets the same version and is described
 
 ```sh
 gh workflow run release.yml -f version=2.5.101 -f publish=false                          # rehearsal
-gh workflow run release.yml -f version=2.5.101 -f publish=true -f notes="What changed" -f notes_ko="바뀐 점"   # release
+gh workflow run release.yml -f version=2.5.101 -f publish=true -f notes="What changed" -f notes_i18n="$(cat notes.json)"   # release
 ```
 
 The workflow stamps the version into every package, signs the manifest, checks its own output with the public key that the hosts contain, uploads everything to a draft, checks the uploaded files again and only then publishes. It fails, and publishes nothing, when a package, a checksum or a signature is missing.

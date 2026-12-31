@@ -1,0 +1,2 @@
+"NSLocalNetworkUsageDescription" = "让其他设备通过您的 Tailscale 网络连接到这台 Mac。";
+"NSAudioCaptureUsageDescription" = "查看端打开声音时，传送这台 Mac 的系统音频。";

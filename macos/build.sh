@@ -79,6 +79,7 @@ if [[ -n "${VERSION:-}" ]]; then
 fi
 rm -f "$app/Contents/Resources/Assets.car"
 cp Packaging/TailRemote.icns ../LICENSE ../THIRD_PARTY_LICENSES.md "$app/Contents/Resources/"
+cp -R Packaging/*.lproj "$app/Contents/Resources/"
 cp Packaging/com.dawunjung.tailremote.daemon.plist "$app/Contents/Library/LaunchDaemons/"
 cp "$products/TailRemote" "$app/Contents/MacOS/LanceVersion"
 rsync -a --delete ../web/ "$app/Contents/Resources/Web/"

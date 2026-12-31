@@ -1,0 +1,2 @@
+"NSLocalNetworkUsageDescription" = "Tailscale 네트워크를 통해 다른 기기에서 이 Mac에 연결할 수 있게 해요.";
+"NSAudioCaptureUsageDescription" = "원격으로 보는 쪽에서 소리를 켜면 이 Mac의 소리를 들려줘요.";

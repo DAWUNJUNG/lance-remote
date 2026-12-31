@@ -1,0 +1,2 @@
+"NSLocalNetworkUsageDescription" = "Tailscale ネットワーク経由で、ほかのデバイスからこの Mac に接続できるようにします。";
+"NSAudioCaptureUsageDescription" = "表示側で音声をオンにすると、この Mac のシステム音声を送信します。";
