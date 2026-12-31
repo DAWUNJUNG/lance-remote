@@ -38,6 +38,10 @@ Mac 파일은 Apple 칩이면 `arm64`, Intel이면 `x86_64`나 `x64`예요.
 - **Ctrl+Alt+Shift+M**을 누르면 앱의 도구 모음으로 가요.
 - Mac에서 Windows나 Linux를 쓸 때 ⌘C와 ⌘V는 Ctrl+C와 Ctrl+V로 바뀌어 가요. Linux 터미널에서는 복사는 ⇧⌘C, 붙여넣기는 ⇧⌘V예요.
 
+## 의견 보내기
+
+문제나 바라는 점은 [이슈](https://github.com/DAWUNJUNG/lance-version/issues)로 알려 주세요. 코드 수정 요청(Pull Request)은 받지 않아요.
+
 ## 라이선스
 
 TailRemote와 같은 [AGPL-3.0](LICENSE)이에요.

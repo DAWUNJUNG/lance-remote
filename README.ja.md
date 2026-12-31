@@ -38,6 +38,10 @@ Mac 用のファイルは、Apple シリコンなら `arm64`、Intel なら `x86
 - **Ctrl+Alt+Shift+M** を押すと、アプリのツールバーに移動します。
 - Mac から Windows や Linux を操作するとき、⌘C と ⌘V は Ctrl+C と Ctrl+V として届きます。Linux のターミナルでは、コピーは ⇧⌘C、貼り付けは ⇧⌘V です。
 
+## ご意見
+
+不具合やご要望は [Issue](https://github.com/DAWUNJUNG/lance-version/issues) でお知らせください。プルリクエストは受け付けていません。
+
 ## ライセンス
 
 TailRemote と同じ [AGPL-3.0](LICENSE) です。

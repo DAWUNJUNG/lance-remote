@@ -59,6 +59,10 @@ If the upstream TailRemote was installed before: this build keeps Direct mode of
 - **Ctrl+Alt+Shift+M** leads to the bars of the app.
 - From a Mac to Windows or Linux, ⌘C and ⌘V arrive as Ctrl+C and Ctrl+V. In a Linux terminal use ⇧⌘C and ⇧⌘V, because Ctrl+C stops the running program there.
 
+## Contributing
+
+Report faults and ideas as an [issue](https://github.com/DAWUNJUNG/lance-version/issues). This repository takes no pull requests.
+
 ## License
 
 [AGPL-3.0](LICENSE), as upstream. Modified from December 2026 on; see the commit history.

@@ -38,6 +38,10 @@ Mac 文件：Apple 芯片选 `arm64`，Intel 选 `x86_64` 或 `x64`。
 - 按 **Ctrl+Alt+Shift+M** 可转到应用的工具栏。
 - 从 Mac 控制 Windows 或 Linux 时，⌘C 和 ⌘V 会作为 Ctrl+C 和 Ctrl+V 发送。在 Linux 终端中，复制用 ⇧⌘C，粘贴用 ⇧⌘V。
 
+## 反馈
+
+如有问题或建议，请提交 [Issue](https://github.com/DAWUNJUNG/lance-version/issues)。本仓库不接受 Pull Request。
+
 ## 许可证
 
 与 TailRemote 相同，采用 [AGPL-3.0](LICENSE)。
