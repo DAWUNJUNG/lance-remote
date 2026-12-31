@@ -264,14 +264,21 @@ try {
     Check ($p.HasExited -and (Answers) -and -not (Test-Path "$dir.previous")) 'it closes at the end, and the new version answers'
 
     Check (OldWithoutService) 'the older version is back once more'
-    $lock = [IO.File]::Open($page.FullName, 'Open', 'Read', 'Read')
-    # Not elevated, as when a person opens it, so that it starts a worker that is. UAC does not apply to the
-    # account that the runner uses.
+    # As when a person uses it: neither the host nor the window is elevated, so the window starts a worker that is.
+    # UAC does not apply to the account that the runner uses, and the settings belong to who started the host first.
     $password = ConvertTo-SecureString "Tr-$(New-Guid)" -AsPlainText -Force
     $null = New-LocalUser tr-test -Password $password
     Add-LocalGroupMember Administrators tr-test
-    $windowProcess = Start-Process $windowSetup -ArgumentList '--setup' -WorkingDirectory C:\ -PassThru `
-        -Credential ([PSCredential]::new("$env:COMPUTERNAME\tr-test", $password))
+    $person = @{ WorkingDirectory = 'C:\'; LoadUserProfile = $true; Credential = [PSCredential]::new("$env:COMPUTERNAME\tr-test", $password) }
+    function Listener { "$(Get-NetTCPConnection -LocalPort 17581 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { (Get-Process -Id $_.OwningProcess).Path })" }
+    function WaitListener { foreach ($i in 1..60) { if (Listener) { break }; Start-Sleep 1 }; Listener }
+    Stop-Process -Name TailRemote -Force
+    Start-Sleep 2
+    Remove-Item "$env:ProgramData\TailRemote" -Recurse -Force
+    Start-Process (Join-Path $dir 'TailRemote.exe') -ArgumentList '--tray' @person
+    Check ((WaitListener) -eq (Join-Path $dir 'TailRemote.exe')) 'the older version runs without elevation'
+    $lock = [IO.File]::Open($page.FullName, 'Open', 'Read', 'Read')
+    Start-Process $windowSetup -ArgumentList '--setup' @person
     foreach ($i in 1..60) { if ((SetupWindow) -ne 0) { break }; Start-Sleep -Milliseconds 250 }
     Click 11
     Click 15
@@ -280,21 +287,12 @@ try {
         if ($worker -and (Test-Path "$dir.previous") -and -not (Get-Process TailRemote | Where-Object Path -like "$dir\*")) { break }
         Start-Sleep -Milliseconds 50
     }
-    Write-Host "worker: $($worker.ProcessId), window: $(SetupWindow), its process: $($windowProcess.Id) $($windowProcess.HasExited)"
     Start-Sleep 1
     if ($worker) { Stop-Process -Id $worker.ProcessId -Force }
     $lock.Close()
     Check ($null -ne $worker) 'the worker of the setup window was killed while it copied'
-    foreach ($i in 1..60) {
-        $runs = "$(Get-NetTCPConnection -LocalPort 17581 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { (Get-Process -Id $_.OwningProcess).Path })"
-        if ($runs) { break }
-        Start-Sleep 1
-    }
-    if (-not $runs) {
-        Get-CimInstance Win32_Process -Filter "Name like 'TailRemote%'" | Format-Table ProcessId, ParentProcessId, CommandLine -AutoSize | Out-String -Width 250 | Write-Host
-        Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-3) } -ErrorAction SilentlyContinue | Select-Object -First 5 | Format-List ProviderName, Message | Out-String | Write-Host
-    }
-    Check ($runs -like '*.previous\TailRemote.exe*') "the previous version runs again without a new logon after $i s: $runs"
+    $runs = WaitListener
+    Check ($runs -like '*.previous\TailRemote.exe') "the previous version runs again without a new logon: $runs"
     $null = [Win.Api]::PostMessageW((SetupWindow), 0x10, 0, 0)
     Remove-Item $page.FullName # what a half finished copy may leave
     $block = BlockPort
