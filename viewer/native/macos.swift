@@ -48,6 +48,8 @@ final class Capture {
     var armed = false
     /// Keys whose press was taken from this Mac: it must not see their release either.
     private var taken = Set<Int64>()
+    /// Modifiers this Mac already knew to be down when we began: it sees their release too.
+    private var before = Set<Int64>()
     private var tap: CFMachPort?
     var inFront: () -> Bool = { true }
 
@@ -58,6 +60,17 @@ final class Capture {
         let caps = flags.contains(.maskAlphaShift) ? 1 : 0
         guard let code = codes[key] else { return false }
         if armed && !inFront() { letGo("lost") }
+        // Releases nobody saw: the tap was off, or a password field had the keyboard. Events made by
+        // programs say nothing about the real keys.
+        if event.getIntegerValueField(.eventSourceUnixProcessID) == 0 {
+            for held in taken.union(before) where held != key {
+                guard let (group, own, pair) = modifiers[held] else { continue }
+                if flags.contains(group), flags.rawValue & own != 0 || flags.rawValue & pair == 0 { continue }
+                taken.remove(held)
+                before.remove(held)
+                if armed { say("k u \(codes[held]!) \(caps)") }
+            }
+        }
 
         let down: Bool
         switch type {
@@ -79,6 +92,10 @@ final class Capture {
         }
 
         if !down {
+            if before.remove(key) != nil {
+                if armed { say("k u \(code) \(caps)") }
+                return false
+            }
             guard taken.remove(key) != nil else { return false }
             if armed { say("k u \(code) \(caps)") }
             return true
@@ -102,10 +119,39 @@ final class Capture {
 
     func arm() {
         guard AXIsProcessTrusted() else { return say("lost") }
+        if let tap {
+            CGEvent.tapEnable(tap: tap, enable: true)
+            if !CGEvent.tapIsEnabled(tap: tap) { drop() }
+        }
         if tap == nil { tap = makeTap() }
-        guard let tap else { return say("lost") }
-        CGEvent.tapEnable(tap: tap, enable: true)
+        guard tap != nil else { return say("lost") }
+        if !armed { begin { CGEventSource.keyState(.hidSystemState, key: CGKeyCode($0)) } }
+    }
+
+    func begin(_ isDown: (Int64) -> Bool) {
         armed = true
+        before = Set(modifiers.keys.filter { !taken.contains($0) && isDown($0) })
+        sayHeld()
+    }
+
+    private func sayHeld() {
+        for key in taken.union(before).sorted(by: >) where modifiers[key] != nil { say("h \(codes[key]!)") }
+    }
+
+    /// The tap was off for a moment. What was let go meanwhile is not known: the remote computer
+    /// must not keep it pressed.
+    func missed(_ caps: Int) {
+        guard armed else { return }
+        for key in taken.sorted() { say("k u \(codes[key]!) \(caps)") }
+        sayHeld()
+    }
+
+    /// Without the permission the tap is dead, and stays so when the permission comes back.
+    func drop() {
+        if armed { letGo("lost") }
+        if let tap { CFMachPortInvalidate(tap) }
+        tap = nil
+        taken = []
     }
 
     func disarm() {
@@ -125,7 +171,8 @@ final class Capture {
         let callback: CGEventTapCallBack = { _, type, event, info in
             let me = Unmanaged<Capture>.fromOpaque(info!).takeUnretainedValue()
             if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-                if me.armed, let tap = me.tap { CGEvent.tapEnable(tap: tap, enable: true) }
+                if let tap = me.tap, me.armed || !me.taken.isEmpty { CGEvent.tapEnable(tap: tap, enable: true) }
+                me.missed(CGEventSource.flagsState(.hidSystemState).contains(.maskAlphaShift) ? 1 : 0)
                 return Unmanaged.passUnretained(event)
             }
             defer { me.rest() }
@@ -151,6 +198,7 @@ func selfTest() -> Never {
         let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: type != .keyUp)!
         e.type = type
         e.flags = CGEventFlags(rawValue: flags)
+        e.setIntegerValueField(.eventSourceUnixProcessID, value: 0) // as from a real keyboard
         say(c.handle(type, e) ? "= taken" : "= local")
     }
     let cmd: UInt64 = 0x100008, all: UInt64 = 0x0E0023 // left ⌃⌥⇧
@@ -159,7 +207,18 @@ func selfTest() -> Never {
     send(.keyUp, 0)          // pressed before arming
     send(.keyDown, 160)      // Mission Control key
     send(.keyDown, 0); send(.keyDown, 111, all); send(.keyUp, 0); send(.keyDown, 1)
+    send(.keyUp, 111); send(.keyUp, 1)
+    // Held when it begins: Shift, and ⌘ taken before. ⌘ is let go unseen.
     c.armed = true
+    send(.flagsChanged, 55, cmd)
+    c.armed = false
+    c.begin { $0 == 56 }
+    send(.keyDown, 0, 0x12000A); send(.flagsChanged, 56, cmd); send(.keyDown, 1)
+    // The tap was off for a moment.
+    let ctrl: UInt64 = 0x40001
+    send(.flagsChanged, 59, ctrl)
+    c.missed(0)
+    send(.keyDown, 0, ctrl); send(.flagsChanged, 59)
     c.inFront = { false }
     send(.keyDown, 1)
     exit(0)
@@ -194,6 +253,7 @@ say("trusted \(trusted ? 1 : 0)")
 Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { _ in
     if AXIsProcessTrusted() != trusted {
         trusted.toggle()
+        if !trusted { capture.drop() }
         say("trusted \(trusted ? 1 : 0)")
     }
 }

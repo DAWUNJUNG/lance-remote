@@ -14,6 +14,7 @@ computer. The app starts it with its own pid as the only argument.
 |---|---|
 | `trusted 0` / `trusted 1` | whether taking keys is possible at all |
 | `k d <code> <caps>` / `k u <code> <caps>` | key down / up, W3C `KeyboardEvent.code`, CapsLock on (1) or off (0) |
+| `h <code>` | this modifier was already down when `arm` came; `k u` tells when it is let go |
 | `escape` | the local escape chord was pressed; the helper has already let go |
 | `lost` | the helper let go by itself (the app is not in front, or the system refused) |
 
