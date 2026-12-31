@@ -197,7 +197,7 @@ static void createShortcutAt(const KNOWNFOLDERID &folderId, const std::wstring &
         return;
     link->SetPath(targetExe.c_str());
     link->SetWorkingDirectory(fs::parentPath(targetExe).c_str());
-    link->SetDescription(L"Lance Version Remote Desktop");
+    link->SetDescription(tv::i18n::text(std::wstring(L"Lance Version Remote Desktop")).c_str());
     link->SetIconLocation(targetExe.c_str(), 0);
     ComPtr<IPersistFile> pf;
     if (SUCCEEDED(link.As(&pf))) {

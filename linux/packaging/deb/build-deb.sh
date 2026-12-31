@@ -219,8 +219,16 @@ set -e
 
 for other in tailremote tailremotex11; do
     if [ "$(dpkg-query -W -f='${db:Status-Status}' "$other" 2>/dev/null)" = "installed" ]; then
-        echo "lance-version-host: the package '$other' is installed and uses the same ports and settings." >&2
-        echo "It was left untouched. Remove it first if you want this version: sudo apt remove $other" >&2
+        case "${LC_ALL:-${LC_MESSAGES:-$LANG}}" in
+        ko*)
+            echo "lance-version-host: 같은 포트와 설정을 쓰는 '$other' 패키지가 이미 있어서 그대로 두었어요." >&2
+            echo "Lance Version을 쓰려면 먼저 제거해 주세요: sudo apt remove $other" >&2
+            ;;
+        *)
+            echo "lance-version-host: the package '$other' is installed and uses the same ports and settings." >&2
+            echo "It was left untouched. Remove it first if you want this version: sudo apt remove $other" >&2
+            ;;
+        esac
         exit 1
     fi
 done
@@ -239,10 +247,20 @@ if [ "$1" = "configure" ]; then
         gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
     fi
     if [ -z "$2" ]; then
-        echo "lance-version-host: start it as your desktop user (not root):"
-        echo "    systemctl --user enable --now lance-version-host.service && lance-version status"
-        echo "No monitor or graphical login: see lance-version-headless.service in"
-        echo "    https://github.com/DAWUNJUNG/lance-version/blob/main/linux/README.md"
+        case "${LC_ALL:-${LC_MESSAGES:-$LANG}}" in
+        ko*)
+            echo "lance-version-host: 관리자(root)가 아니라 평소 쓰는 계정으로 시작해 주세요:"
+            echo "    systemctl --user enable --now lance-version-host.service && lance-version status"
+            echo "모니터나 로그인 화면이 없는 컴퓨터라면 아래에서 lance-version-headless.service를 찾아보세요:"
+            echo "    https://github.com/DAWUNJUNG/lance-version/blob/main/linux/README.md"
+            ;;
+        *)
+            echo "lance-version-host: start it as your desktop user (not root):"
+            echo "    systemctl --user enable --now lance-version-host.service && lance-version status"
+            echo "No monitor or graphical login: see lance-version-headless.service in"
+            echo "    https://github.com/DAWUNJUNG/lance-version/blob/main/linux/README.md"
+            ;;
+        esac
     fi
 fi
 EOF

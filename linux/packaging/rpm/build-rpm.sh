@@ -147,13 +147,31 @@ install -Dm644 "${SOURCE_DIR}/THIRD_PARTY_LICENSES.md" %{buildroot}/usr/share/li
 
 %post
 if [ "\$1" -eq 1 ]; then
-    echo "lance-version-host: start it as your desktop user (not root):"
-    echo "    systemctl --user enable --now lance-version-host.service && lance-version status"
-    echo "No monitor or graphical login: see lance-version-headless.service in"
-    echo "    https://github.com/DAWUNJUNG/lance-version/blob/main/linux/README.md"
+    case "\${LC_ALL:-\${LC_MESSAGES:-\$LANG}}" in
+    ko*)
+        echo "lance-version-host: 관리자(root)가 아니라 평소 쓰는 계정으로 시작해 주세요:"
+        echo "    systemctl --user enable --now lance-version-host.service && lance-version status"
+        echo "모니터나 로그인 화면이 없는 컴퓨터라면 아래에서 lance-version-headless.service를 찾아보세요:"
+        echo "    https://github.com/DAWUNJUNG/lance-version/blob/main/linux/README.md"
+        ;;
+    *)
+        echo "lance-version-host: start it as your desktop user (not root):"
+        echo "    systemctl --user enable --now lance-version-host.service && lance-version status"
+        echo "No monitor or graphical login: see lance-version-headless.service in"
+        echo "    https://github.com/DAWUNJUNG/lance-version/blob/main/linux/README.md"
+        ;;
+    esac
     if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
-        echo "firewalld is running. To let your tailnet reach this computer:"
-        echo "    sudo firewall-cmd --permanent --zone=trusted --add-interface=tailscale0 && sudo firewall-cmd --reload"
+        case "\${LC_ALL:-\${LC_MESSAGES:-\$LANG}}" in
+        ko*)
+            echo "firewalld가 켜져 있어요. Tailscale로 이 컴퓨터에 연결하려면 이렇게 허용해 주세요:"
+            echo "    sudo firewall-cmd --permanent --zone=trusted --add-interface=tailscale0 && sudo firewall-cmd --reload"
+            ;;
+        *)
+            echo "firewalld is running. To let your tailnet reach this computer:"
+            echo "    sudo firewall-cmd --permanent --zone=trusted --add-interface=tailscale0 && sudo firewall-cmd --reload"
+            ;;
+        esac
     fi
 fi
 

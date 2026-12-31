@@ -11,6 +11,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "tr_ko.h"
+
 static int64_t monotonic_ms(void) {
     struct timespec ts;
     if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;

@@ -37,6 +37,9 @@ bool tr_update_semver_is_newer(const char *remote, const char *local);
 /* Return true if url is a safe http(s) URL without whitespace or shell metacharacters. */
 bool tr_update_is_safe_url(const char *url);
 
+/* "ko", "en" and so on, from LC_ALL, LC_MESSAGES or LANG. */
+const char *tr_update_notes_locale(void);
+
 /* Return the manifest platform key for the current Linux distribution and architecture, or NULL if unsupported. */
 const char *tr_update_platform_key(void);
 

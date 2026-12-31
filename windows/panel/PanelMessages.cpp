@@ -176,7 +176,7 @@ LRESULT handlePanelAppMessage(HWND w, UINT msg, WPARAM a, LPARAM b) {
         }
         if (res && !res->cancelled) {
             auto body = tv::i18n::format(T(tv::i18n::Key::VddFailedBodyFmt), L"{error}",
-                                         tv::i18n::toWide(res->error));
+                                         tv::i18n::text(tv::i18n::toWide(res->error)));
             MessageBoxW(vddWindow ? vddWindow : window, body.c_str(), T(tv::i18n::Key::VddFailedTitle).c_str(),
                         MB_ICONWARNING);
         }
@@ -240,7 +240,7 @@ LRESULT handlePanelAppMessage(HWND w, UINT msg, WPARAM a, LPARAM b) {
             }
             if (manual) {
                 auto body = tv::i18n::format(T(tv::i18n::Key::UpdateCheckFailedBodyFmt), L"{error}",
-                                             tv::i18n::toWide(res->error));
+                                             tv::i18n::text(tv::i18n::toWide(res->error)));
                 MessageBoxW(window, body.c_str(), T(tv::i18n::Key::UpdateCheckFailedTitle).c_str(), MB_ICONWARNING);
             }
             return 0;
@@ -346,7 +346,7 @@ LRESULT handlePanelAppMessage(HWND w, UINT msg, WPARAM a, LPARAM b) {
         if (!window || !IsWindow(w))
             return 0;
         if (err && !err->empty()) {
-            MessageBoxW(window, err->c_str(), T(tv::i18n::Key::AppTitle).c_str(), MB_ICONWARNING);
+            MessageBoxW(window, tv::i18n::text(*err).c_str(), T(tv::i18n::Key::AppTitle).c_str(), MB_ICONWARNING);
         }
         refresh();
         return 0;

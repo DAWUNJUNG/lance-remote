@@ -20,6 +20,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "tr_ko.h"
+
 #ifndef TAILREMOTE_VERSION
 #define TAILREMOTE_VERSION "2.0.0"
 #endif

@@ -466,7 +466,7 @@ void render(bool forceLayout) {
     else if (isTailscaleUnexpectedError())
         hintText = T(tv::i18n::Key::AiTailscaleFailed);
     else if (!model.networkError.empty())
-        hintText = model.networkError;
+        hintText = tv::i18n::text(model.networkError);
     else
         hintText = T(tv::i18n::Key::HintConnectingTailscale);
     set(HintLabel, hintText);
@@ -637,7 +637,7 @@ void render(bool forceLayout) {
                                                 : model.updateAvailable);
         footerTip = T(tv::i18n::Key::UpdateAvailableTitle);
         if (!ver.empty()) footerTip += L" (v" + ver + L")";
-        if (!model.updateError.empty()) footerTip = model.updateError;
+        if (!model.updateError.empty()) footerTip = tv::i18n::text(model.updateError);
     } else if (model.updateState == "downloading") {
         footerTip = T(tv::i18n::Key::UpdateDownloading);
     } else if (model.updateState == "verifying") {

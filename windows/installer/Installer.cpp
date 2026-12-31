@@ -374,7 +374,7 @@ void pickInstallFolder() {
                     chosen = tv::fs::join(chosen, tv::kInstallName);
                 std::wstring err;
                 if (!isSafeInstallDir(chosen, err)) {
-                    MessageBoxW(gWnd, err.c_str(), L"Lance Version Setup", MB_OK | MB_ICONWARNING);
+                    MessageBoxW(gWnd, i18n::text(err).c_str(), i18n::text(std::wstring(L"Lance Version Setup")).c_str(), MB_OK | MB_ICONWARNING);
                     return;
                 }
                 gInstallDir = chosen;
@@ -623,7 +623,7 @@ LRESULT CALLBACK wndProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
             gState = State::Ready;
         } else {
             gState = State::Error;
-            gErrorMsg = err ? *err : (gMode == Mode::Uninstall ? L"Uninstall could not be completed." : L"Installation could not be completed.");
+            gErrorMsg = i18n::text(err ? *err : std::wstring(gMode == Mode::Uninstall ? L"Uninstall could not be completed." : L"Installation could not be completed."));
         }
         // Also after a failure: then the previous version is back, or its copy is, if setup was killed.
         if (gState != State::Ready && gMode == Mode::Install && gWasUserHostRunning && !gAutoRelaunched) {
@@ -725,7 +725,7 @@ int installer::runInstaller(HINSTANCE instance, int show) {
     int x = work.left + (work.right - work.left - w) / 2;
     int y = work.top + (work.bottom - work.top - h) / 2;
 
-    HWND hwnd = CreateWindowExW(0, kClassName, L"Lance Version Setup", WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN,
+    HWND hwnd = CreateWindowExW(0, kClassName, i18n::text(std::wstring(L"Lance Version Setup")).c_str(), WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN,
                                 x, y, w, h, nullptr, nullptr, instance, nullptr);
     if (!hwnd) { CoUninitialize(); return 1; }
     ShowWindow(hwnd, show);

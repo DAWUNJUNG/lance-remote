@@ -2,6 +2,7 @@
 #include "SetupError.h"
 #include "media/DesktopSync.h"
 #include "Firewall.h"
+#include "I18n.h"
 #include "OtherBuild.h"
 #include "SettingsStore.h"
 #include "Tailnet.h"
@@ -518,7 +519,8 @@ int installService(bool restart) {
             }
         }
         void setDescription() {
-            SERVICE_DESCRIPTIONW desc{const_cast<LPWSTR>(kServiceDesc)};
+            auto text = i18n::text(std::wstring(kServiceDesc));
+            SERVICE_DESCRIPTIONW desc{text.data()};
             ChangeServiceConfig2W(svc, SERVICE_CONFIG_DESCRIPTION, &desc);
         }
         uint32_t queryStatus(ServiceStatusInfo& out) {

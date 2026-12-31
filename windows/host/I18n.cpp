@@ -1,4 +1,5 @@
 #include "I18n.h"
+#include "ko_text.h"
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -171,7 +172,7 @@ constexpr std::array<LocaleBlob, kLangCount> kBlobs = {{
     {kZhHansBlob, static_cast<uint16_t>(sizeof(kZhHansBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
     {kZhHantBlob, static_cast<uint16_t>(sizeof(kZhHantBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
     {kJaBlob, static_cast<uint16_t>(sizeof(kJaBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
-    {kKoBlob, static_cast<uint16_t>(sizeof(kKoBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
+    {kKoBlob, static_cast<uint16_t>(sizeof(kKoBlob) - 1), static_cast<uint16_t>(kKeyCount)},
     {kDeBlob, static_cast<uint16_t>(sizeof(kDeBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
     {kFrBlob, static_cast<uint16_t>(sizeof(kFrBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
     {kEsBlob, static_cast<uint16_t>(sizeof(kEsBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
@@ -272,6 +273,16 @@ std::wstring tr(std::string_view lang, Key key) {
     std::string_view s = lookupBlob(kBlobs[idx], k);
     if (s.empty() && idx != 0) s = lookupBlob(kBlobs[0], k);
     return toWide(s);
+}
+
+std::string text(const std::string& english) {
+    char out[8192];
+    if (detectSystemLanguage() != "ko" || !tr_ko_text(english.c_str(), out, sizeof(out))) return english;
+    return out;
+}
+
+std::wstring text(const std::wstring& english) {
+    return toWide(text(toUtf8(english)));
 }
 
 std::wstring format(std::wstring tmpl, std::wstring_view token, std::wstring_view value) {

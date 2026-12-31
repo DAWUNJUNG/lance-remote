@@ -171,7 +171,7 @@ int runStop() {
         }
         stopped = 1;
     }
-    std::fputs(stopped > 0 ? "Stopped Lance Version.\n" : "Lance Version is not running.\n", stdout);
+    say(stdout, stopped > 0 ? "Stopped Lance Version.\n" : "Lance Version is not running.\n");
     std::fflush(stdout);
     return 0;
 }

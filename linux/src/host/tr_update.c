@@ -320,7 +320,7 @@ static bool has_subtag(const char *norm, const char *tag) {
     return false;
 }
 
-static const char *detect_notes_locale(void) {
+const char *tr_update_notes_locale(void) {
     static const char *const k_vars[] = { "LC_ALL", "LC_MESSAGES", "LANG" };
     for (size_t i = 0; i < sizeof(k_vars) / sizeof(k_vars[0]); ++i) {
         const char *raw = getenv(k_vars[i]);
@@ -356,7 +356,7 @@ static const char *detect_notes_locale(void) {
 static const char *select_localized_notes(const tr_jv_t *root) {
     const tr_jv_t *i18n = tr_jv_get(root, "notesI18n");
     if (tr_jv_is_obj(i18n)) {
-        const char *locale = detect_notes_locale();
+        const char *locale = tr_update_notes_locale();
         const char *localized = tr_jv_str(tr_jv_get(i18n, locale), NULL);
         if (localized && localized[0]) return localized;
         if (strcmp(locale, "en") != 0) {

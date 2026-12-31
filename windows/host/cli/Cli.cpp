@@ -9,7 +9,9 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <winhttp.h>
+#include <algorithm>
 #include <charconv>
+#include <cstdarg>
 #include <cstdio>
 
 namespace tv {
@@ -78,8 +80,7 @@ HttpResult localApi(const wchar_t* method, const wchar_t* path, const std::strin
 }
 
 void printHelp() {
-    std::fputs(
-        "Lance Version - Remote desktop over Tailscale\n"
+    cli::say(stdout, "Lance Version - Remote desktop over Tailscale\n"
         "\n"
         "Usage:\n"
         "  lance-version                         Open the Lance Version desktop window\n"
@@ -97,8 +98,7 @@ void printHelp() {
         "  lance-version wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC\n"
         "  lance-version --help                  Show this help message\n"
         "\n"
-        "Troubleshooting & agent guide: https://github.com/DAWUNJUNG/lance-version/blob/main/SKILL.md\n",
-        stdout);
+        "Troubleshooting & agent guide: https://github.com/DAWUNJUNG/lance-version/blob/main/SKILL.md\n");
     std::fflush(stdout);
 }
 
@@ -112,7 +112,7 @@ int runUrl() {
         auto reason = status->root().str("networkError");
         return fail(reason.empty() ? "Tailscale HTTPS URL is not ready yet." : reason);
     }
-    std::fprintf(stdout, "%s\n", url.c_str());
+    cli::say(stdout, "%s\n", url.c_str());
     std::fflush(stdout);
     return 0;
 }
@@ -145,9 +145,9 @@ int runUpdate() {
     std::string latest = updateObj.str("available");
     if (!updateAvailable || latest.empty() || latest == current) {
         if (current.empty()) {
-            std::fputs("Up to date.\n", stdout);
+            cli::say(stdout, "Up to date.\n");
         } else {
-            std::fprintf(stdout, "Up to date (%s).\n", current.c_str());
+            cli::say(stdout, "Up to date (%s).\n", current.c_str());
         }
         std::fflush(stdout);
         return 0;
@@ -168,7 +168,7 @@ int runUpdate() {
         std::string err = installDoc.isObject() ? installDoc.root().str("error") : "";
         return fail(err.empty() ? "Could not start update." : err);
     }
-    std::fprintf(stdout, "Updating %s -> %s...\n", current.c_str(), latest.c_str());
+    cli::say(stdout, "Updating %s -> %s...\n", current.c_str(), latest.c_str());
     std::fflush(stdout);
     return 0;
 }
@@ -240,15 +240,15 @@ int runDirect(const std::vector<std::string>& args) {
         if (!saveDirectConfig(cfg, &saveErr)) {
             return fail(saveErr.empty() ? "Could not save Direct Network settings." : saveErr);
         }
-        std::fprintf(stdout, "Direct:   %s (port %d; starts on next `lance-version start`)\n",
+        cli::say(stdout, "Direct:   %s (port %d; starts on next `lance-version start`)\n",
                      cfg.enabled ? "enabled" : "disabled", cfg.port);
         if (cfg.enabled && !cfg.token.empty()) {
             auto ifaces = listDirectInterfaces();
             if (!ifaces.empty()) {
-                std::fputs("URLs:\n", stdout);
+                cli::say(stdout, "URLs:\n");
                 for (const auto& iface : ifaces) {
                     auto u = directShareURL(iface.address, cfg.port, cfg.token);
-                    std::fprintf(stdout, "  - %s\n", u.c_str());
+                    cli::say(stdout, "  - %s\n", u.c_str());
                 }
             }
         }
@@ -263,11 +263,11 @@ int runDirect(const std::vector<std::string>& args) {
     }
     bool enabled = parsed.root().boolean("enabled", false);
     int port = parsed.root().i32("port", int(DirectConfig::kDefaultPort));
-    std::fprintf(stdout, "Direct:   %s (port %d)\n", enabled ? "enabled" : "disabled", port);
+    cli::say(stdout, "Direct:   %s (port %d)\n", enabled ? "enabled" : "disabled", port);
     if (enabled && parsed["urls"].isArray() && parsed["urls"].size() > 0) {
-        std::fputs("URLs:\n", stdout);
+        cli::say(stdout, "URLs:\n");
         parsed["urls"].forEachArray([](JsonVal u) {
-            if (u.isString()) std::fprintf(stdout, "  - %s\n", u.str().c_str());
+            if (u.isString()) cli::say(stdout, "  - %s\n", u.str().c_str());
         });
     }
     std::fflush(stdout);
@@ -289,7 +289,7 @@ int runDisplay(const std::vector<std::string>& args) {
             std::string err = parsed.isObject() ? parsed.root().str("error") : "";
             return fail(err.empty() ? "Could not remove virtual display." : err);
         }
-        std::fputs("Display:  removed\n", stdout);
+        cli::say(stdout, "Display:  removed\n");
         std::fflush(stdout);
         return 0;
     }
@@ -324,7 +324,7 @@ int runDisplay(const std::vector<std::string>& args) {
         std::string err = parsed.isObject() ? parsed.root().str("error") : "";
         return fail(err.empty() ? "Could not create virtual display." : err);
     }
-    std::fprintf(stdout, "Display:  %dx%d (%dx%d px)\n",
+    cli::say(stdout, "Display:  %dx%d (%dx%d px)\n",
                  parsed.root().i32("width", width), parsed.root().i32("height", height),
                  parsed.root().i32("pixelWidth", width), parsed.root().i32("pixelHeight", height));
     std::fflush(stdout);
@@ -340,7 +340,7 @@ int runWake(const std::vector<std::string>& args) {
             if (i + 1 >= args.size()) return fail("Missing IPv4 address after --broadcast.");
             broadcastOverride = args[++i];
         } else if (arg == "--help" || arg == "-h") {
-            std::fputs("Usage: lance-version wake <peer|mac> [--broadcast <ip>]\n", stdout);
+            cli::say(stdout, "Usage: lance-version wake <peer|mac> [--broadcast <ip>]\n");
             std::fflush(stdout);
             return 0;
         } else if (!arg.empty() && arg[0] == '-') {
@@ -367,7 +367,7 @@ int runWake(const std::vector<std::string>& args) {
             if (!wol::sendMagicPacket(*rawMac, broadcastOverride, &err)) {
                 return fail(err.empty() ? "Could not send Wake-on-LAN packet." : err);
             }
-            std::fprintf(stdout, "Wake packet sent via %s (%s).\n", deviceName().c_str(), rawMac->c_str());
+            cli::say(stdout, "Wake packet sent via %s (%s).\n", deviceName().c_str(), rawMac->c_str());
             std::fflush(stdout);
             return 0;
         }
@@ -395,7 +395,7 @@ int runWake(const std::vector<std::string>& args) {
     if (!wr.ok) {
         return fail(wr.error.empty() ? "Could not send Wake-on-LAN packet." : wr.error);
     }
-    std::fprintf(stdout, "Wake packet sent via %s (%s).\n", wr.via.c_str(), wr.mac.c_str());
+    cli::say(stdout, "Wake packet sent via %s (%s).\n", wr.via.c_str(), wr.mac.c_str());
     std::fflush(stdout);
     return 0;
 }
@@ -403,8 +403,19 @@ int runWake(const std::vector<std::string>& args) {
 } // namespace
 
 namespace cli {
+void say(std::FILE* stream, const char* format, ...) {
+    va_list args, again;
+    va_start(args, format);
+    va_copy(again, args);
+    std::string line(static_cast<size_t>((std::max)(0, std::vsnprintf(nullptr, 0, format, args))), '\0');
+    std::vsnprintf(line.data(), line.size() + 1, format, again);
+    va_end(again);
+    va_end(args);
+    std::fputs(i18n::text(line).c_str(), stream);
+}
+
 int fail(const std::string& msg) {
-    std::fprintf(stderr, "Error: %s\n", msg.c_str());
+    cli::say(stderr, "Error: %s\n", msg.c_str());
     std::fflush(stderr);
     return 1;
 }

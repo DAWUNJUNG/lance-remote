@@ -15,6 +15,8 @@
 #include <unistd.h>
 #include <wayland-client.h>
 
+#include "tr_ko.h"
+
 static volatile sig_atomic_t g_panel_stop = 0;
 
 static void on_panel_signal(int sig) {

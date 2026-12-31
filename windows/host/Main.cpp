@@ -250,7 +250,7 @@ HANDLE acquireTrayMutexWithHandoff(bool serviceMode, bool managedService, bool o
             if (managedService) {
                 auto sr = tv::ensureServiceRunning(true);
                 if (sr.status == tv::ServiceStartStatus::Failed && !sr.error.empty()) {
-                    std::wstring text = tv::i18n::toWide(sr.error);
+                    std::wstring text = tv::i18n::text(tv::i18n::toWide(sr.error));
                     OutputDebugStringW(text.c_str());
                     MessageBoxW(nullptr, text.c_str(), L"Lance Version", MB_ICONWARNING);
                 }
@@ -569,7 +569,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
             RoInitialize(RO_INIT_MULTITHREADED);
             std::string err;
             if (!tv::serve(false, quitting, nullptr, nullptr, nullptr, &err)) {
-                std::wstring text = tv::i18n::toWide(err);
+                std::wstring text = tv::i18n::text(tv::i18n::toWide(err));
                 OutputDebugStringW(text.c_str());
                 MessageBoxW(nullptr, text.c_str(), L"Lance Version", MB_ICONERROR);
                 result = 1;
@@ -592,7 +592,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
                     waitHost = false;
                 }
                 if (sr.status == tv::ServiceStartStatus::Failed && openPanel && !quitting && !sr.error.empty()) {
-                    std::wstring text = tv::i18n::toWide(sr.error);
+                    std::wstring text = tv::i18n::text(tv::i18n::toWide(sr.error));
                     OutputDebugStringW(text.c_str());
                     {
                         std::lock_guard lock(startupWarningMutex);

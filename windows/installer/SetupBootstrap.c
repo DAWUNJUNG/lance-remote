@@ -130,7 +130,10 @@ static const wchar_t *skip_argv0(const wchar_t *cmd) {
 }
 
 static void fail_msg(const wchar_t *msg, int silent) {
-    if (!silent) MessageBoxW(NULL, msg, L"Lance Version Setup", MB_OK | MB_ICONERROR);
+    const int ko = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_KOREAN;
+    if (silent) return;
+    MessageBoxW(NULL, ko ? L"설치 프로그램을 시작하지 못했어요. 파일을 다시 받아 주세요." : msg,
+                ko ? L"Lance Version 설치" : L"Lance Version Setup", MB_OK | MB_ICONERROR);
 }
 
 static void remove_tree(const wchar_t *dir) {
