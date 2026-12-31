@@ -75,18 +75,18 @@ static const char *codeOf(const KBDLLHOOKSTRUCT *k) {
     const char *code = MAIN(k->scanCode);
     return code ? code : FIND(kOther, (int)k->scanCode);
 }
-static int find(const char *code) {
+static int placeOf(const char *code) {
     for (size_t i = 0; i < takenCount; i++) if (!strcmp(taken[i].code, code)) return (int)i;
     return -1;
 }
-static BOOL isTaken(const char *code) { return find(code) >= 0; }
+static BOOL isTaken(const char *code) { return placeOf(code) >= 0; }
 static BOOL forget(const char *code) {
-    int i = find(code);
+    int i = placeOf(code);
     if (i >= 0) taken[i] = taken[--takenCount];
     return i >= 0;
 }
 static void take(const char *code) {
-    int i = find(code);
+    int i = placeOf(code);
     if (i < 0 && takenCount == 256) return;
     if (i < 0) taken[i = (int)takenCount++].code = code;
     taken[i].seen = GetTickCount();
@@ -103,7 +103,7 @@ static BOOL known(int vk) { return GetAsyncKeyState(vk) < 0; } /* Windows saw it
 static void forgetOld(void) {
     DWORD now = GetTickCount();
     for (int i = 0; i < 8; i++) {
-        int at = find(kModifiers[i].code);
+        int at = placeOf(kModifiers[i].code);
         if (at >= 0 && now - ended >= MODIFIER_MS && now - taken[at].seen >= MODIFIER_MS) forget(kModifiers[i].code);
     }
 }
@@ -149,7 +149,7 @@ static BOOL handle(const KBDLLHOOKSTRUCT *k) {
         if (armed) sayKey(code, FALSE, caps);
         return TRUE;
     }
-    int at = find(code);
+    int at = placeOf(code);
     BOOL noRelease = k->scanCode == 0xF2 || k->scanCode == 0xF1; /* 한/영 and 한자 of Korean keyboards */
     if (at < 0 && !noRelease && known((int)k->vkCode)) return FALSE; /* a repeat of a press from before */
     BOOL repeat = at >= 0 && GetTickCount() - taken[at].seen < REPEAT_MS;
