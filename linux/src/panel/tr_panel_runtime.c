@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "tr_ko.h"
+
 static bool load_sym(void *handle, void *dst_fn_ptr, const char *name) {
     void *sym = dlsym(handle, name);
     if (!sym) return false;
@@ -180,7 +182,7 @@ int tr_panel_render_preview(const tr_panel_config_t *cfg) {
     }
     printf("Rendered %dx%d (%dx HiDPI) preview -> %s (theme: %s)\n",
            w * scale, h * scale, scale, cfg->render_preview_path,
-           pal.omarchy_detected ? pal.theme_name : "TailRemote Dark");
+           pal.omarchy_detected ? pal.theme_name : "Lance Version Dark");
     return 0;
 }
 

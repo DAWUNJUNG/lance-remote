@@ -117,15 +117,15 @@ int emitStatus(const JsonDoc& statusDoc, bool includePeers) {
         }
     }
 
-    std::fprintf(stdout, "Device:   %s\n", status.str("name", "This PC").c_str());
+    say(stdout, "Device:   %s\n", status.str("name", "This PC").c_str());
     if (!version.empty()) {
         if (!availableVersion.empty() && availableVersion != version) {
-            std::fprintf(stdout, "Version:  %s (%s available; run `tailremote update`)\n",
+            say(stdout, "Version:  %s (%s available; run `lance-version update`)\n",
                          version.c_str(), availableVersion.c_str());
         } else {
-            std::fprintf(stdout, "Version:  %s\n", version.c_str());
+            say(stdout, "Version:  %s\n", version.c_str());
         }
-        if (const std::string err = updateObj.str("error"); !err.empty()) std::fprintf(stdout, "Update:   %s\n", err.c_str());
+        if (const std::string err = updateObj.str("error"); !err.empty()) say(stdout, "Update:   %s\n", err.c_str());
     }
     {
         std::string codecs;
@@ -157,23 +157,23 @@ int emitStatus(const JsonDoc& statusDoc, bool includePeers) {
             const std::string exitAt = status.str("lastServiceChildExitAt");
             if (!exitAt.empty()) hostLine += " @ " + exitAt;
         }
-        std::fprintf(stdout, "Host:     %s\n", hostLine.c_str());
+        say(stdout, "Host:     %s\n", hostLine.c_str());
     }
-    std::fprintf(stdout, "Status:   %s\n", ready ? "Ready" : "Action required");
-    std::fprintf(stdout, "URL:      %s\n", url.empty() ? "(unavailable)" : url.c_str());
+    say(stdout, "Status:   %s\n", ready ? "Ready" : "Action required");
+    say(stdout, "URL:      %s\n", url.empty() ? "(unavailable)" : url.c_str());
     if (directEnabled) {
         auto d = status["direct"];
-        std::fprintf(stdout, "Direct:   enabled (port %d)\n", d.i32("port", int(DirectConfig::kDefaultPort)));
+        say(stdout, "Direct:   enabled (port %d)\n", d.i32("port", int(DirectConfig::kDefaultPort)));
         d["urls"].forEachArray([](JsonVal u) {
-            if (u.isString()) std::fprintf(stdout, "  - %s\n", u.str().c_str());
+            if (u.isString()) say(stdout, "  - %s\n", u.str().c_str());
         });
     } else {
-        std::fputs("Direct:   disabled\n", stdout);
+        say(stdout, "Direct:   disabled\n");
     }
     if (!displays.isArray() || displays.size() == 0) {
-        std::fputs("Displays: none\n", stdout);
+        say(stdout, "Displays: none\n");
     } else {
-        std::fputs("Displays:\n", stdout);
+        say(stdout, "Displays:\n");
         displays.forEachArray([](JsonVal d) {
             std::string dispName = d.str("name");
             if (dispName.empty()) dispName = d.str("id");
@@ -201,21 +201,21 @@ int emitStatus(const JsonDoc& statusDoc, bool includePeers) {
             if (!gpu.empty()) meta.push_back(gpu);
 
             if (meta.empty()) {
-                std::fprintf(stdout, "  - %s\n", dispName.c_str());
+                say(stdout, "  - %s\n", dispName.c_str());
             } else {
                 std::string joined;
                 for (size_t i = 0; i < meta.size(); ++i) {
                     if (i > 0) joined += ", ";
                     joined += meta[i];
                 }
-                std::fprintf(stdout, "  - %s (%s)\n", dispName.c_str(), joined.c_str());
+                say(stdout, "  - %s (%s)\n", dispName.c_str(), joined.c_str());
             }
         });
     }
     auto sessions = status["sessions"];
     const int connections = status.i32("connections", 0);
     if (sessions.isArray() && sessions.size() > 0) {
-        std::fputs("Sessions:\n", stdout);
+        say(stdout, "Sessions:\n");
         sessions.forEachArray([](JsonVal sess) {
             const int width = sess.i32("width", 0);
             const int height = sess.i32("height", 0);
@@ -270,48 +270,48 @@ int emitStatus(const JsonDoc& statusDoc, bool includePeers) {
                     if (i > 0) joined += ", ";
                     joined += meta[i];
                 }
-                std::fprintf(stdout, "  - %s\n", joined.c_str());
+                say(stdout, "  - %s\n", joined.c_str());
             } else {
                 const std::string id = sess.str("id");
-                std::fprintf(stdout, "  - %s\n", id.empty() ? "active" : id.c_str());
+                say(stdout, "  - %s\n", id.empty() ? "active" : id.c_str());
             }
         });
     } else if (connections > 0) {
-        std::fprintf(stdout, "Sessions: %d\n", connections);
+        say(stdout, "Sessions: %d\n", connections);
     } else {
-        std::fputs("Sessions: none\n", stdout);
+        say(stdout, "Sessions: none\n");
     }
     const std::string lastSessionErr = status.str("lastSessionError");
     if (!lastSessionErr.empty()) {
-        std::fprintf(stdout, "LastError: %s\n", lastSessionErr.c_str());
+        say(stdout, "LastError: %s\n", lastSessionErr.c_str());
     }
     if (includePeers) {
         auto peers = discoverPeerLines();
         if (!peers.error.empty()) {
-            std::fprintf(stdout, "Peers:    unavailable (%s)\n", peers.error.c_str());
+            say(stdout, "Peers:    unavailable (%s)\n", peers.error.c_str());
         } else if (peers.lines.empty()) {
-            std::fputs("Peers:    none\n", stdout);
+            say(stdout, "Peers:    none\n");
         } else {
-            std::fputs("Peers:\n", stdout);
+            say(stdout, "Peers:\n");
             for (const auto& line : peers.lines) {
-                std::fprintf(stdout, "  - %s\n", line.c_str());
+                say(stdout, "  - %s\n", line.c_str());
             }
         }
     }
     if (!actions.empty()) {
-        std::fputs("\nAction required:\n", stdout);
+        say(stdout, "\nAction required:\n");
         for (const auto& item : actions) {
-            std::fprintf(stdout, "  - %s\n", item.c_str());
+            say(stdout, "  - %s\n", item.c_str());
         }
     }
     if (!hints.empty()) {
-        std::fputs("\nHints:\n", stdout);
+        say(stdout, "\nHints:\n");
         for (const auto& item : hints) {
-            std::fprintf(stdout, "  - %s\n", item.c_str());
+            say(stdout, "  - %s\n", item.c_str());
         }
     }
     if (!actions.empty() || !hints.empty()) {
-        std::fputs("\nHelp:     https://github.com/DAWUNJUNG/tailremote/blob/main/SKILL.md\n", stdout);
+        say(stdout, "\nHelp:     https://github.com/DAWUNJUNG/lance-version/blob/main/SKILL.md\n");
     }
     std::fflush(stdout);
     return 0;
@@ -320,19 +320,19 @@ int emitStatus(const JsonDoc& statusDoc, bool includePeers) {
 int runStatus() {
     auto status = fetchStatus();
     if (!status) {
-        std::fputs("Status:   Not running\n", stderr);
+        say(stderr, "Status:   Not running\n");
         auto peers = discoverPeerLines();
         if (!peers.error.empty()) {
-            std::fprintf(stderr, "Peers:    unavailable (%s)\n", peers.error.c_str());
+            say(stderr, "Peers:    unavailable (%s)\n", peers.error.c_str());
         } else if (peers.lines.empty()) {
-            std::fputs("Peers:    none\n", stderr);
+            say(stderr, "Peers:    none\n");
         } else {
-            std::fputs("Peers:\n", stderr);
+            say(stderr, "Peers:\n");
             for (const auto& line : peers.lines) {
-                std::fprintf(stderr, "  - %s\n", line.c_str());
+                say(stderr, "  - %s\n", line.c_str());
             }
         }
-        std::fputs("\nAction required:\n  - TailRemote is not running. Run `tailremote start`.\n", stderr);
+        say(stderr, "\nAction required:\n  - Lance Version is not running. Run `lance-version start`.\n");
         std::fflush(stderr);
         return 1;
     }

@@ -136,7 +136,7 @@ std::wstring peerRelaySubtitle(const Peer &peer, std::string &relayTagOut) {
         if (isRelayed) {
             sub += L" \u00B7 " + wide(relayTagOut);
         } else if (isPeerRelay) {
-            sub += L" \u00B7 Peer relay";
+            sub += L" \u00B7 " + tv::i18n::text(std::wstring(L"Peer relay"));
         }
         return sub;
     }
@@ -148,7 +148,7 @@ std::wstring peerRelaySubtitle(const Peer &peer, std::string &relayTagOut) {
         sub += wide(relayTagOut);
     } else if (isPeerRelay) {
         if (!sub.empty()) sub += L" \u00B7 ";
-        sub += L"Peer relay";
+        sub += tv::i18n::text(std::wstring(L"Peer relay"));
     }
     if (sub.empty()) {
         sub = T(tv::i18n::Key::DeviceOnline);

@@ -19,7 +19,7 @@ extern "C" {
 #endif
 
 #define TR_UPDATE_DEFAULT_URL TR_UPDATE_MANIFEST_URL
-#define TR_UPDATE_STATE_DIR "/var/lib/tailremote"
+#define TR_UPDATE_STATE_DIR "/var/lib/lance-version"
 
 typedef struct {
     bool available;
@@ -36,6 +36,9 @@ bool tr_update_semver_is_newer(const char *remote, const char *local);
 
 /* Return true if url is a safe http(s) URL without whitespace or shell metacharacters. */
 bool tr_update_is_safe_url(const char *url);
+
+/* "ko", "en" and so on, from LC_ALL, LC_MESSAGES or LANG. */
+const char *tr_update_notes_locale(void);
 
 /* Return the manifest platform key for the current Linux distribution and architecture, or NULL if unsupported. */
 const char *tr_update_platform_key(void);
@@ -73,7 +76,7 @@ bool tr_update_format_install(const char *version, const char *platform_key, con
 bool tr_update_build_terminal_argv(const char *term, const char *cmd, const char *script,
                                    const char *argv_out[8]);
 
-/* Launch a native terminal running `tailremote update`. Returns false if unsupported or no terminal is available. */
+/* Launch a native terminal running `lance-version update`. Returns false if unsupported or no terminal is available. */
 bool tr_update_launch_terminal(const char *latest_version, const char *pkg_url,
                                const char *sha256);
 

@@ -48,6 +48,7 @@ public static class PanelPixels {
 '@
 
 New-Item -ItemType Directory -Force $CaptureDirectory | Out-Null
+Stop-Process -Name msedge -Force -ErrorAction SilentlyContinue # opened by the smoke test, it covers the panel
 $server = [MockHostServer]::new()
 $activeSession = $null
 try {

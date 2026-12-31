@@ -159,7 +159,7 @@ bool stopForOtherBuild(bool show) {
     if (other.empty()) return false;
     const auto text = tv::otherBuildMessage(other);
     OutputDebugStringW(text.c_str());
-    if (show) MessageBoxW(nullptr, text.c_str(), L"TailRemote", MB_ICONWARNING);
+    if (show) MessageBoxW(nullptr, text.c_str(), L"Lance Version", MB_ICONWARNING);
     return true;
 }
 
@@ -176,7 +176,7 @@ void waitForServiceHost(DWORD timeoutMs) {
 
 bool spawnPanelProcess(const wchar_t* params, PROCESS_INFORMATION& pi) {
     auto dir = tv::executableDirectory();
-    auto app = tv::fs::join(dir, L"TailRemote.exe");
+    auto app = tv::fs::join(dir, L"LanceVersion.exe");
     std::wstring cmdLine = L"\"" + app + L"\" --panel";
     if (params && *params) {
         cmdLine += L" ";
@@ -250,9 +250,9 @@ HANDLE acquireTrayMutexWithHandoff(bool serviceMode, bool managedService, bool o
             if (managedService) {
                 auto sr = tv::ensureServiceRunning(true);
                 if (sr.status == tv::ServiceStartStatus::Failed && !sr.error.empty()) {
-                    std::wstring text = tv::i18n::toWide(sr.error);
+                    std::wstring text = tv::i18n::text(tv::i18n::toWide(sr.error));
                     OutputDebugStringW(text.c_str());
-                    MessageBoxW(nullptr, text.c_str(), L"TailRemote", MB_ICONWARNING);
+                    MessageBoxW(nullptr, text.c_str(), L"Lance Version", MB_ICONWARNING);
                 }
                 if (sr.status == tv::ServiceStartStatus::AlreadyRunning ||
                     sr.status == tv::ServiceStartStatus::Started) {
@@ -386,7 +386,7 @@ LRESULT CALLBACK messages(HWND window, UINT msg, WPARAM w, LPARAM l) {
             startupWarningText.clear();
         }
         if (!quitting && !text.empty()) {
-            MessageBoxW(window, text.c_str(), L"TailRemote", MB_ICONWARNING);
+            MessageBoxW(window, text.c_str(), L"Lance Version", MB_ICONWARNING);
         }
         return 0;
     }
@@ -548,7 +548,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     WNDCLASSW wc{};
     wc.lpfnWndProc = messages; wc.hInstance = instance; wc.lpszClassName = L"TailRemoteHost";
     RegisterClassW(&wc);
-    HWND window = CreateWindowW(wc.lpszClassName, L"TailRemote", 0, 0,0,0,0,nullptr,nullptr,instance,nullptr);
+    HWND window = CreateWindowW(wc.lpszClassName, L"Lance Version", 0, 0,0,0,0,nullptr,nullptr,instance,nullptr);
     if (!window) {
         CloseHandle(traySingle);
         if (hostSingle) CloseHandle(hostSingle);
@@ -556,7 +556,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     }
     icon.hWnd = window; icon.uID = 1; icon.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     icon.uCallbackMessage = tray; icon.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(101));
-    wcscpy_s(icon.szTip,L"TailRemote");
+    wcscpy_s(icon.szTip,L"Lance Version");
     Shell_NotifyIconW(NIM_ADD, &icon);
     stopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     int result = 0;
@@ -569,9 +569,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
             RoInitialize(RO_INIT_MULTITHREADED);
             std::string err;
             if (!tv::serve(false, quitting, nullptr, nullptr, nullptr, &err)) {
-                std::wstring text = tv::i18n::toWide(err);
+                std::wstring text = tv::i18n::text(tv::i18n::toWide(err));
                 OutputDebugStringW(text.c_str());
-                MessageBoxW(nullptr, text.c_str(), L"TailRemote", MB_ICONERROR);
+                MessageBoxW(nullptr, text.c_str(), L"Lance Version", MB_ICONERROR);
                 result = 1;
             }
             PostMessageW(window,WM_CLOSE,0,0);
@@ -592,7 +592,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
                     waitHost = false;
                 }
                 if (sr.status == tv::ServiceStartStatus::Failed && openPanel && !quitting && !sr.error.empty()) {
-                    std::wstring text = tv::i18n::toWide(sr.error);
+                    std::wstring text = tv::i18n::text(tv::i18n::toWide(sr.error));
                     OutputDebugStringW(text.c_str());
                     {
                         std::lock_guard lock(startupWarningMutex);

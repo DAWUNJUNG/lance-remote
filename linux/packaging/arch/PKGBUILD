@@ -1,9 +1,9 @@
-pkgname=tailremote-host
+pkgname=lance-version-host
 pkgver=2.5.1
 pkgrel=1
 pkgdesc="Native Linux remote desktop host over Tailscale for X11 and Wayland (unofficial fork)"
 arch=('x86_64' 'aarch64')
-url="https://github.com/DAWUNJUNG/tailremote"
+url="https://github.com/DAWUNJUNG/lance-version"
 license=('AGPL-3.0-only')
 depends=('wayland' 'libpipewire' 'libei' 'wl-clipboard' 'curl' 'openssl' 'libx11' 'libxext' 'libxfixes' 'libxdamage' 'libxrandr' 'libxtst' 'libxss' 'xclip')
 makedepends=('cmake' 'ninja' 'gcc' 'pkgconf' 'wayland-protocols' 'libdrm' 'python' 'nodejs')
@@ -19,7 +19,7 @@ optdepends=(
     'tailscale: Tailnet HTTPS access'
     'x264: software H.264 encoder fallback'
 )
-install=tailremote-host.install
+install=lance-version-host.install
 conflicts=('tailremote' 'tailremotex11')
 options=('!debug')
 
@@ -42,30 +42,30 @@ check() {
 
 package() {
     local root="${TAILREMOTE_SRC_DIR:-${startdir}/../../..}"
-    install -Dm755 "${srcdir}/build/tailremote" "${pkgdir}/usr/bin/tailremote"
+    install -Dm755 "${srcdir}/build/tailremote" "${pkgdir}/usr/bin/lance-version"
     strip --strip-all -R .comment -R .note.gnu.gold-version -R .note.ABI-tag \
-        "${pkgdir}/usr/bin/tailremote"
-    install -Dm644 "${root}/linux/packaging/tailremote-host.service" \
-        "${pkgdir}/usr/lib/systemd/user/tailremote-host.service"
-    install -Dm644 "${root}/linux/packaging/tailremote-headless.service" \
-        "${pkgdir}/usr/lib/systemd/user/tailremote-headless.service"
+        "${pkgdir}/usr/bin/lance-version"
+    install -Dm644 "${root}/linux/packaging/lance-version-host.service" \
+        "${pkgdir}/usr/lib/systemd/user/lance-version-host.service"
+    install -Dm644 "${root}/linux/packaging/lance-version-headless.service" \
+        "${pkgdir}/usr/lib/systemd/user/lance-version-headless.service"
     install -Dm644 -t "${pkgdir}/usr/lib/systemd/system" \
-        "${root}/linux/packaging/tailremote-autoupdate.service" "${root}/linux/packaging/tailremote-autoupdate.timer" \
-        "${root}/linux/packaging/tailremote-update-finish.service"
+        "${root}/linux/packaging/lance-version-autoupdate.service" "${root}/linux/packaging/lance-version-autoupdate.timer" \
+        "${root}/linux/packaging/lance-version-update-finish.service"
     install -Dm755 "${root}/linux/packaging/session-start.sh" \
-        "${pkgdir}/usr/share/tailremote/session-start.sh"
-    install -Dm644 "${root}/linux/packaging/tailremote-autostart.desktop" \
-        "${pkgdir}/etc/xdg/autostart/tailremote-host.desktop"
-    install -Dm755 "${root}/linux/packaging/waybar-tailremote.sh" \
-        "${pkgdir}/usr/share/tailremote/waybar-tailremote.sh"
-    install -Dm644 "${root}/linux/packaging/tailremote.desktop" \
-        "${pkgdir}/usr/share/applications/tailremote.desktop"
-    install -dm755 "${pkgdir}/usr/share/tailremote/web"
-    cp -a "${root}/web/." "${pkgdir}/usr/share/tailremote/web/"
-    python3 "${root}/scripts/minify-web.py" "${pkgdir}/usr/share/tailremote/web"
+        "${pkgdir}/usr/share/lance-version/session-start.sh"
+    install -Dm644 "${root}/linux/packaging/lance-version-autostart.desktop" \
+        "${pkgdir}/etc/xdg/autostart/lance-version-host.desktop"
+    install -Dm755 "${root}/linux/packaging/waybar-lance-version.sh" \
+        "${pkgdir}/usr/share/lance-version/waybar-lance-version.sh"
+    install -Dm644 "${root}/linux/packaging/lance-version.desktop" \
+        "${pkgdir}/usr/share/applications/lance-version.desktop"
+    install -dm755 "${pkgdir}/usr/share/lance-version/web"
+    cp -a "${root}/web/." "${pkgdir}/usr/share/lance-version/web/"
+    python3 "${root}/scripts/minify-web.py" "${pkgdir}/usr/share/lance-version/web"
     install -dm755 "${pkgdir}/usr/share/icons/hicolor/scalable/apps"
-    ln -s /usr/share/tailremote/web/icon.svg \
-        "${pkgdir}/usr/share/icons/hicolor/scalable/apps/tailremote.svg"
+    ln -s /usr/share/lance-version/web/icon.svg \
+        "${pkgdir}/usr/share/icons/hicolor/scalable/apps/lance-version.svg"
     install -dm755 "${pkgdir}/usr/share/licenses/${pkgname}"
     ln -sf /usr/share/licenses/spdx/AGPL-3.0-only.txt \
         "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"

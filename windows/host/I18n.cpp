@@ -1,4 +1,5 @@
 #include "I18n.h"
+#include "../../shared/ko_text.h"
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -53,7 +54,7 @@ const char* matchLangTag(std::string_view lower, bool includeUnderscore) {
 }
 
 constexpr char kEnBlob[] =
-    "TailRemote\0"
+    "Lance Version\0"
     "Show Window\0"
     "Update Available (v{version})…\0"
     "Quit\0"
@@ -83,7 +84,7 @@ constexpr char kEnBlob[] =
     "Port must be between 1024 and 65535 (excluding 7443 and 17581).\0"
     "My Devices\0"
     "Looking for devices…\0"
-    "No other devices yet. Open TailRemote on another computer.\0"
+    "No other devices yet. Open Lance Version on another computer.\0"
     "Online\0"
     "Last seen online\0"
     "Connect\0"
@@ -99,7 +100,7 @@ constexpr char kEnBlob[] =
     "Check for Updates…\0"
     "Update Available\0"
     "You're Up to Date\0"
-    "TailRemote {version} is currently the latest version.\0"
+    "Lance Version {version} is currently the latest version.\0"
     "Downloading update…\0"
     "Verifying update…\0"
     "Installing update…\0" "Update Now\0" "Later\0"
@@ -120,14 +121,14 @@ constexpr char kEnBlob[] =
     "Change…\0"
     "Privacy & Terms\0"
     "Install\0"
-    "Installing TailRemote…\0"
-    "TailRemote is installed\0"
-    "Open TailRemote\0"
-    "Uninstall TailRemote\0"
-    "Remove TailRemote, its background service, and firewall rule from this PC.\0"
+    "Installing Lance Version…\0"
+    "Lance Version is installed\0"
+    "Open Lance Version\0"
+    "Uninstall Lance Version\0"
+    "Remove Lance Version, its background service, and firewall rule from this PC.\0"
     "Uninstall\0"
-    "Removing TailRemote…\0"
-    "TailRemote has been removed.\0"
+    "Removing Lance Version…\0"
+    "Lance Version has been removed.\0"
     "Close\0"
     "Enable HTTPS Certificates in Tailscale Admin\0"
     "Open Console\0"
@@ -171,7 +172,7 @@ constexpr std::array<LocaleBlob, kLangCount> kBlobs = {{
     {kZhHansBlob, static_cast<uint16_t>(sizeof(kZhHansBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
     {kZhHantBlob, static_cast<uint16_t>(sizeof(kZhHantBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
     {kJaBlob, static_cast<uint16_t>(sizeof(kJaBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
-    {kKoBlob, static_cast<uint16_t>(sizeof(kKoBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
+    {kKoBlob, static_cast<uint16_t>(sizeof(kKoBlob) - 1), static_cast<uint16_t>(kKeyCount)},
     {kDeBlob, static_cast<uint16_t>(sizeof(kDeBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
     {kFrBlob, static_cast<uint16_t>(sizeof(kFrBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
     {kEsBlob, static_cast<uint16_t>(sizeof(kEsBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
@@ -272,6 +273,16 @@ std::wstring tr(std::string_view lang, Key key) {
     std::string_view s = lookupBlob(kBlobs[idx], k);
     if (s.empty() && idx != 0) s = lookupBlob(kBlobs[0], k);
     return toWide(s);
+}
+
+std::string text(const std::string& english) {
+    char out[8192];
+    if (detectSystemLanguage() != "ko" || !tr_ko_text(english.c_str(), out, sizeof(out))) return english;
+    return out;
+}
+
+std::wstring text(const std::wstring& english) {
+    return toWide(text(toUtf8(english)));
 }
 
 std::wstring format(std::wstring tmpl, std::wstring_view token, std::wstring_view value) {

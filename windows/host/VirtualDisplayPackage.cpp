@@ -330,10 +330,10 @@ InstallResult downloadAndInstallDriver(HWND parentHwnd,
     if (onStage) onStage("installing");
     wchar_t selfPath[MAX_PATH]{};
     GetModuleFileNameW(nullptr, selfPath, MAX_PATH);
-    auto hostExe = fs::join(fs::parentPath(selfPath), L"TailRemote.exe");
+    auto hostExe = fs::join(fs::parentPath(selfPath), L"LanceVersion.exe");
     if (!fs::exists(hostExe)) {
         fs::removeAll(prep.workDir);
-        res.error = "TailRemote.exe not found next to panel.";
+        res.error = "LanceVersion.exe not found next to panel.";
         return res;
     }
 

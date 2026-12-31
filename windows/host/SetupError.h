@@ -60,19 +60,19 @@ inline std::wstring formatSetupError(uint32_t code, bool uninstall = false) {
     case SetupStage::HardenPermissions:
         return L"Could not set up the install folder.";
     case SetupStage::CopyFiles:
-        return L"Could not copy all files. Close TailRemote and try again.";
+        return L"Could not copy all files. Close Lance Version and try again.";
     case SetupStage::ServiceOpenScm:
     case SetupStage::ServiceConfig:
     case SetupStage::ServiceLaunch:
-        return L"TailRemote was installed, but Remote Unlock could not be set up.";
+        return L"Lance Version was installed, but Remote Unlock could not be set up.";
     case SetupStage::ServiceStart:
-        return L"TailRemote was installed, but Remote Unlock could not start.";
+        return L"Lance Version was installed, but Remote Unlock could not start.";
     case SetupStage::ServiceRemove:
         return L"Could not remove Remote Unlock.";
     case SetupStage::Uninstall:
         return L"Uninstall could not be completed.";
     case SetupStage::OtherBuild:
-        return L"Another TailRemote build is on this PC. Uninstall it first; nothing was changed.";
+        return L"Another Lance Version build is on this PC. Uninstall it first; nothing was changed.";
     case SetupStage::HostSilent:
         return L"The new version did not start, so the previous version was put back.";
     case SetupStage::None:
@@ -146,7 +146,7 @@ uint32_t runInstallServiceFlow(Ops& ops, bool restart = false) {
         }
     }
 
-    ops.setDescription();
+    ops.setDetails();
 
     ServiceStatusInfo st{};
     if (uint32_t qErr = ops.queryStatus(st)) {

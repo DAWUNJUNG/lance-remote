@@ -70,7 +70,7 @@ enum class Key {
     UpdateCheckMenu,
     UpdateAvailableTitle,
     UpdateUpToDateTitle,
-    UpdateUpToDateBodyFmt, // "You're up to date! TailRemote {version} is the latest version."
+    UpdateUpToDateBodyFmt, // "You're up to date! Lance Version {version} is the latest version."
     UpdateDownloading,
     UpdateVerifying,
     UpdateInstalling,
@@ -129,7 +129,7 @@ enum class Key {
     TimeHourAgoFmt,
     TimeDayAgoFmt,
 
-    // English-only technical errors (non-English tables omit these and fall back to kEn)
+    // Technical errors (tables other than English and Korean omit these and fall back to kEn)
     DirectStatusNoInterface,
     DevicesLoadFailed,
     ErrClipboardBusy,
@@ -164,6 +164,11 @@ std::string resolveLanguage(std::string_view pref);
 
 // Looks up a localized wide string for the given concrete (or preference) language code.
 std::wstring tr(std::string_view lang, Key key);
+
+// Error and command line texts stay English inside the program. This is what a person gets to see:
+// Korean on a Korean system when shared/ko_text.h knows the text, else the text itself.
+std::string text(const std::string& english);
+std::wstring text(const std::wstring& english);
 
 // Replaces {token} in template string with replacement value.
 std::wstring format(std::wstring tmpl, std::wstring_view token, std::wstring_view value);

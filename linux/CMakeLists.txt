@@ -208,6 +208,7 @@ set(TR_LINUX_SOURCES
   src/tr_drop_target_geometry.c
   src/tr_audio_pipewire.c
   src/tr_omarchy.c
+  src/tr_ko.c
   src/panel/tr_panel_state.c
   src/panel/tr_panel_peers.c
   src/panel/tr_panel_theme.c
@@ -334,6 +335,10 @@ if(BUILD_TESTING)
   target_compile_definitions(test_proc PRIVATE _GNU_SOURCE)
   target_compile_options(test_proc PRIVATE -Wall -Wextra -Werror)
   add_test(NAME test_proc COMMAND test_proc)
+
+  add_executable(test_ko_text tests/test_ko_text.c)
+  target_compile_options(test_ko_text PRIVATE -Wall -Wextra -Werror)
+  add_test(NAME test_ko_text COMMAND test_ko_text)
 
   add_executable(test_update_check
     tests/test_update_check.c

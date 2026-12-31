@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "tr_ko.h"
+
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
@@ -175,6 +177,8 @@ static void draw_wrapped_text(const tr_gfx_t *g, cairo_t *cr, const char *text,
                               double x, double y, double w, double h,
                               const tr_text_style_t *st, tr_rgba_t color) {
     if (!text || !text[0] || w <= 4.0 || h <= 4.0) return;
+    char ko[512];
+    text = tr_ko(text, ko, sizeof(ko));
 
     g->save(cr);
     g->rectangle(cr, x, y, w, h);
@@ -251,7 +255,7 @@ void tr_panel_draw_update_sheet(const tr_gfx_t *g, cairo_t *cr,
     double tx = card.x + pad + 28.0;
     double tw = card.x + card.w - pad - tx;
     char title[96];
-    snprintf(title, sizeof(title), "TailRemote v%s",
+    snprintf(title, sizeof(title), "Lance Version v%s",
              st->update_latest[0] ? st->update_latest : TAILREMOTE_VERSION);
     tr_panel_draw_text_box(g, cr, title, tx, card.y + pad, tw, 22.0, &f_title, pal->fg);
 
@@ -260,7 +264,7 @@ void tr_panel_draw_update_sheet(const tr_gfx_t *g, cairo_t *cr,
 
     const char *notes = st->update_notes[0]
                             ? st->update_notes
-                            : "A new version of TailRemote is ready to install.";
+                            : "A new version of Lance Version is ready to install.";
     double notes_y = div_y + 10.0;
     double notes_h = l->update_sheet_now_btn.y - notes_y - 12.0;
     draw_wrapped_text(g, cr, notes, card.x + pad, notes_y, card.w - 2.0 * pad, notes_h,

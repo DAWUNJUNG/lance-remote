@@ -73,7 +73,7 @@ def unused_port():
 
 class HTTPContract(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix='tailremote-http-')
+        self.tmp = tempfile.TemporaryDirectory(prefix='lance-version-http-')
         self.root = Path(self.tmp.name); self.web = self.root / 'Web'; self.web.mkdir()
         self.files = self.root / 'files'; self.files.mkdir()
         self.index = b'<!doctype html><title>HTTP contract fixture</title>'

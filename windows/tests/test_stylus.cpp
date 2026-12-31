@@ -313,7 +313,7 @@ void testLiveSyntheticPenInjection() {
 
     LiveWmCapture cap;
     HWND hwnd = CreateWindowExW(
-        WS_EX_TOPMOST, wc.lpszClassName, L"TailRemote Stylus Live Test",
+        WS_EX_TOPMOST, wc.lpszClassName, L"Lance Version Stylus Live Test",
         WS_POPUP | WS_VISIBLE, 100, 100, 400, 400,
         nullptr, nullptr, wc.hInstance, nullptr);
     CHECK(hwnd != nullptr);

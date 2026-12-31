@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Lance Version Host
+Comment=Start the enabled Lance Version user service in this session
+Comment[ko]=로그인할 때 Lance Version 시작하기
+Exec=/usr/share/lance-version/session-start.sh
+Icon=lance-version
+NoDisplay=true

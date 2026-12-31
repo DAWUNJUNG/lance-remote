@@ -17,6 +17,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "tr_ko.h"
+
 static char *trim_ws(char *s) {
     while (*s && isspace((unsigned char)*s)) {
         ++s;
@@ -304,16 +306,19 @@ int tr_omarchy_notify(const char *title, const char *body) {
     if (!title || title[0] == '\0') {
         return -1;
     }
+    char ko_title[256], ko_body[1024];
+    title = tr_ko(title, ko_title, sizeof(ko_title));
+    body = tr_ko(body, ko_body, sizeof(ko_body));
 
     if (body && body[0] != '\0') {
         const char *argv[] = {
-            "notify-send", "-a", "TailRemote", "--", title, body, NULL
+            "notify-send", "-a", "Lance Version", "--", title, body, NULL
         };
         return tr_proc_spawn_detached(argv, NULL);
     }
 
     const char *argv[] = {
-        "notify-send", "-a", "TailRemote", "--", title, NULL
+        "notify-send", "-a", "Lance Version", "--", title, NULL
     };
     return tr_proc_spawn_detached(argv, NULL);
 }
@@ -584,7 +589,7 @@ void tr_sleep_inhibit_set(tr_sleep_inhibit_t *inh, bool active) {
         char *argv[] = {
             "systemd-inhibit",
             "--what=idle:sleep",
-            "--who=TailRemote",
+            "--who=Lance Version",
             "--why=Active remote desktop session",
             "--mode=block",
             "cat",

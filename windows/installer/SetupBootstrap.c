@@ -130,7 +130,10 @@ static const wchar_t *skip_argv0(const wchar_t *cmd) {
 }
 
 static void fail_msg(const wchar_t *msg, int silent) {
-    if (!silent) MessageBoxW(NULL, msg, L"TailRemote Setup", MB_OK | MB_ICONERROR);
+    const int ko = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_KOREAN;
+    if (silent) return;
+    MessageBoxW(NULL, ko ? L"설치 프로그램을 시작하지 못했어요. 파일을 다시 받아 주세요." : msg,
+                ko ? L"Lance Version 설치" : L"Lance Version Setup", MB_OK | MB_ICONERROR);
 }
 
 static void remove_tree(const wchar_t *dir) {
@@ -274,19 +277,19 @@ void WINAPI wWinMainCRTStartup(void) {
     static wchar_t payloadDir[640];
     payloadDir[0] = 0;
     wcat_checked(payloadDir, 640, stageDir);
-    wcat_checked(payloadDir, 640, L"\\TailRemote");
+    wcat_checked(payloadDir, 640, L"\\Lance Version");
 
     static wchar_t exePath[700];
     exePath[0] = 0;
     wcat_checked(exePath, 700, payloadDir);
-    wcat_checked(exePath, 700, L"\\TailRemote.exe");
+    wcat_checked(exePath, 700, L"\\LanceVersion.exe");
 
     if (GetFileAttributesW(exePath) == INVALID_FILE_ATTRIBUTES) {
         payloadDir[0] = 0;
         wcat_checked(payloadDir, 640, stageDir);
         exePath[0] = 0;
         wcat_checked(exePath, 700, payloadDir);
-        wcat_checked(exePath, 700, L"\\TailRemote.exe");
+        wcat_checked(exePath, 700, L"\\LanceVersion.exe");
     }
 
     size_t extraLen = extraArgs ? wlen(extraArgs) : 0;
@@ -324,7 +327,7 @@ void WINAPI wWinMainCRTStartup(void) {
             CloseHandle(pi.hThread);
             CloseHandle(pi.hProcess);
         } else {
-            fail_msg(L"Could not launch TailRemote installer.", silent);
+            fail_msg(L"Could not launch Lance Version installer.", silent);
         }
     }
 

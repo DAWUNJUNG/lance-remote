@@ -7,7 +7,7 @@ transfer directory, in-memory Direct settings, and auth-rate-limit state. Direct
 are also bound to loopback. Occupied-port reservations use Windows
 `SO_EXCLUSIVEADDRUSE` to forbid wildcard/specific-address sharing. The
 launcher stops cooperatively over stdin. Only its own process may be killed on a
-shutdown timeout. The installed TailRemote service is never controlled.
+shutdown timeout. The installed Lance Version service is never controlled.
 
 From the repository root, in PowerShell:
 

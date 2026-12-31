@@ -121,7 +121,7 @@ struct FakeService {
     uint32_t changeConfig() { return 0; }
     uint32_t deleteService() { return 1; }
     void closeService() {}
-    void setDescription() {}
+    void setDetails() {}
     uint32_t queryStatus(ServiceStatusInfo& out) {
         if (status.currentState == kSvcStopPending && ++polls == 60) status.currentState = kSvcStopped; // 6 s
         out = status;
@@ -141,7 +141,7 @@ int testServiceRestart() {
 
 int testInstallRollback() {
     const auto dir = fs::join(fs::tempDirectory(), L"TailRemoteRollback-" + fs::randomHexNonce(8));
-    const auto exe = fs::join(dir, L"TailRemote.exe"), page = fs::join(fs::join(dir, L"web"), L"index.html");
+    const auto exe = fs::join(dir, L"LanceVersion.exe"), page = fs::join(fs::join(dir, L"web"), L"index.html");
     CHECK(fs::createDirectories(fs::parentPath(page)));
     {
         fs::InstallRollback firstInstall(dir, false);
@@ -365,7 +365,7 @@ int main(int argc, char** argv) {
         CHECK(!updater::isTrustedUpdatePublisher(emptyId, evSelf));
         CHECK(!updater::isTrustedUpdatePublisher(emptyId, emptyId));
 
-        CHECK(updater::isExecutablePayloadPath(L"C:\\stage\\TailRemote.exe"));
+        CHECK(updater::isExecutablePayloadPath(L"C:\\stage\\LanceVersion.exe"));
         CHECK(updater::isExecutablePayloadPath(L"C:\\stage\\TAILREMOTE.COM"));
         CHECK(updater::isExecutablePayloadPath(L"C:\\stage\\sub\\helper.dll"));
         CHECK(!updater::isExecutablePayloadPath(L"C:\\stage\\Web\\index.html"));
@@ -388,19 +388,19 @@ int main(int argc, char** argv) {
         CHECK(!updater::verifyManifestSignature("", key));
 
         const std::string base = TR_UPDATE_DOWNLOAD_PREFIX;
-        CHECK(updater::isTrustedDownloadUrl(base + "v2.5.102/TailRemote-2.5.102-windows-x64-setup.exe"));
+        CHECK(updater::isTrustedDownloadUrl(base + "v2.5.102/LanceVersion-2.5.102-windows-x64-setup.exe"));
         CHECK(!updater::isTrustedDownloadUrl(base));
         CHECK(!updater::isTrustedDownloadUrl(base + "../../other/a.exe"));
         CHECK(!updater::isTrustedDownloadUrl(base + "v1/%2e%2e/a.exe"));
         CHECK(!updater::isTrustedDownloadUrl("https://evil.example/a.exe"));
     }
 
-    // 1c. Another TailRemote build is recognized by its version resource
+    // 1c. Another Lance Version build is recognized by its version resource
     {
         CHECK(argc == 2);
         CHECK(!isOtherBuild(i18n::toWide(argv[1])));
         CHECK(isOtherBuild(L"C:\\Windows\\System32\\cmd.exe"));
-        CHECK(!isOtherBuild(L"C:\\no-such-dir\\TailRemote.exe"));
+        CHECK(!isOtherBuild(L"C:\\no-such-dir\\LanceVersion.exe"));
         CHECK(!isOtherBuild(L""));
         CHECK(otherBuildPath().empty());
     }
@@ -458,10 +458,10 @@ int main(int argc, char** argv) {
 
     // 3. Firewall scope helpers
     {
-        CHECK(isOwnedFirewallRuleName(L"TailRemote"));
-        CHECK(isOwnedFirewallRuleName(L"TailRemote (UDP)"));
-        CHECK(isOwnedFirewallRuleName(L"tailremote (tcp)"));
-        CHECK(!isOwnedFirewallRuleName(L"Block TailRemote"));
+        CHECK(isOwnedFirewallRuleName(L"Lance Version"));
+        CHECK(isOwnedFirewallRuleName(L"Lance Version (UDP)"));
+        CHECK(isOwnedFirewallRuleName(L"lance version (tcp)"));
+        CHECK(!isOwnedFirewallRuleName(L"Block Lance Version"));
         CHECK(!isOwnedFirewallRuleName(L"Corporate Policy"));
         CHECK(!isOwnedFirewallRuleName(L""));
 
@@ -537,7 +537,7 @@ int main(int argc, char** argv) {
         const std::wstring targetDir = fs::join(stage, specialDirName);
         CHECK(CreateDirectoryW(targetDir.c_str(), nullptr) != 0);
 
-        const std::wstring hostExe = fs::join(targetDir, L"TailRemote.exe");
+        const std::wstring hostExe = fs::join(targetDir, L"LanceVersion.exe");
         const std::wstring legacyExe = fs::join(targetDir, L"Uninstall.exe");
         const std::wstring markerFile = fs::join(stage, L"injected.txt");
         const char dummy[] = "x";
@@ -595,7 +595,7 @@ int main(int argc, char** argv) {
         const ULONGLONG started = GetTickCount64();
         DWORD waitRc = WaitForSingleObject(pi.hProcess, 60000); // PowerShell can start slowly on a busy machine
         std::printf("uninstall cleanup: %s after %llu ms; left: %s%s%s\n", waitRc == WAIT_OBJECT_0 ? "done" : "STILL RUNNING",
-                    GetTickCount64() - started, fs::exists(hostExe) ? "TailRemote.exe " : "",
+                    GetTickCount64() - started, fs::exists(hostExe) ? "LanceVersion.exe " : "",
                     fs::exists(legacyExe) ? "Uninstall.exe " : "", fs::exists(targetDir) ? "folder" : "");
         std::fflush(stdout);
         DWORD exitCode = 1;

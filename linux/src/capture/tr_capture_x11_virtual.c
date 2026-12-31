@@ -470,7 +470,7 @@ int tr_x11_virtual_list(tr_display_t *out, int capacity) {
     if (running_locked()) {
         memset(out, 0, sizeof(*out));
         snprintf(out->id, sizeof(out->id), "%s", desktop.id);
-        snprintf(out->name, sizeof(out->name), "TailRemote virtual desktop (%s)", desktop.display);
+        snprintf(out->name, sizeof(out->name), "Lance Version virtual desktop (%s)", desktop.display);
         out->width = desktop.width; out->height = desktop.height;
         out->refresh_hz = desktop.fps; out->scale = desktop.scale;
         out->headless = true;

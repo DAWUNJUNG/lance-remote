@@ -160,7 +160,7 @@ jobs:
           else
             dnf install -y --setopt=install_weak_deps=False "./$pkg"
           fi
-          tailremote --version | tee /tmp/version
+          lance-version --version | tee /tmp/version
           grep -F "$VERSION" /tmp/version
-          ldd /usr/bin/tailremote > /tmp/libs
+          ldd /usr/bin/lance-version > /tmp/libs
           ! grep "not found" /tmp/libs

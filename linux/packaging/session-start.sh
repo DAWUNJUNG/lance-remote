@@ -2,7 +2,7 @@
 # Xfce, MATE, LXQt, i3, sway and most XRDP sessions never reach graphical-session.target, so the
 # enabled user service would wait forever. Hand it this session's display and (re)start it.
 # Desktops that do reach the target (GNOME, KDE) need nothing here.
-unit=tailremote-host.service
+unit=lance-version-host.service
 systemctl --user is-enabled --quiet "$unit" || exit 0
 systemctl --user is-active --quiet graphical-session.target && exit 0
 for name in DISPLAY XAUTHORITY WAYLAND_DISPLAY SWAYSOCK XDG_SESSION_TYPE XDG_CURRENT_DESKTOP; do
