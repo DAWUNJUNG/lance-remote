@@ -265,31 +265,29 @@ try {
 
     Check (OldWithoutService) 'the older version is back once more'
     $lock = [IO.File]::Open($page.FullName, 'Open', 'Read', 'Read')
-    # Not elevated, as when a person opens it, so that it starts a worker that is.
-    function StartLimited([string]$program, [string]$arguments) {
-        $user = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
-        $null = Register-ScheduledTask -TaskName tr-limited -Force -Principal $user -Action (New-ScheduledTaskAction -Execute $program -Argument $arguments)
-        Start-ScheduledTask tr-limited
-    }
-    StartLimited cmd.exe "/c whoami /groups > `"$env:RUNNER_TEMP\limited.txt`""
-    Start-Sleep 3
-    Write-Host "limited: $(Select-String 'Label' "$env:RUNNER_TEMP\limited.txt"); UAC: $((Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System | Select-Object EnableLUA, ConsentPromptBehaviorAdmin | ConvertTo-Json -Compress))"
-    StartLimited $windowSetup '--setup'
+    # Not elevated, as when a person opens it, so that it starts a worker that is. UAC does not apply to the
+    # account that the runner uses.
+    $password = ConvertTo-SecureString "Tr-$(New-Guid)" -AsPlainText -Force
+    $null = New-LocalUser tr-test -Password $password
+    Add-LocalGroupMember Administrators tr-test
+    $windowProcess = Start-Process $windowSetup -ArgumentList '--setup' -WorkingDirectory C:\ -PassThru `
+        -Credential ([PSCredential]::new("$env:COMPUTERNAME\tr-test", $password))
     foreach ($i in 1..60) { if ((SetupWindow) -ne 0) { break }; Start-Sleep -Milliseconds 250 }
     Click 11
     Click 15
     foreach ($i in 1..600) {
         $worker = Get-CimInstance Win32_Process -Filter "Name='TailRemote.exe'" | Where-Object CommandLine -match '--run-install'
-        if ($worker) { $seen = $worker.ProcessId }
         if ($worker -and (Test-Path "$dir.previous") -and -not (Get-Process TailRemote | Where-Object Path -like "$dir\*")) { break }
         Start-Sleep -Milliseconds 50
     }
-    Write-Host "worker: $($worker.ProcessId), seen: $seen, window: $(SetupWindow)"
+    Write-Host "worker: $($worker.ProcessId), window: $(SetupWindow), its process: $($windowProcess.Id) $($windowProcess.HasExited)"
     Start-Sleep 1
     if ($worker) { Stop-Process -Id $worker.ProcessId -Force }
     $lock.Close()
     Check ($null -ne $worker) 'the worker of the setup window was killed while it copied'
-    Check (Answers) 'the previous version runs again without a new logon'
+    foreach ($i in 1..40) { if (Get-NetTCPConnection -LocalPort 17581 -State Listen -ErrorAction SilentlyContinue) { break }; Start-Sleep -Milliseconds 500 }
+    $runs = Get-NetTCPConnection -LocalPort 17581 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { (Get-Process -Id $_.OwningProcess).Path }
+    Check ($runs -like '*.previous\TailRemote.exe') "the previous version runs again without a new logon: $runs"
     $null = [Win.Api]::PostMessageW((SetupWindow), 0x10, 0, 0)
     Remove-Item $page.FullName # what a half finished copy may leave
     $block = BlockPort
