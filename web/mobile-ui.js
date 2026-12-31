@@ -319,7 +319,7 @@ export function installMobileUI({
   // The phone turns the whole page: a pane of a split view is only a share of it.
   function wholePage() {
     return isPane()
-      ? { width: window.top.innerWidth, share: window.innerHeight / window.top.innerHeight || 1 }
+      ? { width: window.top.innerWidth, share: window.frameElement.offsetHeight / window.top.document.getElementById('split').offsetHeight || 1 }
       : { width: window.innerWidth || 0, share: 1 };
   }
 
