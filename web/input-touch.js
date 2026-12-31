@@ -94,6 +94,7 @@ export function installTouchInput({
     window.addEventListener('pointermove', onHardwarePointer, { passive: true });
     window.addEventListener('pointerdown', onHardwarePointer, { passive: true });
   }
+  let gesture;
   function renderCursor() {
     if (!touchViewer || !touchCursor) return;
     const { frame, viewport } = zoom;
@@ -140,7 +141,7 @@ export function installTouchInput({
       mouseDock?.classList.remove('cursor-under');
     }
     updateHudAvoidance(viewport.left + x, viewport.top + y);
-    if (state.buttons !== 0) {
+    if (state.buttons !== 0 || gesture?.held) {
       touchCursor.classList.add('pressed');
     } else if (!clickPulseTimer) {
       touchCursor.classList.remove('pressed');
@@ -158,7 +159,6 @@ export function installTouchInput({
   }
   if (touchViewer && 'onChange' in zoom) zoom.onChange = renderCursor;
 
-  let gesture;
   let holdTimer;
   function clampCursorToViewport() {
     const { frame, viewport } = zoom;
@@ -482,6 +482,7 @@ export function installTouchInput({
     holdTimer = setTimeout(() => {
       if (!gesture || gesture.moved || state.buttons) return;
       gesture.held = true;
+      renderCursor(); // seen as pressed, also where nothing vibrates
       try { navigator.vibrate?.(4); } catch {}
     }, ms);
   }
@@ -748,6 +749,7 @@ export function installTouchInput({
     zoom.settle?.();
     endDrag();
     gesture = null;
+    renderCursor();
   });
 
   const softKb = installSoftKeyboard({
@@ -787,6 +789,7 @@ export function installTouchInput({
       stopEdgeAutoPan();
       clearTimeout(holdTimer);
       gesture = null;
+      renderCursor();
     },
     isTouchGestureActive: () => Boolean(gesture),
     ...softKb,
