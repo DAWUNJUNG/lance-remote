@@ -95,4 +95,8 @@ export async function startSplit() {
   labels();
   onLanguageChange(labels);
   document.body.replaceChildren(root);
+  // Where a keyboard covers the page instead of shrinking it (iPhone), the panes share what is left.
+  const seen = window.visualViewport;
+  const fit = () => Object.assign(root.style, { top: seen.offsetTop + 'px', bottom: 'auto', height: seen.height + 'px' });
+  for (const event of ['resize', 'scroll']) seen?.addEventListener(event, fit);
 }

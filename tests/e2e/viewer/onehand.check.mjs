@@ -142,6 +142,29 @@ export default function ({ check, open, wire, shot, assert }) {
     }
   });
 
+  check('turning a phone with four screens keeps the keyboard of the pane that is typed in', async () => {
+    const { page, close } = await open({ size: { width: 390, height: 844 }, touch: true, host: { displays: 4 }, at: '/?split=4', wait: false });
+    await page.locator('#split iframe').nth(3).waitFor();
+    await page.waitForTimeout(1500);
+    for (const i of [0, 3]) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(400);
+      const frame = page.frameLocator('#split iframe').nth(i);
+      const pane = await page.locator('#split iframe').nth(i).boundingBox();
+      await page.touchscreen.tap(pane.x + pane.width / 2, pane.y + pane.height / 3);
+      await page.waitForTimeout(400);
+      await frame.locator('#dockKeyboard').tap();
+      for (const size of [{ width: 390, height: 544 }, { width: 844, height: 190 }, { width: 390, height: 544 }]) {
+        await page.setViewportSize(size);
+        await page.waitForTimeout(900);
+        assert.ok(await frame.locator('#keyBar').isVisible(), `pane ${i}, ${size.width}x${size.height}: the keyboard closed`);
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+      await frame.locator('#keyBar').waitFor({ state: 'hidden', timeout: 3000 });
+    }
+    await close();
+  });
+
   check('upright, all of it is in one line at the bottom, and the mouse stays while typing', async () => {
     const { page, buttons, close } = await start();
     const row = ['mouseButton', 'mouseDock', 'dockKeyboard', 'keysButton'];

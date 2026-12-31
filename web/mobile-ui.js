@@ -1,6 +1,7 @@
 import { t } from './i18n.js';
 import { modifierBits } from './input-keymap.js';
 import { nativeShell } from './native-bridge.js';
+import { isPane } from './split.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -302,6 +303,7 @@ export function installMobileUI({
     unobstructedHeightByWidth.set(window.innerWidth, fullViewportHeight);
   }
   let kbOpenWidth = 0;
+  let kbPage = { width: 0, share: 1 };
   let kbBaselineHeight = 0;
   let kbMinHeight = 0;
   let kbDismissTimer = 0;
@@ -312,6 +314,13 @@ export function installMobileUI({
       clearTimeout(kbDismissTimer);
       kbDismissTimer = 0;
     }
+  }
+
+  // The phone turns the whole page: a pane of a split view is only a share of it.
+  function wholePage() {
+    return isPane()
+      ? { width: window.top.innerWidth, share: window.innerHeight / window.top.innerHeight || 1 }
+      : { width: window.innerWidth || 0, share: 1 };
   }
 
   function currentKeyboardMetrics() {
@@ -349,8 +358,10 @@ export function installMobileUI({
     keyBar.parentElement.style.setProperty('--kb-offset', kbOffset + 'px');
     if (keyBar.hidden) {
       cancelKbDismissTimer();
-      fullViewportHeight = currentHeight;
-      if (currentWidth > 0 && currentHeight > 0) {
+      // Another pane may have the keyboard: this height says nothing about the page without one.
+      const inUse = !isPane() || window.top.document.activeElement === window.frameElement;
+      if (inUse) fullViewportHeight = currentHeight;
+      if (inUse && currentWidth > 0 && currentHeight > 0) {
         const prev = unobstructedHeightByWidth.get(currentWidth) || 0;
         const closing = performance.now() - kbClosedAt < KB_CLOSING_MS;
         if (!closing || currentHeight >= prev) {
@@ -359,9 +370,10 @@ export function installMobileUI({
       }
     } else {
       if (currentWidth !== kbOpenWidth) {
-        const prevWidth = kbOpenWidth;
-        const prevBaseline = kbBaselineHeight;
+        const prevWidth = kbPage.width;
+        const prevBaseline = kbBaselineHeight / kbPage.share;
         kbOpenWidth = currentWidth;
+        kbPage = wholePage();
         kbMinHeight = currentHeight;
         const known = unobstructedHeightByWidth.get(currentWidth);
         if (known != null) {
@@ -375,7 +387,7 @@ export function installMobileUI({
           const chromeInset = prevScreenH > prevBaseline && prevBaseline > 0
             ? Math.min(120, prevScreenH - prevBaseline)
             : 0;
-          kbBaselineHeight = Math.max(currentHeight, prevWidth - chromeInset);
+          kbBaselineHeight = Math.max(currentHeight, (prevWidth - chromeInset) * kbPage.share);
         }
       } else if (currentHeight > 0) {
         if (kbMinHeight === 0 || currentHeight < kbMinHeight) {
@@ -587,6 +599,7 @@ export function installMobileUI({
     const currentWidth = window.innerWidth || 0;
     const currentHeight = window.visualViewport?.height || window.innerHeight || 0;
     kbOpenWidth = currentWidth;
+    kbPage = wholePage();
     kbMinHeight = currentHeight;
     kbBaselineHeight = unobstructedHeightByWidth.get(currentWidth) ?? (fullViewportHeight || currentHeight);
     buildKeyBar();
