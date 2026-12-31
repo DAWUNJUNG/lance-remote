@@ -292,6 +292,25 @@ export default function ({ check, open, shot, connected, assert }) {
     await first.close();
   });
 
+  check('disconnecting the others keeps the screens that are open here', async () => {
+    const other = await open({ native, host: { slots: 2 } });
+    const mine = await open({ server: other.server, native });
+    await flowing(mine.page);
+    const second = await mine.context.newPage();
+    await second.goto(`${other.server.url}/display/d2`);
+    await until(second, () => !document.getElementById('takeOver')?.hidden);
+    await second.locator('#takeOver').click();
+    await connected(second);
+    for (const { page } of [other, mine]) await page.evaluate(() => window.__hostChannel.send('session-replaced'));
+    await until(other.page, () => window.trViewer.state().phase === 'failed');
+    for (const end = Date.now() + 25000; other.server.sessions.length < 2 && Date.now() < end;) await second.waitForTimeout(50);
+    await until(mine.page, () => window.trViewer.state().phase === 'connected' && !window.trViewer.state().healing);
+    assert.equal(await card(mine.page), false);
+    assert.equal(other.server.sessions.length, 2);
+    await mine.close();
+    await other.close();
+  });
+
   check('a session that ended while offline is ended on the host as soon as it can be reached', async () => {
     const { page, server, context, close } = await open({ native, expectErrors: true });
     await flowing(page);
@@ -387,34 +406,37 @@ export default function ({ check, open, shot, connected, assert }) {
     await close();
   });
 
-  check('a forgotten tab gives its place back, one that is being listened to does not', async () => {
-    const { page, server, context, close } = await open({ wait: false });
-    await context.addInitScript(() => {
-      const later = window.setTimeout;
-      window.setTimeout = (fn, ms, ...rest) => later(fn, ms === 600000 ? 700 : ms === 5000 ? 60000 : ms, ...rest);
-      let state = 'visible';
-      Object.defineProperty(Document.prototype, 'visibilityState', { get: () => state });
-      window.__show = (next) => { state = next; document.dispatchEvent(new Event('visibilitychange')); };
+  // An app mutes a screen when another one of that computer is the one to be heard.
+  for (const [how, quiet] of [['silent', () => window.__hostTone.stop()], ['muted by the app', () => window.trViewer.setMuted(true)]]) {
+    check(`a forgotten tab gives its place back when ${how}, one that is being listened to does not`, async () => {
+      const { page, server, context, close } = await open({ wait: false });
+      await context.addInitScript(() => {
+        const later = window.setTimeout;
+        window.setTimeout = (fn, ms, ...rest) => later(fn, ms === 600000 ? 700 : ms === 5000 ? 60000 : ms, ...rest);
+        let state = 'visible';
+        Object.defineProperty(Document.prototype, 'visibilityState', { get: () => state });
+        window.__show = (next) => { state = next; document.dispatchEvent(new Event('visibilitychange')); };
+      });
+      await page.reload();
+      await connected(page);
+      await flowing(page);
+      const before = server.offers.length;
+      const kept = server.sessions.length;
+      await page.evaluate(() => { document.getElementById('screen').muted = false; window.__show('hidden'); });
+      await page.waitForTimeout(2500);
+      assert.equal(server.sessions.length, kept, 'someone is listening');
+      await page.evaluate(quiet);
+      for (let t = 0; server.sessions.length === kept && t < 200; t++) await page.waitForTimeout(100);
+      assert.equal(server.sessions.length, kept - 1);
+      assert.equal(server.offers.length, before);
+      await watch(page);
+      await page.evaluate(() => window.__show('visible'));
+      await until(page, () => window.trViewer.state().phase === 'connected');
+      assert.equal(server.offers.length, before + 1);
+      assert.deepEqual(await page.evaluate(() => window.__seen), { card: false, blank: false });
+      await close();
     });
-    await page.reload();
-    await connected(page);
-    await flowing(page);
-    const before = server.offers.length;
-    const kept = server.sessions.length;
-    await page.evaluate(() => { document.getElementById('screen').muted = false; window.__show('hidden'); });
-    await page.waitForTimeout(2500);
-    assert.equal(server.sessions.length, kept, 'someone is listening');
-    await page.evaluate(() => window.__hostTone.stop());
-    for (let t = 0; server.sessions.length === kept && t < 200; t++) await page.waitForTimeout(100);
-    assert.equal(server.sessions.length, kept - 1);
-    assert.equal(server.offers.length, before);
-    await watch(page);
-    await page.evaluate(() => window.__show('visible'));
-    await until(page, () => window.trViewer.state().phase === 'connected');
-    assert.equal(server.offers.length, before + 1);
-    assert.deepEqual(await page.evaluate(() => window.__seen), { card: false, blank: false });
-    await close();
-  });
+  }
 
   check('coming back online replaces a session that only looks alive', async () => {
     const { page, server, close } = await open({});
