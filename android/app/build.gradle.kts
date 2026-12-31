@@ -32,7 +32,7 @@ android {
         targetSdk = 36
         versionCode = versionParts[0] * 1_000_000 + versionParts[1] * 1_000 + versionParts[2]
         versionName = appVersion
-        buildConfigField("String", "RELEASES", "\"https://github.com/DAWUNJUNG/tailremote/releases\"")
+        buildConfigField("String", "RELEASES", "\"https://github.com/DAWUNJUNG/lance-version/releases\"")
         buildConfigField("String", "UPDATE_KEY", "\"fRN5QJKO9UKBT0Q3J4rcqFbVE7h3aYNYtYhpv+EQLGA=\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -128,7 +128,7 @@ abstract class TestCertificate : DefaultTask() {
         val common = listOf("-storetype", "PKCS12", "-keystore", store.path, "-storepass", "fake-host", "-alias", "fake-host")
         exec.exec {
             commandLine(listOf(keytool, "-genkeypair", "-keyalg", "RSA", "-keysize", "2048", "-validity", "365",
-                "-dname", "CN=TailRemote test host", "-ext", "SAN=dns:localhost,ip:127.0.0.1", "-ext", "BC=ca:true") + common)
+                "-dname", "CN=Lance Version test host", "-ext", "SAN=dns:localhost,ip:127.0.0.1", "-ext", "BC=ca:true") + common)
         }
         exec.exec {
             commandLine(listOf(keytool, "-exportcert", "-rfc", "-file", File(raw, "fake_host.pem").path) + common)

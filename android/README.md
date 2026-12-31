@@ -1,4 +1,4 @@
-# TailRemote Viewer for Android
+# Lance Version for Android
 
 A Kotlin shell around the shared viewer in `web/`. Every remote screen is a WebView on the computer's own
 origin; the viewer's files come from the app, only `/api/*` goes to the computer. Android 9 or newer.

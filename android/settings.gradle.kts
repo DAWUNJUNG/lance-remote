@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "tailremote-android"
+rootProject.name = "lance-version-android"
 include(":app")
