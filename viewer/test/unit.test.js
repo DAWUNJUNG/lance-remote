@@ -283,7 +283,8 @@ test('Korean names from a Mac are put together again', () => {
 
 test('every language has the same sentences, in its own letters', async () => {
   const { dicts, LANGUAGES, pickLang, translator } = await import('../src/strings.js');
-  const { normalizeLanguage, SUPPORTED_LOCALES } = await import('../../web/i18n.js');
+  const { localizeDisplayName, normalizeLanguage, setLocale, SUPPORTED_LOCALES } = await import('../../web/i18n.js');
+  for (const [lang, said] of [['ko', '가상 모니터'], ['en', 'Virtual monitor']]) { await setLocale(lang); assert.equal(localizeDisplayName('Virtual Display'), said, 'main.js calls these'); }
   assert.deepEqual(Object.keys(dicts).filter((l) => !SUPPORTED_LOCALES.includes(l)), [], 'the page speaks them too');
   assert.deepEqual(Object.keys(LANGUAGES), Object.keys(dicts));
   const names = /Lance Version|Tailscale|Chromium|AGPL-3\.0|Applications|office-pc|Windows|Mac|CapsLock|Ctrl|Alt|Shift|Tab|Space|Esc|IP|OK|\{\w+\}/g;
