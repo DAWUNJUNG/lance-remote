@@ -92,6 +92,7 @@ jobs:
           if [[ -e "$RUNNER_TEMP/emulator-lived" ]] || grep 'E/TestRunner([^)]*): failed:' "$RUNNER_TEMP/logcat.txt"; then
             echo "::error::Tests failed, so they are not repeated."; exit 1
           fi
+          sudo dmesg | grep -iE 'segfault|qemu|emulator|traps|oom|killed' | tail -20 || true
           echo "::warning::The emulator's process was gone, not a test failure. Starting a new one and running the whole suite again."
       - id: second
         if: steps.first.outcome == 'failure'
