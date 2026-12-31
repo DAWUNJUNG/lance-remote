@@ -6,7 +6,7 @@
     <string name="add_computer">添加电脑</string>
     <string name="refresh">刷新</string>
     <string name="settings">设置</string>
-    <string name="empty_title">连接您的第一台电脑</string>
+    <string name="empty_title">连接第一台电脑</string>
     <string name="empty_body">请在远程电脑上打开 Lance Version，然后扫描二维码。两台设备需要用同一个账号登录 Tailscale。</string>
     <string name="found_title">在同一 Tailscale 网络中找到的电脑</string>
     <string name="state_checking">正在检查</string>
@@ -55,7 +55,7 @@
     <string name="error_short_name">请输入以 .ts.net 结尾的完整名称</string>
 
     <string name="computers">电脑列表</string>
-    <string name="split">分屏</string>
+    <string name="split">分屏显示</string>
     <string name="split_one">一个画面</string>
     <string name="split_two">两个画面</string>
     <string name="split_four">四个画面</string>
@@ -93,7 +93,7 @@
     <string name="storage_needed">保存文件需要存储权限。请允许后重新下载</string>
 
     <string name="keep_alive_channel">保持连接</string>
-    <string name="keep_alive_title">正在为您暂时保持连接</string>
+    <string name="keep_alive_title">正在暂时保持连接</string>
     <string name="keep_alive_body">3 分钟内返回即可继续使用</string>
 
     <string name="notice_offer">3 分钟内返回，连接不会断开。期间要显示通知吗？</string>
@@ -130,8 +130,8 @@
 
     <string name="type_address">输入地址</string>
     <string name="next">下一步</string>
-    <string name="confirm_title">这是您的电脑吗？</string>
-    <string name="confirm_body">请只连接您认识的电脑。</string>
+    <string name="confirm_title">是这台电脑吗？</string>
+    <string name="confirm_body">请只连接自己认识的电脑。</string>
     <string name="connect">连接</string>
     <string name="help">无法连接时</string>
     <string name="help_body">解决办法和连接记录</string>
@@ -221,7 +221,7 @@
     <string name="play_protect">安装时如果出现 Google Play 保护机制的提示，请选择“扫描应用”。扫描后即可安装。</string>
     <string name="update_see">查看新内容</string>
     <string name="allow_and_update">允许并更新</string>
-    <string name="update_refused">这不是此应用的正式更新，已删除。您可以继续使用当前版本</string>
+    <string name="update_refused">这不是此应用的正式更新，已删除。可以继续使用当前版本</string>
 
     <string name="together">上次有同时打开的画面</string>
     <string name="open_again">再次打开</string>

@@ -58,7 +58,7 @@
     <string name="error_short_name">Enter the full name that ends in .ts.net</string>
 
     <string name="computers">Computers</string>
-    <string name="split">Split screen</string>
+    <string name="split">Split view</string>
     <string name="split_one">One screen</string>
     <string name="split_two">Two screens</string>
     <string name="split_four">Four screens</string>

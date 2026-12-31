@@ -6,7 +6,7 @@
     <string name="add_computer">新增電腦</string>
     <string name="refresh">重新整理</string>
     <string name="settings">設定</string>
-    <string name="empty_title">連上您的第一台電腦</string>
+    <string name="empty_title">連上第一台電腦</string>
     <string name="empty_body">請在遠端電腦上開啟 Lance Version，然後掃描 QR 碼。兩台裝置需要用同一個帳號登入 Tailscale。</string>
     <string name="found_title">在同一個 Tailscale 網路中找到的電腦</string>
     <string name="state_checking">正在檢查</string>
@@ -55,7 +55,7 @@
     <string name="error_short_name">請輸入以 .ts.net 結尾的完整名稱</string>
 
     <string name="computers">電腦清單</string>
-    <string name="split">分割畫面</string>
+    <string name="split">分割顯示</string>
     <string name="split_one">一個畫面</string>
     <string name="split_two">兩個畫面</string>
     <string name="split_four">四個畫面</string>
@@ -70,12 +70,12 @@
     <string name="capture_mouse">滑鼠只用於這個畫面</string>
     <string name="capture_mouse_hint">返回即可釋放滑鼠</string>
     <string name="pick_screen">選擇在此顯示的畫面</string>
-    <string name="keys_to_phone">鍵盤現在用於這台裝置。再按一次即可切換回遠端電腦</string>
+    <string name="keys_to_phone">鍵盤現在用於此裝置。再按一次即可切換回遠端電腦</string>
     <string name="keys_to_computer">鍵盤現在用於遠端電腦</string>
     <string name="status_connected">已連線</string>
     <string name="status_connecting">正在連線</string>
     <string name="status_attention">需要處理</string>
-    <string name="problem_certificate">無法驗證安全憑證，已停止連線。請檢查位址和這台裝置的日期。</string>
+    <string name="problem_certificate">無法驗證安全憑證，已停止連線。請檢查位址和此裝置的日期。</string>
     <string name="problem_stopped">畫面已停止。請重新連線。</string>
     <string name="problem_silent">畫面無法開啟。請重新連線。</string>
     <string name="problem_webview">請更新 Android System WebView 後再開啟畫面。</string>
@@ -93,7 +93,7 @@
     <string name="storage_needed">儲存檔案需要儲存空間權限。請允許後重新下載</string>
 
     <string name="keep_alive_channel">保持連線</string>
-    <string name="keep_alive_title">正在為您暫時保持連線</string>
+    <string name="keep_alive_title">正在暫時保持連線</string>
     <string name="keep_alive_body">3 分鐘內返回即可繼續使用</string>
 
     <string name="notice_offer">3 分鐘內返回，連線不會中斷。期間要顯示通知嗎？</string>
@@ -108,7 +108,7 @@
     <string name="keymap_raw_body">不變更按鍵</string>
     <string name="caps_hangul">用 CapsLock 切換韓文和英文</string>
     <string name="caps_hangul_body">適合沒有切換鍵的鍵盤</string>
-    <string name="keyboard_escape">按 Ctrl+Alt+Shift+F12 可切換鍵盤用於這台裝置或遠端電腦。按 Ctrl+Alt+Shift+M 可前往上方選單，按 Esc 返回。</string>
+    <string name="keyboard_escape">按 Ctrl+Alt+Shift+F12 可切換鍵盤用於此裝置或遠端電腦。按 Ctrl+Alt+Shift+M 可前往上方選單，按 Esc 返回。</string>
     <string name="language">語言</string>
     <string name="follow_system">依照裝置設定</string>
     <string name="theme">主題</string>
@@ -130,8 +130,8 @@
 
     <string name="type_address">輸入位址</string>
     <string name="next">下一步</string>
-    <string name="confirm_title">這是您的電腦嗎？</string>
-    <string name="confirm_body">請只連線到您認識的電腦。</string>
+    <string name="confirm_title">是這台電腦嗎？</string>
+    <string name="confirm_body">請只連線到自己認識的電腦。</string>
     <string name="connect">連線</string>
     <string name="help">無法連線時</string>
     <string name="help_body">解決方法和連線紀錄</string>
@@ -139,14 +139,14 @@
     <string-array name="help_no_answer_steps">
         <item>請確認遠端電腦已開機且沒有進入睡眠。</item>
         <item>請確認那台電腦上正在執行 Lance Version。</item>
-        <item>請確認那台電腦的 Tailscale 已開啟，並且與這台裝置使用同一個帳號。</item>
+        <item>請確認那台電腦的 Tailscale 已開啟，並且與此裝置使用同一個帳號。</item>
         <item>如果仍無法連線，請在那台電腦上結束 Lance Version 後重新開啟。</item>
     </string-array>
     <string name="help_tailscale">Tailscale 自動關閉或無法連線</string>
     <string-array name="help_tailscale_steps">
         <item>開啟 Tailscale 應用程式，打開上方的開關。如果已經開啟，請先關閉再打開。</item>
         <item>請關閉其他 VPN 應用程式。Android 一次只能使用一個 VPN。</item>
-        <item>如果一直自動關閉，請在這台裝置的設定中將 Tailscale 排除在省電限制之外。</item>
+        <item>如果一直自動關閉，請在此裝置的設定中將 Tailscale 排除在省電限制之外。</item>
     </string-array>
     <string name="help_unstable">畫面經常中斷</string>
     <string-array name="help_unstable_steps">
@@ -161,22 +161,22 @@
     </string-array>
     <string name="help_certificate">無法驗證安全憑證</string>
     <string-array name="help_certificate_steps">
-        <item>請將這台裝置的日期和時間設為自動。</item>
+        <item>請將此裝置的日期和時間設為自動。</item>
         <item>請確認位址是以 .ts.net 結尾的完整名稱。</item>
         <item>在遠端電腦上重新啟動 Lance Version 即可取得新憑證。</item>
     </string-array>
-    <string name="diagnosis_offline">這台裝置目前沒有連上網路。</string>
-    <string name="diagnosis_missing">這台裝置沒有 Tailscale 應用程式。請先安裝。</string>
-    <string name="diagnosis_off">這台裝置的 Tailscale 已關閉。請先開啟。</string>
-    <string name="diagnosis_unstable">最近 10 分鐘內連線多次中斷。這台裝置或遠端電腦的網路似乎不穩定。</string>
-    <string name="diagnosis_fine">這台裝置的網路和 Tailscale 都正常。</string>
+    <string name="diagnosis_offline">此裝置目前沒有連上網路。</string>
+    <string name="diagnosis_missing">此裝置沒有 Tailscale 應用程式。請先安裝。</string>
+    <string name="diagnosis_off">此裝置的 Tailscale 已關閉。請先開啟。</string>
+    <string name="diagnosis_unstable">最近 10 分鐘內連線多次中斷。此裝置或遠端電腦的網路似乎不穩定。</string>
+    <string name="diagnosis_fine">此裝置的網路和 Tailscale 都正常。</string>
     <string name="log">連線紀錄</string>
     <string name="log_body">可以傳給能幫忙的人</string>
     <string name="log_privacy">其中不含電腦名稱、位址和存取碼。</string>
     <string name="share">分享</string>
     <string name="copy">複製</string>
     <string name="log_computer">電腦 %d</string>
-    <string name="log_network">這台裝置的網路已變更</string>
+    <string name="log_network">此裝置的網路已變更</string>
     <string name="log_answered">遠端電腦已回應</string>
     <string name="log_no_answer">沒有回應</string>
     <string name="log_connecting">開始連線</string>
@@ -214,14 +214,14 @@
     <string name="pad_body">浮在畫面上的方向鍵</string>
 
     <string name="thumbnails">在清單中顯示上次的畫面</string>
-    <string name="thumbnails_body">小圖只儲存在這台裝置上，關閉後會刪除</string>
+    <string name="thumbnails_body">小圖只儲存在此裝置上，關閉後會刪除</string>
     <string name="licenses">開放原始碼授權</string>
     <string name="licenses_body">這個應用程式包含的開放原始碼軟體</string>
     <string name="update">更新</string>
     <string name="play_protect">安裝時如果出現 Google Play 安全防護的提示，請選擇「掃描應用程式」。掃描後即可安裝。</string>
     <string name="update_see">查看新功能</string>
     <string name="allow_and_update">允許並更新</string>
-    <string name="update_refused">這不是此應用程式的正式更新，已刪除。您可以繼續使用目前的版本</string>
+    <string name="update_refused">這不是此應用程式的正式更新，已刪除。可以繼續使用目前的版本</string>
 
     <string name="together">上次有同時開啟的畫面</string>
     <string name="open_again">再次開啟</string>

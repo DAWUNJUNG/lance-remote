@@ -17,7 +17,7 @@
     <plurals name="monitors">
         <item quantity="other">모니터 %d개</item>
     </plurals>
-    <string name="monitor_number">모니터 %d</string>
+    <string name="monitor_number">%d번 모니터</string>
     <string name="virtual_monitor">가상 모니터</string>
     <string name="open_all_monitors">모니터 모두 열기</string>
     <string name="rename">이름 바꾸기</string>
@@ -94,7 +94,7 @@
     <string name="send_failed">보내지 못한 파일이 있어요: %s</string>
     <string name="downloading">받고 있어요: %s</string>
     <string name="downloaded">다운로드 폴더에 저장했어요: %s</string>
-    <string name="download_failed">파일을 받지 못했어요. 다시 시도해 주세요</string>
+    <string name="download_failed">파일을 받지 못했어요. 다시 해 주세요</string>
     <string name="storage_needed">파일을 저장하려면 권한이 필요해요. 허용한 뒤 다시 받아 주세요</string>
 
     <!-- 백그라운드 -->
@@ -133,7 +133,7 @@
     <string name="update_title">새 버전이 나왔어요 (%s)</string>
     <string name="update_now">업데이트</string>
     <string name="update_downloading">업데이트를 내려받고 있어요</string>
-    <string name="update_failed">업데이트 파일을 끝까지 받지 못해서 지웠어요. 잠시 뒤 다시 시도해 주세요</string>
+    <string name="update_failed">업데이트 파일을 끝까지 받지 못해서 지웠어요. 잠시 뒤 다시 해 주세요</string>
     <string name="install_permission">다음 화면에서 스위치를 켜 주세요. 처음 한 번만 하면 돼요. 켜고 돌아오면 바로 내려받아요.</string>
 
     <!-- 추가 확인과 문제 해결 -->

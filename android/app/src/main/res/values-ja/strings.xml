@@ -4,7 +4,7 @@
     <string name="language_code">ja</string>
 
     <string name="add_computer">パソコンを追加</string>
-    <string name="refresh">更新</string>
+    <string name="refresh">再読み込み</string>
     <string name="settings">設定</string>
     <string name="empty_title">最初のパソコンに接続しましょう</string>
     <string name="empty_body">リモートのパソコンで Lance Version を開き、QR コードを読み取ってください。Tailscale には両方のデバイスで同じアカウントでログインしてください。</string>
@@ -55,13 +55,13 @@
     <string name="error_short_name">.ts.net で終わる名前をすべて入力してください</string>
 
     <string name="computers">パソコン一覧</string>
-    <string name="split">画面を分割</string>
+    <string name="split">分割表示</string>
     <string name="split_one">1 画面</string>
     <string name="split_two">2 画面</string>
     <string name="split_four">4 画面</string>
     <string name="fullscreen">全画面</string>
     <string name="exit_fullscreen">メニューを表示</string>
-    <string name="close_session">%s を閉じる</string>
+    <string name="close_session">%sを閉じる</string>
     <string name="close_this">この画面を閉じる</string>
     <string name="reconnect">再接続</string>
     <string name="send_files">ファイルを送信</string>
@@ -84,11 +84,11 @@
 
     <string name="sending_files">ファイルを送信中</string>
     <plurals name="sent_files">
-        <item quantity="other">%d 個のファイルをリモートのパソコンのダウンロードフォルダーに送信しました</item>
+        <item quantity="other">%d 個のファイルをリモートのパソコンのダウンロードフォルダに送信しました</item>
     </plurals>
     <string name="send_failed">送信できませんでした: %s</string>
     <string name="downloading">ダウンロード中: %s</string>
-    <string name="downloaded">ダウンロードフォルダーに保存しました: %s</string>
+    <string name="downloaded">ダウンロードフォルダに保存しました: %s</string>
     <string name="download_failed">ファイルをダウンロードできませんでした。もう一度お試しください</string>
     <string name="storage_needed">ファイルを保存するには権限が必要です。許可してからもう一度ダウンロードしてください</string>
 
@@ -116,16 +116,16 @@
     <string name="theme_dark">ダーク</string>
     <string name="about">アプリについて</string>
     <string name="version">バージョン %s</string>
-    <string name="check_update">アップデートを確認</string>
+    <string name="check_update">更新を確認</string>
     <string name="up_to_date">最新バージョンです</string>
-    <string name="update_check_failed">アップデートを確認できませんでした。インターネット接続を確認してください</string>
+    <string name="update_check_failed">更新を確認できませんでした。インターネット接続を確認してください</string>
     <string name="source_code">ソースコード</string>
     <string name="about_body">TailRemote をもとにしたオープンソースのアプリです（AGPL-3.0）。TailRemote や Tailscale が作ったものではありません。</string>
 
     <string name="update_title">新しいバージョンがあります（%s）</string>
-    <string name="update_now">アップデート</string>
-    <string name="update_downloading">アップデートをダウンロード中</string>
-    <string name="update_failed">アップデートを最後まで受信できなかったため、削除しました。しばらくしてからもう一度お試しください</string>
+    <string name="update_now">更新</string>
+    <string name="update_downloading">更新をダウンロード中</string>
+    <string name="update_failed">更新を最後まで受信できなかったため、削除しました。しばらくしてからもう一度お試しください</string>
     <string name="install_permission">次の画面でスイッチをオンにしてください。最初の 1 回だけです。戻るとダウンロードが始まります。</string>
 
     <string name="type_address">アドレスを入力</string>
@@ -217,11 +217,11 @@
     <string name="thumbnails_body">小さな画像はこのデバイスだけに保存されます。オフにすると削除されます</string>
     <string name="licenses">オープンソースライセンス</string>
     <string name="licenses_body">このアプリに含まれるオープンソース</string>
-    <string name="update">アップデート</string>
+    <string name="update">更新</string>
     <string name="play_protect">インストール中に Google Play プロテクトの確認が出たら、「アプリをスキャン」を選んでください。スキャンが終わるとインストールされます。</string>
     <string name="update_see">新機能を見る</string>
-    <string name="allow_and_update">許可してアップデート</string>
-    <string name="update_refused">このアプリの正式なアップデートではないため、削除しました。今のバージョンをそのまま使えます</string>
+    <string name="allow_and_update">許可して更新</string>
+    <string name="update_refused">このアプリの正式な更新ではないため、削除しました。今のバージョンをそのまま使えます</string>
 
     <string name="together">前回一緒に開いていた画面があります</string>
     <string name="open_again">もう一度開く</string>
