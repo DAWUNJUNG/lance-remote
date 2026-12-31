@@ -317,6 +317,7 @@ async function handsOn({ shell, targets, inPeer }) {
   await input.click(...await middle('#top [data-do=\'["full"]\']'));
   await until('a window again', () => ui('!document.body.className.includes("full")'));
   console.log('ok - full screen: the bar comes at the upper edge and its button works');
+  await ui(`app.do("maximize", "${place}"); 1`); // it would come back enlarged, with the other three not opened yet
   input.close();
 }
 /** The whole screen as the person sees it. */
