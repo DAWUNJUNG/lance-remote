@@ -323,6 +323,16 @@ test('Windows: a key let go in a window with more rights, which hides it from th
   await h.arm();
   k.press('KeyA');
   assert.deepEqual(await h.heard('k u KeyA 0'), ['k d KeyA 0', 'k u KeyA 0'], 'nothing counts as held');
+  // Held all the time, it repeats there: Windows sees that, and must see the release here too.
+  k.hold('ControlLeft', true);
+  await h.heard('k d ControlLeft 0');
+  assert.equal(await k.bring(), k.front);
+  await k.repeat('ControlLeft', 100);
+  assert.equal(await k.isDown(0xa2), true);
+  assert.equal(await k.bring(window), pid);
+  k.hold('ControlLeft', false);
+  assert.deepEqual((await h.heard('k u ControlLeft 0')).at(-1), 'k u ControlLeft 0');
+  assert.equal(await k.isDown(0xa2), false, 'Ctrl stays down on this computer');
   await end(h);
 }));
 
