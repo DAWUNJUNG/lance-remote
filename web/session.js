@@ -929,6 +929,7 @@ export function initSession({
       clearTimeout(pauseResumeTimer);
       pauseResumeAttempts = 0;
       const playVideo = () => session.resumeVideo?.();
+      const askForPicture = () => { if (session.shown) probe(session); };
       if (event?.type === 'visibilitychange') {
         if (touchViewer) {
           const activeStream = video.srcObject;
@@ -938,14 +939,17 @@ export function initSession({
             if (current !== session || document.visibilityState !== 'visible') return;
             if (!video.srcObject) video.srcObject = activeStream;
             playVideo();
+            // Sooner, a still desktop's only picture could come while there is no video to show it.
+            askForPicture();
           });
+          return;
         } else if (video.paused) {
           playVideo();
         }
       } else if (video.paused) {
         playVideo();
       }
-      if (session.shown) probe(session);
+      askForPicture();
     }
   };
   document.addEventListener('visibilitychange', recoverConnection);

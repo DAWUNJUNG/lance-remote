@@ -553,6 +553,20 @@ export default function ({ check, open, shot, connected, assert }) {
     await close();
   });
 
+  check('return: a picture that comes before the video is ready for it is not lost', async () => {
+    const { page, close } = await open({ native, size: { width: 390, height: 844 }, touch: true, wait: false });
+    await connected(page);
+    await still(page);
+    await page.evaluate(() => {
+      const { requestAnimationFrame: soon } = window;
+      window.requestAnimationFrame = (fn) => { window.requestAnimationFrame = soon; return setTimeout(fn, 600); };
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.waitForTimeout(700);
+    await until(page, () => !document.getElementById('screen').poster && document.getElementById('lastPicture').hidden, 4000);
+    await close();
+  });
+
   check('return, slow, on a computer: the note goes when the picture comes', async () => {
     const link = {};
     const { page, server, close } = await open({ host: { link }, expectErrors: true });
