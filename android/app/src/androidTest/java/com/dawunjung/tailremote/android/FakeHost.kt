@@ -15,8 +15,11 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantReadWriteLock
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -63,6 +66,9 @@ class FakeHost(private val name: String, private val platform: String, private v
     private val peers = CopyOnWriteArrayList<PeerConnection>()
     private val pictures = HashMap<String, JavaI420Buffer>()
     private val painter = Executors.newSingleThreadScheduledExecutor()
+
+    /** A test can end while an offer is still being answered. Closing waits for it: an error on the server's thread ends the whole suite. */
+    private val answering = ReentrantReadWriteLock()
     val address: HostAddress get() = HostAddress("localhost", server.port)
 
     init {
@@ -75,7 +81,13 @@ class FakeHost(private val name: String, private val platform: String, private v
         val managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(store, password) }.keyManagers
         server.useHttps(SSLContext.getInstance("TLS").apply { init(managers, null, null) }.socketFactory)
         server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse = answer(request)
+            // Without this a mistake in here looks to the page like a computer that hangs up, and to the reader like nothing.
+            override fun dispatch(request: RecordedRequest): MockResponse = try {
+                answer(request)
+            } catch (mistake: Exception) {
+                note("could not answer ${request.url.encodedPath}: $mistake")
+                throw mistake
+            }
         }
         server.start(port)
     }
@@ -85,7 +97,7 @@ class FakeHost(private val name: String, private val platform: String, private v
     }
 
     fun close() {
-        painter.shutdownNow()
+        answering.write { painter.shutdownNow() }
         peers.forEach { it.close() }
         server.close()
     }
@@ -118,11 +130,11 @@ class FakeHost(private val name: String, private val platform: String, private v
         if (request.method != "GET" && request.headers["Origin"] != address.origin) return json(JSONObject().put("error", "Open this action from TailRemote."), 403)
         return when {
             path == "/api/trace" -> json(JSONObject()).also { note("page ${request.url.query}") }
-            refusing -> json(JSONObject().put("error", "busy"), 503)
+            refusing -> json(JSONObject().put("error", "busy"), 503).also { if (path == "/api/offer") note("refused an offer") }
             path == "/api/status" -> json(status()).also { statusChecks.incrementAndGet() }
             path == "/api/device" -> json(JSONObject().put("service", "tailremote").put("name", name).put("viewing", false))
             path == "/api/peers" -> json(JSONArray())
-            path == "/api/offer" -> offer(JSONObject(request.body!!.utf8()))
+            path == "/api/offer" -> answering.read { if (painter.isShutdown) json(JSONObject(), 503) else offer(JSONObject(request.body!!.utf8())) }
             path == "/api/files/upload" -> {
                 uploadGate?.await(60, TimeUnit.SECONDS)
                 uploads += java.net.URLDecoder.decode(request.headers["X-Filename"], "UTF-8") to request.body!!.utf8()

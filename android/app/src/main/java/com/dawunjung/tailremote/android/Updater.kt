@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
  */
 class Updater(private val activity: AppCompatActivity, private val onFound: () -> Unit = {}) {
     var found: Release? = null
-        private set
+        internal set
     private var checking: Job? = null
 
     /** The download is not the update it claimed to be. */

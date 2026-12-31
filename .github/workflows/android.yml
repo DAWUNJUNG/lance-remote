@@ -68,10 +68,13 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - run: ./gradlew assembleDebug assembleDebugAndroidTest
       # Unexplained: the emulator's process ended without a message in 13 of 49 runs, mostly while several remote
-      # screens play. Such a run ends with "could not connect to TCP port 5554"; "device offline" alone is in every log.
-      # It does so with 36.1.6 and 37.3.10, with WebView's own video decoder, with free memory and no guest kernel error.
-      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
+      # screens play. It does so with 36.1.6 and 37.3.10, with WebView's own video decoder, with free memory and no
+      # guest kernel error. A release waits for this job, so the suite gets one more emulator, but only if the first
+      # one was gone or never came up. A test that failed is not run again.
+      - id: first
+        continue-on-error: true
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with: &emulator
           api-level: 35
           target: google_apis
           arch: x86_64
@@ -80,9 +83,19 @@ jobs:
           ram-size: 4096M
           working-directory: android
           script: |
-            adb logcat -v time > "$RUNNER_TEMP/logcat.txt" 2>&1 &
+            adb logcat -v time >> "$RUNNER_TEMP/logcat.txt" 2>&1 &
             adb shell settings put global hide_error_dialogs 1 # a slow launcher's "isn't responding" box covers the app
-            ./gradlew connectedDebugAndroidTest
+            ./gradlew connectedDebugAndroidTest; result=$?; if pgrep qemu-system; then touch "$RUNNER_TEMP/emulator-lived"; fi; exit $result
+      - name: Only a lost emulator gets a second try
+        if: steps.first.outcome == 'failure'
+        run: |
+          if [[ -e "$RUNNER_TEMP/emulator-lived" ]]; then
+            echo "::error::Tests failed and the emulator was still running, so they are not repeated."; exit 1
+          fi
+          echo "::warning::The emulator's process was gone, not a test failure. Starting a new one and running the whole suite once more."
+      - if: steps.first.outcome == 'failure'
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with: *emulator
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:

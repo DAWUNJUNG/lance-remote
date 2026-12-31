@@ -4,10 +4,10 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingTop="24dp">
+    android:paddingVertical="24dp">
 
-    <ImageView android:layout_width="72dp" android:layout_height="72dp" android:background="@drawable/tile" android:importantForAccessibility="no" android:padding="16dp" android:src="@drawable/ic_computer" app:tint="?attr/colorOnPrimaryContainer" />
-    <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:accessibilityHeading="true" android:text="@string/empty_title" android:textAppearance="?attr/textAppearanceHeadlineSmall" />
+    <ImageView android:id="@+id/picture" android:layout_width="72dp" android:layout_height="72dp" android:layout_marginBottom="20dp" android:background="@drawable/tile" android:importantForAccessibility="no" android:padding="16dp" android:src="@drawable/ic_computer" app:tint="?attr/colorOnPrimaryContainer" />
+    <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:accessibilityHeading="true" android:text="@string/empty_title" android:textAppearance="?attr/textAppearanceHeadlineSmall" />
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:lineSpacingExtra="4dp" android:text="@string/empty_body" android:textAppearance="?attr/textAppearanceBodyLarge" android:textColor="?attr/colorOnSurfaceVariant" />
     <Button android:id="@+id/scan" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:minHeight="56dp" android:text="@string/scan_qr" />
     <Button android:id="@+id/type" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:minHeight="56dp" android:text="@string/type_address" />

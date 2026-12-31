@@ -1,6 +1,7 @@
 package com.dawunjung.tailremote.android
 
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.SystemClock
 import android.view.InputDevice
@@ -19,6 +20,9 @@ import androidx.core.view.isVisible
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleCallback
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
@@ -47,6 +51,9 @@ class SessionTest {
     private lateinit var office: FakeHost
     private lateinit var shop: FakeHost
     private lateinit var scenario: ActivityScenario<MainActivity>
+    private lateinit var activity: MainActivity
+    private val newest = ActivityLifecycleCallback { screen, stage -> if (screen is MainActivity && stage == Stage.CREATED) activity = screen }
+    private lateinit var normal: Configuration
 
     /** A failure on a machine far away must explain itself. */
     @get:Rule val explain = TestRule { test, _ ->
@@ -63,8 +70,6 @@ class SessionTest {
     }
 
     @Before fun start() {
-        // The screens under test are the Korean ones, whatever the device speaks.
-        device.executeShellCommand("cmd locale set-app-locales ${instrumentation.targetContext.packageName} --locales ko-KR")
         device.executeShellCommand("settings put secure show_ime_with_hard_keyboard 1")
         Settings.init(instrumentation.targetContext)
         Settings.hosts = emptyList()
@@ -78,20 +83,42 @@ class SessionTest {
         Thumbnails(instrumentation.targetContext).clear()
         office = FakeHost("사무실 PC", "windows", monitors = 2).apply { save() }
         shop = FakeHost("매장 Mac", "macos", color = Color.rgb(112, 58, 78)).apply { save() }
+        instrumentation.runOnMainSync { ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(newest) }
         scenario = ActivityScenario.launch(MainActivity::class.java)
+        // The screens under test are the Korean ones, whatever the device speaks. Android loses a language that
+        // is set while an app starts, so this waits for the screen.
+        fun korean() = ui { it.resources.configuration.locales[0].language == "ko" }
+        if (!korean()) {
+            device.executeShellCommand("cmd locale set-app-locales ${instrumentation.targetContext.packageName} --locales ko-KR")
+            until("in Korean") { korean() }
+        }
+        normal = ui { Configuration(it.resources.configuration) }
     }
 
     @After fun stop() {
+        try {
+            // An app that closes while text size or density still change back can leave Android with a home
+            // screen that is never told it is visible, and then nothing after it gets a touch or a key.
+            until("the phone as it was") { ui { it.resources.configuration }.run { fontScale == normal.fontScale && densityDpi == normal.densityDpi && uiMode == normal.uiMode } }
+            device.waitForIdle()
+        } finally {
+            close()
+        }
+    }
+
+    private fun close() {
         scenario.close()
+        instrumentation.runOnMainSync { ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(newest) }
         office.close()
         shop.close()
         device.setOrientationNatural()
         device.unfreezeRotation()
     }
 
+    /** Not ActivityScenario.onActivity: that waits for an idle moment first, which a screen that moves may not have for minutes. */
     private fun <T> ui(block: (MainActivity) -> T): T {
         var result: Result<T>? = null
-        scenario.onActivity { result = runCatching { block(it) } }
+        instrumentation.runOnMainSync { result = runCatching { block(activity) } }
         return result!!.getOrThrow()
     }
 
@@ -122,11 +149,13 @@ class SessionTest {
         return value
     }
 
+    /** As [press], in the page. */
     private fun tap(session: Session, id: String) {
+        SystemClock.sleep(500)
         val at = js(session, "(r => [(r.left + r.width / 2) * devicePixelRatio, (r.top + r.height / 2) * devicePixelRatio].join())(document.getElementById('$id').getBoundingClientRect())")
         val (x, y) = at.trim('"').split(',').map { it.toFloat().toInt() }
         val corner = IntArray(2).also { ui { _ -> session.webView!!.getLocationOnScreen(it) } }
-        device.click(corner[0] + x, corner[1] + y)
+        FakeHost.note("tap $id at ${corner[0] + x},${corner[1] + y} taken: ${device.click(corner[0] + x, corner[1] + y)}")
     }
 
     /** The picture is playing, whichever viewer runs. */
@@ -457,11 +486,22 @@ class SessionTest {
             until("Wi-Fi gone") { connectivity.allNetworks.none { connectivity.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true } }
             SystemClock.sleep(1_000)
             js(session, "__nudges.length = 0")
+            val mobileGone = CountDownLatch(1)
+            var mobile = false
+            connectivity.registerNetworkCallback(android.net.NetworkRequest.Builder().addTransportType(android.net.NetworkCapabilities.TRANSPORT_CELLULAR).build(), object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) { mobile = true }
+                override fun onLost(network: android.net.Network) = mobileGone.countDown()
+            })
             device.executeShellCommand("svc wifi enable")
             until("heard", 40) { js(session, "__nudges.length") != "0" }
             SystemClock.sleep(3_000)
             assertTrue("few: ${js(session, "__nudges")}", js(session, "__nudges.length").toInt() <= 3)
             until("picture", 40) { playing(session) }
+            js(session, "__nudges.length = 0")
+            // Android lets go of the mobile network half a minute later.
+            FakeHost.note("mobile seen: $mobile, gone: ${mobile && mobileGone.await(60, TimeUnit.SECONDS)}")
+            SystemClock.sleep(1_000)
+            assertEquals("the end of the mobile network is no change", "[]", js(session, "__nudges"))
         } finally {
             device.executeShellCommand("svc wifi enable")
         }
@@ -922,6 +962,29 @@ class SessionTest {
             until("full screen") { ui { !it.findViewById<android.view.View>(R.id.sessionBar).isVisible } }
         } finally {
             device.executeShellCommand("wm density reset")
+        }
+    }
+
+    /** On a small old phone both ways to add the first computer are there without scrolling, whatever else there is to say. */
+    @Test fun firstStepsFitASmallPhone() {
+        try {
+            device.executeShellCommand("wm size 720x1280")
+            device.executeShellCommand("wm density 320")
+            until("small") { ui { it.resources.configuration.run { screenWidthDp == 360 && screenHeightDp <= 640 } } }
+            Settings.hosts = emptyList()
+            ui { it.recreate() }
+            until("first step") { ui { it.findViewById<View>(R.id.type)?.isShown == true } }
+            ui { it.updater.found = Release("9.9.9", "", "", ""); it.computers.render() }
+            SystemClock.sleep(3_000) // Size and density are two changes, each with its own animation.
+            shot("first-start-small")
+            ui {
+                val seen = android.graphics.Rect()
+                val end = it.window.decorView.height - ViewCompat.getRootWindowInsets(it.window.decorView)!!.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
+                for (id in listOf(R.id.scan, R.id.type)) it.findViewById<View>(id).run { assertTrue("whole button", getGlobalVisibleRect(seen) && seen.height() == height && seen.bottom <= end) }
+            }
+        } finally {
+            device.executeShellCommand("wm density reset")
+            device.executeShellCommand("wm size reset")
         }
     }
 
