@@ -18,10 +18,17 @@
         <item name="android:colorBackground">@color/surface</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
         <item name="android:textViewStyle">@style/Text</item>
+        <item name="snackbarTextViewStyle">@style/SnackbarText</item>
     </style>
 
     <!-- Korean lines end between words, not inside one. -->
     <style name="Text" parent="Widget.MaterialComponents.TextView">
+        <item name="android:lineBreakWordStyle" tools:targetApi="33">phrase</item>
+    </style>
+
+    <!-- Two lines, the default, cut our longer sentences off on a narrow phone. -->
+    <style name="SnackbarText" parent="Widget.Material3.Snackbar.TextView">
+        <item name="android:maxLines">6</item>
         <item name="android:lineBreakWordStyle" tools:targetApi="33">phrase</item>
     </style>
 
