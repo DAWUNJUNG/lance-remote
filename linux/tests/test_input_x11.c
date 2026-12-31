@@ -4,6 +4,7 @@
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
 #include <assert.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -33,6 +34,19 @@ static void set_mime_only_text(void) {
     int status;
     assert(waitpid(pid, &status, 0) == pid);
     assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
+/* Presses of one button that came since the last call */
+static int clicks(Display *d, unsigned button) {
+    int n = 0;
+    XSync(d, False);
+    usleep(30000);
+    while (XPending(d)) {
+        XEvent e;
+        XNextEvent(d, &e);
+        n += e.type == ButtonPress && e.xbutton.button == button;
+    }
+    return n;
 }
 
 int main(void) {
@@ -79,6 +93,40 @@ int main(void) {
     }
     assert(key_press && key_release && wheel);
 
+    /* One notch is one click, whatever the viewer's system makes of it. */
+    static const struct { double px; int events, every_ms, min, max; } turns[] = {
+        { 100, 10, 60, 10, 10 },  /* a mouse on Windows */
+        { 120, 10, 60, 10, 10 },
+        { 4, 5, 250, 5, 5 },      /* a mouse on a Mac, turned slowly */
+        { 12.5, 8, 10, 2, 3 },    /* a fine wheel, which looks like fingers */
+        { 1, 3, 10, 0, 0 },       /* fingers that only rest on a trackpad */
+        { 10, 100, 8, 24, 26 },   /* fingers that move on it: a click for 40 px */
+        { 80, 30, 8, 59, 61 },
+    };
+    for (unsigned t = 0; t < sizeof(turns) / sizeof(turns[0]); ++t) for (int up = 0; up < 2; ++up) {
+        usleep(250000);
+        (void)clicks(d, 0);
+        for (int i = 0; i < turns[t].events; ++i, usleep((unsigned)turns[t].every_ms * 1000))
+            tr_input_x11_wheel(in, 0, up ? -turns[t].px : turns[t].px);
+        int n = clicks(d, up ? 4 : 5);
+        fprintf(stderr, "%g px x %d: %d clicks\n", turns[t].px, turns[t].events, n);
+        assert(n >= turns[t].min && n <= turns[t].max);
+    }
+
+    /* A flick on a Mac's trackpad: the fingers speed up, then it runs out by itself. */
+    for (int up = 0; up < 2; ++up) {
+        usleep(250000);
+        (void)clicks(d, 0);
+        double px = 1, sum = 0;
+        for (int i = 0; px >= 1; ++i, px *= i < 12 ? 1.5 : 0.93, usleep(8000)) {
+            tr_input_x11_wheel(in, 0, up ? -round(px) : round(px));
+            sum += round(px);
+        }
+        int n = clicks(d, up ? 4 : 5);
+        fprintf(stderr, "a flick of %g px: %d clicks\n", sum, n);
+        assert(fabs(n - sum / 40) <= 2);
+    }
+
     /* Two viewers: each session releases what it holds itself, and only that. */
     tr_input_x11_t *other = tr_input_x11_create(NULL);
     assert(other);
@@ -99,6 +147,36 @@ int main(void) {
     for (unsigned i = 0; i < sizeof(keys); ++i) assert(keys[i] == 0);
     assert(XQueryPointer(d, root, &rr, &child, &rx, &ry, &wx, &wy, &mask));
     assert(!(mask & (Button1Mask | Button2Mask | Button3Mask)));
+
+    /* What two of them hold comes up with the last one, and is pressed once if it is a button. */
+    other = tr_input_x11_create(NULL);
+    assert(other);
+    for (int cut = 0; cut < 2; ++cut) {
+        tr_input_x11_key(in, 29, true, TR_MOD_CTRL);
+        tr_input_x11_key(other, 29, true, TR_MOD_CTRL);
+        if (cut) tr_input_x11_release_all(in);
+        else tr_input_x11_key(in, 29, false, 0);
+        XSync(d, True);
+        tr_input_x11_key(other, 47, true, TR_MOD_CTRL); /* KeyV */
+        XEvent v;
+        do XWindowEvent(d, w, KeyPressMask, &v); while (v.xkey.keycode != 55);
+        assert(v.xkey.state & ControlMask);
+        tr_input_x11_key(other, 47, false, TR_MOD_CTRL);
+        tr_input_x11_key(in, 29, false, 0); /* not its own any more */
+        XQueryKeymap(d, keys);
+        assert(keys[37 / 8] & (1 << (37 % 8)));
+        tr_input_x11_key(other, 29, false, 0);
+        XQueryKeymap(d, keys);
+        assert(!(keys[37 / 8] & (1 << (37 % 8))));
+    }
+    clicks(d, 1);
+    tr_input_x11_button(in, 0, true);
+    tr_input_x11_button(other, 0, true);
+    tr_input_x11_button(in, 0, false);
+    assert(clicks(d, 1) == 1);
+    assert(XQueryPointer(d, root, &rr, &child, &rx, &ry, &wx, &wy, &mask) && (mask & Button1Mask));
+    tr_input_x11_destroy(other);
+    assert(XQueryPointer(d, root, &rr, &child, &rx, &ry, &wx, &wy, &mask) && !(mask & Button1Mask));
 
     /* A Ctrl that the person presses during a pinch stays down when the pinch ends. */
     tr_input_x11_magnify(in, TR_MAGNIFY_BEGIN, false, 0, 0, 0);

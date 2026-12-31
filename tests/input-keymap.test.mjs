@@ -202,6 +202,19 @@ test('swap exchanges Ctrl and Cmd only; raw and same-family smart change nothing
   }
 });
 
+test('a lone modifier tap works while Caps Lock is on, which a Mac browser reports as held', () => {
+  for (const code of ['MetaLeft', 'AltLeft', 'ControlLeft']) {
+    const tapsOf = (caps) => {
+      const mac = keyboard({ clientOS: 'macos', hostOS: 'windows' });
+      if (caps) mac.down('CapsLock');
+      mac.down(code); mac.up(code);
+      return mac.host.taps;
+    };
+    assert.equal(tapsOf(false).length, 1);
+    assert.deepEqual(tapsOf(true), tapsOf(false), code);
+  }
+});
+
 test('a lone Cmd or Win tap opens Start or Spotlight; used or combined ones do not', () => {
   for (const meta of ['MetaLeft', 'MetaRight']) {
     const mac = keyboard({ clientOS: 'macos', hostOS: 'windows' });

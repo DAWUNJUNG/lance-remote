@@ -84,6 +84,10 @@ export function initSession({
   let startupRecoveryAttempts = 0;
   let hevcAutoFallback = false;
   let silenced = false;
+  // Hosts cannot tell the screens that are open here from those of others: a take-over ends them all.
+  const others = typeof BroadcastChannel === 'function' ? new BroadcastChannel('tailremote-take-over') : null;
+  let ownTakeOverAt = -Infinity;
+  if (others) others.onmessage = () => { ownTakeOverAt = performance.now(); };
   const hevcTracker = createHevcFallbackTracker();
   let foregroundWatchdog = null;
   let hiddenTimer = 0;
@@ -145,6 +149,26 @@ export function initSession({
     startCalm();
     onHealing?.();
   }
+  // The poster goes when playing starts, but the video can be black or empty for a moment longer. This lies over it.
+  const lastPicture = $('lastPicture');
+  function followVideo() {
+    if (lastPicture.hidden) return;
+    const { width, height, transform } = video.style;
+    Object.assign(lastPicture.style, { width, height, transform });
+    lastPicture.className = video.className;
+  }
+  new MutationObserver(followVideo).observe(video, { attributes: true, attributeFilter: ['style', 'class'] });
+  video.addEventListener('emptied', () => {
+    if (!video.poster) return;
+    lastPicture.style.background = `center / contain no-repeat url(${video.poster})`;
+    lastPicture.hidden = false;
+    followVideo();
+    const uncover = () => setTimeout(() => {
+      if (video.videoWidth) lastPicture.hidden = true;
+    }, 200);
+    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(uncover);
+    else video.addEventListener('playing', uncover, { once: true });
+  });
   /** The last picture stands in until the next one comes; false when there never was one. */
   function keepPicture() {
     if (!video.srcObject || !video.videoWidth) return Boolean(video.poster);
@@ -152,8 +176,6 @@ export function initSession({
     frame.getContext('2d').drawImage(video, 0, 0);
     // Synchronous: the picture turns black the moment its peer closes.
     video.poster = frame.toDataURL('image/jpeg', 0.9);
-    // The poster goes when playing starts, a moment before the first picture is painted.
-    video.style.background = `center / contain no-repeat url(${video.poster})`;
     return true;
   }
   function showConnecting() {
@@ -185,18 +207,10 @@ export function initSession({
       getTransfer?.()?.showToast(oldNote, { actionLabel: t('conn.reconnect'), onAction: () => $('reconnect').click() });
     } else if ($('transferToastText').textContent === oldNote) getTransfer?.()?.hideToast();
   }
-  function dropBackground() {
-    const { background } = video.style;
-    if (!background) return;
-    const drop = () => { if (video.style.background === background && !video.poster) video.style.background = ''; };
-    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(() => requestAnimationFrame(() => requestAnimationFrame(drop)));
-    else setTimeout(drop, 500);
-  }
   function healed() {
     markOld(false);
     clearTimeout(connectOverlayTimer);
     video.removeAttribute('poster');
-    dropBackground();
     if (!healing) return;
     healing = false;
     onHealing?.();
@@ -299,6 +313,7 @@ export function initSession({
     current = null;
     resetRemoteCursor();
     video.srcObject = null;
+    lastPicture.hidden = true;
     $('sound').disabled = true;
   }
   const retireOnPageHide = () => {
@@ -448,6 +463,7 @@ export function initSession({
           return;
         }
         if (data === 'session-locked') { stopSession(); ov()?.showLocked(); return; }
+        if (data === 'session-replaced' && performance.now() - ownTakeOverAt < 30000 && scheduleAutoReconnect()) return;
         if (data === 'direction-switched' || data === 'session-replaced') directionSwitched(data === 'session-replaced' ? t('conn.takenOver') : t('conn.directionSwitched'));
       };
       const stream = new MediaStream();
@@ -726,7 +742,10 @@ export function initSession({
       if (offerMeta?.hevcLevel) request.hevcLevel = offerMeta.hevcLevel;
       if (switchDirection) request.switchDirection = true;
       // Hosts close every session of another clientId for an offer that carries one; ordinary offers have none.
-      if (takeOver) request.clientId = 'takeover-' + Math.random().toString(36).slice(2);
+      if (takeOver) {
+        request.clientId = 'takeover-' + Math.random().toString(36).slice(2);
+        others?.postMessage('');
+      }
       const maxSize = resolveOfferMaxSize(touchViewer, streamGeometry, prefs);
       if (maxSize) {
         request.maxWidth = maxSize.maxWidth;
@@ -910,6 +929,7 @@ export function initSession({
       clearTimeout(pauseResumeTimer);
       pauseResumeAttempts = 0;
       const playVideo = () => session.resumeVideo?.();
+      const askForPicture = () => { if (session.shown) probe(session); };
       if (event?.type === 'visibilitychange') {
         if (touchViewer) {
           const activeStream = video.srcObject;
@@ -919,14 +939,17 @@ export function initSession({
             if (current !== session || document.visibilityState !== 'visible') return;
             if (!video.srcObject) video.srcObject = activeStream;
             playVideo();
+            // Sooner, a still desktop's only picture could come while there is no video to show it.
+            askForPicture();
           });
+          return;
         } else if (video.paused) {
           playVideo();
         }
       } else if (video.paused) {
         playVideo();
       }
-      if (session.shown) probe(session);
+      askForPicture();
     }
   };
   document.addEventListener('visibilitychange', recoverConnection);

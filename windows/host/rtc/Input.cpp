@@ -157,13 +157,12 @@ void Input::mouse(DWORD flags, LONG x, LONG y, DWORD data) {
 }
 void Input::mouseButton(uint8_t button, bool down) {
     const uint8_t mask = static_cast<uint8_t>(1u << button);
-    if (down && !(buttons_ & mask)) {
-        buttons_ |= mask;
-        mouse(downFlags[button], 0, 0, buttonData[button]);
-    } else if (!down && (buttons_ & mask)) {
-        buttons_ &= static_cast<uint8_t>(~mask);
-        mouse(upFlags[button], 0, 0, buttonData[button]);
+    if (down == ((buttons_ & mask) != 0)) return;
+    buttons_ ^= mask;
+    for (const Input* other = inputs_; other; other = other->next_) {
+        if (other != this && (other->buttons_ & mask)) return;
     }
+    mouse(down ? downFlags[button] : upFlags[button], 0, 0, buttonData[button]);
 }
 void Input::sendKey(uint8_t encoded, bool up) {
     INPUT e{};
@@ -182,11 +181,18 @@ void Input::sendKey(uint8_t encoded, bool up) {
 bool Input::isKeyHeld(uint8_t encoded) const {
     return (keys_[encoded >> 6u] & (1ULL << (encoded & 63u))) != 0;
 }
+// Up, unless another session holds it. A second one's down goes out: it types, like a key that repeats.
+void Input::liftKey(uint8_t encoded) {
+    for (const Input* other = inputs_; other; other = other->next_) {
+        if (other != this && (other->isKeyHeld(encoded) || (encoded == kControlLeftScan && other->magnifySynthCtrl_))) return;
+    }
+    sendKey(encoded, true);
+}
 void Input::releaseMagnifyCtrl() {
     if (magnifySynthCtrl_) {
         magnifySynthCtrl_ = false;
         if (!isKeyHeld(kControlLeftScan)) {
-            sendKey(kControlLeftScan, true);
+            liftKey(kControlLeftScan);
         }
     }
 }
@@ -208,7 +214,7 @@ void Input::handleKey(std::string_view code, bool down, uint8_t mods) {
         pressKey(encoded);
     } else if (isKeyHeld(encoded)) {
         keys_[encoded >> 6u] &= ~(1ULL << (encoded & 63u));
-        sendKey(encoded, true);
+        liftKey(encoded);
     }
 }
 // Not for a key or button that comes up: Alt or Win alone would open a menu when it follows.
@@ -385,14 +391,11 @@ void Input::releaseLocked() {
         uint64_t bits = keys_[w];
         keys_[w] = 0;
         for (unsigned b = 0; bits; ++b, bits >>= 1u) {
-            if (bits & 1ULL) sendKey(static_cast<uint8_t>(w * 64u + b), true);
+            if (bits & 1ULL) liftKey(static_cast<uint8_t>(w * 64u + b));
         }
     }
     releaseMagnifyCtrl();
-    for (unsigned btn = 0; btn < kMouseButtonCount; ++btn) {
-        if (buttons_ & (1u << btn)) mouse(upFlags[btn], 0, 0, buttonData[btn]);
-    }
-    buttons_ = 0;
+    for (uint8_t btn = 0; btn < kMouseButtonCount; ++btn) mouseButton(btn, false);
     wheelX_ = 0.0;
     wheelY_ = 0.0;
     magnifyActive_ = false;

@@ -184,6 +184,27 @@ void tailrtc_free_resources(tailrtc_t *rtc)
     free(rtc);
 }
 
+/* macOS picks a port for a dual-stack socket without a look at IPv4: a program that has it there would get the packets.
+ * So IPv4 picks it. 0, any port, elsewhere and when that fails. */
+static uint16_t free_port_on_ipv4(void)
+{
+    uint16_t port = 0;
+#if defined(__APPLE__)
+    struct sockaddr_in a;
+    socklen_t len = sizeof(a);
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_ANY);
+    tailrtc_sock_t s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (!tailrtc_sock_is_valid(s)) return 0;
+    if (bind(s, (struct sockaddr *)&a, sizeof(a)) == 0 && getsockname(s, (struct sockaddr *)&a, &len) == 0) {
+        port = a.sin_port;
+    }
+    tailrtc_sock_close(s);
+#endif
+    return port;
+}
+
 tailrtc_t *tailrtc_create(const tailrtc_config_t *config)
 {
 #if defined(_WIN32)
@@ -249,15 +270,16 @@ tailrtc_t *tailrtc_create(const tailrtc_config_t *config)
     }
 
     int dual_stack = 0;
-    rtc->sock = socket(AF_INET6, SOCK_DGRAM, 0);
-    if (tailrtc_sock_is_valid(rtc->sock)) {
+    for (int tries = 0; tries < 16 && !dual_stack; tries++) {
+        rtc->sock = socket(AF_INET6, SOCK_DGRAM, 0);
+        if (!tailrtc_sock_is_valid(rtc->sock)) break;
         int v6only = 0;
         if (tailrtc_setsockopt(rtc->sock, IPPROTO_IPV6, IPV6_V6ONLY, &v6only, sizeof(v6only)) == 0) {
             struct sockaddr_in6 bind6;
             memset(&bind6, 0, sizeof(bind6));
             bind6.sin6_family = AF_INET6;
             bind6.sin6_addr = in6addr_any;
-            bind6.sin6_port = 0;
+            bind6.sin6_port = free_port_on_ipv4();
             if (bind(rtc->sock, (struct sockaddr *)&bind6, sizeof(bind6)) == 0) {
                 socklen_t alen6 = sizeof(bind6);
                 if (getsockname(rtc->sock, (struct sockaddr *)&bind6, &alen6) == 0) {

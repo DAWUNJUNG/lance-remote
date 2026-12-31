@@ -59,7 +59,7 @@ export default function ({ check, open, shot, connected, assert }) {
     assert.ok(await pixel(page) > 200);
     await page.evaluate(() => {
       const video = document.getElementById('screen');
-      new MutationObserver(() => { if (!video.poster) window.__behind = video.style.background; }).observe(video, { attributes: true, attributeFilter: ['poster'] });
+      new MutationObserver(() => { if (!video.poster) window.__covered = !document.getElementById('lastPicture').hidden; }).observe(video, { attributes: true, attributeFilter: ['poster'] });
     });
     server.offerStatus = 503;
     await page.evaluate(() => window.__hostPeer.close());
@@ -74,9 +74,9 @@ export default function ({ check, open, shot, connected, assert }) {
     assert.deepEqual(await page.evaluate(() => window.__seen), { card: false, blank: false });
     assert.deepEqual(await phases(page), ['connecting+healing', 'connected']);
     assert.equal(await page.evaluate(() => document.getElementById('screen').hasAttribute('poster')), false);
-    // Playing starts before anything is painted: without the last frame behind it the picture flashes black.
-    assert.match(await page.evaluate(() => window.__behind), /url\(/);
-    await until(page, () => !document.getElementById('screen').style.background);
+    // Playing starts before anything is painted: without the last frame over it the picture flashes black.
+    assert.equal(await page.evaluate(() => window.__covered), true);
+    await until(page, () => document.getElementById('lastPicture').hidden);
     await close();
   });
 
@@ -292,6 +292,25 @@ export default function ({ check, open, shot, connected, assert }) {
     await first.close();
   });
 
+  check('disconnecting the others keeps the screens that are open here', async () => {
+    const other = await open({ native, host: { slots: 2 } });
+    const mine = await open({ server: other.server, native });
+    await flowing(mine.page);
+    const second = await mine.context.newPage();
+    await second.goto(`${other.server.url}/display/d2`);
+    await until(second, () => !document.getElementById('takeOver')?.hidden);
+    await second.locator('#takeOver').click();
+    await connected(second);
+    for (const { page } of [other, mine]) await page.evaluate(() => window.__hostChannel.send('session-replaced'));
+    await until(other.page, () => window.trViewer.state().phase === 'failed');
+    for (const end = Date.now() + 25000; other.server.sessions.length < 2 && Date.now() < end;) await second.waitForTimeout(50);
+    await until(mine.page, () => window.trViewer.state().phase === 'connected' && !window.trViewer.state().healing);
+    assert.equal(await card(mine.page), false);
+    assert.equal(other.server.sessions.length, 2);
+    await mine.close();
+    await other.close();
+  });
+
   check('a session that ended while offline is ended on the host as soon as it can be reached', async () => {
     const { page, server, context, close } = await open({ native, expectErrors: true });
     await flowing(page);
@@ -387,34 +406,37 @@ export default function ({ check, open, shot, connected, assert }) {
     await close();
   });
 
-  check('a forgotten tab gives its place back, one that is being listened to does not', async () => {
-    const { page, server, context, close } = await open({ wait: false });
-    await context.addInitScript(() => {
-      const later = window.setTimeout;
-      window.setTimeout = (fn, ms, ...rest) => later(fn, ms === 600000 ? 700 : ms === 5000 ? 60000 : ms, ...rest);
-      let state = 'visible';
-      Object.defineProperty(Document.prototype, 'visibilityState', { get: () => state });
-      window.__show = (next) => { state = next; document.dispatchEvent(new Event('visibilitychange')); };
+  // An app mutes a screen when another one of that computer is the one to be heard.
+  for (const [how, quiet] of [['silent', () => window.__hostTone.stop()], ['muted by the app', () => window.trViewer.setMuted(true)]]) {
+    check(`a forgotten tab gives its place back when ${how}, one that is being listened to does not`, async () => {
+      const { page, server, context, close } = await open({ wait: false });
+      await context.addInitScript(() => {
+        const later = window.setTimeout;
+        window.setTimeout = (fn, ms, ...rest) => later(fn, ms === 600000 ? 700 : ms === 5000 ? 60000 : ms, ...rest);
+        let state = 'visible';
+        Object.defineProperty(Document.prototype, 'visibilityState', { get: () => state });
+        window.__show = (next) => { state = next; document.dispatchEvent(new Event('visibilitychange')); };
+      });
+      await page.reload();
+      await connected(page);
+      await flowing(page);
+      const before = server.offers.length;
+      const kept = server.sessions.length;
+      await page.evaluate(() => { document.getElementById('screen').muted = false; window.__show('hidden'); });
+      await page.waitForTimeout(2500);
+      assert.equal(server.sessions.length, kept, 'someone is listening');
+      await page.evaluate(quiet);
+      for (let t = 0; server.sessions.length === kept && t < 200; t++) await page.waitForTimeout(100);
+      assert.equal(server.sessions.length, kept - 1);
+      assert.equal(server.offers.length, before);
+      await watch(page);
+      await page.evaluate(() => window.__show('visible'));
+      await until(page, () => window.trViewer.state().phase === 'connected');
+      assert.equal(server.offers.length, before + 1);
+      assert.deepEqual(await page.evaluate(() => window.__seen), { card: false, blank: false });
+      await close();
     });
-    await page.reload();
-    await connected(page);
-    await flowing(page);
-    const before = server.offers.length;
-    const kept = server.sessions.length;
-    await page.evaluate(() => { document.getElementById('screen').muted = false; window.__show('hidden'); });
-    await page.waitForTimeout(2500);
-    assert.equal(server.sessions.length, kept, 'someone is listening');
-    await page.evaluate(() => window.__hostTone.stop());
-    for (let t = 0; server.sessions.length === kept && t < 200; t++) await page.waitForTimeout(100);
-    assert.equal(server.sessions.length, kept - 1);
-    assert.equal(server.offers.length, before);
-    await watch(page);
-    await page.evaluate(() => window.__show('visible'));
-    await until(page, () => window.trViewer.state().phase === 'connected');
-    assert.equal(server.offers.length, before + 1);
-    assert.deepEqual(await page.evaluate(() => window.__seen), { card: false, blank: false });
-    await close();
-  });
+  }
 
   check('coming back online replaces a session that only looks alive', async () => {
     const { page, server, close } = await open({});
@@ -463,7 +485,7 @@ export default function ({ check, open, shot, connected, assert }) {
       await decoded(before);
       await after(2500);
       assert.equal(offers(), 0);
-      assert.equal(await page.evaluate(() => document.getElementById('screen').hasAttribute('poster')), false, 'an old picture could come back');
+      assert.equal(await page.evaluate(() => document.getElementById('screen').hasAttribute('poster') || !document.getElementById('lastPicture').hidden), false, 'an old picture could come back');
     }],
     'slow but arriving: the session is kept until its picture is there': [CRAWL, async ({ page, after, offers, decoded, before, link }) => {
       await after(3500);
@@ -477,7 +499,7 @@ export default function ({ check, open, shot, connected, assert }) {
       await decoded(before);
       await until(page, () => !document.getElementById('screen').classList.contains('old') && document.getElementById('transferToast').hidden);
       assert.equal(offers(), 0);
-      assert.equal(await page.evaluate(() => document.getElementById('screen').hasAttribute('poster')), false, 'an old picture could come back');
+      assert.equal(await page.evaluate(() => document.getElementById('screen').hasAttribute('poster') || !document.getElementById('lastPicture').hidden), false, 'an old picture could come back');
     }],
     'nothing arrives: replaced as fast as ever': [{ down: true }, async ({ replaced }) => replaced(1100)],
     'arriving without end: replaced in the end': [CRAWL, async ({ page, after, offers, replaced }) => {
@@ -487,7 +509,7 @@ export default function ({ check, open, shot, connected, assert }) {
       await replaced(7000);
     }],
   };
-  const PICTURE = 0.33; // on its lower edge, below the text
+  const PICTURE = 0.34; // in the bar at its lower edge: just above it, a letter may be there
   for (const [name, [slow, look]] of Object.entries(RETURNS)) check(`return, ${name}`, async () => {
     const link = {};
     const { page, server, context, close } = await open({ native, size: { width: 390, height: 844 }, touch: true, wait: false, host: { link }, expectErrors: true });
@@ -514,11 +536,34 @@ export default function ({ check, open, shot, connected, assert }) {
     const start = Date.now();
     const after = (ms) => page.waitForTimeout(start + ms - Date.now());
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-    await after(300);
-    assert.ok(await pixel(page, PICTURE) > 100, 'the last picture is gone');
+    // Looked at all the way through the change from the last picture to the new one, not at one moment of it.
+    while (Date.now() < start + 900) {
+      const red = await pixel(page, PICTURE);
+      if (red > 100) continue;
+      await shot(page, 'return-dark');
+      assert.fail(`the last picture is gone: ${await page.evaluate(([value, ms]) => {
+        const video = document.getElementById('screen');
+        return JSON.stringify({ value, ms, old: video.className, poster: video.poster.length, covered: !document.getElementById('lastPicture').hidden,
+          width: video.videoWidth, ready: video.readyState, stream: Boolean(video.srcObject), seen: window.__seen });
+      }, [red, Date.now() - start])}`);
+    }
     await shot(page, `return-${Object.keys(RETURNS).indexOf(name)}`);
     await look({ page, link, after, decoded, before, offers: () => server.offers.length - offers, replaced: (from) => offered(server, offers + 1, start, from) });
     assert.deepEqual(await page.evaluate(() => window.__seen), { card: false, blank: false });
+    await close();
+  });
+
+  check('return: a picture that comes before the video is ready for it is not lost', async () => {
+    const { page, close } = await open({ native, size: { width: 390, height: 844 }, touch: true, wait: false });
+    await connected(page);
+    await still(page);
+    await page.evaluate(() => {
+      const { requestAnimationFrame: soon } = window;
+      window.requestAnimationFrame = (fn) => { window.requestAnimationFrame = soon; return setTimeout(fn, 600); };
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.waitForTimeout(700);
+    await until(page, () => !document.getElementById('screen').poster && document.getElementById('lastPicture').hidden, 4000);
     await close();
   });
 
