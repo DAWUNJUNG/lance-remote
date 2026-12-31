@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const KEYS = { // Windows key, scan code and extended flag; X11 name; macOS key code
-  KeyA: [0x41, 0x1e, 0, 'a', 0], KeyW: [0x57, 0x11, 0, 'w', 13], KeyX: [0x58, 0x2d, 0, 'x', 7], Tab: [9, 0x0f, 0, 'Tab', 48], Space: [0x20, 0x39, 0, 'space', 49],
+  KeyA: [0x41, 0x1e, 0, 'a', 0], KeyW: [0x57, 0x11, 0, 'w', 13], KeyX: [0x58, 0x2d, 0, 'x', 7], KeyM: [0x4d, 0x32, 0, 'm', 46], Tab: [9, 0x0f, 0, 'Tab', 48], Space: [0x20, 0x39, 0, 'space', 49],
   Escape: [0x1b, 1, 0, 'Escape', 53], F4: [0x73, 0x3e, 0, 'F4', 118], F12: [0x7b, 0x58, 0, 'F12', 111],
   AltLeft: [0xa4, 0x38, 0, 'Alt_L', 58], ControlLeft: [0xa2, 0x1d, 0, 'Control_L', 59], ShiftLeft: [0xa0, 0x2a, 0, 'Shift_L', 56], MetaLeft: [0x5b, 0x5b, 1, 'Super_L', 55],
 };

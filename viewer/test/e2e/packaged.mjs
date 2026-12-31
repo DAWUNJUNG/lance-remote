@@ -227,6 +227,20 @@ async function handsOn({ shell, targets, inPeer }) {
     } finally { busy.forEach((p) => p.kill('SIGKILL')); }
     console.log(`ok - 100 shortcuts in a row with every core busy, slowest ${slowest} ms`);
 
+    // From the screen to the top bar, along it, and back, with nothing but the keyboard.
+    await forget();
+    await input.chord('ControlLeft', 'AltLeft', 'ShiftLeft', 'KeyM');
+    const at = (sel) => ui(`document.hasFocus() && document.activeElement.matches(${JSON.stringify(sel)})`);
+    await until('the tab has the keyboard', () => at('.tabs .tab.on'));
+    await input.chord('Tab');
+    await until('the next button', () => at('.tabs .x'));
+    await input.chord('Escape');
+    await until('back at the screen', inFront);
+    await wait(500);
+    assert.deepEqual((await log()).map((k) => k[3]).filter((k) => /KeyM|Tab|Escape/.test(k)), [], 'nothing of it is typed there');
+    await check(chords[0]);
+    console.log('ok - Ctrl+Alt+Shift+M: to the top bar and back, with the keyboard alone');
+
     // Off, and pressed again with the modifiers still down: nothing may be typed there without them.
     const captured = (on) => ui(`document.querySelector(".keys").getAttribute("aria-pressed") === "${on}"`);
     const [modifiers, tap] = [['ControlLeft', 'AltLeft', 'ShiftLeft'], async (code) => { await input.down(code); await wait(60); await input.up(code); }];

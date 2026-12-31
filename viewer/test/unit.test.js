@@ -128,6 +128,7 @@ test('a chord acts here and its keys stay silent until let go', () => {
     '+ControlLeft +AltLeft +ShiftLeft !focus:right +KeyA -KeyA');
   assert.equal(chord('Escape', { ctrlKey: true, altKey: true, shiftKey: true, metaKey: true }).do, 'toggleCapture');
   assert.equal(chord('F12', { ctrlKey: true, altKey: true, shiftKey: false }), null);
+  assert.equal(chord('KeyM', { ctrlKey: true, altKey: true, shiftKey: true }).do, 'bar');
 });
 
 test('a chord works again and again while its modifiers stay down, and nothing of it is typed', () => {
@@ -256,6 +257,7 @@ test('both languages have the same sentences', async () => {
     const holes = (s) => (s.match(/\{\w+\}/g) ?? []).sort().join();
     assert.equal(holes(dicts.ko[k]), holes(dicts.en[k]), k);
   }
+  for (const [k, v] of Object.entries(dicts.ko)) assert.doesNotMatch(v, /호스트|데스크톱|상대|\{v\}[이을]/, k);
   assert.deepEqual([pickLang('auto', 'ko-KR'), pickLang('auto', 'de'), pickLang('en', 'ko')], ['ko', 'en', 'en']);
   assert.equal(translator('en')('openMonitors', { n: 2 }), 'Show all 2 monitors');
 });

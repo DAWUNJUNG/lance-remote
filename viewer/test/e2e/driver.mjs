@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, nativeTheme, net, powerMonitor, screen, shell } from 'electron';
+import { app, BrowserWindow, clipboard, Menu, nativeTheme, net, powerMonitor, screen, shell } from 'electron';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
@@ -555,6 +555,93 @@ async function test() {
     assert.ok(!seen.some((r) => !r.path.startsWith('/api/')));
   });
 
+  const chordM = (wc) => wc.sendInputEvent({ type: 'keyDown', keyCode: 'M', modifiers: ['control', 'alt', 'shift'] });
+  const inUse = (js) => ui(`((e) => ${js})(document.activeElement)`);
+  await step('a chord leads from a screen to the top bar, on to the toolbar of the page, and Esc back', async () => {
+    const x = byDisplay('m1');
+    focus(x);
+    await until('in use', () => S().target === x);
+    await x.wc.executeJavaScript('window.trViewer.focusToolbar = () => { window.asked = (window.asked ?? 0) + 1; }; 0');
+    await forget();
+    chordM(x.wc);
+    await until('the tab has the keyboard', () => !S().target && inUse('e.matches(".tabs .tab.on")'));
+    const { debugger: dev } = S().win.webContents;
+    dev.attach();
+    await dev.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true }); // the window is not really in front
+    assert.equal(await inUse('getComputedStyle(e).outlineStyle'), 'solid', 'and shows it');
+    dev.detach();
+    if (unix) assert.equal(S().capture.armed, false);
+    S().win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    await until('back at the screen', () => S().target === x);
+    assert.equal(await x.wc.executeJavaScript('window.asked'), undefined);
+    chordM(x.wc);
+    await until('up again', () => !S().target);
+    chordM(S().win.webContents);
+    await until('the page is asked', () => x.wc.executeJavaScript('window.asked === 1'));
+    assert.equal(S().target, x);
+    assert.deepEqual(wire(await received()).filter((k) => /KeyM/.test(k)), [], 'nothing of it is typed there');
+  });
+
+  await step('a message covers neither the tabs nor the buttons', async () => {
+    const { win, tiles } = S();
+    S().target.wc.sendInputEvent({ type: 'keyDown', keyCode: 'F12', modifiers: ['control', 'alt', 'shift'] });
+    const note = await until('message', () => win.contentView.children.find((v) => v.webContents?.getURL().endsWith('toast.html') && v.getVisible()));
+    assert.equal(win.contentView.children.at(-1), note, 'above the screens');
+    assert.match(await until('its text', () => note.webContents.executeJavaScript('document.body.textContent')), /M을 누르면 위쪽 막대로 가요/);
+    const b = note.getBounds();
+    const [w, h] = win.getContentSize();
+    assert.ok(b.y > h / 2 && b.y + b.height < h && b.x > 0 && b.x + b.width < w, JSON.stringify(b));
+    assert.ok(await note.webContents.executeJavaScript('document.body.scrollHeight <= innerHeight'), 'all of it is seen');
+    await shot('10-message');
+    note.webContents.emit('focus'); // what a click does
+    await until('gone', () => !note.getVisible() && S().target);
+    assert.equal(tiles.size, 4);
+    await ui(`app.do('set', 'capture', true)`);
+  });
+
+  await step('the smallest window still shows the tab and every button', async () => {
+    const { win } = S();
+    const size = win.getContentSize();
+    const { popup } = Menu.prototype;
+    let menu;
+    Menu.prototype.popup = function (o) { menu = { items: this.items, ...o }; o.callback(); };
+    try {
+      for (const [w, h] of [[640, 400], [480, 320]]) {
+        win.setContentSize(w, h);
+        await until('narrow', () => ui(`innerWidth <= ${w + 2}`));
+        const seenAll = await ui(`(() => {
+          const out = [...document.querySelectorAll('#top > *, #top button')].filter((e) => e.checkVisibility() && e.getBoundingClientRect().width).map((e) => ({ r: e.getBoundingClientRect(), what: e.dataset.do ?? e.className }));
+          return JSON.stringify([out.filter((x) => x.r.right > innerWidth - ${process.platform === 'win32' ? 138 : 0}).map((x) => x.what), document.querySelector('.tabs').getBoundingClientRect().width]);
+        })()`);
+        const [outside, tabs] = JSON.parse(seenAll);
+        assert.deepEqual(outside, [], `at ${w}`);
+        assert.ok(tabs >= 80, `${tabs} px for the tabs at ${w}`);
+        await shot(`11-narrow-${w}`);
+      }
+      await click(act(['layouts']));
+      await until('the list of layouts', () => menu);
+      assert.deepEqual(menu.items.map((i) => [i.label, i.checked]), [['한 화면', false], ['좌우로 두 화면', false], ['위아래로 두 화면', false], ['세 화면', false], ['네 화면', true], ['여섯 화면', false], ['아홉 화면', false]]);
+      assert.ok(menu.x > 100 && menu.y > 30 && menu.y < 50, 'below its button');
+      menu.items[5].click();
+      await until('six', () => L.leaves(S().tabs[0].root).length === 6);
+      menu.items[4].click();
+      await until('four', () => L.leaves(S().tabs[0].root).length === 4);
+    } finally { Menu.prototype.popup = popup; win.setContentSize(...size); }
+    await until('wide again', () => ui(`innerWidth >= ${size[0] - 2} && document.querySelector('.wide').checkVisibility()`));
+  });
+
+  await step('lists and fields have names that can be read out; a long name stays in its card', async () => {
+    const tab = S().page;
+    await ui(`app.do('go', 'settings')`);
+    await until('settings', () => has('[data-set=keymap]'));
+    assert.equal(await ui('[...document.querySelectorAll("select")].map((e) => e.ariaLabel).join()'), '단축키 맞추기,언어,화면 색');
+    assert.equal(await ui('[...document.querySelectorAll("dialog, dialog input")].map((e) => e.ariaLabelledByElements[0].textContent).join()'), '컴퓨터 주소로 추가하기,컴퓨터 주소로 추가하기');
+    await ui(`app.do('go', 'home')`);
+    await until('monitors', () => has('.screen .cut'));
+    assert.ok(await ui(`(() => { const e = document.querySelector('.screen .cut'); const was = e.textContent; e.textContent = '아주 긴 이름의 모니터 '.repeat(9); const ok = e.parentElement.getBoundingClientRect().right < e.closest('.card').getBoundingClientRect().right; e.textContent = was; return ok; })()`));
+    await ui(`app.do('go', '${tab}')`);
+  });
+
   await step('own window for one screen, and back', async () => {
     const x = byDisplay('w2');
     await ui(`app.do('popout', '${x.id}')`);
@@ -563,6 +650,10 @@ async function test() {
     assert.ok(x.view.getBounds().width >= w.getContentSize()[0] - 2);
     await until('keyboard follows', () => S().target?.id === x.id);
     assert.equal(x.phase, 'connected', 'the connection survives the move');
+    chordM(x.wc);
+    await until('its own bar has the keyboard', () => !S().target && w.webContents.executeJavaScript('document.activeElement.matches("#top button")'));
+    w.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    await until('and gives it back', () => S().target === x);
     await shot('4-own-window', w);
     w.close();
     await until('back in place', () => !x.popout && x.view.getVisible() && w.isDestroyed());
@@ -768,6 +859,11 @@ async function test() {
       await until('bar shown', () => x.view.getBounds().y > 40);
       point(200, 300);
       await until('bar gone', () => x.view.getBounds().y === 2);
+      focus(x);
+      chordM(x.wc);
+      await until('bar shown for the keyboard', () => x.view.getBounds().y > 40 && inUse('e.matches(".tabs .tab.on") && e.checkVisibility({ visibilityProperty: true })'));
+      win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+      await until('bar gone again', () => x.view.getBounds().y === 2 && S().target === x);
       screen.getCursorScreenPoint = real;
       delete win.isFocused;
       await ui(`app.do('full')`);

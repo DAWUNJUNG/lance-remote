@@ -5,7 +5,7 @@ const MODS = {
   AltLeft: 'altKey', AltRight: 'altKey', MetaLeft: 'metaKey', MetaRight: 'metaKey',
 };
 const CHORDS = {
-  F12: { do: 'toggleCapture' }, Enter: { do: 'maximize' }, Tab: { do: 'nextTab' }, KeyF: { do: 'fullscreen' },
+  F12: { do: 'toggleCapture' }, Enter: { do: 'maximize' }, Tab: { do: 'nextTab' }, KeyF: { do: 'fullscreen' }, KeyM: { do: 'bar' },
   ArrowLeft: { do: 'focus', to: 'left' }, ArrowRight: { do: 'focus', to: 'right' },
   ArrowUp: { do: 'focus', to: 'up' }, ArrowDown: { do: 'focus', to: 'down' },
 };
