@@ -58,6 +58,11 @@ const letGo = (...codes) => helper(...codes.map((c) => `k u ${c} 0`));
 
 // Never take the focus of the person using this computer: focus is only pretended.
 app.setActivationPolicy?.('accessory');
+// Which window is in front is up to the test: what the system says depends on who uses this computer meanwhile.
+const alone = (x) => {
+  const { emit } = x;
+  x.emit = (name, ...a) => (/^(focus|blur)$/.test(name) && a.length ? false : emit.call(x, name, ...a));
+};
 const front = (w) => {
   for (const o of BrowserWindow.getAllWindows()) if (o !== w && o !== peerWin) o.emit('blur');
   w.emit('focus');
@@ -66,12 +71,13 @@ const began = Date.now();
 const loads = []; // what every page went through, for trace()
 const loadsOf = (wc) => loads.find((l) => l.wc === wc);
 app.on('web-contents-created', (_e, wc) => {
+  alone(wc);
   wc.focus = () => wc.emit('focus');
   const told = { wc, events: [`${Date.now() - began} created`] };
   loads.push(told);
   for (const e of ['did-start-navigation', 'did-navigate', 'dom-ready', 'did-finish-load', 'did-fail-load', 'render-process-gone', 'unresponsive']) wc.on(e, () => told.events.push(`${Date.now() - began} ${e}`));
 });
-app.on('browser-window-created', (_e, w) => { w.focus = () => front(w); });
+app.on('browser-window-created', (_e, w) => { alone(w); w.focus = () => front(w); w.on('closed', () => { if (S()?.win && w !== S().win && !S().win.isDestroyed()) front(S().win); }); });
 // The clipboard of the person using this computer is neither read nor changed.
 let copied = 'copied text';
 clipboard.readText = async () => copied;
