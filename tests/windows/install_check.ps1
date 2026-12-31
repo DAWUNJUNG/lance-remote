@@ -103,3 +103,4 @@ Check ((RunSetup '/S', '--uninstall') -eq 0) 'uninstalls'
 Start-Sleep 3
 Check (-not (Get-Service 'Lance Version' -ErrorAction SilentlyContinue)) 'the service is gone'
 Check (-not (Test-Path (Join-Path $dir 'LanceVersion.exe'))) 'the program is gone'
+exit 0 # not the code of the refused start above

@@ -514,6 +514,7 @@ static const char *const tr_ko_table[][2] = {
     {"Close", "닫기"},
 
     /* --- wide ones, below everything they could hide --- */
+    {"HTTP {}", "서버가 요청을 처리하지 못했어요. (HTTP {})"},
     {"Direct:   {} (port {}; starts on next `lance-version start`)", "직접 연결: {} (포트 {}, 다음에 `lance-version start`를 실행하면 시작해요)"},
     {"Direct:   {} (port {})", "직접 연결: {} (포트 {})"},
     {"Could not start {}: {}", "시작하지 못했어요 ({}): {}"},
