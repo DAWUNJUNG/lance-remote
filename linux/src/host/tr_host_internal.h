@@ -104,6 +104,8 @@ typedef struct tr_session {
     char last_error[128];
     bool codec_renegotiate_sent;
     uint32_t last_pointer_seq;
+    uint8_t mods_held;     /* modifier keys the viewer holds, bits of k_mods */
+    uint8_t mods_silenced; /* let go because the viewer was silent; it still holds them */
     tr_stylus_uinput_t stylus;
 } tr_session_t;
 
