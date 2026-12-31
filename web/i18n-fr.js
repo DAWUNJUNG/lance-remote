@@ -189,7 +189,7 @@ export default {
   "conn.takenOver": "Un autre appareil s’est connecté, et cette connexion a pris fin. Reconnectez-vous pour continuer ici.",
   "panel.licenses": "Licences open source",
   "panel.zoomHint": "Écartez deux doigts pour zoomer. Souris désactivée, vous pouvez aussi toucher deux fois et faire glisser.",
-  "stage.leave": "Appuyez sur Ctrl+Alt+Maj+F12 pour aller à la barre d’outils.",
+  "stage.leave": "Appuyez sur Ctrl+Alt+Maj+M pour aller à la barre d’outils.",
   "conn.remote": "ordinateur distant",
   "conn.authWhere": "Ce sont les 6 derniers caractères du lien affiché sous LAN / VPN dans la fenêtre TailRemote de l’ordinateur distant. Le code QR affiché au même endroit évite de le saisir.",
   "conn.notChecked": "L’ordinateur distant est injoignable : rien n’a pu être vérifié. Réessayez dans un instant.",

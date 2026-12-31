@@ -189,7 +189,7 @@ export default {
   "conn.takenOver": "另一台裝置已連線，因此這裡的連線已中斷。要繼續使用，請重新連線。",
   "panel.licenses": "開放原始碼授權",
   "panel.zoomHint": "雙指張開可放大。關閉「滑鼠」後，也可點兩下並按住拖曳來縮放。",
-  "stage.leave": "按 Ctrl+Alt+Shift+F12 可移至工具列。",
+  "stage.leave": "按 Ctrl+Alt+Shift+M 可移至工具列。",
   "conn.remote": "遠端電腦",
   "conn.authWhere": "它是遠端電腦 TailRemote 視窗「LAN / VPN」中連結的最後 6 個字元。掃描那裡的 QR 碼即可免輸入連線。",
   "conn.notChecked": "無法連線到遠端電腦，因此未能驗證。請稍後重新輸入。",

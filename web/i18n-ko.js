@@ -189,7 +189,7 @@ export default {
   "conn.takenOver": "다른 기기가 연결해서 여기 연결은 끊겼어요. 계속 쓰려면 다시 연결을 눌러 주세요.",
   "panel.licenses": "오픈소스 라이선스",
   "panel.zoomHint": "두 손가락으로 벌리면 확대돼요. 마우스를 껐을 땐 두 번 탭한 채 끌어도 돼요.",
-  "stage.leave": "Ctrl+Alt+Shift+F12를 누르면 도구 모음으로 가요.",
+  "stage.leave": "Ctrl+Alt+Shift+M을 누르면 도구 모음으로 가요.",
   "conn.remote": "원격 컴퓨터",
   "conn.authWhere": "원격 컴퓨터의 TailRemote 창 › LAN / VPN에 있는 링크의 마지막 여섯 글자예요. 거기 있는 QR 코드를 찍으면 코드 없이 연결돼요.",
   "conn.notChecked": "원격 컴퓨터에 연결되지 않아 확인하지 못했어요. 잠시 뒤 다시 입력해 주세요.",

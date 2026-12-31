@@ -514,7 +514,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   function hardwareKey(event) {
     const down = event.type === 'keydown';
     // The way out for a person without a mouse: every other key belongs to the remote. App shells take it before the page.
-    if (down && onLeave && !event.fromShell && event.code === 'F12' && event.ctrlKey && event.altKey && event.shiftKey) {
+    if (down && onLeave && !event.fromShell && event.code === 'KeyM' && event.ctrlKey && event.altKey && event.shiftKey && !event.metaKey) {
       event.preventDefault();
       releaseAll();
       onLeave();

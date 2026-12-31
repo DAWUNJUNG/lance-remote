@@ -1,4 +1,4 @@
-export const I18N_VERSION = '226d085ec64e';
+export const I18N_VERSION = 'd8aa1e82d998';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -206,7 +206,7 @@ const EN_DICT = {
   "conn.takenOver": "Another device connected, so this connection has ended. Reconnect to go on here.",
   "panel.licenses": "Open source licences",
   "panel.zoomHint": "Pinch to zoom. With Mouse off, you can also double-tap and drag.",
-  "stage.leave": "Press Ctrl+Alt+Shift+F12 to go to the toolbar.",
+  "stage.leave": "Press Ctrl+Alt+Shift+M to go to the toolbar.",
   "conn.remote": "remote computer",
   "conn.authWhere": "It is the last 6 characters of the link under LAN / VPN in the TailRemote window on the remote computer. Scanning the QR code there connects without it.",
   "conn.notChecked": "The remote computer can’t be reached, so this wasn’t checked. Try again in a moment.",
