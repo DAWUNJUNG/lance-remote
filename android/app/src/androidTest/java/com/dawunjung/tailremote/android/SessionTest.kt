@@ -194,8 +194,6 @@ class SessionTest {
         SystemClock.sleep(600)
     }
 
-    @Test fun failsOnPurpose() = org.junit.Assert.fail("on purpose")
-
     @Test fun listShowsWhatEachComputerAnswers() {
         until("both computers answered") { device.hasObject(By.textContains("모니터 2개")) }
         shot("list")

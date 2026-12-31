@@ -54,9 +54,6 @@ jobs:
         with: { name: android-apk, path: '${{ runner.temp }}/apk/*.apk', if-no-files-found: error }
 
   emulator:
-    strategy:
-      fail-fast: false
-      matrix: { on-purpose: [emulator killed, test failing] }
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -88,8 +85,7 @@ jobs:
           script: |
             adb logcat -v time >> "$RUNNER_TEMP/logcat.txt" 2>&1 &
             adb shell settings put global hide_error_dialogs 1 # a slow launcher's "isn't responding" box covers the app
-            if [ "${{ matrix.on-purpose }}" = "emulator killed" ] && mkdir "$RUNNER_TEMP/killed"; then (sleep 60; date; pkill -KILL qemu-system) > "$RUNNER_TEMP/killed/log" 2>&1 & fi
-            ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.dawunjung.tailremote.android.SessionTest#${{ matrix.on-purpose == 'test failing' && 'failsOnPurpose' || 'aShortVisitToAnotherAppKeepsTheConnection' }}; result=$?; if pgrep qemu-system; then touch "$RUNNER_TEMP/emulator-lived"; fi; exit $result
+            ./gradlew connectedDebugAndroidTest; result=$?; if pgrep qemu-system; then touch "$RUNNER_TEMP/emulator-lived"; fi; exit $result
       - name: Only a lost emulator gets a second try
         if: steps.first.outcome == 'failure'
         run: |
@@ -103,7 +99,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
-          name: "android-test-report ${{ matrix.on-purpose }}"
+          name: android-test-report
           path: |
             android/app/build/reports/androidTests
             ${{ runner.temp }}/logcat.txt
