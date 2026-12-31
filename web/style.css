@@ -363,6 +363,9 @@ body:has(#screen.old) #transferToastText { white-space: normal; }
   gap: 8px;
   margin-top: 2px;
 }
+#otherDisplays:not([hidden]) {
+  display: contents;
+}
 .connectionActions:not(:has(> :not([hidden]))) {
   display: none;
 }
@@ -381,7 +384,7 @@ body:has(#screen.old) #transferToastText { white-space: normal; }
   border-color: #60a5fa;
 }
 /* Quiet: what ends the sessions of others, or starts again a picture that is on its way. */
-#connection :is(#addVirtualButton, #keepDirection, #copyForAI, #takeOver),
+#connection :is(#addVirtualButton, #keepDirection, #copyForAI, #takeOver, #otherDisplays button),
 #connection:not(.failed) #reconnect,
 #connection :has(> :is(#dataSaverButton, #fallbackH264Button):not([hidden])) > #reconnect {
   display: inline-flex;
@@ -397,7 +400,7 @@ body:has(#screen.old) #transferToastText { white-space: normal; }
   opacity: 0.86;
   transition: opacity 0.15s ease, transform 0.08s ease;
 }
-#connection :is(#addVirtualButton, #keepDirection, #copyForAI, #takeOver):hover,
+#connection :is(#addVirtualButton, #keepDirection, #copyForAI, #takeOver, #otherDisplays button):hover,
 #connection:not(.failed) #reconnect:hover,
 #connection :has(> :is(#dataSaverButton, #fallbackH264Button):not([hidden])) > #reconnect:hover {
   opacity: 1;

@@ -45,6 +45,7 @@ export default {
   "conn.addVirtual": "仮想ディスプレイを追加",
   "conn.sameDevice": "いまお使いのパソコンです。TailRemote メニューから別のパソコンを選んでください。",
   "conn.displayGone": "このディスプレイは電源が切れているか、外されています。別のディスプレイを選んでください。",
+  "conn.displayMissing": "このディスプレイは電源が切れているか、外されています。",
   "conn.needScreenPerm": "リモートの Mac で「システム設定 › プライバシーとセキュリティ」を開き、TailRemote に画面収録を許可してください。",
   "conn.noDisplay": "リモートのパソコンに電源の入ったディスプレイがありません。ディスプレイの電源を入れるか、仮想ディスプレイを追加してください。",
   "conn.desktopUnavailable": "リモートのパソコンに誰もログインしていません。そのパソコンでログインしてから再接続してください。",

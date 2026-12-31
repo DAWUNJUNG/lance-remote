@@ -70,6 +70,7 @@ export async function startHost({ webDir, platform = 'windows', displays = 3, fr
       if (host.offerStatus) host.refusedAt.push(Date.now());
       if (host.offerStatus) return json({ error: host.offerError || 'unreachable' }, host.offerStatus);
       const { clientId = '', displayID } = JSON.parse(body);
+      if (!host.displays.some((d) => d.id === displayID)) return json({ error: 'Display unavailable' }, 404);
       // As the real hosts do: 8 places, and a clientId ends every session of another one.
       const staying = clientId ? host.sessions.filter((s) => s.clientId === clientId) : host.sessions;
       if (staying.length >= host.slots) return json({ error: 'Host session limit reached' }, 429);

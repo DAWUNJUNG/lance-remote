@@ -45,6 +45,7 @@ export default {
   "conn.addVirtual": "Adicionar tela virtual",
   "conn.sameDevice": "Este é o computador que você está usando. Escolha outro no menu do TailRemote.",
   "conn.displayGone": "Esta tela está desligada ou desconectada. Escolha outra.",
+  "conn.displayMissing": "Esta tela está desligada ou desconectada.",
   "conn.needScreenPerm": "No Mac remoto, abra Ajustes do Sistema › Privacidade e Segurança e permita que o TailRemote grave a tela.",
   "conn.noDisplay": "O computador remoto não tem nenhuma tela ligada. Ligue uma ou adicione uma tela virtual.",
   "conn.desktopUnavailable": "Ninguém entrou no computador remoto. Entre com uma conta nele e conecte novamente.",

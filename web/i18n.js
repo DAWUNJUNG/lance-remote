@@ -1,4 +1,4 @@
-export const I18N_VERSION = 'd8aa1e82d998';
+export const I18N_VERSION = '9996c7c6e665';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -62,6 +62,7 @@ const EN_DICT = {
   "conn.addVirtual": "Add virtual monitor",
   "conn.sameDevice": "This is the computer you are using. Choose another one from the TailRemote menu.",
   "conn.displayGone": "This monitor is off or unplugged. Choose another monitor.",
+  "conn.displayMissing": "This monitor is off or unplugged. It comes back here when it is on again.",
   "conn.needScreenPerm": "On the remote Mac, open System Settings › Privacy & Security and allow screen recording for TailRemote.",
   "conn.noDisplay": "The remote computer has no monitor that is on. Turn one on or add a virtual monitor.",
   "conn.desktopUnavailable": "Nobody is signed in on the remote computer. Sign in there, then reconnect.",

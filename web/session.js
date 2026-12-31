@@ -53,6 +53,7 @@ export function initSession({
   scheduleHide,
   onFirstFrame,
   onDisplayChange,
+  onDisplayRefused,
   onSessionReady,
   onHealing,
   getInput,
@@ -784,6 +785,8 @@ export function initSession({
         ov()?.showConnection(t('conn.full'), true);
         $('takeOver').hidden = false;
       } else if (error.status && error.status >= 400 && error.status < 500) {
+        if (error.status === 404 && await onDisplayRefused?.()) return;
+        if (generation !== version) return;
         suppressAutoReconnect = true;
         clearAutoReconnect(true);
         ov()?.showConnection(error.message, true, {
