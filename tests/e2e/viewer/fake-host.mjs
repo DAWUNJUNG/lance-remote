@@ -219,7 +219,7 @@ export function pagePeer({ clientPlatform }) {
       const [, ip, port] = sdp.match(/^a=candidate:\S+ 1 udp \d+ ([\d.]+) (\d+) typ host/m);
       const link = await (await realFetch(`/fake/link?ip=${ip}&port=${port}`)).json();
       let first = true;
-      sdp = sdp.replace(candidates, () => (first && !(first = false) ? `a=candidate:1 1 udp 2122260223 ${ip} ${link.port} typ host\r\n` : ''));
+      sdp = sdp.replace(candidates, () => (first && !(first = false) ? `a=candidate:1 1 udp 2122260223 127.0.0.1 ${link.port} typ host\r\n` : ''));
     }
     if (answer.unreachable) sdp = sdp.replace(candidates, answer.unreachable === 'dead' ? 'a=candidate:1 1 udp 2122260223 192.0.2.1 9 typ host\r\n' : '');
     return new Response(JSON.stringify({ ...answer, sdp }), {

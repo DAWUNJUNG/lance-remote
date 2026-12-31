@@ -7,7 +7,8 @@ export async function startLink(link, ip, port) {
   const sockets = await Promise.all([0, 1].map(() => new Promise((resolve) => {
     const socket = dgram.createSocket('udp4');
     socket.on('error', () => {});
-    socket.bind(0, () => resolve(socket));
+    // This machine only: a firewall asks its owner about anything that listens further out.
+    socket.bind(0, '127.0.0.1', () => resolve(socket));
   })));
   const [toViewer, toHost] = sockets;
   let viewer;
