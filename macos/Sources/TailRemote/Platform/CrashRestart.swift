@@ -2,6 +2,7 @@ import Foundation
 
 /// Starts the app again when it crashed or was killed, because a Mac without a host is out of reach.
 /// A small shell waits at a pipe that closes however the app ends; `quit` tells it to leave the app alone.
+/// SIGTERM is a quit too: logging out, or somebody who ends the app to replace it by hand.
 @MainActor
 enum CrashRestart {
     private static var pipe: FileHandle?
@@ -9,12 +10,28 @@ enum CrashRestart {
     /// Only for an app that macOS started: in a terminal, ending it is up to whoever runs it.
     static func watch() {
         guard getppid() == 1, Bundle.main.bundleURL.pathExtension == "app" else { return }
-        do { pipe = try startWatcher(app: Bundle.main.bundleURL) }
+        do {
+            let watcher = try startWatcher(app: Bundle.main.bundleURL)
+            pipe = watcher
+            quitOnTermination(watcher.fileDescriptor)
+        }
         catch { NSLog("Lance Version will not restart after a crash: %@", error.localizedDescription) }
     }
 
     static func quit() {
         try? pipe?.write(contentsOf: Data("quit\n".utf8))
+    }
+
+    private nonisolated(unsafe) static var terminationPipe: Int32 = -1
+
+    /// Only what a signal handler may do: say it, then end as without a handler.
+    nonisolated static func quitOnTermination(_ pipe: Int32) {
+        terminationPipe = pipe
+        signal(SIGTERM) { _ in
+            _ = Darwin.write(CrashRestart.terminationPipe, "quit\n", 5)
+            signal(SIGTERM, SIG_DFL)
+            raise(SIGTERM)
+        }
     }
 
     nonisolated static func startWatcher(

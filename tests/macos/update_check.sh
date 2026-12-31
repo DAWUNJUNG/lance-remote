@@ -68,3 +68,20 @@ answers || { echo "FAIL: no answer"; exit 1; }
 running() { pgrep -f "$bin" >/dev/null; }
 wait_for running
 echo "PASS: updated $before -> $(installed) and the new app answers"
+
+host() { pgrep -f "^$bin( |\$)"; }
+watcher() { pgrep -f lance-version-restart; }
+gone() { ! answers; }
+pkill -KILL -f "^$bin( |\$)"; wait_for gone
+wait_for answers
+echo "PASS: it starts again after it was killed"
+pkill -KILL -f "^$bin( |\$)"; until open "$app"; do sleep 1; done # it can refuse right after the end
+sleep 40 # longer than the watcher waits after a short run
+[[ "$(host | wc -l)" -eq 1 && "$(watcher | wc -l)" -eq 1 ]] || { echo "FAIL: not one app and one watcher"; ps -axo pid,ppid,command | grep -i lance; exit 1; }
+echo "PASS: opened by hand meanwhile, it runs once"
+pkill -TERM -f "^$bin( |\$)"; wait_for gone
+no_watcher() { ! watcher; }
+WAIT=5 wait_for no_watcher
+sleep 35
+gone || { echo "FAIL: it came back after SIGTERM"; exit 1; }
+echo "PASS: ended with SIGTERM it stays away, and nothing waits for it"
