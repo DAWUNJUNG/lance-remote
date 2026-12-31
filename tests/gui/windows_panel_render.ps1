@@ -77,7 +77,6 @@ try {
         [void][WinGuiHarness]::SendWheel($hwnd, $(if ($i % 2) { 120 } else { -120 }), 3000)
         [void][PanelPixels]::RedrawWindow($hwnd, [IntPtr]::Zero, [IntPtr]::Zero, 0x101)
         [PanelPixels]::Capture($hwnd, $null)
-        if ($i % 10 -eq 9) { Write-Host "after $($i + 1): $((1..8 | ForEach-Object { [WinGuiHarness]::GetGuiResources($activeSession.Proc.Handle, 0); Start-Sleep -Milliseconds 15 }) -join ' ')" }
         if ($i % 60 -eq 59) { $handles += GdiHandles }
     }
     # A leak grows with every round; something that is only created once, and late, does not.
