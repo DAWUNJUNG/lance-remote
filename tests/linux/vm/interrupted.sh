@@ -18,7 +18,7 @@ offer() { # offer <package of 2.5.102>
 }
 fresh() {
     sudo systemctl stop "$finish" 2>/dev/null || true
-    sudo rm -f "$state/failed-update" "$state/update/pending"
+    sudo rm -f "$state/failed-update" "$state/update/pending" /usr/bin/tailremote[.\;]* # rpm leaves a file behind
     install_package "$old"; systemctl --user reset-failed "$service" 2>/dev/null || true; systemctl --user restart "$service"
     wait_status >/dev/null
 }
