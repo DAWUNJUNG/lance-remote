@@ -231,5 +231,12 @@ export default {
   "update.verify": "Die geladene Datei stimmt nicht, deshalb wurde die Aktualisierung abgebrochen. Es wurde nichts geändert. Versuche es noch einmal.",
   "update.download": "Die Aktualisierung konnte nicht geladen werden. Prüfe das Internet am Remote-Computer und versuche es noch einmal.",
   "update.manual": "Von hier geht das nicht. Lade die neue Version am Remote-Computer von GitHub.",
-  "update.reverted": "Die neue Version ist nicht gestartet, deshalb läuft wieder die vorige. Du kannst wie bisher weitermachen."
+  "update.reverted": "Die neue Version ist nicht gestartet, deshalb läuft wieder die vorige. Du kannst wie bisher weitermachen.",
+  "stats.hardware": "HW",
+  "stats.fps": "{n} fps",
+  "stats.latency": "{ms} ms RTT",
+  "stats.perFrame": "{ms} ms/f",
+  "display.virtual": "Virtueller Bildschirm",
+  "display.builtin": "Integrierter Bildschirm",
+  "display.number": "Bildschirm {n}"
 };

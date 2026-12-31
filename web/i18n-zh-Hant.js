@@ -231,5 +231,12 @@ export default {
   "update.verify": "下載的檔案不正確，已停止更新。沒有任何變更。請再試一次。",
   "update.download": "無法下載更新。請檢查遠端電腦的網路後再試一次。",
   "update.manual": "無法在此更新。請在遠端電腦上從 GitHub 下載新版本。",
-  "update.reverted": "新版本未能啟動，已還原為先前的版本。您可以照常使用。"
+  "update.reverted": "新版本未能啟動，已還原為先前的版本。您可以照常使用。",
+  "stats.hardware": "HW",
+  "stats.fps": "{n} fps",
+  "stats.latency": "{ms} ms RTT",
+  "stats.perFrame": "{ms} ms/f",
+  "display.virtual": "虛擬顯示器",
+  "display.builtin": "內建顯示器",
+  "display.number": "顯示器 {n}"
 };

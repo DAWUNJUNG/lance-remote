@@ -231,5 +231,12 @@ export default {
   "update.verify": "El archivo descargado no es correcto y la actualización se detuvo. No se ha cambiado nada. Inténtalo de nuevo.",
   "update.download": "No se pudo descargar la actualización. Comprueba internet en el equipo remoto e inténtalo de nuevo.",
   "update.manual": "No se puede actualizar desde aquí. Descarga la nueva versión de GitHub en el equipo remoto.",
-  "update.reverted": "La nueva versión no arrancó y se ha restaurado la anterior. Puedes seguir como antes."
+  "update.reverted": "La nueva versión no arrancó y se ha restaurado la anterior. Puedes seguir como antes.",
+  "stats.hardware": "HW",
+  "stats.fps": "{n} fps",
+  "stats.latency": "{ms} ms RTT",
+  "stats.perFrame": "{ms} ms/f",
+  "display.virtual": "Pantalla virtual",
+  "display.builtin": "Pantalla integrada",
+  "display.number": "Pantalla {n}"
 };

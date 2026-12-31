@@ -231,5 +231,12 @@ export default {
   "update.verify": "ダウンロードしたファイルが正しくないため、更新を中止しました。何も変更していません。もう一度お試しください。",
   "update.download": "更新をダウンロードできませんでした。リモートのパソコンのインターネット接続を確認して、もう一度お試しください。",
   "update.manual": "ここからは更新できません。リモートのパソコンで GitHub から新しいバージョンをダウンロードしてください。",
-  "update.reverted": "新しいバージョンが起動しなかったため、以前のバージョンに戻しました。そのまま使えます。"
+  "update.reverted": "新しいバージョンが起動しなかったため、以前のバージョンに戻しました。そのまま使えます。",
+  "stats.hardware": "HW",
+  "stats.fps": "{n} fps",
+  "stats.latency": "{ms} ms RTT",
+  "stats.perFrame": "{ms} ms/f",
+  "display.virtual": "仮想ディスプレイ",
+  "display.builtin": "内蔵ディスプレイ",
+  "display.number": "ディスプレイ {n}"
 };

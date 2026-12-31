@@ -1,4 +1,4 @@
-export const I18N_VERSION = 'c937bf904f2a';
+export const I18N_VERSION = '66b3920807c4';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -249,6 +249,13 @@ const EN_DICT = {
   "update.download": "Couldn’t download the update. Check the internet on the remote computer and try again.",
   "update.manual": "This can’t be updated from here. Download the new version from GitHub on the remote computer.",
   "update.reverted": "The new version didn’t start, so the previous one was put back. You can go on as before.",
+  "stats.hardware": "HW",
+  "stats.fps": "{n} fps",
+  "stats.latency": "{ms} ms RTT",
+  "stats.perFrame": "{ms} ms/f",
+  "display.virtual": "Virtual monitor",
+  "display.builtin": "Built-in monitor",
+  "display.number": "Monitor {n}",
 };
 
 const packs = Object.create(null);
@@ -482,21 +489,21 @@ const HOST_SENTENCES = [
   [/virtual displays? (?:is disabled|unavailable)|windows on arm/i, 'err.virtualOff'],
   [/display mode changes are (?:only|not)/i, 'err.sizeFixed'],
   [/virtual display (?:not found|is unavailable)/i, 'conn.displayGone'],
-  [/administrator approval/i, 'err.approval'],
+  [/administrator (?:approval|privileges)/i, 'err.approval'],
   [/only active display/i, 'err.onlyDisplay'],
   [/virtual display/i, 'err.virtual'],
   [/could not identify physical monitor/i, 'mode.noPhysicalMonitor'],
-  [/display mode|that resolution|original mode/i, 'err.resolution'],
+  [/display mode|that resolution|original mode|display (?:size|dimensions)/i, 'err.resolution'],
   [/^(?:the selected |this )?display (?:is )?(?:not found|unavailable|disconnected|no longer available)|could not switch display/i, 'conn.displayGone'],
   [/session (?:is )?closed|host shutting down/i, 'err.sessionClosed'],
   [/already controlling|is controlling this one/i, 'err.inUse'],
   [/host is locked/i, 'conn.sessionLocked'],
   [/session limit reached/i, 'conn.full'],
-  [/too many failed attempts/i, 'unlock.limited'],
+  [/too many (?:failed )?attempts/i, 'unlock.limited'],
   [/invalid access token|(?:incorrect|enter the) passcode/i, 'conn.badToken'],
   [/access has expired|token revoked|direct network is disabled/i, 'err.accessEnded'],
   [/authentication required/i, 'conn.authPrompt'],
-  [/tailscale is reconnecting/i, 'err.tailscale'],
+  [/tailscale (?:is reconnecting|ip address|address unavailable)/i, 'err.tailscale'],
   [/access denied|(?:access|connection) required|unknown host|open this action from|another tailnet device/i, 'err.denied'],
   [/this is your own/i, 'conn.sameDevice'],
   [/clipboard .*exceeds|(?:payload|body) too large/i, 'err.tooBig'],
@@ -513,6 +520,22 @@ const HOST_SENTENCES = [
   [/download|network request failed|^connection failed/i, 'update.download'],
   [/^update failed/i, 'update.failed'],
 ];
+
+const HOST_DISPLAY_NAMES = [
+  [/^(?:(?:lance version|tailremote) )?virtual (?:display|desktop)\b|^(?:lance version|tailremote) display$|^virtual-1$/i, 'display.virtual'],
+  [/^built-in (?:retina )?display$/i, 'display.builtin'],
+  [/^(?:shared )?display ?(\d+)$/i, 'display.number'],
+  [/^display$/i, 'toolbar.display'],
+];
+
+/** The names a host makes up itself; the maker's name of a monitor stays as it is. */
+export function localizeDisplayName(name) {
+  for (const [pattern, key] of HOST_DISPLAY_NAMES) {
+    const found = pattern.exec(name);
+    if (found) return t(key, { n: found[1] });
+  }
+  return name;
+}
 
 /** A host's answer in the person's language; callers keep the original for the diagnostic copy.
     `general` is for one that says nothing we know. */

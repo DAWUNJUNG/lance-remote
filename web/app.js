@@ -71,7 +71,6 @@ function startViewer() {
   document.body.classList.toggle('touch-mode', touchViewer);
   document.body.classList.toggle('pane', isPane());
   $('viewer').hidden = false;
-  $('viewer').classList.remove('booting');
   const stage = $('stage');
   // Panes load at different speeds; only the one the user is in may take the keyboard. And a phone's keyboard
   // closes when its field loses the focus: nothing but the person may do that.
@@ -790,5 +789,9 @@ function startViewer() {
     if (panel.open) panels.closePanel();
   });
   // What the connection card says is not translated again later.
-  Promise.race([language, new Promise((resolve) => setTimeout(resolve, 3000))]).then(load);
+  Promise.race([language, new Promise((resolve) => setTimeout(resolve, 3000))]).then(() => {
+    // Not before: its first texts would be English.
+    $('viewer').classList.remove('booting');
+    load();
+  });
 }

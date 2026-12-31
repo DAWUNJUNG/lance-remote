@@ -507,7 +507,7 @@ export function initOverlay({
         const name = codec?.mimeType?.split('/')[1]?.toUpperCase();
         const parts = [
           /^(H\.?265|HEVC)$/.test(name) ? (curSession.hdr ? 'H.265 HDR' : 'H.265') : name,
-          fps !== null ? fps + ' fps' : null,
+          fps !== null ? t('stats.fps', { n: fps }) : null,
           rtt !== null ? rtt + ' ms' : null,
           relayLabel,
           mbps !== null ? mbps.toFixed(1) + ' Mbps' : null,

@@ -1,4 +1,4 @@
-import { localizeError, t } from './i18n.js';
+import { localizeDisplayName, localizeError, t } from './i18n.js';
 
 function resolveStorage(kind) {
   if (kind === 'localStorage') return localStorage;
@@ -29,11 +29,16 @@ export function removeStorage(kind, key) {
 /** For how long to wait for a host that has gone quiet: browsers set no limit of their own. A busy one may take many seconds. */
 export const ANSWER_MS = 30000;
 
+function withDisplayNames(status) {
+  if (Array.isArray(status?.displays)) for (const d of status.displays) d.name = localizeDisplayName(d.name);
+  return status;
+}
+
 export async function api(path, method = 'GET', body, { signal, headers } = {}) {
   if (method === 'GET' && path === '/api/status' && body === undefined && window.__trInitialStatus) {
     const initial = window.__trInitialStatus;
     window.__trInitialStatus = null;
-    return initial;
+    return withDisplayNames(initial);
   }
   let response;
   let text;
@@ -79,5 +84,5 @@ export async function api(path, method = 'GET', body, { signal, headers } = {}) 
     error.detail = rawError || `HTTP ${response.status}`;
     throw error;
   }
-  return data;
+  return withDisplayNames(data);
 }

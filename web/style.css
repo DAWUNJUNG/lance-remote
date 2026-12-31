@@ -26,6 +26,12 @@
   color: var(--ink);
   background: var(--bg);
 }
+/* Hangul in the fonts of Apple, Windows and Linux or Android. A word stays whole, unless it is wider than its line. */
+:root:lang(ko) {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', 'Noto Sans CJK KR', sans-serif;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
 * {
   box-sizing: border-box;
 }
@@ -2149,7 +2155,11 @@ body.touch-mode #viewer:has(#mouseDock:not([hidden]):not(.dock-hidden)) #transfe
 @media (max-width: 300px) {
   #toolbar { width: 100%; gap: 0; }
   #toolbar button, #toolbar #pinBarButton, #toolbar #updateButton { flex: 1 1 0; min-width: 0; padding: 0; }
-  .rowTitle { white-space: normal; overflow-wrap: anywhere; }
+  .rowTitle, .rowMeta { white-space: normal; overflow-wrap: anywhere; }
+  .displayRow, .field, .segmented { flex-wrap: wrap; }
+  .field > span { white-space: normal; }
+  .displayRowMain { flex: 1 1 78px; }
+  .displayRowActions { margin-left: auto; }
 }
 #viewer.booting #toolbar,
 #viewer.booting #connectionTitle {
@@ -2186,7 +2196,6 @@ dialog[data-kind='keys'] { width: min(420px, calc(100% - 20px)); }
   text-align: left;
 }
 .keyCombo span { min-width: 0; line-height: 1.25; }
-:lang(ko) :is(dialog, .connectionCard, #transferToast) { word-break: keep-all; }
 .keyCombo kbd {
   flex: none;
   font: 500 11.5px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

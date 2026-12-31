@@ -66,7 +66,7 @@ def run_match_screen_orientation_check(
         cdp.call("Page.navigate", {"url": f"{base_url}/display/orient-1"}, session_id=sid)
         wait_until(
             lambda: cdp.evaluate(
-                "document.readyState === 'complete' && location.pathname === '/display/orient-1' && document.getElementById('displayButton')?.textContent?.trim() === 'Virtual Display'",
+                "document.readyState === 'complete' && location.pathname === '/display/orient-1' && document.getElementById('displayButton')?.textContent?.trim() === 'Virtual monitor'",
                 sid,
             ),
             "Timed out loading orient-1 in landscape mobile emulation",
@@ -664,7 +664,7 @@ def run_windows_virtual_match_screen_check(
         # 1) Unlisted custom viewer size A (1470x956 @ 2x -> 2940x1912) on Windows virtual display + delayed stale /modes rejection
         cdp.call("Page.navigate", {"url": f"{base_url}/display/win-vdd-1"}, session_id=sid)
         wait_until(
-            lambda: cdp.evaluate("document.readyState === 'complete' && location.pathname === '/display/win-vdd-1' && document.getElementById('displayButton')?.textContent?.trim() === 'Virtual Display'", sid),
+            lambda: cdp.evaluate("document.readyState === 'complete' && location.pathname === '/display/win-vdd-1' && document.getElementById('displayButton')?.textContent?.trim() === 'Virtual monitor'", sid),
             "Timed out loading win-vdd-1",
         )
         set_metrics(1470, 956, 2)
