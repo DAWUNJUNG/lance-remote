@@ -233,6 +233,33 @@ static void test_portal_input_release(void) {
 
     tr_input_portal_detach(&p);
     TR_CHECK(sink.refs == 0);
+
+    /* Two viewers of one portal session: what both hold comes up with the last one. */
+    tr_input_portal_t q;
+    memset(&sink, 0, sizeof(sink));
+    tr_input_portal_init(&q);
+    tr_input_portal_attach(&p, &k_release_sink_ops, &sink);
+    tr_input_portal_attach(&q, &k_release_sink_ops, &sink);
+    tr_input_portal_key(&p, 29u, true);
+    tr_input_portal_key(&q, 29u, true);
+    tr_input_portal_key(&p, 29u, false);
+    TR_CHECK(sink.key_count == 1);
+    tr_input_portal_key(&p, 29u, false); /* not its own any more */
+    TR_CHECK(sink.key_count == 1);
+    tr_input_portal_key(&q, 29u, false);
+    TR_CHECK(sink.key_count == 2 && sink.key_states[1] == 0u);
+    /* A letter that another one holds is typed all the same: up and down again, the desktop drops a second down. */
+    tr_input_portal_key(&p, 30u, true);
+    tr_input_portal_key(&q, 30u, true);
+    TR_CHECK(sink.key_count == 5 && sink.key_states[3] == 0u && sink.key_states[4] == 1u);
+    tr_input_portal_mouse_button(&p, 0u, true);
+    tr_input_portal_mouse_button(&q, 0u, true);
+    TR_CHECK(sink.button_count == 1);
+    tr_input_portal_detach(&p); /* the viewer vanished */
+    TR_CHECK(sink.key_count == 5 && sink.button_count == 1);
+    tr_input_portal_detach(&q);
+    TR_CHECK(sink.key_count == 6 && sink.key_states[5] == 0u);
+    TR_CHECK(sink.button_count == 2 && sink.button_states[1] == 0u);
 }
 
 static void test_portal_dup_pipewire_fd(void) {

@@ -11,6 +11,9 @@
 #include <poll.h>
 #include <unistd.h>
 #endif
+#if defined(__APPLE__)
+#include <sys/resource.h>
+#endif
 
 static void test_sleep_ms(unsigned ms)
 {
@@ -760,6 +763,49 @@ static void run_delayed_clienthello_pinned_active(void)
     tailrtc_sock_close(epB.sock);
 }
 
+#if defined(__APPLE__)
+/* macOS picks a port for a dual-stack socket without a look at IPv4: whoever has it there gets the packets.
+ * With 2000 of the 16384 ports taken, 100 sessions meet one all but surely. */
+static void run_port_free_on_ipv4(void)
+{
+    enum { TAKEN = 2000, SESSIONS = 100 };
+    static uint8_t taken[65536];
+    static tailrtc_sock_t socks[TAKEN];
+    struct rlimit limit = {4096, 4096};
+    CHECK(getrlimit(RLIMIT_NOFILE, &limit) == 0);
+    limit.rlim_cur = 4096;
+    CHECK(setrlimit(RLIMIT_NOFILE, &limit) == 0);
+    for (int i = 0; i < TAKEN; i++) {
+        struct sockaddr_in a;
+        socklen_t len = sizeof(a);
+        memset(&a, 0, sizeof(a));
+        a.sin_family = AF_INET;
+        a.sin_addr.s_addr = htonl(INADDR_ANY);
+        socks[i] = socket(AF_INET, SOCK_DGRAM, 0);
+        CHECK(tailrtc_sock_is_valid(socks[i]));
+        CHECK(bind(socks[i], (struct sockaddr *)&a, sizeof(a)) == 0);
+        CHECK(getsockname(socks[i], (struct sockaddr *)&a, &len) == 0);
+        taken[ntohs(a.sin_port)] = 1;
+    }
+    int met = 0, dual = 0;
+    for (int i = 0; i < SESSIONS; i++) {
+        tailrtc_config_t cfg;
+        memset(&cfg, 0, sizeof(cfg));
+        cfg.min_bitrate_bps = 1000000;
+        cfg.max_bitrate_bps = 5000000;
+        tailrtc_t *rtc = tailrtc_create(&cfg);
+        CHECK(rtc != NULL);
+        met += taken[rtc->local_port];
+        dual += rtc->is_dual_stack;
+        tailrtc_destroy(rtc);
+    }
+    for (int i = 0; i < TAKEN; i++) tailrtc_sock_close(socks[i]);
+    printf("%d of %d sessions on a port that another socket has on IPv4, %d dual-stack\n", met, SESSIONS, dual);
+    CHECK(met == 0);
+    CHECK(dual == SESSIONS);
+}
+#endif
+
 int main(void)
 {
 #if defined(_WIN32)
@@ -768,6 +814,9 @@ int main(void)
 #endif
     CHECK(tailrtc_srtp_global_init() == 0);
 
+#if defined(__APPLE__)
+    if (getenv("CI")) run_port_free_on_ipv4(); /* opens ports to the network, which macOS asks a person about */
+#endif
     run_dualstack_race(1, 1); /* IPv6-first, IPv4-competing, DTLS on IPv6 */
     run_dualstack_race(0, 1); /* IPv4-first, IPv6-competing, DTLS on IPv4 */
     run_dualstack_race(0, 0); /* IPv4-first, IPv6-competing, DTLS on IPv6 */
