@@ -46,8 +46,9 @@ static int portal_input_call(void *ctx, enum tr_portal_input op,
         }
     }
     if (r >= 0) {
-        (void)sd_bus_message_set_expect_reply(m, 0);
-        r = sd_bus_send(ps->bus, m, NULL);
+        /* The portal handles each call in a thread of its own: without waiting, the C of Shift+C overtakes Shift. */
+        r = sd_bus_call(ps->bus, m, 100 * 1000, NULL, NULL);
+        if (r < 0 && sd_bus_is_open(ps->bus) > 0) r = 0; /* refused or late, but sent */
     }
     sd_bus_message_unref(m);
 done:
