@@ -478,7 +478,7 @@ void tr_input_key(tr_input_t *in, const char *dom_code, bool down, uint8_t mods)
             }
 
             const uint32_t new_depressed = compute_mods_depressed(in, mods, keycode, down);
-            if (!is_mod && new_depressed != in->mods_depressed) {
+            if (!is_mod) {
                 tr_input_push_modifiers_locked(in, new_depressed, 0u,
                                                in->mods_locked, in->active_group, false);
             }
