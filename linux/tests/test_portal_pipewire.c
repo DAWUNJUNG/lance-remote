@@ -215,8 +215,8 @@ static void test_portal_input_release(void) {
     TR_CHECK(sink.steps[0] == -1 && sink.steps[1] == 2);
     tr_input_portal_mouse_wheel(&p, 10.0, -20.0);
     TR_CHECK(sink.axis_count == 2);
-    TR_CHECK(sink.last_axis_dx > 1.49 && sink.last_axis_dx < 1.51);
-    TR_CHECK(sink.last_axis_dy < -2.99 && sink.last_axis_dy > -3.01);
+    TR_CHECK(sink.last_axis_dx > 2.99 && sink.last_axis_dx < 3.01);
+    TR_CHECK(sink.last_axis_dy < -5.99 && sink.last_axis_dy > -6.01);
 
     tr_input_portal_release_all(&p);
     TR_CHECK(sink.button_count == 4);

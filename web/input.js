@@ -498,7 +498,12 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       const p = mouseAt(event);
       if (!p) return;
       event.preventDefault();
-      // Three lines are a notch, and so are 100 px.
+      // A turned wheel has a wheelDelta of 120 a notch, while its pixels depend on zoom and system: hosts know a
+      // notch by its 100 px. A Mac gives everything three to a pixel, and there fingers cannot be told from a wheel.
+      const pixels = (delta, wheelDelta) =>
+        wheelDelta && wheelDelta % 120 === 0 && Math.abs(wheelDelta) !== Math.abs(delta) * 3
+          ? (-wheelDelta / 120) * 100
+          : delta * unit;
       const unit = event.deltaMode === 1 ? 100 / 3 : event.deltaMode === 2 ? stage.clientHeight : 1;
       const isPinchWheel =
         event.ctrlKey &&
@@ -518,8 +523,8 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       send({
         type: 'wheel',
         ...p,
-        dx: event.deltaX * unit,
-        dy: event.deltaY * unit,
+        dx: pixels(event.deltaX, event.wheelDeltaX),
+        dy: pixels(event.deltaY, event.wheelDeltaY),
         modifiers: modifiers(event),
       });
     },

@@ -555,7 +555,8 @@ void tr_input_mouse_button(tr_input_t *in, uint32_t button_index, bool down) {
 static void wheel_axis_locked(struct tr_input *in, uint32_t axis, double px) {
     if (px == 0.0) return;
     const int notches = tr_wheel_notches(px);
-    wl_fixed_t units = wl_fixed_from_double(px * TR_WHEEL_UNITS_PER_PX);
+    /* libinput says 15 for a notch. */
+    wl_fixed_t units = wl_fixed_from_double(notches ? notches * 15.0 : px * TR_WHEEL_UNITS_PER_PX);
     if (units == 0) units = px > 0.0 ? 1 : -1;
     if (notches)
         zwlr_virtual_pointer_v1_axis_discrete(in->vptr, tr_input_now_ms(), axis, units, notches);

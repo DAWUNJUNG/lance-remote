@@ -46,4 +46,26 @@ export default function ({ check, open, arrived, assert }) {
     assert.deepEqual((await raw(page)).filter((e) => 'dy' in e).map((e) => Math.round(e.dy)), [100]);
     await close();
   });
+
+  check('a wheel turns by whole notches at every zoom, fingers on a trackpad by just as far as they move', async () => {
+    const { page, close } = await open({ client: 'mac' });
+    const turned = async (events) => {
+      await raw(page);
+      await page.evaluate(async (list) => {
+        for (const [deltaY, wheelDeltaY] of list) {
+          document.getElementById('stage').dispatchEvent(
+            new WheelEvent('wheel', { clientX: 600, clientY: 400, deltaY, wheelDeltaY, bubbles: true, cancelable: true }));
+          await new Promise((resolve) => setTimeout(resolve, 30)); // or the sender adds them up
+        }
+      }, events);
+      return (await raw(page)).filter((e) => 'dy' in e).map((e) => Math.round(e.dy * 100) / 100);
+    };
+    assert.deepEqual(await turned([[100, -120], [66.67, -120], [-133.33, 240], [120, -120]]), [100, 100, -200, 100]);
+    // A Mac: a slow notch, then a flick that runs out, with 40 and 80 px in it, which are 120 and 240 there.
+    const flick = [4, 1, 9, 40, 80, 131, 80, 40, 17, 6, 2, 1];
+    assert.deepEqual(await turned(flick.map((px) => [px, -3 * px])), flick);
+    // Fingers on Windows
+    assert.deepEqual(await turned([[13.33, -16], [51.5, -62]]), [13.33, 51.5]);
+    await close();
+  });
 }

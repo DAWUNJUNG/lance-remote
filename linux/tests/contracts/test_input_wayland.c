@@ -68,12 +68,14 @@ int test_input_wayland(void) {
     tr_input_mouse_wheel(&in, 0, 100);
     ASKED("axis 0 15.0 steps 1, source 0, frame");
     tr_input_mouse_wheel(&in, 0, -120);
-    ASKED("axis 0 -18.0 steps -1, source 0, frame");
+    ASKED("axis 0 -15.0 steps -1, source 0, frame");
     tr_input_mouse_wheel(&in, 300, 0);
     ASKED("axis 1 45.0 steps 3, source 0, frame");
-    /* Fingers move it smoothly. */
+    /* Fingers move it smoothly, however fast. */
     tr_input_mouse_wheel(&in, -10, 20);
-    ASKED("axis 0 3.0 steps 0, source 2, axis 1 -1.5 steps 0, source 2, frame");
+    ASKED("axis 0 6.0 steps 0, source 2, axis 1 -3.0 steps 0, source 2, frame");
+    tr_input_mouse_wheel(&in, 0, 150);
+    ASKED("axis 0 45.0 steps 0, source 2, frame");
     puts("Wayland pointer tests passed");
     return 0;
 }

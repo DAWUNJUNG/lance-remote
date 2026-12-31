@@ -19,12 +19,8 @@ typedef struct tr_input_portal {
     bool magnify_synth_ctrl;
 } tr_input_portal_t;
 
-/* libinput's unit for a wheel is 15 a notch, and a notch is 100 px from most viewers. */
-#define TR_WHEEL_UNITS_PER_PX 0.15
-/* Whole notches of a wheel event, or 0 when it is smaller: fingers, a fine wheel, a slow one on a Mac */
-static inline int tr_wheel_notches(double px) {
-    return (px >= 100 || px <= -100) ? (int)(px / 100 + (px > 0 ? 0.5 : -0.5)) : 0;
-}
+/* Fingers on a trackpad */
+#define TR_WHEEL_UNITS_PER_PX 0.30
 
 uint32_t tr_input_portal_dom_button_to_evdev(uint32_t button_index);
 void tr_input_portal_norm_to_stream(double norm_x, double norm_y,

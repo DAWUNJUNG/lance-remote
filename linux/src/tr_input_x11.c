@@ -349,16 +349,17 @@ static void clicks_locked(tr_input_x11_t *in, double *acc, double clicks,
     }
 }
 
-/* XTest knows whole clicks only. One notch is 100 px (120 with some settings) from most viewers, but a Mac
- * sends 4 px for a slow one: the first movement after a pause is a click at once. Fingers begin with less. */
+/* XTest knows whole clicks only, which move most programs about 50 px: fingers on a trackpad get one for 40 px.
+ * A Mac sends 4 px for a slow notch, so the first movement after a pause is a click at once. Fingers begin with less. */
 static void wheel_locked(tr_input_x11_t *in, double *acc, double delta, bool turn_begins,
                          unsigned negative, unsigned positive) {
     if (!isfinite(delta) || delta == 0) return;
-    double clicks = fmin(10000, fmax(-10000, delta)) / 100;
-    bool notch = turn_begins && fabs(delta) >= 3;
-    if (notch || fabs(clicks) >= 0.5 || clicks * *acc < 0) *acc = 0;
-    if (fabs(clicks) >= 0.5) clicks = round(clicks);
-    else if (notch) clicks = clicks > 0 ? 1 : -1;
+    delta = fmin(10000, fmax(-10000, delta));
+    const int notches = tr_wheel_notches(delta);
+    double clicks = notches ? notches : delta / 40;
+    const bool at_once = turn_begins && fabs(delta) >= 3;
+    if (notches || at_once || clicks * *acc < 0) *acc = 0;
+    if (at_once && fabs(clicks) < 1) clicks = clicks > 0 ? 1 : -1;
     clicks_locked(in, acc, clicks, negative, positive);
 }
 
