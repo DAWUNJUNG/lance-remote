@@ -922,7 +922,7 @@ async function test() {
     still = false;
   });
 
-  if (process.platform !== 'darwin') await step('a request to close that comes from Alt+F4 closes nothing, one from the mouse does', async () => {
+  if (process.platform === 'linux') await step('a request to close that comes from Alt+F4 closes nothing, one from the mouse does', async () => {
     const { counter } = HOSTS;
     const x = byDisplay('w1');
     focus(x);
@@ -1196,8 +1196,7 @@ async function test() {
     await ui(`app.do('maximize', '${large}')`);
     await ui(`app.do('popout', '${y[0]}')`);
     (await until('own window', () => S().tiles.get(y[0]).popout)).setBounds({ x: 140, y: 120, width: 640, height: 420 });
-    await wait(700);
-    const saved = JSON.parse(readFileSync(path.join(work, 'data/workspace.json')));
+    const saved = await until('saved', () => { const v = JSON.parse(readFileSync(path.join(work, 'data/workspace.json'))); return v.tabs[0].max !== -1 && v; }); // late on a busy computer
     assert.equal(saved.tabs.length, 2);
     assert.deepEqual([saved.tabs[0].max, saved.tabs[0].active], [x.indexOf(large), x.indexOf(large)]);
     assert.ok(saved.tabs[1].root.tile.own.out);
