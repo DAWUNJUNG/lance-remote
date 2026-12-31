@@ -1,0 +1,3 @@
+arm64:  586f842 (macos-26 runner, macOS 26.5 SDK), CDHash bee3a559a7baca319f29694a79df3522e8d2c900
+x86_64: 9a9f28a (macos-15 runner, macOS 15.5 SDK), CDHash 833148796b38d87098c8bd5cfb46401570eb9863
+Both contain the same source; the commits between them do not touch it. See docs/RELEASING.md.
