@@ -13,7 +13,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -379,13 +381,13 @@ static int ask_host(uid_t uid, const char *version) {
 }
 
 /* ponytail: one host per machine, on the default port or TAILREMOTE_HOST_PORT */
-static int find_host(uid_t *owner) {
-    int answer = ask_host(geteuid(), NULL);
+static int find_host(uid_t *owner, const char *version) {
+    int answer = ask_host(*owner = geteuid(), version);
     DIR *dir = answer == HOST_SILENT ? opendir("/run/user") : NULL;
     const struct dirent *entry;
     while (dir && answer == HOST_SILENT && (entry = readdir(dir)) != NULL) {
         int uid;
-        if (tr_cli_parse_int_strict(entry->d_name, &uid) && uid > 0) answer = ask_host(*owner = (uid_t)uid, NULL);
+        if (tr_cli_parse_int_strict(entry->d_name, &uid) && uid > 0) answer = ask_host(*owner = (uid_t)uid, version);
     }
     if (dir) closedir(dir);
     return answer;
@@ -400,47 +402,217 @@ static int for_each_user(const char *what) {
     return run_shell_command_sync(cmd);
 }
 
-/* Lists the running services in <dir>/running. */
-static bool a_service_runs(const char *dir) {
+/* Survives a power cut in the middle of an update: both packages, this program (the new one may not even
+ * start), the services that ran, and `pending`. */
+#define UPDATE_DIR TR_UPDATE_STATE_DIR "/update"
+#define RUNNING_FILE UPDATE_DIR "/running"
+#define RESERVE_FILE UPDATE_DIR "/reserve"
+#define PENDING_FILE UPDATE_DIR "/pending"
+#define UPDATE_SPACE (64 * 1024 * 1024)
+#define FINISH_UNIT "tailremote-update-finish.service"
+
+/* Lists the services in one of these states (`a|b`) for restart_hosts. */
+static bool a_service_is(const char *states) {
     char cmd[512];
     snprintf(cmd, sizeof(cmd), "for n in tailremote-host tailremote-headless; do "
-                               "! $s is-active -q $n || echo \"$m $n\" >>'%s/running'; done", dir);
+                               "case $($s is-active $n) in %s) echo \"$m $n\" >>" RUNNING_FILE ";; esac; done", states);
+    unlink(RUNNING_FILE);
     for_each_user(cmd);
-    snprintf(cmd, sizeof(cmd), "%s/running", dir);
-    return access(cmd, F_OK) == 0;
+    return access(RUNNING_FILE, F_OK) == 0;
 }
 
-/* Those services again, also one that systemd gave up on because the new version kept failing. */
-static void restart_hosts(const char *dir) {
+/* Also one that systemd gave up on because its version kept failing. */
+static bool a_service_should_run(void) { return a_service_is("active|activating|failed"); }
+
+static void restart_hosts(void) {
     for_each_user("$s daemon-reload; ! $s is-enabled -q tailremote-host || $s reenable -q tailremote-host");
-    char cmd[512];
-    snprintf(cmd, sizeof(cmd), "while read -r m n; do for v in reset-failed restart; do "
-                               "systemctl --user --machine=\"$m\" $v \"$n\" </dev/null; done; done <'%s/running'", dir);
-    run_shell_command_sync(cmd);
+    run_shell_command_sync("while read -r m n; do for v in reset-failed restart; do "
+                           "systemctl --user --machine=\"$m\" $v \"$n\" </dev/null; done; done <" RUNNING_FILE);
 }
 
 /* Three seconds in a row: a host that keeps crashing also answers now and then. */
-static bool host_answers(uid_t owner, const char *version) {
+static bool host_answers(const char *version) {
     const time_t end = time(NULL) + 60;
+    uid_t owner;
     for (int up = 0; time(NULL) < end;) {
         sleep_ms(1000);
-        up = ask_host(owner, version) <= HOST_BUSY ? up + 1 : 0;
+        up = find_host(&owner, version) <= HOST_BUSY ? up + 1 : 0;
         if (up == 3) return true;
     }
     return false;
+}
+
+/* An update that has begun: INSTALL may have stopped half way, CHECK waits for the new version to answer,
+ * UNDO is on its way back. tailremote-update-finish.service goes on from here. */
+typedef struct {
+    char old[64], new[64], stage[16];
+} pending_t;
+
+static bool read_pending(pending_t *p) {
+    FILE *f = fopen(PENDING_FILE, "re");
+    const bool ok = f && fscanf(f, "%63s %63s %15s", p->old, p->new, p->stage) == 3;
+    if (f) fclose(f);
+    return ok;
+}
+
+static bool save_pending(pending_t *p, const char *stage) {
+    snprintf(p->stage, sizeof(p->stage), "%s", stage);
+    FILE *f = fopen(PENDING_FILE ".new", "we");
+    if (!f) return false;
+    bool ok = fprintf(f, "%s %s %s\n", p->old, p->new, stage) > 0;
+    ok = fflush(f) == 0 && ok;
+    ok = fclose(f) == 0 && ok;
+    sync(); /* the packages as well: they have to be there when this is */
+    ok = ok && rename(PENDING_FILE ".new", PENDING_FILE) == 0;
+    sync();
+    return ok;
+}
+
+static void forget_pending(void) {
+    unlink(PENDING_FILE);
+    run_shell_command_sync("rm -r " UPDATE_DIR "; systemctl disable --quiet " FINISH_UNIT "; "
+                           "rm -f /etc/systemd/system/" FINISH_UNIT "; systemctl daemon-reload");
+}
+
+static bool run_install(const char *version, bool back) {
+    char cmd[1024];
+    const bool ok = tr_update_format_install(version, tr_update_platform_key(), UPDATE_DIR, back, cmd, sizeof(cmd)) &&
+                    run_shell_command_sync(cmd) == 0;
+    sync(); /* rpm leaves that to the kernel: after a power cut its files would be there, but empty */
+    return ok;
+}
+
+/* The computer started with empty files, and systemd takes an empty unit for a masked one. */
+static void start_what_was_empty(void) {
+    run_shell_command_sync("systemctl daemon-reload; ! systemctl is-enabled -q tailremote-autoupdate.timer || "
+                           "systemctl start tailremote-autoupdate.timer");
+    for_each_user("$s daemon-reload; ! $s is-enabled -q tailremote-headless || $s start tailremote-headless; "
+                  "! $s is-enabled -q tailremote-host || ! $s show-environment | grep -q DISPLAY= || $s start tailremote-host");
+}
+
+static int undo_update(pending_t *p, const char *why) {
+    unlink(RESERVE_FILE); /* a full disk may be the reason */
+    save_pending(p, "undo");
+    bool undone = false;
+    for (int i = 0; i < 10 && !undone; ++i) {
+        if (i) sleep_ms(10000);
+        undone = run_install(p->old, true);
+    }
+    if (!undone) {
+        fprintf(stderr, "Error: Version %s %s and version %s could not be put back yet.\n", p->new, why, p->old);
+        return 1;
+    }
+    uid_t owner;
+    const bool service = a_service_should_run();
+    if (service && find_host(&owner, p->old) > HOST_BUSY) restart_hosts();
+    fprintf(stderr, "Error: Version %s %s, so version %s was put back%s\n", p->new, why, p->old,
+            !service || host_answers(p->old) ? "." : ", but it does not answer either.");
+    forget_pending();
+    return 1;
+}
+
+static int accept_update(const pending_t *p) {
+    printf("Updated to %s.\n", p->new);
+    forget_pending();
+    return 0;
+}
+
+static int undo_silent_version(pending_t *p) {
+    unlink(RESERVE_FILE);
+    tr_update_set_failed(p->new);
+    return undo_update(p, "did not start");
+}
+
+/* Not one that cannot even tell its version: that may be the broken new one. */
+static bool another_version_is_installed(const pending_t *p) {
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd), "v=$(timeout 10 /usr/bin/tailremote --version) && case \"$v\" in 'tailremote %s '*) false ;; esac", p->new);
+    return run_shell_command_sync(cmd) == 0;
+}
+
+/* Goes on where an update was cut short, or checks a version that was installed while no host ran.
+ * Still pending afterwards: it has to wait until a host runs or a viewer has gone. */
+static void settle_update(pending_t *p) {
+    uid_t owner;
+    if (strcmp(p->stage, "install") == 0) {
+        run_install(p->new, false); /* what it depends on */
+        if (!run_install(p->new, true)) {
+            undo_update(p, "could not be installed");
+            start_what_was_empty();
+            return;
+        }
+        save_pending(p, "check");
+        start_what_was_empty();
+    }
+    if (strcmp(p->stage, "undo") == 0) {
+        if (run_install(p->old, true)) start_what_was_empty();
+        undo_update(p, "was not usable");
+        return;
+    }
+    if (another_version_is_installed(p)) {
+        forget_pending();
+        return;
+    }
+    const int host = find_host(&owner, NULL), runs = find_host(&owner, p->new);
+    const bool service = a_service_should_run();
+    if (service && runs == HOST_OTHER && (host == HOST_BUSY || host == HOST_ASKS)) return;
+    bool good = service ? runs != HOST_OTHER && host_answers(p->new) : runs <= HOST_BUSY;
+    if (service && !good) {
+        restart_hosts();
+        good = host_answers(p->new);
+    }
+    if (good) accept_update(p);
+    else if (a_service_should_run()) undo_silent_version(p); /* not merely logged out meanwhile */
+}
+
+/* -1 while another update runs. Ends with the process. */
+static int lock_updates(void) {
+    mkdir(TR_UPDATE_STATE_DIR, 0755);
+    const int fd = open(TR_UPDATE_STATE_DIR "/update.lock", O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) == 0) return fd;
+    if (fd >= 0) close(fd);
+    return -1;
+}
+
+/* tailremote-update-finish.service, enabled as long as an update is pending */
+static int finish_update(void) {
+    for (;; sleep_ms(30000)) {
+        const int lock = lock_updates();
+        if (lock < 0) continue;
+        pending_t p;
+        if (!read_pending(&p)) return 0;
+        settle_update(&p);
+        fflush(stdout);
+        close(lock);
+    }
+}
+
+/* Room for the new version now and, kept in a file, for the old one later. */
+static bool reserve_space(void) {
+    struct statvfs usr;
+    const int fd = open(RESERVE_FILE, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+    const bool ok = fd >= 0 && posix_fallocate(fd, 0, UPDATE_SPACE) == 0 && statvfs("/usr", &usr) == 0 &&
+                    (unsigned long long)usr.f_bavail * usr.f_frsize >= UPDATE_SPACE;
+    if (fd >= 0) close(fd);
+    return ok;
 }
 
 /* Runs as root in a system service: the restart ends everything that runs below the host, a terminal
  * that was opened there included. The host may be the only way into this computer, so the running
  * version comes back when the new one does not answer. */
 static int install_update(const tr_update_info_t *next, bool unattended) {
-    char dir[] = "/tmp/tailremote-update-XXXXXX", get[1024], install[512], back[512] = "";
-    if (!mkdtemp(dir)) return tr_cli_fail("Could not create a folder for the download.");
+    char get[1024];
+    pending_t p;
     int rc = 1;
-    uid_t owner = geteuid();
-    const int host = find_host(&owner);
-    const bool service = a_service_runs(dir);
-    if (unattended && (host == HOST_BUSY || host == HOST_SILENT || (host == HOST_NONE && service))) {
+    uid_t owner;
+    const bool unchecked = read_pending(&p); /* the running version: then the one before it is the way back */
+    if (!unchecked) {
+        run_shell_command_sync("rm -rf '" UPDATE_DIR "'");
+        snprintf(p.old, sizeof(p.old), "%s", TAILREMOTE_VERSION);
+        if (mkdir(UPDATE_DIR, 0700) != 0) return tr_cli_fail("Could not create a folder for the download.");
+    }
+    const int host = find_host(&owner, NULL);
+    if (unattended && (host == HOST_BUSY || host == HOST_SILENT || (host == HOST_NONE && a_service_is("active|activating")))) {
         printf("A viewer is connected or the host does not answer. Trying again later.\n");
         rc = 0;
         goto done;
@@ -455,58 +627,59 @@ static int install_update(const tr_update_info_t *next, bool unattended) {
         rc = 0;
         goto done;
     }
+    if (!reserve_space()) {
+        tr_cli_fail("Not enough free space: an update needs 128 MB, so that it can also be undone. Nothing was changed.");
+        goto done;
+    }
     const char *platform = tr_update_platform_key();
     tr_update_info_t old;
-    if (!tr_update_fetch_release(TAILREMOTE_VERSION, &old) ||
-        !tr_update_format_download(old.latest, old.pkg_url, old.sha256, platform, dir, get, sizeof(get)) ||
-        run_shell_command_sync(get) != 0 ||
-        !tr_update_format_install(old.latest, platform, dir, true, back, sizeof(back))) {
-        back[0] = '\0';
-        if (unattended) {
-            tr_cli_fail("The package of the running version is not available, so a broken update could not be undone. Not updating by itself.");
-            goto done;
-        }
+    const bool back = unchecked ||
+        (tr_update_fetch_release(p.old, &old) &&
+         tr_update_format_download(old.latest, old.pkg_url, old.sha256, platform, UPDATE_DIR, get, sizeof(get)) &&
+         run_shell_command_sync(get) == 0);
+    if (!back && unattended) {
+        tr_cli_fail("The package of the running version is not available, so a broken update could not be undone. Not updating by itself.");
+        goto done;
     }
-    if (!tr_update_format_download(next->latest, next->pkg_url, next->sha256, platform, dir, get, sizeof(get)) ||
+    if (!tr_update_format_download(next->latest, next->pkg_url, next->sha256, platform, UPDATE_DIR, get, sizeof(get)) ||
         run_shell_command_sync(get) != 0) {
         tr_cli_fail("The download failed.");
         goto done;
     }
-    if (unattended && find_host(&owner) != host) {
+    if (unattended && find_host(&owner, NULL) != host) {
         printf("Somebody connected meanwhile. Trying again later.\n");
         rc = 0;
         goto done;
     }
-    if (!tr_update_format_install(next->latest, platform, dir, false, install, sizeof(install)) ||
-        run_shell_command_sync(install) != 0) {
+    snprintf(p.new, sizeof(p.new), "%s", next->latest);
+    snprintf(get, sizeof(get), "cp /proc/%d/exe " UPDATE_DIR "/tailremote", (int)getpid());
+    if (back && ((!unchecked && run_shell_command_sync(get) != 0) || !save_pending(&p, "install") ||
+                 /* a copy, because the package's own file is replaced as well */
+                 run_shell_command_sync("cp /usr/lib/systemd/system/" FINISH_UNIT " /etc/systemd/system/ && "
+                                        "systemctl daemon-reload && systemctl enable --now --quiet " FINISH_UNIT " && sync") != 0)) {
+        tr_cli_fail("Could not prepare the way back. Nothing was changed.");
+        if (!unchecked) forget_pending();
+        goto done;
+    }
+    if (!run_install(p.new, false)) {
+        if (back) return undo_update(&p, "could not be installed");
         tr_cli_fail("The installation failed.");
-        if (back[0]) run_shell_command_sync(back);
         goto done;
     }
+    if (back) save_pending(&p, "check");
     while (unattended && ask_host(owner, NULL) == HOST_BUSY) sleep_ms(5000);
-    if (service) restart_hosts(dir);
-    if (!service || host > HOST_ASKS || host_answers(owner, next->latest)) {
-        printf("Updated to %s.\n", next->latest);
-        rc = 0;
-        goto done;
+    const bool service = a_service_should_run();
+    if (service) restart_hosts();
+    if (!service && back) {
+        printf("Updated to %s. No host service runs now, so it is checked at the next start.\n", p.new);
+        return 0;
     }
-    tr_update_set_failed(next->latest);
-    bool undone = false;
-    for (int i = 0; i < 10 && back[0] && !undone; ++i) {
-        if (i) sleep_ms(10000);
-        undone = run_shell_command_sync(back) == 0;
-    }
-    if (undone) {
-        if (service) restart_hosts(dir);
-        fprintf(stderr, "Error: Version %s did not start, so version %s was put back%s\n", next->latest,
-                TAILREMOTE_VERSION, host_answers(owner, TAILREMOTE_VERSION) ? "." : ", but it does not answer either.");
-    } else {
-        fprintf(stderr, "Error: Version %s does not answer and version %s could not be put back.\n", next->latest,
-                TAILREMOTE_VERSION);
-    }
+    if (!service || host > HOST_ASKS || host_answers(p.new)) return accept_update(&p);
+    if (back) return undo_silent_version(&p);
+    tr_update_set_failed(p.new);
+    fprintf(stderr, "Error: Version %s does not answer and version %s could not be put back.\n", p.new, p.old);
 done:
-    snprintf(get, sizeof(get), "rm -r '%s'", dir);
-    run_shell_command_sync(get);
+    if (!read_pending(&p)) run_shell_command_sync("rm -r " UPDATE_DIR);
     return rc;
 }
 
@@ -526,11 +699,24 @@ int tr_cli_cmd_update(int argc, char **argv) {
             unattended = argv[i][2] == 'u';
             continue;
         }
+        if (strcmp(argv[i], "--finish") == 0 && geteuid() == 0) return finish_update();
         char msg[160];
         snprintf(msg, sizeof(msg), "Unknown option: %s", argv[i]);
         return tr_cli_fail(msg);
     }
     if (as_root && geteuid() != 0) return tr_cli_fail("Only for system services. Use: tailremote update");
+    if (as_root) {
+        if (lock_updates() < 0) return tr_cli_fail("Another update is running.");
+        pending_t p;
+        if (read_pending(&p)) {
+            settle_update(&p);
+            if (!read_pending(&p)) { /* this program may have been replaced */
+                fflush(stdout);
+                execl("/usr/bin/tailremote", "tailremote", "update", unattended ? "--unattended" : "--install", (char *)NULL);
+                return 1;
+            }
+        }
+    }
 
     tr_update_info_t info;
     if (!tr_update_fetch(TAILREMOTE_VERSION, NULL, &info)) {

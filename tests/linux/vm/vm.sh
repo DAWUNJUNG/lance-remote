@@ -8,6 +8,7 @@
 #   tests/linux/vm/vm.sh ubuntu held        # a viewer whose link is gone must not keep a key down
 #   tests/linux/vm/vm.sh ubuntu clipboard   # copy and paste both ways (after `headless`)
 #   tests/linux/vm/vm.sh ubuntu update      # update an installed package, refusing every damaged release
+#   tests/linux/vm/vm.sh ubuntu update interrupted # power cuts and a full disk in the middle of an update
 #   tests/linux/vm/vm.sh ubuntu slow [kbit/s ...] # time to the first picture over a slow link (60 100 300)
 # Any other command goes to the guest as it is. Stop with `limactl stop tr-ubuntu`.
 set -euo pipefail
@@ -28,7 +29,8 @@ copy_tree() {
 
 if ! grep -qx "$vm" <<<"$(limactl list -q)"; then
     [[ $step == create ]] || { echo "No $vm yet: run '$0 $os create' first" >&2; exit 1; }
-    limactl create --tty=false --name "$vm" --cpus 2 --memory 3 --disk 20 --mount-none --containerd none "template:$template"
+    # Without the rule Lima opens privileged guest ports on every interface of this computer.
+    limactl create --tty=false --set '.portForwards = [{"guestIP": "0.0.0.0", "guestIPMustBeZero": false, "proto": "any", "ignore": true}]' --name "$vm" --cpus 2 --memory 3 --disk 20 --mount-none --containerd none "template:$template"
 fi
 [[ $(limactl list "$vm" --format '{{.Status}}') == Running ]] || limactl start --tty=false "$vm"
 copy_tree

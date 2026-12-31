@@ -157,7 +157,7 @@ final class AppUpdater {
     /// Called regularly; installs a found update once nobody has been connected for a minute.
     func installIfIdle(connections: Int, autoUpdate: Bool = SettingsStore.loadAutoUpdate()) {
         if connections > 0 { lastBusyAt = now() }
-        guard autoUpdate, !updateLosesPermissions, case .available = state,
+        guard autoUpdate, !updateLosesPermissions, case .available(let release) = state, release.version != failedVersion,
               now().timeIntervalSince(lastBusyAt) >= 60 else { return }
         prepareAvailableUpdate(install: true)
     }

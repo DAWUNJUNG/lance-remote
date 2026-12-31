@@ -116,6 +116,8 @@ bool waitForHost(const std::wstring& exe);
 // of that version repairs the installation and starts it. The setup writes for the machine.
 void setLogonRecovery(const std::wstring& previousExe, bool machine);
 void clearLogonRecovery(bool machine);
+// An update that began never ended: that copy is the last whole version.
+bool logonRecoveryPending(const std::wstring& previousExe, bool machine);
 int finishInterruptedUpdate();
 
 // Returns false when installing would stop at a UAC prompt that nobody is there to answer.

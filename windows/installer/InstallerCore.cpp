@@ -395,9 +395,9 @@ static bool installFiles(const std::wstring &targetDirStr, bool installService, 
         return failStage(tv::SetupStage::HardenPermissions, aclErr);
     }
 
-    previous.emplace(targetDir, true,
-                     _wcsicmp(tv::serviceExecutable().c_str(),
-                              fs::join(targetDir + fs::kPreviousSuffix, L"TailRemote.exe").c_str()) == 0);
+    const auto copyExe = fs::join(targetDir + fs::kPreviousSuffix, L"TailRemote.exe");
+    previous.emplace(targetDir, true, _wcsicmp(tv::serviceExecutable().c_str(), copyExe.c_str()) == 0 ||
+                                          tv::updater::logonRecoveryPending(copyExe, true));
     if (!previous->ready()) {
         cleanupOwned();
         errOut = L"Could not prepare the install folder.";

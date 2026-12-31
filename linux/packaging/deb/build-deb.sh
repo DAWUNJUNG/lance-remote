@@ -119,7 +119,7 @@ install -Dm644 "${SOURCE_DIR}/linux/packaging/tailremote-host.service" \
     "${STAGE_DIR}/usr/lib/systemd/user/tailremote-host.service"
 install -Dm644 "${SOURCE_DIR}/linux/packaging/tailremote-headless.service" \
     "${STAGE_DIR}/usr/lib/systemd/user/tailremote-headless.service"
-for unit in tailremote-autoupdate.service tailremote-autoupdate.timer; do
+for unit in tailremote-autoupdate.service tailremote-autoupdate.timer tailremote-update-finish.service; do
     install -Dm644 "${SOURCE_DIR}/linux/packaging/$unit" "${STAGE_DIR}/usr/lib/systemd/system/$unit"
 done
 install -Dm755 "${SOURCE_DIR}/linux/packaging/session-start.sh" \
@@ -253,7 +253,7 @@ cat > "${STAGE_DIR}/DEBIAN/prerm" <<'EOF'
 set -e
 
 if [ "$1" = "remove" ] && [ -d /run/systemd/system ]; then
-    systemctl disable --now tailremote-autoupdate.timer >/dev/null 2>&1 || true
+    systemctl disable --now tailremote-autoupdate.timer tailremote-update-finish.service >/dev/null 2>&1 || true
 fi
 if [ "$1" = "remove" ] && command -v deb-systemd-invoke >/dev/null 2>&1; then
     deb-systemd-invoke --user stop tailremote-host.service tailremote-headless.service >/dev/null 2>&1 || true

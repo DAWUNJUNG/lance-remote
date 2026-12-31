@@ -683,8 +683,8 @@ inline HANDLE lockInstallation(const std::wstring& path, DWORD waitMs) {
 
 class InstallRollback {
 public:
-    // interrupted: the service runs from the copy that an earlier, unfinished update left. That copy is
-    // then the last whole version, and the installation may be a mix of two.
+    // interrupted: the service or the next logon starts the copy that an earlier, unfinished update left. That
+    // copy is then the last whole version, and the installation may be a mix of two.
     InstallRollback(std::wstring installDir, bool harden, bool interrupted = false)
         : dir_(std::move(installDir)), harden_(harden) {
         const auto copy = dir_ + kPreviousSuffix;

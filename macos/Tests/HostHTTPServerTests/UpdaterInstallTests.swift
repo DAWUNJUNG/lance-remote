@@ -252,7 +252,7 @@ extension UpdaterMenuTests {
         XCTAssertEqual(try String(contentsOf: gitSentinel, encoding: .utf8), "git-ok")
         XCTAssertFalse(fm.fileExists(atPath: stage1.path))
         let parentEntries = try fm.contentsOfDirectory(atPath: brewBin.deletingLastPathComponent().path)
-        XCTAssertFalse(parentEntries.contains { $0.contains(".backup-") })
+        XCTAssertFalse(parentEntries.contains { $0.hasPrefix(".TailRemote-update-") })
 
         // 2. Symlinked .app target
         let realTarget = try createAppBundle(
@@ -313,6 +313,9 @@ extension UpdaterMenuTests {
         let stageSuccess = fixtureRoot.appendingPathComponent("TailRemote-Update-\(UUID().uuidString)", isDirectory: true)
         let newAppSuccess = try createAppBundle(at: stageSuccess.appendingPathComponent("TailRemote.app", isDirectory: true), version: "2.1.0")
 
+        let left = appsDir.appendingPathComponent(".TailRemote-update-\(deadPID)/TailRemote.app", isDirectory: true)
+        try fm.createDirectory(at: left, withIntermediateDirectories: true) // from an update that a power cut ended
+
         let okProc = try AppUpdater.launchSwapHelper(
             newAppURL: newAppSuccess,
             targetAppURL: targetApp,
@@ -329,7 +332,7 @@ extension UpdaterMenuTests {
         XCTAssertEqual(try String(contentsOf: brewSentinel, encoding: .utf8), "brew-preserved")
         XCTAssertFalse(fm.fileExists(atPath: stageSuccess.path))
         let remainingAfterSuccess = try fm.contentsOfDirectory(atPath: appsDir.path)
-        XCTAssertFalse(remainingAfterSuccess.contains { $0.contains(".backup-") })
+        XCTAssertFalse(remainingAfterSuccess.contains { $0 != "TailRemote.app" })
 
         XCTAssertFalse(fm.fileExists(atPath: failedUpdateFile.path))
 
@@ -353,7 +356,7 @@ extension UpdaterMenuTests {
         XCTAssertEqual(InstalledAppBundle.validate(appBundleURL: rollbackTarget)?.version, "2.0.0")
         XCTAssertFalse(fm.fileExists(atPath: stageFail.path))
         let remainingAfterRollback = try fm.contentsOfDirectory(atPath: rollbackDir.path)
-        XCTAssertFalse(remainingAfterRollback.contains { $0.contains(".backup-") || $0.contains(".new-") })
+        XCTAssertFalse(remainingAfterRollback.contains { $0 != "TailRemote.app" })
 
         // Failed copy onto target volume must leave target untouched, clean up partial staging, and relaunch intact target
         let copyFailDir = fixtureRoot.appendingPathComponent("swap-copyfail/Applications", isDirectory: true)
@@ -383,7 +386,7 @@ extension UpdaterMenuTests {
         XCTAssertEqual(try String(contentsOf: relaunchMarker, encoding: .utf8), copyFailTarget.path)
         XCTAssertFalse(fm.fileExists(atPath: stageCopyFail.path))
         let remainingAfterCopyFail = try fm.contentsOfDirectory(atPath: copyFailDir.path)
-        XCTAssertFalse(remainingAfterCopyFail.contains { $0.contains(".backup-") || $0.contains(".new-") })
+        XCTAssertFalse(remainingAfterCopyFail.contains { $0 != "TailRemote.app" })
     }
 
     private var relaunchPort: UInt16 { UInt16(20000 + ProcessInfo.processInfo.processIdentifier % 20000) }
@@ -449,7 +452,10 @@ extension UpdaterMenuTests {
                 newAppURL: next, targetAppURL: target, stageDir: stage, pid: deadPID,
                 relaunchExecutable: try answeringRelauncher(orStartsAnd: broken),
                 port: relaunchPort, secondsToAnswer: 4, failedUpdateFile: failedUpdateFile)
-            swap.waitUntilExit()
+            // Whenever the power fails, there has to be an app to start afterwards.
+            var withoutApp = 0
+            while swap.isRunning { if access(target.path, F_OK) != 0 { withoutApp += 1 } }
+            XCTAssertEqual(withoutApp, 0, name)
             XCTAssertNotEqual(swap.terminationStatus, 0, name)
             XCTAssertEqual(InstalledAppBundle.validate(appBundleURL: target)?.version, "2.0.0", name)
             XCTAssertEqual(try fm.contentsOfDirectory(atPath: apps.path), ["TailRemote.app"], name)
@@ -481,6 +487,11 @@ extension UpdaterMenuTests {
         clock.value += 3600
         updater.installIfIdle(connections: 0, autoUpdate: true)
         guard case .error = updater.state else { return XCTFail("\(updater.state)") }
+
+        // Looking by hand offers it again, which is no order to install it.
+        await updater.checkForUpdates(manual: true, showAlerts: false)
+        updater.installIfIdle(connections: 0, autoUpdate: true)
+        guard case .available = updater.state else { return XCTFail("\(updater.state)") }
     }
 
     func testVerifyAndStageUpdateAcceptsSignedNewerAppAndRejectsInvalidArchive() throws {

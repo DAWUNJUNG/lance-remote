@@ -19,6 +19,7 @@ extern "C" {
 #endif
 
 #define TR_UPDATE_DEFAULT_URL TR_UPDATE_MANIFEST_URL
+#define TR_UPDATE_STATE_DIR "/var/lib/tailremote"
 
 typedef struct {
     bool available;
@@ -64,7 +65,7 @@ bool tr_update_parse_manifest_for_platform(const char *json, size_t json_len,
 bool tr_update_format_download(const char *version, const char *pkg_url, const char *sha256,
                                const char *platform_key, const char *dir, char *out, size_t cap);
 
-/* Command for root that installs that package without questions. `back`: over a newer version. */
+/* Command for root that installs that package without questions. `back`: over a newer version or itself. */
 bool tr_update_format_install(const char *version, const char *platform_key, const char *dir, bool back,
                               char *out, size_t cap);
 

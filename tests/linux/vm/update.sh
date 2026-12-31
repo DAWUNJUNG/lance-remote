@@ -67,6 +67,7 @@ said() { journalctl -u "$unit" -n 5 -o cat --no-pager | grep "$1"; }
 sudo systemctl start "$unit" && fail "updated without a way back"
 [[ $(version) == 2.5.101 ]] && echo "PASS without the running version's package: $(said 'could not be undone')" || fail "no way back"
 cp "$old" "$last"; manifest ~/throwaway.pem '' 2.5.101 "$last"
+if [[ ${1:-} == interrupted ]]; then . "$vm/interrupted.sh"; exit; fi
 
 undone() { # undone <what>: the new version does not run, the old one has to answer again
     wait_status >/dev/null; [[ $(version) == 2.5.101 ]] || fail "$1: left at $(version)"
@@ -113,7 +114,13 @@ stand_in "$free" "$free" "$busy" "$busy" "$free"
 sudo systemctl start "$unit"; kill $fake; [[ $(version) == 2.5.102 && $(grep -c GET "$out/stand-in.log") == 5 ]] ||
     fail "did not wait for somebody who connected during the installation: $(version), $(grep -c GET "$out/stand-in.log")"
 echo "PASS waited for somebody who connected during the installation"
+# That update still waits for its check. Another version that was installed by hand ends it, and is not restarted.
 install_package "$old"; systemctl --user start "$service"; wait_status
+before=$(systemctl --user show -p MainPID --value "$service")
+for _ in $(seq 45); do sudo test -e /var/lib/tailremote/update || break; sleep 1; done
+! sudo test -e /var/lib/tailremote/update && [[ $(systemctl --user show -p MainPID --value "$service") == "$before" ]] ||
+    fail "another version was installed by hand: still pending, or restarted"
+echo "PASS another version installed by hand ends the pending check"
 
 bash "$vm/guest.sh" view 1 --stay 15 >"$out/view.log" 2>&1 & viewer=$!
 for _ in $(seq 30); do status | grep 'connections: [1-9]' >/dev/null && break; sleep 1; done
