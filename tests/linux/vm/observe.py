@@ -1,7 +1,9 @@
 """Test machines only (VM: inside the tr-client container): open the viewer and send raw input frames.
 observe.py <url> [viewers] [--drop-held: close one viewer with keys down | --stay <seconds>: only stay connected |
+--kill-held: disappear with the left Ctrl key down |
+--freeze-held: the link stops for 6 s with Backspace down, comes back, and then is gone for good |
 --vanish: one device that loses its connection [viewers] times and comes back at once]"""
-import atexit, json, sys, tempfile, time, os
+import atexit, contextlib, json, signal, sys, tempfile, time, os
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "e2e"))
 import release_smoke as rs
@@ -63,6 +65,19 @@ let q=1000;const btn=(op,b,x,y)=>{const v=new DataView(new ArrayBuffer(11));v.se
 CODES = ["KeyA","Lang1","Lang2","HangulMode","PrintScreen","MetaLeft","MetaRight","ContextMenu","IntlYen","IntlRo","Convert","NonConvert","KanaMode","AudioVolumeUp","AudioVolumeDown","AudioVolumeMute","MediaPlayPause","MediaTrackNext","MediaTrackPrevious","MediaStop","F13","Pause","ScrollLock","ControlRight","AltRight"]
 if "--stay" in sys.argv:
     time.sleep(int(sys.argv[sys.argv.index("--stay") + 1])); proc.terminate(); sys.exit()
+if "--kill-held" in sys.argv:
+    print("channel", cdp.evaluate(JS % "key(1,'ControlLeft');await S(500)", tabs[0][1]), flush=True)
+    proc.kill(); os._exit(0)
+if "--freeze-held" in sys.argv: # a stopped browser is as silent as a dead link; nothing else runs in this container
+    def browser(sig):
+        for pid in filter(str.isdigit, os.listdir("/proc")):
+            with contextlib.suppress(ProcessLookupError):
+                if int(pid) not in (1, os.getpid()): os.kill(int(pid), sig)
+    cdp.evaluate(JS % "key(1,'Backspace');await S(300)", tabs[0][1])
+    browser(signal.SIGSTOP); time.sleep(6); browser(signal.SIGCONT); time.sleep(1)
+    print("back again, channel", cdp.evaluate(JS % "key(1,'KeyC');await S(30);key(0,'KeyC');key(1,'Backspace');await S(300)", tabs[0][1]), flush=True)
+    browser(signal.SIGKILL); time.sleep(6)
+    os._exit(0)
 if hold:
     cdp.evaluate(JS % "key(1,'ShiftLeft');key(1,'KeyB');btn(2,0,20000,20000);await S(500)", tabs[0][1])
     print("dropping viewer 0 with Shift, B and left button held", flush=True)

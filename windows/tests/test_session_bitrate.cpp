@@ -41,6 +41,9 @@ struct SessionBitrateTestAccess {
     static void onDataChannelMessage(Session& s, const uint8_t* data, size_t len) {
         Session::onDataChannelMessageCb(&s, data, len);
     }
+    static void onSilent(Session& s) {
+        Session::onSilentCb(&s);
+    }
     static void onDisconnected(Session& s) {
         Session::onDisconnectedCb(&s);
     }
@@ -119,21 +122,26 @@ int main() {
             const uint8_t btnDown[] = {0x02u, 0u, 0u, 0x00u, 0x80u, 0x00u, 0x80u, 0u, 0u, 0u, 0u};
             tv::SessionBitrateTestAccess::onDataChannelMessage(s, keyDown, sizeof(keyDown));
             tv::SessionBitrateTestAccess::onDataChannelMessage(s, btnDown, sizeof(btnDown));
-            {
-                std::lock_guard lock(sink.m);
-                sink.events.clear();
-            }
-            tv::SessionBitrateTestAccess::onDisconnected(s);
-            bool sawKeyUp = false, sawBtnUp = false;
-            {
+            auto released = [&](void (*event)(tv::Session&)) {
+                {
+                    std::lock_guard lock(sink.m);
+                    sink.events.clear();
+                }
+                event(s);
+                bool sawKeyUp = false, sawBtnUp = false;
                 std::lock_guard lock(sink.m);
                 for (const auto& ev : sink.events) {
                     if (ev.type == INPUT_KEYBOARD && (ev.ki.dwFlags & KEYEVENTF_KEYUP)) sawKeyUp = true;
                     if (ev.type == INPUT_MOUSE && (ev.mi.dwFlags & MOUSEEVENTF_LEFTUP)) sawBtnUp = true;
                 }
                 sink.events.clear();
-            }
-            CHECK(sawKeyUp && sawBtnUp);
+                return sawKeyUp && sawBtnUp;
+            };
+            CHECK(released(&tv::SessionBitrateTestAccess::onSilent));
+            // A silent viewer may come back, unlike one that is disconnected.
+            tv::SessionBitrateTestAccess::onDataChannelMessage(s, keyDown, sizeof(keyDown));
+            tv::SessionBitrateTestAccess::onDataChannelMessage(s, btnDown, sizeof(btnDown));
+            CHECK(released(&tv::SessionBitrateTestAccess::onDisconnected));
             tv::SessionBitrateTestAccess::onDataChannelMessage(s, keyDown, sizeof(keyDown));
             {
                 std::lock_guard lock(sink.m);

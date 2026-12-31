@@ -183,6 +183,13 @@ final class TailRTCSession: @unchecked Sendable {
                 session.handleDisconnectedFromC()
             }
         }
+        // The link is gone, perhaps for good: a key that stays down would change what the person types next.
+        cfg.on_silent = { userData in
+            guard let userData else { return }
+            let box = Unmanaged<TailRTCCallbackBox>.fromOpaque(userData).takeUnretainedValue()
+            guard let input = box.session?.inputSession else { return }
+            PlatformInputSession.enqueue { input.releaseHeld() }
+        }
         cfg.on_request_keyframe = { userData in
             guard let userData else { return }
             let box = Unmanaged<TailRTCCallbackBox>.fromOpaque(userData).takeUnretainedValue()

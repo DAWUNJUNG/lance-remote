@@ -88,6 +88,7 @@ static inline uint32_t parse_answer_ssrc(const char *sdp)
 typedef struct session_cb_state_s {
     _Atomic int connected_count;
     _Atomic int disconnected_count;
+    _Atomic int silent_count;
     _Atomic int keyframe_req_count;
     _Atomic int destroy_cb_done;
     int destroy_on_disconnect;
@@ -99,6 +100,11 @@ typedef struct session_cb_state_s {
     char dc_last_msg[256];
     size_t dc_last_msg_len;
 } session_cb_state_t;
+
+static inline void on_silent_cb(void *ud)
+{
+    atomic_fetch_add(&((session_cb_state_t *)ud)->silent_count, 1);
+}
 
 static inline void on_connected_cb(void *ud)
 {

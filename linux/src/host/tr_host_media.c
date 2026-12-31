@@ -251,6 +251,14 @@ static void on_rtc_disconnected(void *userdata) {
     tr_host_sync_sleep_inhibit(s->host);
 }
 
+/* The link is gone, perhaps for good: a key that stays down would repeat, or change what the person types next. */
+static void on_rtc_silent(void *userdata) {
+    tr_session_t *s = (tr_session_t *)userdata;
+    tr_input_t *in = s->input ? s->input : s->host->input;
+    tr_stylus_uinput_release(&s->stylus, in);
+    if (in) tr_input_release_all(in);
+}
+
 static void on_rtc_request_keyframe(void *userdata) {
     tr_session_t *s = (tr_session_t *)userdata;
     if (!s) return;
@@ -417,6 +425,7 @@ tailrtc_t *tr_host_create_rtc(tr_session_t *s) {
     rcfg.user_data = s;
     rcfg.on_connected = on_rtc_connected;
     rcfg.on_disconnected = on_rtc_disconnected;
+    rcfg.on_silent = on_rtc_silent;
     rcfg.on_request_keyframe = on_rtc_request_keyframe;
     rcfg.on_target_bitrate = on_rtc_target_bitrate;
     rcfg.on_datachannel_open = on_rtc_datachannel_open;
