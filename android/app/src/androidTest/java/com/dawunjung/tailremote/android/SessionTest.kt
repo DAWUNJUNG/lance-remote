@@ -894,6 +894,24 @@ class SessionTest {
         until("works again", 40) { ui { session.problem == null } && playing(session) }
     }
 
+    /** Even a script that already runs in our page cannot bring in a page or a worker of the computer's, which would share the bridge. */
+    @Test fun theComputerAnswersWithDataOnly() {
+        for (attack in listOf(
+            "document.body.append(Object.assign(document.createElement('iframe'), { src: '/api/page.html?frame' }))",
+            "document.body.append(Object.assign(document.createElement('object'), { data: '/api/page.html?object' }))",
+            "document.body.append(Object.assign(document.createElement('iframe'), { name: 'inner' })); $FORM.target = 'inner'; f.action += 'frame-post'; f.submit()",
+            "$FORM.action += 'post'; f.submit()",
+            "history.pushState(null, '', '/api/page.html?address'); location.reload()",
+            "navigator.serviceWorker.register('/api/worker.js', { scope: '/' }).then(() => navigator.serviceWorker.ready).then(() => location.reload())",
+        )) {
+            val session = open(office)
+            js(session, "{ $attack }; 0")
+            SystemClock.sleep(5_000)
+            ui { it.close(session) }
+        }
+        assertEquals(emptyList<String>(), FakeHost.diary.filter { "ran=" in it }.map { it.substringAfter("ran=") })
+    }
+
     @Test fun traditionalChineseStaysTraditional() {
         val session = open(office)
         js(session, "trViewer.setSettings(${Settings.forViewer(java.util.Locale.TAIWAN.toLanguageTag())})")
@@ -1042,6 +1060,8 @@ class SessionTest {
     }
 
     private companion object {
+        const val FORM = "const f = document.body.appendChild(Object.assign(document.createElement('form'), { method: 'post', action: '/api/page.html?' })); f"
+
         /** Tells the computer what the page sees and decides; changes nothing. After lane/web's second-offer trace. */
         const val TRACE = """(() => {
   const { fetch } = window;
