@@ -204,8 +204,22 @@ async function handsOn({ shell, targets, inPeer }) {
     } finally { busy.forEach((p) => p.kill('SIGKILL')); }
     console.log(`ok - 100 shortcuts in a row with every core busy, slowest ${slowest} ms`);
 
-    await input.chord('ControlLeft', 'AltLeft', 'ShiftLeft', 'F12');
-    await until('capture off', () => ui('document.querySelector(".keys").getAttribute("aria-pressed") === "false"'));
+    // Off, and pressed again with the modifiers still down: nothing may be typed there without them.
+    const captured = (on) => ui(`document.querySelector(".keys").getAttribute("aria-pressed") === "${on}"`);
+    const [modifiers, tap] = [['ControlLeft', 'AltLeft', 'ShiftLeft'], async (code) => { await input.down(code); await wait(60); await input.up(code); }];
+    await forget();
+    for (const m of modifiers) await input.down(m);
+    await tap('F12');
+    await until('capture off', () => captured(false));
+    await tap('F12');
+    await wait(500);
+    await tap('KeyA');
+    for (const m of modifiers) await input.up(m);
+    await wait(300);
+    const typed = (await log()).filter((k) => !modifiers.includes(k[3]));
+    assert.deepEqual(typed, []);
+    if (await captured(true)) await input.chord(...modifiers, 'F12');
+    await until('capture off', () => captured(false));
     await toOther();
     await input.chord('KeyA');
     await until('typing here', () => local.length);
