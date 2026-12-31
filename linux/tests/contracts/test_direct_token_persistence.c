@@ -129,7 +129,7 @@ static void test_enabled_without_token_preserves_port_and_persists_token(void) {
     snprintf(settings_path, sizeof(settings_path), "%s/settings.json", cfg_dir);
     assert(setenv("TAILREMOTE_SETTINGS_PATH", settings_path, 1) == 0);
 
-    const char *seed = "{\"directNetwork\":{\"enabled\":true,\"port\":7455},\"shareTab\":\"direct\"}";
+    const char *seed = "{\"directNetwork\":{\"enabled\":true,\"chosen\":true,\"port\":7455},\"shareTab\":\"direct\"}";
     assert(tr_settings_write_atomic_0600(settings_path, seed, strlen(seed)));
 
     tr_host_config_t cfg;

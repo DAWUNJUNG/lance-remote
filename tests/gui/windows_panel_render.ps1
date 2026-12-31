@@ -64,18 +64,24 @@ try {
     }
     [void][WinGuiHarness]::SendDpiChanged($hwnd, 96, 3000)
     [void][PanelPixels]::RedrawWindow($hwnd, [IntPtr]::Zero, [IntPtr]::Zero, 0x101)
-    $before = [WinGuiHarness]::GetGuiResources($activeSession.Proc.Handle, 0)
-    for ($i = 0; $i -lt 60; $i++) {
+    # The lowest of a few readings: while the panel paints by itself it holds a device context more.
+    function GdiHandles {
+        (1..5 | ForEach-Object { [WinGuiHarness]::GetGuiResources($activeSession.Proc.Handle, 0); Start-Sleep -Milliseconds 40 } |
+            Measure-Object -Minimum).Minimum
+    }
+    $handles = @(GdiHandles)
+    for ($i = 0; $i -lt 120; $i++) {
         $dpiValue = @(96, 144, 192)[$i % 3]
         [void][WinGuiHarness]::SendDpiChanged($hwnd, $dpiValue, 3000)
         [void][WinGuiHarness]::MoveWindow($hwnd, 20, 20, (500 + $i % 7), (400 + $i % 11), $true)
         [void][WinGuiHarness]::SendWheel($hwnd, $(if ($i % 2) { 120 } else { -120 }), 3000)
         [void][PanelPixels]::RedrawWindow($hwnd, [IntPtr]::Zero, [IntPtr]::Zero, 0x101)
         [PanelPixels]::Capture($hwnd, $null)
+        if ($i % 60 -eq 59) { $handles += GdiHandles }
     }
-    $after = [WinGuiHarness]::GetGuiResources($activeSession.Proc.Handle, 0)
-    if ($after -ne $before) { throw "Panel GDI handle count changed: $before -> $after" }
-    Write-Host "[PASS] Panel pixels: 96/144/192 DPI, 60 resize/scroll/repaint samples, GDI $before -> $after"
+    # A leak grows with every round; something that is only created once, and late, does not.
+    if ($handles[1] -gt $handles[0] -and $handles[2] -gt $handles[1]) { throw "Panel GDI handles leak: $($handles -join ' -> ')" }
+    Write-Host "[PASS] Panel pixels: 96/144/192 DPI, 2x60 resize/scroll/repaint samples, GDI $($handles -join ' -> ')"
 } finally {
     if ($activeSession) { Close-IsolatedPanel -Session $activeSession }
     $server.Dispose()

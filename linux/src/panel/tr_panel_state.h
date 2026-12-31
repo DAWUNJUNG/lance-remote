@@ -74,6 +74,7 @@ typedef struct {
     char direct_qr_url[300];
     int64_t direct_copied_until_ms;
     char direct_error[128];
+    bool direct_turned_off;
     bool port_editing;
     char port_buf[8];
     bool port_err;

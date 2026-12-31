@@ -504,10 +504,19 @@ static void test_settings_persistence(void) {
     CHECK(loaded.enabled == true && loaded.port == 8444);
 
     /* Corrupted fractional/overflow port in settings.json falls back to default 7444 */
-    const char *bad_port_json = "{\"directNetwork\":{\"enabled\":true,\"port\":4294974740,\"token\":\"abc\"}}";
+    const char *bad_port_json = "{\"directNetwork\":{\"enabled\":true,\"chosen\":true,\"port\":4294974740,\"token\":\"abc\"}}";
     CHECK(tr_settings_write_atomic_0600(settings_tmp, bad_port_json, strlen(bad_port_json)));
     tr_settings_load_direct(&loaded);
     CHECK(loaded.enabled == true && loaded.port == 7444);
+
+    /* Saved by the upstream TailRemote, which turns it on without being asked. */
+    const char *upstream_json = "{\"directNetwork\":{\"enabled\":true,\"port\":7444,\"token\":\"abc\"}}";
+    CHECK(tr_settings_write_atomic_0600(settings_tmp, upstream_json, strlen(upstream_json)));
+    tr_settings_load_direct(&loaded);
+    CHECK(!loaded.enabled && loaded.turned_off);
+    CHECK(tr_settings_save_direct(&loaded));
+    tr_settings_load_direct(&loaded);
+    CHECK(!loaded.enabled && !loaded.turned_off);
 
     unlink(settings_tmp);
     unlink(settings_lock);

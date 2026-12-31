@@ -447,6 +447,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                 prev = directCfg;
             }
             DirectConfig next = prev;
+            next.turnedOff = false;
             if (body["enabled"].isBool())
                 next.enabled = body.boolean("enabled");
             if (auto pv = body["port"]; !pv.isNull()) {

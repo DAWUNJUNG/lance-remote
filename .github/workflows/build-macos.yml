@@ -80,6 +80,8 @@ jobs:
           kill $pid
           [[ "$code" != 000 ]]
           [[ -z "$direct" ]] || { echo "Direct mode is on by default: $direct"; exit 1; }
+      - name: Look at the screen and type through the packaged app
+        run: ./tests/macos/packaged_app_check.sh "$RUNNER_TEMP/app/TailRemote.app"
       - name: Update an older version through the signed manifest
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}

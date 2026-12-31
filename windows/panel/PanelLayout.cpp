@@ -514,6 +514,7 @@ void render(bool forceLayout) {
     set(DirPortPill, L":" + std::to_wstring(model.directPort));
     std::wstring sub = hasDirectErr        ? T(tv::i18n::Key::AiDirectFailed)
                      : model.directEnabled ? T(tv::i18n::Key::DirectSubtitleActive)
+                     : model.directTurnedOff ? T(tv::i18n::Key::DirectSubtitleTurnedOff)
                                            : T(tv::i18n::Key::DirectSubtitleInactive);
     set(DirectSubtitle, sub);
     set(DirCopyAiBtn, T(dirAiCopied ? tv::i18n::Key::AiCopiedBtn : tv::i18n::Key::AiCopyBtn));

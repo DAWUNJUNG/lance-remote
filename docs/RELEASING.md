@@ -50,4 +50,4 @@ It is another certificate, so `signingRequirement` must change with it.
 
 Put this into the notes of the first release, as well as what changed:
 
-> **Linux: look at Direct mode once.** Development builds switched Direct mode (LAN / VPN, plain HTTP on port 7444) on by themselves when Tailscale was missing, and saved that. It is off by default now, but an update cannot tell that saved setting from your own choice and leaves it alone. The panel says “Open to LAN” while it is on. If you only use Tailscale, run `tailremote direct off`.
+> **Windows and Linux: Direct mode is off after a switch from the upstream TailRemote.** Upstream turns Direct mode (LAN / VPN, plain HTTP on port 7444) on by itself when Tailscale is missing and saves that, in the settings both builds use. This build keeps it off until you turn it on here, and the “LAN / VPN” card of the panel says so. If you reach the computer only through Direct mode, turn it on again after the switch, on the computer itself or with `tailremote direct on`, before you rely on it from outside.

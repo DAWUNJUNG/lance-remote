@@ -221,6 +221,25 @@ try {
     $p = Start-Process $newSetup -ArgumentList '/S' -PassThru
     $null = $p.Handle
     Check ($p.WaitForExit(180000) -and $p.ExitCode -eq 0 -and (Version) -eq $env:VERSION -and (Answers)) 'and the next setup installs'
+
+    # The setup window without the service: this is what it starts as administrator.
+    $p = Start-Process $OldSetup -ArgumentList '/S', '--no-remote-unlock' -PassThru
+    $null = $p.Handle
+    Check ($p.WaitForExit(180000) -and $p.ExitCode -eq 0 -and (Version) -eq $before -and (Answers)) 'the older version runs without a service again'
+    $newFiles = Join-Path $env:RUNNER_TEMP 'new-files'
+    Expand-Archive (Get-ChildItem $Release -Filter '*.zip').FullName $newFiles
+    $windowSetup = (Get-ChildItem $newFiles -Recurse -Filter TailRemote.exe).FullName
+    $block = BlockPort
+    $p = Start-Process $windowSetup -ArgumentList '--setup', '--run-install', "`"$dir`"", '0', '0' -PassThru
+    $null = $p.Handle
+    $ended = $p.WaitForExit(240000)
+    Stop-Process $block
+    Check ($ended -and $p.ExitCode -ne 0 -and (Version) -eq $before) "the setup window takes back a version that does not answer: exit $($p.ExitCode)"
+    Start-Process (Join-Path $dir 'TailRemote.exe') -ArgumentList '--tray' # as the window does
+    Check (Answers) 'the previous host answers again'
+    $p = Start-Process $windowSetup -ArgumentList '--setup', '--run-install', "`"$dir`"", '0', '0' -PassThru
+    $null = $p.Handle
+    Check ($p.WaitForExit(240000) -and $p.ExitCode -eq 0 -and (Version) -eq $env:VERSION -and (Answers)) 'and installs one that does'
     Start-Process (Join-Path $dir 'TailRemote.exe') -ArgumentList '--setup', '--uninstall', '/VERYSILENT'
     foreach ($i in 1..60) { if (-not (Test-Path "HKLM:\Software\TailRemote DAWUNJUNG")) { break }; Start-Sleep 1 }
     Check (-not (Test-Path 'HKLM:\Software\TailRemote DAWUNJUNG')) 'uninstalled'

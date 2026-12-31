@@ -268,6 +268,7 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
         }
         host->direct_port = target_port;
         host->direct_want_enabled = next_enabled;
+        host->direct_turned_off = false;
         host->direct_error[0] = '\0';
     }
     if (want_rotate || port_changed || (has_enabled && !want_enabled)) {

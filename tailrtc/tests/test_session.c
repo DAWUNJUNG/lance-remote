@@ -1,19 +1,27 @@
 #include "session/support.h"
 
-/* The viewer's own packets show that it is there, even if it never answers ours. */
-static void check_heard(tailrtc_t *rtc, tailrtc_sock_t sock, const peer_udp_ctx_t *pctx, const uint8_t *packet, int len)
+/* The viewer's own packets show that it is there, even if it never answers ours. While nothing comes, the host is told once. */
+static void check_heard(tailrtc_t *rtc, session_cb_state_t *cb, tailrtc_dtls_t *dtls, tailrtc_sock_t sock,
+                        const peer_udp_ctx_t *pctx, const uint8_t *packet, int len)
 {
+    int told = atomic_load(&cb->silent_count);
     uint64_t consent = tailrtc_now_ms() - 10000u;
     rtc->last_consent_ms = consent;
     rtc->last_heard_ms = 0;
     CHECK(tailrtc_silent_ms(rtc) >= 10000u);
-    CHECK(tailrtc_sendto(sock, packet, (size_t)len, 0,
+    for (uint64_t deadline = tailrtc_now_ms() + 2000u; atomic_load(&cb->silent_count) == told && tailrtc_now_ms() < deadline;)
+        test_usleep(2000);
+    test_usleep(100000);
+    CHECK(atomic_load(&cb->silent_count) == told + 1);
+    if (dtls) CHECK(tailrtc_dtls_write_app_data(dtls, packet, (size_t)len) == len);
+    else CHECK(tailrtc_sendto(sock, packet, (size_t)len, 0,
                  (const struct sockaddr *)&pctx->server_addr, sizeof(pctx->server_addr)) == len);
     for (uint64_t deadline = tailrtc_now_ms() + 2000u; tailrtc_silent_ms(rtc) >= 10000u && tailrtc_now_ms() < deadline;)
         test_usleep(2000);
     CHECK(tailrtc_silent_ms(rtc) < 2000u);
     CHECK(rtc->last_consent_ms == consent); /* RFC 7675: only an answer renews the consent to send */
     rtc->last_consent_ms = tailrtc_now_ms();
+    CHECK(atomic_load(&cb->silent_count) == told + 1 && atomic_load(&cb->disconnected_count) == 0);
 }
 
 static void run_session_scenario(int destroy_inside_callback)
@@ -31,6 +39,7 @@ static void run_session_scenario(int destroy_inside_callback)
     memset(&cfg, 0, sizeof(cfg));
     cfg.user_data = &cb_state;
     cfg.on_connected = on_connected_cb;
+    cfg.on_silent = on_silent_cb;
     cfg.on_disconnected = on_disconnected_cb;
     cfg.on_request_keyframe = on_keyframe_cb;
     cfg.max_bitrate_bps = 10000000u;
@@ -136,11 +145,12 @@ static void run_session_scenario(int destroy_inside_callback)
     pli[11] = (uint8_t)(srv_ssrc & 0xFFu);
     int pli_len = 12;
     CHECK(tailrtc_srtp_protect_rtcp(peer_srtp, pli, &pli_len, (int)sizeof(pli)) == 0);
-    check_heard(rtc, peer_sock, &pctx, pli, pli_len);
+    check_heard(rtc, &cb_state, NULL, peer_sock, &pctx, pli, pli_len);
     uint8_t check[256];
     int check_len = tailrtc_stun_build_binding_request(srv_ufrag, peer_ufrag, srv_pwd, 0x1122334455667788ULL,
                                                        (const uint8_t *)"another one!", check, sizeof(check));
-    check_heard(rtc, peer_sock, &pctx, check, check_len);
+    check_heard(rtc, &cb_state, NULL, peer_sock, &pctx, check, check_len);
+    check_heard(rtc, &cb_state, peer_dtls, peer_sock, &pctx, (const uint8_t *)"a key", 5);
 
     uint64_t deadline = tailrtc_now_ms() + 2000ULL;
     while (tailrtc_now_ms() < deadline && atomic_load(&cb_state.keyframe_req_count) == 0) {

@@ -61,6 +61,7 @@ Session::Session(Rtc& rtc, Display display, int fps, int maxBitrate, bool showCu
     cfg.user_data = this;
     cfg.on_connected = &Session::onConnectedCb;
     cfg.on_disconnected = &Session::onDisconnectedCb;
+    cfg.on_silent = &Session::onSilentCb;
     cfg.on_request_keyframe = &Session::onRequestKeyframeCb;
     cfg.on_target_bitrate = &Session::onTargetBitrateCb;
     cfg.on_datachannel_open = &Session::onDataChannelOpenCb;
@@ -125,6 +126,11 @@ void Session::onConnectedCb(void* ud) {
 void Session::onDisconnectedCb(void* ud) {
     auto* self = static_cast<Session*>(ud);
     self->closeSession();
+}
+
+// The link is gone, perhaps for good: a key that stays down would change what the person types next.
+void Session::onSilentCb(void* ud) {
+    static_cast<Session*>(ud)->input_.release();
 }
 
 void Session::onRequestKeyframeCb(void* ud) {

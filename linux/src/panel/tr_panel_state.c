@@ -417,6 +417,7 @@ static bool fetch_local_status_port(uint16_t port, tr_panel_state_t *st) {
     const tr_jv_t *dn = tr_jv_get(root, "direct");
     if (tr_jv_is_obj(dn)) {
         st->direct_enabled = tr_jv_bool(tr_jv_get(dn, "enabled"), false);
+        st->direct_turned_off = tr_jv_bool(tr_jv_get(dn, "turnedOff"), false);
         int64_t dp = tr_jv_i64(tr_jv_get(dn, "port"), 7444);
         if (dp > 0 && dp <= 65535) st->direct_port = (uint16_t)dp;
         const char *dtok = tr_jv_str(tr_jv_get(dn, "token"), NULL);
@@ -491,6 +492,7 @@ bool tr_panel_post_local_direct(uint16_t port, const char *json_body, tr_panel_s
     const char *dtok = tr_jv_str(tr_jv_get(root, "token"), NULL);
     if (dtok) snprintf(st->direct_token, sizeof(st->direct_token), "%s", dtok);
     st->direct_error[0] = '\0';
+    st->direct_turned_off = false;
     tr_json_free(root);
     return true;
 }
@@ -620,6 +622,7 @@ bool tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *sr
         if (dst->host_port != src->host_port) { dst->host_port = src->host_port; changed = true; }
         if (dst->active_sessions != src->active_sessions) { dst->active_sessions = src->active_sessions; changed = true; }
         if (dst->direct_enabled != src->direct_enabled) { dst->direct_enabled = src->direct_enabled; changed = true; }
+        if (dst->direct_turned_off != src->direct_turned_off) { dst->direct_turned_off = src->direct_turned_off; changed = true; }
         if (dst->direct_port != src->direct_port) { dst->direct_port = src->direct_port; changed = true; }
         changed |= copy_str_changed(dst->direct_token, sizeof(dst->direct_token), src->direct_token);
         changed |= copy_str_changed(dst->direct_error, sizeof(dst->direct_error), src->direct_error);

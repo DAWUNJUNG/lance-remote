@@ -159,7 +159,11 @@ DirectConfig parseDirectConfig(JsonVal root) {
     if (!sub.isObject() || !sub["enabled"].isBool()) {
         return cfg;
     }
-    cfg.enabled = sub.boolean("enabled", false);
+    // The upstream TailRemote shares this file and turns Direct mode on by itself when Tailscale is
+    // missing. "chosen" says that a person did it here; upstream drops it whenever it saves.
+    const bool chosen = sub.boolean("chosen", false);
+    cfg.enabled = sub.boolean("enabled", false) && chosen;
+    cfg.turnedOff = sub.boolean("enabled", false) && !chosen;
     int port = sub.i32("port", int(DirectConfig::kDefaultPort));
     cfg.port = isValidDirectPort(port) ? static_cast<uint16_t>(port) : DirectConfig::kDefaultPort;
     cfg.token = sub.str("token");
@@ -175,6 +179,7 @@ bool saveDirectConfig(const DirectConfig& cfg, std::string* err) {
     return settings::update([&](MutJsonVal root) {
         auto sub = root.addObj("directNetwork");
         sub.set("enabled", cfg.enabled)
+           .set("chosen", true)
            .set("port", cfg.port)
            .set("token", cfg.token);
     }, err);
@@ -375,6 +380,7 @@ void writeDirectStatus(MutJsonVal payload, const DirectConfig& cfg, const std::s
             shareUrls.push_back(std::move(share));
         }
     }
+    if (cfg.turnedOff) payload.set("turnedOff", true);
     if (!error.empty()) payload.set("error", error);
     if (includeToken && !cfg.token.empty()) {
         payload.set("token", cfg.token);

@@ -10,6 +10,7 @@ namespace tv {
 struct DirectConfig {
     static constexpr uint16_t kDefaultPort = 7444;
     bool enabled = false;
+    bool turnedOff = false; // on in the settings, but not by this build
     uint16_t port = kDefaultPort;
     std::string token;
 };

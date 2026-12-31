@@ -262,6 +262,8 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
         const char *dsub = st->direct_error[0] ? "Direct Network needs attention"
             : st->direct_enabled
             ? "On: anyone with this link can connect"
+            : st->direct_turned_off
+            ? "Turned off: the previous TailRemote had it on"
             : "Share over LAN or VPN without Tailscale";
         double sub_w = l->direct_toggle.x - text_x - 12.0;
         tr_panel_draw_text_box(g, cr, dsub, text_x, l->share_card.y + 37.0,

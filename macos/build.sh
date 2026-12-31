@@ -115,7 +115,9 @@ fi
 sign_flags=(--force --sign "$identity")
 if [[ "${HARDENED_RUNTIME:-0}" == "1" ]]; then
     sign_flags+=(--options runtime --timestamp)
-elif [[ "$identity" == "Developer ID Application:"* ]]; then
+elif [[ "$identity" == "Developer ID Application:"* || ( "$configuration" == release && "$identity" != - ) ]]; then
+    # Keeps other programs of the same user from loading code into an app that may record the screen
+    # and send input. Nothing here needs an exception (entitlement) from it.
     sign_flags+=(--options runtime --timestamp=none)
 else
     sign_flags+=(--timestamp=none)

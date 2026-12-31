@@ -39,6 +39,7 @@ enum class Key {
     DirectCardTitle,
     DirectSubtitleInactive,
     DirectSubtitleActive,
+    DirectSubtitleTurnedOff,
     DirectPortTooltip,
     DirectPortPopoverTitle,
     DirectPortHint,

@@ -19,6 +19,7 @@ typedef struct tailrtc_config_s {
     void *user_data;
     void (*on_connected)(void *user_data);
     void (*on_disconnected)(void *user_data);
+    void (*on_silent)(void *user_data); /* nothing came for TAILRTC_SILENT_MS: let go of held keys; the session may go on */
     void (*on_request_keyframe)(void *user_data);
     void (*on_target_bitrate)(void *user_data, uint32_t bitrate_bps);
     void (*on_datachannel_open)(void *user_data, const char *label);
@@ -179,6 +180,7 @@ void tailrtc_get_stats(tailrtc_t *rtc, tailrtc_stats_t *out);
  * is only given up after 30 s; a host whose places are all taken can go by this instead. Thread-safe.
  */
 uint64_t tailrtc_silent_ms(const tailrtc_t *rtc);
+#define TAILRTC_SILENT_MS 3000
 #define TAILRTC_VANISHED_MS 6000 /* browsers check the connection every 2.5 s */
 #define TAILRTC_CONNECTING_MS 9000 /* a new viewer only counts as silent after this: the handshake takes seconds on a slow link */
 

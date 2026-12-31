@@ -467,6 +467,7 @@ tr_host_t *tr_host_create(const tr_host_config_t *cfg) {
         tr_direct_settings_t ds;
         tr_settings_load_direct(&ds);
         host->direct_want_enabled = ds.enabled;
+        host->direct_turned_off = ds.turned_off;
         if (tr_settings_is_valid_direct_port((int)ds.port, cfg->port)) {
             host->direct_port = ds.port;
         }

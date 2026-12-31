@@ -77,6 +77,7 @@ private:
     friend struct SessionBitrateTestAccess;
     static void onConnectedCb(void* ud);
     static void onDisconnectedCb(void* ud);
+    static void onSilentCb(void* ud);
     static void onRequestKeyframeCb(void* ud);
     static void onTargetBitrateCb(void* ud, uint32_t bps);
     static void onDataChannelOpenCb(void* ud, const char* label);

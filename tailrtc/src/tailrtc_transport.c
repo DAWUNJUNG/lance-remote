@@ -294,6 +294,7 @@ static void drain_dtls_rx(tailrtc_t *rtc)
     for (;;) {
         int slen = tailrtc_dtls_read_app_data(rtc->dtls, sctp_buf, sizeof(sctp_buf));
         if (slen > 0) {
+            rtc->last_heard_ms = tailrtc_now_ms();
             if (rtc->sctp) {
                 (void)tailrtc_sctp_feed_packet(rtc->sctp, sctp_buf, (size_t)slen, tailrtc_now_ms());
             }
@@ -644,6 +645,7 @@ static void *io_thread_main(void *arg)
     uint64_t last_dtls_tick_ms = 0;
     uint64_t last_sr_ms = 0;
     int tx_backpressure = 0;
+    int silent = 0;
 
     while (!atomic_load_explicit(&rtc->stop_flag, memory_order_acquire)) {
         int sock_readable = 0;
@@ -708,6 +710,13 @@ static void *io_thread_main(void *arg)
             if (atomic_load_explicit(&rtc->stop_flag, memory_order_acquire)) {
                 break;
             }
+        }
+
+        int was_silent = silent;
+        silent = atomic_load_explicit(&rtc->connected, memory_order_relaxed) && tailrtc_silent_ms(rtc) >= TAILRTC_SILENT_MS;
+        if (silent && !was_silent) {
+            fire_cb_void(rtc, rtc->config.on_silent);
+            if (atomic_load_explicit(&rtc->stop_flag, memory_order_acquire)) break;
         }
 
         tailrtc_drain_audio_ring(rtc);

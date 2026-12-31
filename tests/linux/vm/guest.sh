@@ -134,7 +134,7 @@ allow) # GNOME asks on its own screen before it shares: connect a viewer and pre
     grep -h '^viewer' "$out/allow.log"
     # Keys reach X only through a window that has the focus
     systemd-run --user --collect -q -E "DISPLAY=$(systemctl --user show-environment | sed -n 's/^DISPLAY=//p')" xterm -maximized -e sleep infinity ;;
-view) # view [viewers] [--drop-held | --stay <seconds> | --vanish]; the picture lands in ~/out/shot.png
+view) # view [viewers] [--drop-held | --freeze-held | --stay <seconds> | --vanish]; the picture lands in ~/out/shot.png
     log=$out/xi2.log
     if pgrep -x sway >/dev/null; then log=$out/wev.log
     else
@@ -159,6 +159,10 @@ view) # view [viewers] [--drop-held | --stay <seconds> | --vanish]; the picture 
     sleep 1
     tail -n +$((from + 1)) "$log" | python3 "$vm/observed.py"
     ;;
+held) # a viewer that is gone holds no key down, and goes on when it comes back
+    bash "$vm/guest.sh" view --freeze-held | tee "$out/held.log"
+    grep -qix 'observed: +BackSpace -BackSpace +c -c +BackSpace -BackSpace' "$out/held.log" || { echo "FAIL: held keys"; exit 1; }
+    echo "PASS: keys are let go when the viewer is silent" ;;
 update) . "$vm/update.sh" ;;
 slow) systemctl --user restart tailremote-host; wait_status; bash "$vm/slow.sh" "$@" ;; # the installed version, not one from before
 *) "$step" "$@" ;;
