@@ -158,8 +158,6 @@ body.view-mode {
 }
 /* The last picture of a session whose next one is still on its way. */
 #screen.old { filter: grayscale(1) brightness(0.6); }
-body:has(#screen.old) #transferToast { border-radius: 16px; }
-body:has(#screen.old) #transferToastText { white-space: normal; }
 @media (max-width: 480px) {
   body:has(#screen.old) #transferToast { flex-wrap: wrap; justify-content: flex-end; }
   body:has(#screen.old) #transferToastText { flex: 1 0 100%; }
@@ -763,7 +761,7 @@ body:has(#screen.old) #transferToastText { white-space: normal; }
   gap: 8px;
   max-width: min(420px, 100%);
   padding: 7px 10px 7px 13px;
-  border-radius: 999px;
+  border-radius: 18px;
   background: rgb(var(--glass) / 0.78);
   -webkit-backdrop-filter: blur(12px) saturate(140%);
   backdrop-filter: blur(12px) saturate(140%);
@@ -790,9 +788,7 @@ body:has(#screen.old) #transferToastText { white-space: normal; }
   }
 }
 #transferToastText {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 #transferToastAction {
   border: 0;
@@ -2150,7 +2146,7 @@ dialog[data-kind='keys'] { width: min(420px, calc(100% - 20px)); }
   text-align: left;
 }
 .keyCombo span { min-width: 0; line-height: 1.25; }
-:lang(ko) :is(dialog, .connectionCard) { word-break: keep-all; }
+:lang(ko) :is(dialog, .connectionCard, #transferToastText) { word-break: keep-all; }
 .keyCombo kbd {
   flex: none;
   font: 500 11.5px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

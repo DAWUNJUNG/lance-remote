@@ -1,4 +1,4 @@
-export const I18N_VERSION = 'd8aa1e82d998';
+export const I18N_VERSION = '87531cca6cea';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -138,6 +138,9 @@ const EN_DICT = {
   "transfer.paste": "Paste",
   "transfer.downloadLabel": "Download \"{name}\" ({size})",
   "transfer.download": "Download",
+  "transfer.fileLeftThere": "“{file}” is on {name}. Copy it there again, choose Download, then drop it here.",
+  "transfer.filesLeftThere": "The {count} files are on {name}. Copy them there again, choose Download, then drop them here.",
+  "transfer.pictureLeftThere": "What you copied on {name}, such as a picture, can’t be pasted here. Save it as a file there, copy the file, choose Download, then drop it here.",
   "transfer.fileCount": "{count} files",
   "transfer.queueAria": "File transfers",
   "transfer.queueTitle": "Transfers ({active} active)",

@@ -38,6 +38,30 @@ export function extractClipboardData(dt) {
   return { kind: 'empty' };
 }
 
+/** Files and pictures copied on a remote computer stay there. This, on the clipboard here, says so to the page of another one. */
+const LEFT_THERE = 'web application/x-tailremote-left-there';
+const mayReadUnasked = async () =>
+  (await navigator.permissions?.query({ name: 'clipboard-read' }).catch(() => null))?.state === 'granted';
+
+export async function noteLeftThere(note) {
+  if (!globalThis.ClipboardItem?.supports?.(LEFT_THERE) || !await mayReadUnasked()) return false;
+  const blob = new Blob([JSON.stringify(note)], { type: LEFT_THERE });
+  return navigator.clipboard.write([new ClipboardItem({ [LEFT_THERE]: blob })]).then(() => true, () => false);
+}
+
+/** A paste event does not show the note. */
+export async function readLeftThere() {
+  if (!await mayReadUnasked()) return null;
+  const payload = await readWebClipboard(navigator.clipboard);
+  return payload?.kind === 'left-there' ? payload : null;
+}
+
+async function parseLeftThere(blob) {
+  const note = JSON.parse(await blob.text());
+  const text = (v) => (typeof v === 'string' ? v.slice(0, 300) : '');
+  return { kind: 'left-there', id: text(note.id), from: text(note.from), name: text(note.name), file: text(note.file), count: Number(note.count) || 0 };
+}
+
 export async function readClipboardPayload(clipboard) {
   const payload = await readWebClipboard(clipboard);
   if (payload && payload.kind !== 'empty') return payload;
@@ -57,6 +81,8 @@ async function readWebClipboard(clipboard) {
   try {
     if (typeof clipboard.read === 'function') {
       const items = await clipboard.read();
+      const note = items.find((item) => item.types.includes(LEFT_THERE));
+      if (note) return await parseLeftThere(await note.getType(LEFT_THERE));
       for (const item of items) {
         const imgType =
           item.types.find((type) => type === 'image/png') ||
