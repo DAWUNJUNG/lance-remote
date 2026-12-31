@@ -269,10 +269,7 @@ void tr_host_handle_clipboard(tr_host_t *host, tailhttp_conn_t *conn, const tail
             if (host->input) {
                 tr_input_set_output(host->input, disp[0] ? disp : NULL);
                 tr_input_mouse_move(host->input, nx, ny);
-                tr_input_key(host->input, "ControlLeft", true, TR_MOD_CTRL);
-                tr_input_key(host->input, "KeyV", true, TR_MOD_CTRL);
-                tr_input_key(host->input, "KeyV", false, TR_MOD_CTRL);
-                tr_input_key(host->input, "ControlLeft", false, 0);
+                tr_input_paste(host->input);
                 pasted = true;
             }
             tr_json_free(body);

@@ -455,6 +455,17 @@ void tr_input_key(tr_input_t *in, const char *dom_code, bool down, uint8_t mods)
     pthread_mutex_unlock(&in->lock);
 }
 
+void tr_input_paste(tr_input_t *in) {
+    if (in && in->x11) {
+        tr_input_x11_paste(in->x11);
+        return;
+    }
+    tr_input_key(in, "ControlLeft", true, TR_MOD_CTRL);
+    tr_input_key(in, "KeyV", true, TR_MOD_CTRL);
+    tr_input_key(in, "KeyV", false, TR_MOD_CTRL);
+    tr_input_key(in, "ControlLeft", false, 0);
+}
+
 void tr_input_text(tr_input_t *in, const char *utf8_text) {
     if (!in || !utf8_text || !utf8_text[0]) {
         return;
