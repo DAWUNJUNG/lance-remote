@@ -39,6 +39,8 @@ export function createZoom(stage, video) {
     typingScale = 0,
     typingPinched = false,
     typingAt = null,
+    restHeight = 0,
+    typingFlat = false,
     cachedTopSlack = null,
     cachedBottomSlack = null,
     cachedRestTop = null;
@@ -440,10 +442,14 @@ export function createZoom(stage, video) {
     );
   }
 
+  /** A page that the keyboard squeezed to a strip; its picture stays as large as before. */
+  const inStrip = () => viewport.width > viewport.height && restHeight > baseHeight * 1.05;
+
   /** Puts the last click in the middle of what the toolbar and the keyboard leave free. */
   function placeTyping() {
-    const top = viewport.top + getTopSlack();
+    const top = viewport.top + (inStrip() ? 0 : getTopSlack());
     const bottom = viewport.top + viewport.height - keyboardInset;
+    if (typingFlat) typingScale = Math.min(maxScale, Math.max(1, restHeight / baseHeight));
     startKbPan();
     place(typingScale, typingAt.u, typingAt.v, viewport.left + viewport.width / 2, (top + bottom) / 2);
   }
@@ -452,8 +458,10 @@ export function createZoom(stage, video) {
   function followTyping(prev, anchor) {
     if (!typingScale) {
       const free = viewport.height - keyboardInset - getTopSlack();
-      if (prev || !keyboardInset || !anchor || scale > 1 || !isTouchMode() || viewport.width > viewport.height || baseHeight >= free) return false;
+      if (!keyboardInset || !anchor || scale > 1 || !isTouchMode() || kbUserPanned) return false;
+      if (!inStrip() && (prev || viewport.width > viewport.height || baseHeight >= free)) return false;
       typingAt = anchor;
+      typingFlat = inStrip();
       typingScale = Math.min(maxScale, Math.max(TYPING_SCALE, free / baseHeight));
       typingPinched = false;
       kbUserPanned = false;
@@ -477,6 +485,7 @@ export function createZoom(stage, video) {
     const prev = keyboardInset;
     const prevMargin = keyboardMargin;
     if (next === prev && (next === 0 || margin === prevMargin) && anchorClientY == null) return;
+    if (!prev) restHeight = baseHeight;
     keyboardInset = next;
     keyboardMargin = next > 0 ? margin : 0;
     if (!frame || !viewport) return;
