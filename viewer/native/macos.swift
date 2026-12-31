@@ -46,6 +46,7 @@ func say(_ line: String) {
 
 final class Capture {
     var armed = false
+    var times = 0 // the number that came with the last `arm`
     /// Keys whose press was taken from this Mac: it must not see their release either.
     private var taken = Set<Int64>()
     /// Modifiers this Mac already knew to be down when we began: it sees their release too.
@@ -59,7 +60,7 @@ final class Capture {
         let flags = event.flags
         let caps = flags.contains(.maskAlphaShift) ? 1 : 0
         guard let code = codes[key] else { return false }
-        if armed && !inFront() { letGo("lost") }
+        if armed && !inFront() { letGo("lost \(times)") }
         // Releases nobody saw: the tap was off, or a password field had the keyboard. Events made by
         // programs say nothing about the real keys.
         if event.getIntegerValueField(.eventSourceUnixProcessID) == 0 {
@@ -72,6 +73,8 @@ final class Capture {
             }
         }
 
+        // A key that nobody let go: a repeat says so itself, any other press means that a release was missed.
+        let again = type == .keyDown && event.getIntegerValueField(.keyboardEventAutorepeat) != 0
         let down: Bool
         switch type {
         case .keyDown: down = true
@@ -100,12 +103,23 @@ final class Capture {
             if armed { say("k u \(code) \(caps)") }
             return true
         }
-        guard armed else { return taken.contains(key) }
+        if again && !taken.contains(key) { return false } // pressed before we began
+        guard armed else {
+            if !again { taken.remove(key) }
+            return again
+        }
         let chord = flags.contains([.maskControl, .maskAlternate, .maskShift])
         if chord && (key == (flags.contains(.maskCommand) ? escape : f12)) {
             taken.insert(key)
-            letGo("escape")
+            if !again { letGo("escape") }
             return true
+        }
+        if type == .keyDown {
+            // Also modifiers whose press was missed.
+            for (held, (group, own, _)) in modifiers where flags.contains(group) && flags.rawValue & own != 0 && !taken.contains(held) {
+                before.insert(held)
+            }
+            sayHeld()
         }
         taken.insert(key)
         say("k d \(code) \(caps)")
@@ -118,13 +132,13 @@ final class Capture {
     }
 
     func arm() {
-        guard AXIsProcessTrusted() else { return say("lost") }
+        guard AXIsProcessTrusted() else { return say("lost \(times)") }
         if let tap {
             CGEvent.tapEnable(tap: tap, enable: true)
             if !CGEvent.tapIsEnabled(tap: tap) { drop() }
         }
         if tap == nil { tap = makeTap() }
-        guard tap != nil else { return say("lost") }
+        guard tap != nil else { return say("lost \(times)") }
         if !armed { begin { CGEventSource.keyState(.hidSystemState, key: CGKeyCode($0)) } }
     }
 
@@ -148,7 +162,7 @@ final class Capture {
 
     /// Without the permission the tap is dead, and stays so when the permission comes back.
     func drop() {
-        if armed { letGo("lost") }
+        if armed { letGo("lost \(times)") }
         if let tap { CFMachPortInvalidate(tap) }
         tap = nil
         taken = []
@@ -194,11 +208,12 @@ final class Capture {
 func selfTest() -> Never {
     let c = Capture()
     c.armed = true
-    func send(_ type: CGEventType, _ key: Int64, _ flags: UInt64 = 0) {
+    func send(_ type: CGEventType, _ key: Int64, _ flags: UInt64 = 0, again: Bool = false) {
         let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: type != .keyUp)!
         e.type = type
         e.flags = CGEventFlags(rawValue: flags)
         e.setIntegerValueField(.eventSourceUnixProcessID, value: 0) // as from a real keyboard
+        e.setIntegerValueField(.keyboardEventAutorepeat, value: again ? 1 : 0)
         say(c.handle(type, e) ? "= taken" : "= local")
     }
     let cmd: UInt64 = 0x100008, all: UInt64 = 0x0E0023 // left ⌃⌥⇧
@@ -220,7 +235,17 @@ func selfTest() -> Never {
     c.missed(0)
     send(.keyDown, 0, ctrl); send(.flagsChanged, 59)
     c.inFront = { false }
-    send(.keyDown, 1)
+    send(.keyDown, 1, again: true)
+    // Not armed: a key that is held, then new presses of keys whose release was never seen.
+    send(.keyDown, 1, again: true); send(.keyDown, 1); send(.keyUp, 1)
+    c.inFront = { true }
+    c.armed = true
+    send(.flagsChanged, 59, ctrl)
+    c.armed = false
+    send(.flagsChanged, 59, ctrl); send(.flagsChanged, 59)
+    // F12 held since before we began repeats; then a modifier that nobody told of.
+    c.begin { _ in false }
+    send(.keyDown, 111, all, again: true); send(.keyDown, 0, 0x20002)
     exit(0)
 }
 
@@ -237,7 +262,9 @@ DispatchQueue.global().async {
     while let line = readLine() {
         DispatchQueue.main.async {
             switch line {
-            case "arm": capture.arm()
+            case _ where line.hasPrefix("arm "):
+                capture.times = Int(line.dropFirst(4)) ?? 0
+                capture.arm()
             case "disarm": capture.disarm()
             case "prompt":
                 _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)

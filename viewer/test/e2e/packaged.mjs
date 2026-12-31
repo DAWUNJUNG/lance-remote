@@ -207,19 +207,25 @@ async function handsOn({ shell, targets, inPeer }) {
     // Off, and pressed again with the modifiers still down: nothing may be typed there without them.
     const captured = (on) => ui(`document.querySelector(".keys").getAttribute("aria-pressed") === "${on}"`);
     const [modifiers, tap] = [['ControlLeft', 'AltLeft', 'ShiftLeft'], async (code) => { await input.down(code); await wait(60); await input.up(code); }];
-    await forget();
-    for (const m of modifiers) await input.down(m);
-    await tap('F12');
-    await until('capture off', () => captured(false));
-    await tap('F12');
-    await wait(500);
-    await tap('KeyA');
-    for (const m of modifiers) await input.up(m);
-    await wait(300);
-    const typed = (await log()).filter((k) => !modifiers.includes(k[3]));
-    assert.deepEqual(typed, []);
-    if (await captured(true)) await input.chord(...modifiers, 'F12');
-    await until('capture off', () => captured(false));
+    for (let n = 0; n < 10; n++) {
+      if (await captured(false)) await ui('document.querySelector(".keys").click()');
+      await until('capture on', () => captured(true));
+      await wait(300);
+      await forget();
+      for (const m of modifiers) await input.down(m);
+      await tap('F12');
+      await until('capture off', () => captured(false));
+      await tap('F12');
+      await wait(500);
+      const again = await captured(true);
+      await tap('KeyA');
+      for (const m of modifiers) await input.up(m);
+      await wait(300);
+      const all = await log();
+      assert.deepEqual(all.filter((k) => !modifiers.includes(k[3])), [], `round ${n}, captured again: ${again}, sent: ${all.map((k) => `${k[2]} ${k[3]} ${k[4]}`)}`);
+      if (await captured(true)) await input.chord(...modifiers, 'F12');
+      await until('capture off', () => captured(false));
+    }
     await toOther();
     await input.chord('KeyA');
     await until('typing here', () => local.length);

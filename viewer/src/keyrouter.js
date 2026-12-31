@@ -18,9 +18,17 @@ export function chord(code, m) {
   return CHORDS[code] ?? null;
 }
 
+/** A release can get lost. A key that must stay silent counts as down only this long after the last sign of it. */
+const SILENT_MS = 2000;
+
 export class KeyRouter {
   #held = new Set(); // pressed, and the remote side knows
-  #muted = new Set(); // pressed, but the remote side must not hear about it any more
+  #muted = new Map(); // pressed, but the remote side must not hear about it any more -> time of the last sign
+  #now;
+
+  constructor(now = Date.now) { this.#now = now; }
+
+  #silent(code) { return this.#now() - this.#muted.get(code) < SILENT_MS; }
 
   #mods(keys = this.#held) {
     const m = { shiftKey: false, ctrlKey: false, altKey: false, metaKey: false };
@@ -30,7 +38,7 @@ export class KeyRouter {
 
   /** Forget what the remote side holds: keys still down stay silent until let go. */
   drop() {
-    for (const c of this.#held) this.#muted.add(c);
+    for (const c of this.#held) this.#muted.set(c, this.#now());
     this.#held.clear();
   }
 
@@ -40,9 +48,9 @@ export class KeyRouter {
     this.#muted.clear();
   }
 
-  /** A modifier that was already down when capture began. */
+  /** The helper sees that a modifier is down: since before capture began, or still. */
   hold(code) {
-    if (!this.#held.has(code)) this.#muted.add(code);
+    if (!this.#held.has(code)) this.#muted.set(code, this.#now());
   }
 
   /** One key event in; `{send}` for the remote viewer, `{act}` for this app, or `{}`. */
@@ -52,16 +60,21 @@ export class KeyRouter {
       return this.#held.delete(code) ? { send: { type: 'keyup', code, repeat: false, ...this.#mods(), capsLock } } : {};
     }
     const repeat = this.#held.has(code);
-    if (this.#muted.has(code)) return {};
-    const act = repeat ? null : chord(code, this.#mods([...this.#held, ...this.#muted]));
+    if (this.#silent(code)) {
+      this.#muted.set(code, this.#now());
+      return {};
+    }
+    this.#muted.delete(code); // its release was never seen: this is a new press
+    const act = repeat ? null : chord(code, this.#mods([...this.#held, ...this.#muted.keys()]));
     if (act) {
-      this.#muted.add(code);
+      this.#held.add(code);
+      for (const c of this.#muted.keys()) if (MODS[c]) this.#held.add(c); // the chord shows that they are down
       this.drop();
       return { act };
     }
     // The remote side does not know of a modifier that is down: it would take Ctrl+Enter for a plain Enter.
-    if (!repeat && [...this.#muted].some((c) => MODS[c])) {
-      this.#muted.add(code);
+    if (!repeat && [...this.#muted.keys()].some((c) => MODS[c] && this.#silent(c))) {
+      this.#muted.set(code, this.#now());
       return {};
     }
     this.#held.add(code);

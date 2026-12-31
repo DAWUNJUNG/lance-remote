@@ -10,6 +10,7 @@ export class Capture extends EventEmitter {
   armed = false;
   #child = null;
   #ends = [];
+  #times = 0; // how often it was armed: a 'lost' from before the last time is old news
   #file;
 
   constructor(file) {
@@ -56,7 +57,11 @@ export class Capture extends EventEmitter {
       if (this.armed) this.emit('key', { down: key[1] === 'd', code: key[2], capsLock: key[3] === '1' });
     } else if (line === 'trusted 1' || line === 'trusted 0') this.#set(line.endsWith('1'), line.endsWith('0'));
     else if (/^h \w{1,24}$/.test(line)) this.armed && this.emit('held', line.slice(2));
-    else if (line === 'escape' || line === 'lost') this.#lost(line);
+    else if (line === `lost ${this.#times}`) this.#lost();
+    else if (line === 'escape') {
+      this.#say('disarm'); // it may have been armed again after it said so
+      this.#lost(line);
+    }
   }
 
   #say(cmd) { this.#child?.stdin.write(cmd + '\n'); }
@@ -65,7 +70,7 @@ export class Capture extends EventEmitter {
     on &&= this.trusted;
     if (on === this.armed) return;
     this.armed = on;
-    this.#say(on ? 'arm' : 'disarm');
+    this.#say(on ? `arm ${++this.#times}` : 'disarm');
   }
 
   askPermission() { this.#say('prompt'); }
