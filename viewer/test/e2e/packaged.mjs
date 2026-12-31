@@ -349,7 +349,10 @@ async function handsOn({ shell, targets, inPeer }) {
   if (able) {
     // Without the key helper, as without the permission on a Mac. One that ends four times in a minute stays away for the next.
     const end = () => (process.platform === 'win32' ? spawnSync('taskkill', ['/F', '/IM', 'keyhelper.exe']) : spawnSync('pkill', ['-9', '-P', String(child.pid), 'keyhelper'])).status === 0;
-    for (let n = 0; n < 4; n++) await until(`the end of the key helper, time ${n + 1}`, end);
+    for (let n = 0; n < 4; n++) {
+      await until(`the end of the key helper, time ${n + 1}`, end);
+      await wait(500); // On a busy Linux the one just ended is still listed and would count twice. The next comes after a second.
+    }
     await wait(1500);
     assert.ok(!end(), 'no key helper');
     await closers('without the key helper');
