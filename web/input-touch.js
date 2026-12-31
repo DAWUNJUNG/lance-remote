@@ -256,6 +256,8 @@ export function installTouchInput({
   const INERTIA_BOUNCE_CAP = 520;
   const THUMB_ZOOM_WINDOW_MS = 150;
   const THUMB_ZOOM_RADIUS = 32;
+  // How far a finger may slip in a tap: what Android allows, in dp.
+  const TAP_SLOP = 8;
   let inertiaRaf = 0;
   let inertiaKind = '';
   let inertiaLastTs = 0;
@@ -635,7 +637,13 @@ export function installTouchInput({
           g.last = p;
           return;
         }
-        if (!g.moved && !g.drag && travel < 3) return;
+        if (!g.moved && !g.drag) {
+          if (travel < TAP_SLOP) return;
+          clearTimeout(holdTimer);
+          g.moved = true;
+          g.last = p;
+          return;
+        }
         clearTimeout(holdTimer);
         if (g.kind === 'pan' || (g.direct && !g.drag)) {
           zoom.panBy(dx, dy, g.direct && g.count === 1);
@@ -675,7 +683,8 @@ export function installTouchInput({
           pointer('move', 0, modifiers());
         }
       } else if (!gesture.moved && !gesture.caughtInertia) {
-        if (gesture.direct && gesture.count === 1) {
+        if (softKb.takeMissedTap()) {} // brought the keyboard back
+        else if (gesture.direct && gesture.count === 1) {
           if (gesture.zoomArm) {
             flushPendingTap();
             if (gesture.target) {

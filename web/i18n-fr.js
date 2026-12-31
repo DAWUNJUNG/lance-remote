@@ -40,6 +40,7 @@ export default {
   "conn.diagDecode": "Connecté · démarrage de la vidéo…",
   "conn.slowPicture": "La connexion est lente. L’image est en cours de réception…",
   "conn.oldPicture": "Connexion lente : cette image est ancienne. Les clics et les touches fonctionnent déjà.",
+  "conn.typingLost": "La connexion a été coupée : une partie du texte saisi n’est peut-être pas arrivée. Vérifiez à l’écran.",
   "conn.tooSlow": "La connexion est trop lente pour afficher l’image.",
   "conn.addVirtual": "Ajouter un écran virtuel",
   "conn.sameDevice": "Il s’agit de votre propre bureau. Choisissez un autre appareil dans le menu TailRemote.",

@@ -300,6 +300,7 @@ export function installMobileUI({
     hadVisibleKeyboard = false;
     kbClosedAt = performance.now();
     if (closeInput) input.closeSoftKeyboard();
+    if (!nativeRow()) input.clearLatched();
     if (force || !keyBar.hidden) {
       keyBar.hidden = true;
       zoom?.setKeyboardInset?.(0);

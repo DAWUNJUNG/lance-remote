@@ -40,6 +40,7 @@ export default {
   "conn.diagDecode": "已连接 · 正在加载画面…",
   "conn.slowPicture": "连接速度较慢，正在接收画面…",
   "conn.oldPicture": "连接较慢，当前显示的是旧画面。点击和按键已可使用。",
+  "conn.typingLost": "连接曾中断，部分输入的文字可能没有送达。请查看屏幕确认。",
   "conn.tooSlow": "连接速度太慢，无法显示画面。",
   "conn.addVirtual": "添加虚拟显示器",
   "conn.sameDevice": "这是本机桌面，请在 TailRemote 菜单中选择其他设备。",

@@ -40,6 +40,7 @@ export default {
   "conn.diagDecode": "接続済み · 映像を開始中…",
   "conn.slowPicture": "接続が遅くなっています。画面を受信しています…",
   "conn.oldPicture": "接続が遅いため、前の画面を表示しています。クリックとキー入力はすでに届きます。",
+  "conn.typingLost": "接続が切れたため、入力した文字の一部が届いていない可能性があります。画面を確認してください。",
   "conn.tooSlow": "接続が遅すぎて画面を表示できません。",
   "conn.addVirtual": "仮想ディスプレイを追加",
   "conn.sameDevice": "このデバイス自身のデスクトップです。TailRemote メニューから別のデバイスを選択してください。",

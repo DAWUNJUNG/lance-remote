@@ -57,6 +57,7 @@ const EN_DICT = {
   "conn.diagDecode": "Connected · starting video…",
   "conn.slowPicture": "The connection is slow. The picture is on its way…",
   "conn.oldPicture": "Slow connection: this is an old picture. Clicks and keys already work.",
+  "conn.typingLost": "The connection dropped, so some of what you typed may not have arrived. Check the screen.",
   "conn.tooSlow": "The connection is too slow for a picture.",
   "conn.addVirtual": "Add virtual display",
   "conn.sameDevice": "This is your own desktop. Choose another desktop from the TailRemote menu.",

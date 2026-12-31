@@ -19,6 +19,7 @@ export default function ({ check, open, wire, shot, connected, assert }) {
       await shot(page, `keys-${platform}`);
       await wire(page);
       await page.locator('[data-combo=app-switch]').click();
+      await page.waitForTimeout(1300);
       assert.equal(await wire(page), platform === 'macos' ? '+MetaLeft:8 +Tab:8 -Tab:8 -MetaLeft:0' : '+AltLeft:4 +Tab:4 -Tab:4 -AltLeft:0');
       assert.equal(await page.evaluate(() => document.activeElement.id), 'stage');
       await close();

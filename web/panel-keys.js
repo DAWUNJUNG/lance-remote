@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { KEYMAP_MODES, comboIds, resolveCombo } from './input-keymap.js';
+import { SWITCH_END_MS } from './input.js';
 import { el, segmentedField } from './panel-stream.js';
 
 const SYMBOLS = {
@@ -26,6 +27,7 @@ const labelKey = (id, hostOS) => 'combo.' + (id === 'task-manager' && hostOS ===
 
 export function renderKeysPanel({ content, hostOS, keySettings, input, closePanel }) {
   const grid = el('div', null, 'keyGrid');
+  let closing = 0;
   for (const id of comboIds(hostOS)) {
     const button = el('button', null, 'keyCombo');
     button.type = 'button';
@@ -34,9 +36,13 @@ export function renderKeysPanel({ content, hostOS, keySettings, input, closePane
     const hint = comboHint(id, hostOS);
     button.append(el('span', label));
     if (hint && hint !== label) button.append(el('kbd', hint));
-    button.onclick = () => {
-      closePanel();
+    button.onclick = (event) => {
+      // Each further tap goes on by one window. With a real keyboard the next key belongs to the remote.
+      const again = id === 'app-switch' && event.detail > 0 && document.body.classList.contains('touch-mode');
+      clearTimeout(closing);
+      if (!again) closePanel();
       input.combo(id);
+      if (again) closing = setTimeout(() => button.isConnected && closePanel(), SWITCH_END_MS);
     };
     grid.append(button);
   }

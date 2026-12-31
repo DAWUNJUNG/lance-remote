@@ -81,8 +81,10 @@ export default function ({ check, open, wire, assert }) {
       await page.locator('[data-combo=app-switch]').focus();
       await wire(page);
       await page.keyboard.press(key);
-      assert.equal(await wire(page), '+MetaLeft:8 +Tab:8 -Tab:8 -MetaLeft:0', key);
+      assert.equal(await wire(page), '+MetaLeft:8 +Tab:8 -Tab:8', key);
       assert.equal(await page.evaluate(() => document.activeElement.id), 'stage');
+      await page.waitForTimeout(1300);
+      assert.equal(await wire(page), '-MetaLeft:0', key);
     }
     await close();
   });

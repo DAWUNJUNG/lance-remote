@@ -77,8 +77,8 @@ export function installBridge({ getHost, getDisplay, input, keySettings, selectD
       const keys = validChord(codes);
       if (keys) input.chord(keys);
     },
-    toggleModifier(code) {
-      if (Object.hasOwn(modifierBits, code)) input.toggleModifier(code);
+    toggleModifier(code, lock) {
+      if (Object.hasOwn(modifierBits, code)) input.toggleModifier(code, lock === true);
     },
     releaseAll: () => input.releaseAll(),
     selectDisplay(id) {

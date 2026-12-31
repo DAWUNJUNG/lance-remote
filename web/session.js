@@ -258,7 +258,7 @@ export function initSession({
       clearTimeout(pauseResumeTimer);
       pauseResumeTimer = null;
       pauseResumeAttempts = 0;
-      getInput().releaseAll();
+      getInput().linkDown();
       getTransfer?.()?.resetSession?.();
     }
     session.pc.close();
@@ -390,6 +390,7 @@ export function initSession({
         scheduleAutoReconnect(t('conn.lost'));
       };
       channel.onclose = channel.onerror = recoverInput;
+      channel.addEventListener('open', () => { if (current === session) getInput().linkUp(); });
       session.stopInputRecovery = () => { channel.onclose = channel.onerror = null; };
       ov()?.startSlowConnectDiag(session);
       const onDisplayConfigChanged = onDisplayChange(session);
@@ -632,6 +633,7 @@ export function initSession({
         lastIceState = pc.iceConnectionState || lastIceState;
         if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') ov()?.resetHud();
         if (pc.connectionState === 'connected') {
+          if (channel.readyState === 'open') getInput().linkUp();
           clearAutoReconnect(true);
           fullTriesLeft = FULL_TRIES;
           endSessions();
@@ -646,6 +648,7 @@ export function initSession({
           jb.stop();
           presentationWatchdog.stop();
           snapshotRtcStats(pc);
+          getInput().linkDown(false);
           if (ov()?.hostUpdating) return;
           heal();
           clearTimeout(disconnectTimer);
