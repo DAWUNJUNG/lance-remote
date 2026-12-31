@@ -31,8 +31,10 @@ power_cut() { # nothing gets to end properly; then the computer starts again
     sudo systemctl kill -s KILL --kill-whom=all "$unit" "$finish" 2>/dev/null || true
     systemctl --user kill -s KILL --kill-whom=all "$service" 2>/dev/null || true
     systemctl --user stop "$service"; systemctl --user reset-failed "$service" 2>/dev/null || true
-    # what was just written is not on the disk yet: the files are there, but empty
-    [[ ${1:-} != lost ]] || package_files | while read -r f; do [[ ! -f $f ]] || sudo truncate -s 0 "$f"; done
+    # what was just written is not on the disk yet: the files are there, but empty (dpkg syncs them, and keeps an empty configuration file)
+    [[ ${1:-} != lost ]] || package_files | while read -r f; do
+        [[ ! -f $f ]] || { debian && [[ $f == /etc/* ]]; } || sudo truncate -s 0 "$f"
+    done
     systemctl --user daemon-reload; sudo systemctl daemon-reload
     [[ ${1:-} == logged-out ]] || systemctl --user start "$service" || true
     ! sudo test -e "$state/update/pending" || sudo systemctl start --no-block "$finish"

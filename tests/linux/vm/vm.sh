@@ -28,7 +28,8 @@ copy_tree() {
 
 if ! grep -qx "$vm" <<<"$(limactl list -q)"; then
     [[ $step == create ]] || { echo "No $vm yet: run '$0 $os create' first" >&2; exit 1; }
-    limactl create --tty=false --name "$vm" --cpus 2 --memory 3 --disk 20 --mount-none --containerd none "template:$template"
+    # Without the rule Lima opens privileged guest ports on every interface of this computer.
+    limactl create --tty=false --set '.portForwards = [{"guestIP": "0.0.0.0", "guestIPMustBeZero": false, "proto": "any", "ignore": true}]' --name "$vm" --cpus 2 --memory 3 --disk 20 --mount-none --containerd none "template:$template"
 fi
 [[ $(limactl list "$vm" --format '{{.Status}}') == Running ]] || limactl start --tty=false "$vm"
 copy_tree
