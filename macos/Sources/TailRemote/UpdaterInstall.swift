@@ -381,23 +381,27 @@ extension AppUpdater {
         /bin/sleep 0.2
         done
         if ! validate_app "$TARGET_APP" || ! validate_app "$NEW_APP"; then cleanup_stage;exit 1; fi
-        STAGED_NEXT="${TARGET_APP%.app}.new-$$-$(/usr/bin/uuidgen).app"
-        BACKUP="${TARGET_APP}.backup-$$-$(/usr/bin/uuidgen)"
-        if [ ! -e "$STAGED_NEXT" ] && [ ! -L "$STAGED_NEXT" ] && [ ! -e "$BACKUP" ] && [ ! -L "$BACKUP" ]; then
-        if /usr/bin/ditto "$NEW_APP" "$STAGED_NEXT" 2>/dev/null && validate_app "$STAGED_NEXT"; then
-        if /bin/mv -- "$TARGET_APP" "$BACKUP" 2>/dev/null; then
-        if [ ! -e "$TARGET_APP" ] && [ ! -L "$TARGET_APP" ] && /bin/mv -- "$STAGED_NEXT" "$TARGET_APP" 2>/dev/null; then
-        if "$RELAUNCH_BIN" "$TARGET_APP" && stays_up; then /bin/rm -rf -- "$BACKUP";cleanup_stage;exit 0; fi
+        # Next to the app, so on the same volume. A helper that was cut short leaves its folder to the next one.
+        UPDATES="$(/usr/bin/dirname -- "$TARGET_APP")/.TailRemote-update-"
+        for left in "$UPDATES"*; do
+        [ -d "$left" ] && [ ! -L "$left" ] && ! /bin/kill -0 "${left##*-}" 2>/dev/null && /bin/rm -rf -- "$left"
+        done
+        OTHER_APP="$UPDATES$$/TailRemote.app"
+        # In one step: at no moment, not even after a power cut, is there no app to start.
+        exchange(){
+        /usr/bin/osascript -l JavaScript -e 'ObjC.bindFunction("renamex_np",["int",["char *","char *","unsigned int"]]);
+        function run(apps){if($.renamex_np(apps[0],apps[1],2/*RENAME_SWAP*/)!==0)throw "not exchanged"}' "$TARGET_APP" "$OTHER_APP" >/dev/null 2>&1
+        }
+        if /bin/mkdir -- "$UPDATES$$" 2>/dev/null; then
+        if /usr/bin/ditto "$NEW_APP" "$OTHER_APP" 2>/dev/null && validate_app "$OTHER_APP" && /bin/sync && exchange; then
+        if "$RELAUNCH_BIN" "$TARGET_APP" && stays_up; then /bin/rm -rf -- "$UPDATES$$";cleanup_stage;exit 0; fi
         /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$TARGET_APP/Contents/Info.plist" 2>/dev/null | /usr/bin/tr -d '\\n' >"$FAILED_FILE"
         for signal in TERM KILL; do
         [ -n "$(host_pids)" ] && { /bin/kill -"$signal" $(host_pids) 2>/dev/null; /bin/sleep 2; }
         done
-        /bin/rm -rf -- "$TARGET_APP"
+        exchange || OTHER_APP=
         fi
-        [ ! -e "$TARGET_APP" ] && [ ! -L "$TARGET_APP" ] && /bin/mv -- "$BACKUP" "$TARGET_APP" 2>/dev/null || true
-        fi
-        fi
-        /bin/rm -rf -- "$STAGED_NEXT" 2>/dev/null || true
+        [ -n "$OTHER_APP" ] && /bin/rm -rf -- "$UPDATES$$" 2>/dev/null
         fi
         "$RELAUNCH_BIN" "$TARGET_APP" 2>/dev/null || true
         cleanup_stage
