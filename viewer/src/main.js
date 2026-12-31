@@ -228,7 +228,7 @@ function openTile(id, info) {
   tiles.set(id, tile);
   win.contentView.addChildView(tile.view);
   // The second half of a double click on a closing button is not meant for the screen that comes to lie there.
-  tile.wc.on('before-mouse-event', (e, m) => { onMouse(e, m); if (m.clickCount > 1 && Date.now() - closedAt < 1000) e.preventDefault(); });
+  tile.wc.on('before-mouse-event', (e, m) => { if (m.clickCount > 1 && Date.now() - closedAt < 1000) e.preventDefault(); });
   if (info.own?.out) popOut(tile);
 }
 
@@ -383,7 +383,6 @@ const shellWindow = (options, mode) => {
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   w.webContents.on('focus', () => { kbOf(w).view = null; updateCapture(); });
   w.webContents.on('before-input-event', (e, input) => onInput(null, e, input, w));
-  w.webContents.on('before-mouse-event', onMouse);
   w.on('focus', () => { kbOf(w).front = true; updateCapture(); });
   w.on('blur', () => {
     kbOf(w).front = false;
@@ -469,7 +468,6 @@ const keysAway = () => Boolean(target && settings.capture && !target.editing);
 // On Linux the window manager takes Alt+F4, and only asks the window to close: then Alt is down, or was just now.
 let altUntil = 0;
 const sawAlt = (down) => { altUntil = down ? Infinity : Math.min(altUntil, Date.now() + 500); };
-const onMouse = (_e, { modifiers }) => { if (modifiers) sawAlt(modifiers.includes('alt')); }; // its release may have gone elsewhere
 const byShortcut = () => process.platform === 'linux' && keysAway() && Date.now() < altUntil;
 
 function updateCapture() {
@@ -962,6 +960,7 @@ function listen() {
     if (!target || tileFrom(e) !== target) return;
     for (const [k, v] of Object.entries({ keymap, capsHangul })) if (v !== settings[k]) change(k, v);
   });
+  ipcMain.on('mouse-alt', (_e, down) => sawAlt(down === true)); // its release may have gone to the window manager
   ipcMain.on('tile:editing', (e, on) => { const x = tileFrom(e); if (x) { x.editing = on === true; updateCapture(); } });
   // The clipboard is open only to the screen in use.
   ipcMain.handle('tile:clipboard-read', (e) => { if (tileFrom(e) !== target || !target) throw new Error('not focused'); return clipboard.readText(); });
