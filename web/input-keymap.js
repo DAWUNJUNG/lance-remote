@@ -239,7 +239,8 @@ export function createKeymap({ clientOS = '', hostOS = '', mode = 'smart', capsH
     }
     if (altGraph && clientOS === 'windows' && hostOS !== 'windows' && phys.delete('ControlLeft')) trim(out);
     for (const info of phys.values()) info.used = true;
-    phys.set(code, { used: phys.size > 0 || keys.size > 0, inferred: false });
+    // A Mac browser reports CapsLock as held for as long as it is on.
+    phys.set(code, { used: phys.size > 0 || keys.size > Number(keys.has('CapsLock')), inferred: false });
     if (appleClient && !native && modifierBits[code] === META) {
       for (const key of [...keys.keys()]) {
         if (key === 'CapsLock') continue;

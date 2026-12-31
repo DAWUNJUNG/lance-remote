@@ -117,6 +117,8 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     private var lastPointerSeq: UInt32 = 0
     private var hasPointerSeq = false
     private var lastPointerLocation: CGPoint?
+    /// The second click can be slower on the way than the first one.
+    static let clickJitter: TimeInterval = 0.1
     private var lastClickButton: UInt8 = 0xFF
     private var lastClickTime: TimeInterval = 0
     private var lastClickPoint: CGPoint = .zero
@@ -357,8 +359,8 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
                 deltaY = resolved.deltaY
             } else {
                 eventPoint = point
-                deltaX = 0
-                deltaY = 0
+                deltaX = previousLocation.map { Int64((point.x - $0.x).rounded()) } ?? 0
+                deltaY = previousLocation.map { Int64((point.y - $0.y).rounded()) } ?? 0
             }
             lastPointerLocation = eventPoint
             guard let event = Self.makeMouseEvent(
@@ -394,7 +396,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
             if down {
                 let now = ProcessInfo.processInfo.systemUptime
                 let adjacent = hypot(point.x - lastClickPoint.x, point.y - lastClickPoint.y) < 5.0
-                if buttonCode == lastClickButton && (now - lastClickTime) < 0.48 && adjacent {
+                if buttonCode == lastClickButton && (now - lastClickTime) < NSEvent.doubleClickInterval + Self.clickJitter && adjacent {
                     lastClickCount = min(3, lastClickCount + 1)
                 } else {
                     lastClickCount = 1

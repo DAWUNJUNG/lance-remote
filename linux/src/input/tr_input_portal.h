@@ -19,6 +19,9 @@ typedef struct tr_input_portal {
     bool magnify_synth_ctrl;
 } tr_input_portal_t;
 
+/* Fingers on a trackpad */
+#define TR_WHEEL_UNITS_PER_PX 0.30
+
 uint32_t tr_input_portal_dom_button_to_evdev(uint32_t button_index);
 void tr_input_portal_norm_to_stream(double norm_x, double norm_y,
                                     uint32_t stream_w, uint32_t stream_h,
