@@ -461,7 +461,7 @@ async function test() {
     const { bundle } = x;
     const with_ = (script) => { const { type, body } = bundle.get('/app.js'); return new Map(bundle).set('/app.js', { type, body: Buffer.from(script + Buffer.from(body, 'base64')).toString('base64') }); };
     const place = (id) => `[data-place="${id}"]`;
-    const said = async () => (await ui(`document.querySelector('${place(x.id)}').innerText`)).includes('화면을 열지 못했어요');
+    const said = async () => (await ui(`document.querySelector('${place(x.id)}').innerText`)).includes('화면을 띄우지 못했어요');
     x.bundle = with_('throw new Error("broken on purpose");');
     x.reload();
     await until('told', said, 20000);
@@ -484,7 +484,7 @@ async function test() {
     const loads = () => told.events.filter((e) => e.endsWith('did-navigate')).length;
     const told = loadsOf(x.wc);
     const crash = async () => { const n = loads(); x.wc.forcefullyCrashRenderer(); await until('came back', () => loads() > n && x.bridge, 5000); };
-    for (let n = 0; n < 3; n++) await crash();
+    await crash();
     const n = loads();
     x.wc.forcefullyCrashRenderer();
     await until('given up', () => x.phase === 'failed' && !x.view.getVisible(), 5000);

@@ -10,12 +10,12 @@ export class Tile {
   phase = 'connecting';
   displays = [];
   bridge = false; // the page is there and understands window.trViewer
-  silent = false; // it did not come, or crashed again and again: the person is told instead
+  silent = false; // it did not come, or crashed twice in a row: the person is told instead
   editing = false;
   htmlFull = false;
   muted = false; // by the person
   popout = null;
-  #crashes = [];
+  #crashed = 0;
   #active = true;
   #timer;
 
@@ -45,8 +45,9 @@ export class Tile {
     wc.on('did-navigate', () => this.#reset());
     wc.on('render-process-gone', () => {
       this.#reset();
-      this.#crashes = [...this.#crashes.filter((at) => Date.now() - at < 60000), Date.now()];
-      if (this.#crashes.length > 3) this.#fail();
+      const again = Date.now() - this.#crashed < 30000;
+      this.#crashed = Date.now();
+      if (again) this.#fail();
       else setTimeout(() => !wc.isDestroyed() && this.#load(), 1000);
     });
     for (const [event, full] of [['enter-html-full-screen', true], ['leave-html-full-screen', false]]) {
@@ -122,7 +123,7 @@ export class Tile {
   releaseAll() { this.call('releaseAll'); }
 
   reload() {
-    this.#crashes = [];
+    this.#crashed = 0;
     this.#load();
   }
 

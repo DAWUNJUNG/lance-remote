@@ -17,7 +17,7 @@ const ko = {
   sound: '소리 끄기', soundOn: '소리 켜기', maximize: '크게 보기', restore: '원래 크기로', popout: '새 창으로 꺼내기', back: '원래 자리로 돌려놓기', more: '더 보기',
   reload: '다시 연결', splitRight: '오른쪽에 칸 만들기', splitDown: '아래에 칸 만들기', switchDisplay: '다른 모니터 보기', toMonitor: '이 컴퓨터의 다른 모니터에 전체 화면으로', fullscreen: '전체 화면', closeTile: '이 화면 닫기',
   monitorN: '{n}번 모니터', current: '지금 쓰는 모니터', outTitle: '새 창에서 보고 있어요', dragHint: '끌어서 다른 화면과 자리 바꾸기',
-  silent: '화면을 열지 못했어요. 다시 연결을 눌러 주세요.', connecting: '연결하는 중', connected: '연결됨', auth: '접속 코드 필요', failed: '연결 안 됨',
+  silent: '화면을 띄우지 못했어요. 다시 연결해 주세요.', connecting: '연결하는 중', connected: '연결됨', auth: '접속 코드 필요', failed: '연결 안 됨',
   keysRemote: '키보드: 원격 컴퓨터', keysLocal: '키보드: 이 컴퓨터', keysPartly: '키보드: 일부 단축키는 이 컴퓨터', keysHint: '눌러서 바꾸기 · Ctrl+Alt+Shift+F12',
   axTitle: '⌘Tab, ⌘Space 같은 단축키까지 원격 컴퓨터로 보내려면 ‘손쉬운 사용’ 허용이 필요해요.', axOpen: '허용하러 가기',
   axLost: '업데이트하면서 ‘손쉬운 사용’ 허용이 풀렸어요. 다시 허용하면 ⌘Tab 같은 단축키도 원격 컴퓨터로 가요.',
