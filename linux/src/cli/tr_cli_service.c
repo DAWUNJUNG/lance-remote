@@ -523,6 +523,13 @@ static int undo_silent_version(pending_t *p) {
     return undo_update(p, "did not start");
 }
 
+/* Not one that cannot even tell its version: that may be the broken new one. */
+static bool another_version_is_installed(const pending_t *p) {
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd), "v=$(timeout 10 /usr/bin/tailremote --version) && case \"$v\" in 'tailremote %s '*) false ;; esac", p->new);
+    return run_shell_command_sync(cmd) == 0;
+}
+
 /* Goes on where an update was cut short, or checks a version that was installed while no host ran.
  * Still pending afterwards: it has to wait until a host runs or a viewer has gone. */
 static void settle_update(pending_t *p) {
@@ -542,6 +549,10 @@ static void settle_update(pending_t *p) {
         undo_update(p, "was not usable");
         return;
     }
+    if (another_version_is_installed(p)) {
+        forget_pending();
+        return;
+    }
     const int host = find_host(&owner, NULL), runs = find_host(&owner, p->new);
     const bool service = a_service_should_run();
     if (service && runs == HOST_OTHER && (host == HOST_BUSY || host == HOST_ASKS)) return;
@@ -551,7 +562,6 @@ static void settle_update(pending_t *p) {
         good = host_answers(p->new);
     }
     if (good) accept_update(p);
-    else if (service && find_host(&owner, p->new) == HOST_OTHER) forget_pending(); /* somebody installed another version */
     else if (a_service_should_run()) undo_silent_version(p); /* not merely logged out meanwhile */
 }
 
