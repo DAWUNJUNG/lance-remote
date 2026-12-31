@@ -30,7 +30,11 @@ async function answer({ sdp, d }) {
     if (['disconnected', 'failed'].includes(pc.connectionState)) hang(id); // a real host does not go on for a viewer that left
   };
   pc.oniceconnectionstatechange = () => tell(`ice ${pc.iceConnectionState}`);
-  told.stats = async () => [...(await pc.getStats()).values()].filter((x) => x.type === 'outbound-rtp').map((x) => ({ encoded: x.framesEncoded, key: x.keyFramesEncoded, pli: x.pliCount, sent: x.packetsSent }))[0];
+  told.stats = async () => {
+    const all = [...(await pc.getStats()).values()];
+    const x = all.find((e) => e.type === 'outbound-rtp');
+    return x && { frames: all.find((e) => e.type === 'media-source')?.frames, encoded: x.framesEncoded, key: x.keyFramesEncoded, pli: x.pliCount, sent: x.packetsSent, bitrate: x.targetBitrate, limited: x.qualityLimitationReason };
+  };
   // Frames are written by hand: canvas.captureStream() stops when the display sleeps.
   const canvas = new OffscreenCanvas(d.width / 2, d.height / 2);
   const track = new MediaStreamTrackGenerator({ kind: 'video' });
