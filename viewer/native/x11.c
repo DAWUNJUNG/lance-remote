@@ -85,9 +85,9 @@ int main(void) {
     char taken[256] = {0}, old[256] = {0}, buf[256]; /* told as pressed; down since before it began */
     struct pollfd fds[2] = {{.fd = 0, .events = POLLIN}, {.fd = XConnectionNumber(dpy), .events = POLLIN}};
     for (;;) {
+        if (chord && !isDown(chord)) { XUngrabKeyboard(dpy, 0); chord = 0; }
         XFlush(dpy);
         if (!XPending(dpy)) poll(fds, 2, chord ? 50 : -1);
-        if (chord && !isDown(chord)) { XUngrabKeyboard(dpy, 0); chord = 0; }
         if (poll(fds, 1, 0) > 0) {
             ssize_t n = read(0, buf, sizeof buf - 1);
             if (n <= 0) return 0; /* closing the connection frees the keyboard */
