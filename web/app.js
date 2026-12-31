@@ -291,6 +291,10 @@ function startViewer() {
     $('revealBar').classList.remove('visible');
     scheduleHide(delay);
   }
+  function focusToolbar() {
+    reveal();
+    [...toolbar.querySelectorAll('button')].find((button) => button.offsetWidth && !button.disabled)?.focus();
+  }
   function collapse() {
     clearTimeout(hideTimer);
     if (!hasPlayedFirstFrame || toolbarPinned || panel.open || !$('connection').hidden) return;
@@ -308,6 +312,9 @@ function startViewer() {
     }, waitMs);
   }
   refreshPin();
+
+  /** What a host that is there has against this device; otherwise that it could not be reached. */
+  const refusal = (error) => (error.status >= 400 && error.status < 500 ? error.message : t('conn.failed'));
 
   function showNoDisplay(status) {
     const message = status.desktopSessionUnavailable
@@ -367,7 +374,7 @@ function startViewer() {
       }
       const isPrereq = error.message === t('conn.needScreenPerm') || error.message === t('conn.displayGone');
       if (isPrereq) overlay.showConnection(error.message, true);
-      else overlay.showConnection(t('conn.failed'), true, { context: 'Web Viewer status', error: error.detail || error.message || String(error) });
+      else overlay.showConnection(refusal(error), true, { context: 'Web Viewer status', error: error.detail || error.message || String(error) });
     }
   }
 
@@ -573,7 +580,7 @@ function startViewer() {
     } catch (error) {
       if (!isSelectionCurrent(generation)) return;
       if (error.code === 'vdd-not-installed') overlay.showConnection(error.message, true);
-      else overlay.showConnection(t('conn.failed'), true, { context: 'Add virtual display', error: error.detail || error.message || String(error) });
+      else overlay.showConnection(error.status ? error.message : t('conn.failed'), true, { context: 'Add virtual display', error: error.detail || error.message || String(error) });
       button.hidden = false;
     } finally {
       button.disabled = false;
@@ -588,6 +595,12 @@ function startViewer() {
       collapse();
     }
   });
+  // Whoever presses Tab may be looking for the toolbar; said once per browser.
+  stage.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey || nativeShell() || readStorage('localStorage', 'tailremote.leaveHint')) return;
+    writeStorage('localStorage', 'tailremote.leaveHint', '1');
+    transfer.showToast(t('stage.leave'), 8000);
+  });
   stage.addEventListener('pointerdown', () => {
     if (!toolbar.classList.contains('collapsed') && !panel.open) collapse();
   });
@@ -598,7 +611,7 @@ function startViewer() {
     zoom,
     getCurrent,
     getDisplay,
-    getHostName: () => host?.name || 'host',
+    getHostName: () => host?.name || t('conn.remote'),
     restoreStageFocus,
   });
   input = installInput({
@@ -610,6 +623,7 @@ function startViewer() {
     mode: () => (prefs?.touch === 'direct' ? 'direct' : 'mouse'),
     getHost,
     getKeySettings: keySettings.get,
+    onLeave: focusToolbar,
     send: (data) => getCurrent()?.sendInput(data) ?? false,
     cancelPending: () => getCurrent()?.sendInput.cancelPending?.(),
     onBeforePaste: transfer.syncClipboardBeforePaste,

@@ -92,7 +92,7 @@ function sendUploadXhr({ file, isDir = false, name = '', relPath, destination, d
         let message = t('transfer.uploadFailed');
         try {
           const parsed = JSON.parse(xhr.responseText);
-          if (parsed?.error) message = localizeError(parsed.error, parsed.code, xhr.status);
+          if (parsed?.error) message = localizeError(parsed.error, parsed.code, xhr.status, 'transfer.uploadFailed');
         } catch {}
         reject(new Error(message));
       }

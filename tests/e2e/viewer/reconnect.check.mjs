@@ -152,7 +152,7 @@ export default function ({ check, open, shot, connected, assert }) {
     Object.assign(server, { unreachable: 'none', statusCode: 0 });
     await page.reload();
     await offered(server, 1, 0, 0);
-    await until(page, () => document.getElementById('connectionSub').textContent === 'Connecting to host…');
+    await until(page, () => document.getElementById('connectionSub').textContent === 'Connecting to the remote computer…');
     server.unreachable = 'dead';
     await offered(server, 2, server.offeredAt[0], 9900);
     await page.waitForTimeout(1000);
@@ -268,7 +268,7 @@ export default function ({ check, open, shot, connected, assert }) {
     await connected(second.page);
     await first.page.evaluate(() => window.__hostChannel.send('session-replaced'));
     await until(first.page, () => window.trViewer.state().phase === 'failed');
-    assert.match(await card(first.page), /다른 기기가 연결하면서/);
+    assert.match(await card(first.page), /다른 기기가 연결해서/);
     await first.page.waitForTimeout(1500);
     assert.equal(first.server.offers.length, 2, 'the two must not fight over the place');
     await second.close();

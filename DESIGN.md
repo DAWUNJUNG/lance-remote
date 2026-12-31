@@ -141,7 +141,27 @@ menu, only those that mean something on the current host.
 desktop viewer captures them while a remote tile has focus and forwards them via `nativeKey`. Every press is an
 ordinary down and up, CapsLock too.
 Capture must stop the moment the window or tile loses focus, and there is always a local escape:
-**Ctrl+Alt+Shift+F12** (also ⌃⌥⇧⌘⎋ on macOS) toggles capture.
+**Ctrl+Alt+Shift+F12** (also ⌃⌥⇧⌘⎋ on macOS) toggles capture. In a plain browser the same F12 chord
+puts the focus on the toolbar, and Esc puts it back on the screen. While a card covers the screen
+no key goes to the remote.
+
+## Words
+
+One word per thing in every product; Korean in 해요체. A message says what happened and what to do next.
+What a host sends in English is translated by the viewer (`localizeError`); the original only goes
+into the copied diagnostics.
+
+| Thing | Korean | English | Not |
+|---|---|---|---|
+| the computer being controlled | 원격 컴퓨터 | remote computer | 호스트, 상대 컴퓨터, 데스크톱 |
+| the one in front | 이 컴퓨터, 이 기기 | this computer, this device | |
+| six characters at the end of the link | 접속 코드 | access code | 암호, 토큰, 액세스 코드 |
+| a screen of the remote computer | 모니터 | monitor | 디스플레이 |
+| one made by software | 가상 모니터 | virtual monitor | 가상 디스플레이 |
+| a tile of the viewer | 화면 | screen | |
+| key mode `smart` | 자동으로 맞추기 | Translate | |
+| key mode `swap` | Ctrl과 ⌘ 맞바꾸기 | Swap Ctrl/⌘ | |
+| key mode `raw` | 누른 그대로 | As pressed | |
 
 ## Identity and updates
 
