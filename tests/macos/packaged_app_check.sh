@@ -30,6 +30,10 @@ int main(void) { return !CGEventSourceKeyState(kCGEventSourceStateCombinedSessio
 python3 -B "$root/tests/linux/vm/observe.py" "$url" --kill-held | tee "$work/viewer.log"
 check "the viewer shows a picture of the screen" grep -qE '"v": [1-9]' "$work/viewer.log"
 check "a key pressed in the viewer is down here" "$work/ctrl-is-down"
-let_go() { for i in $(seq 60); do "$work/ctrl-is-down" || { echo "after about $((i / 10)) s"; return 0; }; sleep 0.1; done; return 1; }
+let_go() { # before the session itself ends, which takes 7.5 s
+    local since=$SECONDS
+    while ((SECONDS - since < 6)); do "$work/ctrl-is-down" || { echo "after $((SECONDS - since)) s"; return 0; }; sleep 0.1; done
+    return 1
+}
 check "the key is let go when its viewer is gone" let_go
 "$bin" direct off >/dev/null
