@@ -161,8 +161,8 @@ view) # view [viewers] [--drop-held | --freeze-held | --stay <seconds> | --vanis
     ;;
 held) # a viewer that is gone holds no key down, and goes on when it comes back
     bash "$vm/guest.sh" view --freeze-held | tee "$out/held.log"
-    grep -qix 'observed: +BackSpace -BackSpace +c -c +BackSpace -BackSpace' "$out/held.log" || { echo "FAIL: held keys"; exit 1; }
-    echo "PASS: keys are let go when the viewer is silent" ;;
+    grep -qixE 'observed: \+Shift_L \+BackSpace (-BackSpace -Shift_L|-Shift_L -BackSpace) \+Shift_L \+c -c -Shift_L \+BackSpace -BackSpace' "$out/held.log" || { echo "FAIL: held keys"; exit 1; }
+    echo "PASS: keys are let go when the viewer is silent, and Shift is down again when it goes on" ;;
 update) . "$vm/update.sh" ;; # update [interrupted]
 slow) systemctl --user restart tailremote-host; wait_status; bash "$vm/slow.sh" "$@" ;; # the installed version, not one from before
 *) "$step" "$@" ;;

@@ -1,7 +1,7 @@
 """Test machines only (VM: inside the tr-client container): open the viewer and send raw input frames.
 observe.py <url> [viewers] [--drop-held: close one viewer with keys down | --stay <seconds>: only stay connected |
 --kill-held: disappear with the left Ctrl key down |
---freeze-held: the link stops for 6 s with Backspace down, comes back, and then is gone for good |
+--freeze-held: the link stops for 6 s with Shift and Backspace down, comes back with Shift still down, and then is gone for good |
 --vanish: one device that loses its connection [viewers] times and comes back at once]"""
 import atexit, contextlib, json, signal, sys, tempfile, time, os
 from pathlib import Path
@@ -59,7 +59,7 @@ for i in range(n):
         time.sleep(.25)
     r['offeredClientId']=cdp.evaluate('window.__hadClientId',sid); print('viewer', i, json.dumps(r)); tabs.append((t, sid))
 JS = """(async()=>{const c=window.__smoke.channels.input;const S=ms=>new Promise(r=>setTimeout(r,ms));
-const key=(down,code)=>{const e=new TextEncoder().encode(code);const b=new Uint8Array(4+e.length);b[0]=down?5:6;b[3]=e.length;b.set(e,4);c.send(b)};
+const key=(down,code,mods=0)=>{const e=new TextEncoder().encode(code);const b=new Uint8Array(4+e.length);b[0]=down?5:6;b[1]=mods;b[3]=e.length;b.set(e,4);c.send(b)};
 let q=1000;const btn=(op,b,x,y)=>{const v=new DataView(new ArrayBuffer(11));v.setUint8(0,op);v.setUint8(2,b);v.setUint16(3,x,true);v.setUint16(5,y,true);v.setUint32(7,++q,true);c.send(v.buffer)};
 %s; return c.readyState})()"""
 CODES = ["KeyA","Lang1","Lang2","HangulMode","PrintScreen","MetaLeft","MetaRight","ContextMenu","IntlYen","IntlRo","Convert","NonConvert","KanaMode","AudioVolumeUp","AudioVolumeDown","AudioVolumeMute","MediaPlayPause","MediaTrackNext","MediaTrackPrevious","MediaStop","F13","Pause","ScrollLock","ControlRight","AltRight"]
@@ -73,9 +73,9 @@ if "--freeze-held" in sys.argv: # a stopped browser is as silent as a dead link;
         for pid in filter(str.isdigit, os.listdir("/proc")):
             with contextlib.suppress(ProcessLookupError):
                 if int(pid) not in (1, os.getpid()): os.kill(int(pid), sig)
-    cdp.evaluate(JS % "key(1,'Backspace');await S(300)", tabs[0][1])
+    cdp.evaluate(JS % "key(1,'ShiftLeft',1);key(1,'Backspace',1);await S(300)", tabs[0][1])
     browser(signal.SIGSTOP); time.sleep(6); browser(signal.SIGCONT); time.sleep(1)
-    print("back again, channel", cdp.evaluate(JS % "key(1,'KeyC');await S(30);key(0,'KeyC');key(1,'Backspace');await S(300)", tabs[0][1]), flush=True)
+    print("back again, channel", cdp.evaluate(JS % "key(1,'KeyC',1);await S(30);key(0,'KeyC',1);key(0,'ShiftLeft');key(1,'Backspace');await S(300)", tabs[0][1]), flush=True)
     browser(signal.SIGKILL); time.sleep(6)
     os._exit(0)
 if hold:
