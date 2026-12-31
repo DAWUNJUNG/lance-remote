@@ -265,15 +265,26 @@ try {
 
     Check (OldWithoutService) 'the older version is back once more'
     $lock = [IO.File]::Open($page.FullName, 'Open', 'Read', 'Read')
-    & runas.exe /trustlevel:0x20000 "`"$windowSetup`" --setup" # not elevated, so that it starts a worker that is
+    # Not elevated, as when a person opens it, so that it starts a worker that is.
+    function StartLimited([string]$program, [string]$arguments) {
+        $user = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+        $null = Register-ScheduledTask -TaskName tr-limited -Force -Principal $user -Action (New-ScheduledTaskAction -Execute $program -Argument $arguments)
+        Start-ScheduledTask tr-limited
+    }
+    StartLimited cmd.exe "/c whoami /groups > `"$env:RUNNER_TEMP\limited.txt`""
+    Start-Sleep 3
+    Write-Host "limited: $(Select-String 'Label' "$env:RUNNER_TEMP\limited.txt"); UAC: $((Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System | Select-Object EnableLUA, ConsentPromptBehaviorAdmin | ConvertTo-Json -Compress))"
+    StartLimited $windowSetup '--setup'
     foreach ($i in 1..60) { if ((SetupWindow) -ne 0) { break }; Start-Sleep -Milliseconds 250 }
     Click 11
     Click 15
     foreach ($i in 1..600) {
         $worker = Get-CimInstance Win32_Process -Filter "Name='TailRemote.exe'" | Where-Object CommandLine -match '--run-install'
+        if ($worker) { $seen = $worker.ProcessId }
         if ($worker -and (Test-Path "$dir.previous") -and -not (Get-Process TailRemote | Where-Object Path -like "$dir\*")) { break }
         Start-Sleep -Milliseconds 50
     }
+    Write-Host "worker: $($worker.ProcessId), seen: $seen, window: $(SetupWindow)"
     Start-Sleep 1
     if ($worker) { Stop-Process -Id $worker.ProcessId -Force }
     $lock.Close()
