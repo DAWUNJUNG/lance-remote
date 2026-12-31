@@ -129,6 +129,24 @@ export default function ({ check, open, shot, connected, assert }) {
     }
   });
 
+  check('pagehide ends the session on the host, connected or still being answered', async () => {
+    // The desktop app sends this event itself before it closes a screen, and waits for the requests.
+    const { page, server, close } = await open({ expectErrors: true });
+    const hide = () => page.evaluate(() => { window.dispatchEvent(new Event('pagehide')); });
+    const ended = async (count) => {
+      for (let i = 0; i < 50 && server.deleted.length < count; i++) await page.waitForTimeout(100);
+      assert.deepEqual([server.deleted.length, server.sessions], [count, []]);
+    };
+    await hide();
+    await ended(1);
+    server.answerAfter = 1500;
+    await page.reload();
+    for (let i = 0; i < 50 && server.offers.length < 2; i++) await page.waitForTimeout(100);
+    await hide();
+    await ended(2);
+    await close();
+  });
+
   check('an answer without a usable address is not waited for until the browser gives up', async () => {
     const { page, server, close } = await open({ wait: false, expectErrors: true, host: { statusCode: 503 } });
     Object.assign(server, { unreachable: 'none', statusCode: 0 });
