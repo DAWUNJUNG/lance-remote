@@ -35,6 +35,27 @@ static const char *codeOf(int n) {
 /* Shift, Ctrl, Alt and the Windows keys, as evdev numbers */
 static const int kModifiers[] = {42, 54, 29, 97, 56, 100, 125, 126};
 
+static void *dpy;
+static int (*XQueryKeymap)(void *, char *);
+static unsigned long (*XkbKeycodeToKeysym)(void *, unsigned char, int, int);
+
+static int isDown(int key) {
+    char down[32] = {0};
+    XQueryKeymap(dpy, down);
+    return down[key / 8] >> key % 8 & 1;
+}
+/* Korean keyboards have 한/영 and 한자 where others have the right Alt and Ctrl. */
+static const char *nameOf(int key) {
+    unsigned long sym = XkbKeycodeToKeysym(dpy, (unsigned char)key, 0, 0);
+    return sym == 0xFF31 ? "Lang1" : sym == 0xFF34 ? "Lang2" : codeOf(key - 8);
+}
+
+static int isModifier(int key) { /* not the right Alt that is 한/영 */
+    for (size_t i = 0; i < sizeof kModifiers / sizeof *kModifiers; i++)
+        if (kModifiers[i] + 8 == key) return nameOf(key) == codeOf(key - 8);
+    return 0;
+}
+
 int main(void) {
     setvbuf(stdout, NULL, _IOLBF, 0);
     void *lib = dlopen("libX11.so.6", RTLD_NOW);
@@ -48,10 +69,10 @@ int main(void) {
     X(int, XNextEvent, (void *, XEvent *));
     X(int, XFlush, (void *));
     X(int, XkbSetDetectableAutoRepeat, (void *, int, int *));
-    X(unsigned long, XkbKeycodeToKeysym, (void *, unsigned char, int, int));
     X(int, XRefreshKeyboardMapping, (void *));
-    X(int, XQueryKeymap, (void *, char *));
-    void *dpy = lib ? XOpenDisplay(NULL) : NULL;
+    XQueryKeymap = lib ? (int (*)(void *, char *))dlsym(lib, "XQueryKeymap") : NULL;
+    XkbKeycodeToKeysym = lib ? (unsigned long (*)(void *, unsigned char, int, int))dlsym(lib, "XkbKeycodeToKeysym") : NULL;
+    dpy = lib ? XOpenDisplay(NULL) : NULL;
     const char *session = getenv("XDG_SESSION_TYPE");
     int usable = dpy && !(session && !strcmp(session, "wayland"));
     printf("trusted %d\n", usable);
@@ -60,39 +81,39 @@ int main(void) {
     XkbSetDetectableAutoRepeat(dpy, 1, NULL);
     unsigned long root = XDefaultRootWindow(dpy);
     int armed = 0;
-    char taken[256] = {0}, buf[256];
+    int chord = 0; /* keycode of the escape chord's F12 while it is still down */
+    char taken[256] = {0}, old[256] = {0}, buf[256]; /* told as pressed; down since before it began */
     struct pollfd fds[2] = {{.fd = 0, .events = POLLIN}, {.fd = XConnectionNumber(dpy), .events = POLLIN}};
     for (;;) {
         XFlush(dpy);
-        if (!XPending(dpy)) poll(fds, 2, -1);
+        if (!XPending(dpy)) poll(fds, 2, chord ? 50 : -1);
+        if (chord && !isDown(chord)) { XUngrabKeyboard(dpy, 0); chord = 0; }
         if (poll(fds, 1, 0) > 0) {
             ssize_t n = read(0, buf, sizeof buf - 1);
             if (n <= 0) return 0; /* closing the connection frees the keyboard */
             buf[n] = 0;
-            int want = armed;
             for (char *line = strtok(buf, "\n"); line; line = strtok(NULL, "\n")) {
-                if (!strcmp(line, "arm")) want = 1;
-                else if (!strcmp(line, "disarm")) want = 0;
-            }
-            if (want && !armed) {
+                if (!strcmp(line, "disarm")) {
+                    if (armed) XUngrabKeyboard(dpy, 0);
+                    armed = 0;
+                }
+                if (armed || strncmp(line, "arm", 3)) continue;
                 /* The click that focused the window may still hold the grab for a moment. */
                 for (int i = 0; i < 20 && !armed; i++) {
                     armed = XGrabKeyboard(dpy, root, 0, GrabModeAsync, GrabModeAsync, 0) == GrabSuccess;
                     if (!armed) usleep(25000);
                 }
+                if (!armed) { printf("lost %d\n", atoi(line + 3)); continue; }
+                chord = 0;
                 memset(taken, 0, sizeof taken);
-                if (!armed) puts("lost");
                 char down[32] = {0};
-                if (armed) XQueryKeymap(dpy, down);
-                for (size_t i = 0; i < sizeof kModifiers / sizeof *kModifiers; i++) {
-                    int n = kModifiers[i], key = n + 8;
-                    if (!(down[key / 8] >> key % 8 & 1)) continue;
-                    taken[n] = 1; /* its release is told */
-                    printf("h %s\n", codeOf(n));
+                XQueryKeymap(dpy, down);
+                for (int key = 8; key < 256; key++) old[key] = down[key / 8] >> key % 8 & 1;
+                for (int key = 8; key < 256; key++) {
+                    if (!old[key] || !isModifier(key)) continue;
+                    taken[key] = 1; /* its release is told */
+                    printf("h %s\n", nameOf(key));
                 }
-            } else if (!want && armed) {
-                XUngrabKeyboard(dpy, 0);
-                armed = 0;
             }
         }
         while (XPending(dpy)) {
@@ -100,21 +121,24 @@ int main(void) {
             XNextEvent(dpy, &e);
             if (e.type == MappingNotify) XRefreshKeyboardMapping(&e);
             if (!armed || (e.type != KeyPress && e.type != KeyRelease)) continue;
-            int n = (int)e.key.keycode - 8;
-            /* Korean keyboards have 한/영 and 한자 where others have the right Alt and Ctrl. */
-            unsigned long sym = XkbKeycodeToKeysym(dpy, (unsigned char)e.key.keycode, 0, 0);
-            const char *code = sym == 0xFF31 ? "Lang1" : sym == 0xFF34 ? "Lang2" : codeOf(n);
-            if (!code) continue;
+            int key = e.key.keycode & 255, press = e.type == KeyPress;
+            const char *code = nameOf(key);
+            if (!press) old[key] = 0;
+            if (!code || old[key]) continue; /* repeats of a key that was down before */
             unsigned all = ControlMask | Mod1Mask | ShiftMask;
-            if (e.type == KeyPress && (e.key.state & all) == all && !strcmp(code, "F12")) {
-                XUngrabKeyboard(dpy, 0);
+            if (press && (e.key.state & all) == all && !strcmp(code, "F12")) {
+                /* Free only when F12 is up: its repeats would reach the app as a new chord. */
+                chord = key;
                 armed = 0;
                 puts("escape");
                 continue;
             }
-            if (e.type == KeyRelease && !taken[n & 255]) continue; /* pressed before arming */
-            taken[n & 255] = e.type == KeyPress;
-            printf("k %c %s %d\n", e.type == KeyPress ? 'd' : 'u', code, e.key.state & LockMask ? 1 : 0);
+            if (!press && !taken[key]) continue; /* pressed before arming */
+            /* Modifiers that are really down, for the app: a release may have been lost. */
+            for (int held = 8; press && !isModifier(key) && held < 256; held++)
+                if (taken[held] && isModifier(held) && isDown(held)) printf("h %s\n", nameOf(held));
+            taken[key] = press;
+            printf("k %c %s %d\n", press ? 'd' : 'u', code, e.key.state & LockMask ? 1 : 0);
         }
     }
 }

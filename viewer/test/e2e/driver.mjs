@@ -288,7 +288,7 @@ async function test() {
       helper('trusted 1');
       kb.said.length = 0;
       focus(byDisplay('w1'));
-      await until('armed', () => kb.said.at(-1) === 'arm' || S().capture.armed);
+      await until('armed', () => S().capture.armed);
       await forget();
       press('ShiftLeft', 'KeyC'); letGo('KeyC', 'ShiftLeft');
       const list = await until('captured keys', async () => { const l = await received(); return l.length >= 4 && l; });
@@ -314,6 +314,15 @@ async function test() {
       assert.equal((await received()).length, 4, 'nothing after the blur');
       front(S().win);
       await until('armed again', () => S().capture.armed);
+      const times = Number((await until('told again', () => /^arm (\d+)$/.exec(kb.said.at(-1))))[1]);
+      helper(`lost ${times - 1}`); // said before it was armed again
+      await wait(150);
+      assert.equal(S().capture.armed, true, 'an old message does not count');
+      helper(`lost ${times}`);
+      await until('lost', () => !S().capture.armed);
+      S().win.emit('blur');
+      front(S().win);
+      await until('armed once more', () => S().capture.armed);
     });
 
     await step('switching screens with the keyboard leaves nothing pressed', async () => {
@@ -405,7 +414,7 @@ async function test() {
       assert.equal(S().settings.capture, true, 'nothing is switched off by asking');
       helper('trusted 1');
       await ui(`app.do('go', '${tab}')`);
-      await until('captured again', () => kb.said.at(-1) === 'arm' || Promise.reject(new Error(JSON.stringify([kb.said.slice(-6), S().capture.armed, S().capture.trusted, S().target?.info, S().target?.phase, S().target?.editing, S().target?.bridge, [...S().keyboards.values()].map((k) => [k.front, k.view?.info.display])]))));
+      await until('captured again', () => /^arm \d+$/.test(kb.said.at(-1)) || Promise.reject(new Error(JSON.stringify([kb.said.slice(-6), S().capture.armed, S().capture.trusted, S().target?.info, S().target?.phase, S().target?.editing, S().target?.bridge, [...S().keyboards.values()].map((k) => [k.front, k.view?.info.display])]))));
     });
 
     await step('a crashed key helper frees the keyboard and comes back, however often; the permission is not blamed', async () => {
@@ -817,7 +826,7 @@ app.whenReady().then(test).then(
     for (const e of ['before-quit', 'window-all-closed', 'will-quit', 'quit']) app.on(e, () => writeFileSync(path.join(work, 'ending'), `${new Date().toISOString()} ${e}\n`, { flag: 'a' }));
     process.on('exit', () => writeFileSync(path.join(work, 'ending'), `${new Date().toISOString()} exit, open: ${process.getActiveResourcesInfo()}\n`, { flag: 'a' }));
     if (missing.length && process.env.CI) app.exit(1);
-    else S().win.close(); // as a person does; exit() would leave the key helper running
+    else { S().win.close(); S().win.close(); } // as a hasty person does; exit() would leave the key helper running
   },
   async (e) => { console.error('FAILED', e); await trace().catch(() => {}); await shot('failed').catch(() => {}); app.exit(1); },
 );

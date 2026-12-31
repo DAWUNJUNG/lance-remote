@@ -20,8 +20,15 @@ static const struct key kOther[] = {
 enum { LINE = WM_APP, ARM, DISARM };
 static DWORD app, hookThread, writer;
 static BOOL armed;
-static const char *taken[256]; /* keys whose press Windows did not see */
+static int times; /* the number that came with the last `arm` */
+static DWORD ended; /* when it last let go */
+static struct { const char *code; DWORD seen; } taken[256]; /* keys whose press Windows did not see */
 static size_t takenCount;
+
+/* A release can go unseen (a window with more rights is in front, the hook was too slow). A taken key
+ * whose release does not come must not keep the keyboard from other apps, so it is forgotten: a key that
+ * is down repeats, at the latest after 1 s; only a modifier may be silent, while another key repeats. */
+enum { REPEAT_MS = 1200, MODIFIER_MS = 1000 };
 
 /* The hook must return at once: a full pipe to a busy app may not stall typing. */
 static DWORD WINAPI writeLoop(LPVOID ready) {
@@ -33,6 +40,7 @@ static DWORD WINAPI writeLoop(LPVOID ready) {
         const char *code = (const char *)m.lParam;
         if (m.wParam & 4) printf("%s\n", code);
         else if (m.wParam & 8) printf("h %s\n", code);
+        else if (m.wParam & 16) printf("lost %d\n", (int)m.lParam);
         else printf("k %c %s %d\n", m.wParam & 1 ? 'd' : 'u', code, m.wParam & 2 ? 1 : 0);
         if (fflush(stdout)) ExitProcess(0);
     }
@@ -42,6 +50,15 @@ static void sayKey(const char *code, BOOL down, BOOL caps) {
     PostThreadMessageW(writer, LINE, (down ? 1 : 0) | (caps ? 2 : 0), (LPARAM)code);
 }
 static void say(const char *line) { PostThreadMessageW(writer, LINE, 4, (LPARAM)line); }
+static void sayHeld(const char *code) { PostThreadMessageW(writer, LINE, 8, (LPARAM)code); }
+static void letGo(void) {
+    if (armed) ended = GetTickCount();
+    armed = FALSE;
+}
+static void lost(void) {
+    letGo();
+    PostThreadMessageW(writer, LINE, 16, times);
+}
 
 static const char *codeOf(const KBDLLHOOKSTRUCT *k) {
     switch (k->vkCode) { /* keys whose scan code is ambiguous or missing */
@@ -58,16 +75,21 @@ static const char *codeOf(const KBDLLHOOKSTRUCT *k) {
     const char *code = MAIN(k->scanCode);
     return code ? code : FIND(kOther, (int)k->scanCode);
 }
-static BOOL isTaken(const char *code, BOOL remove) {
-    for (size_t i = 0; i < takenCount; i++) {
-        if (strcmp(taken[i], code)) continue;
-        if (remove) taken[i] = taken[--takenCount];
-        return TRUE;
-    }
-    return FALSE;
+static int find(const char *code) {
+    for (size_t i = 0; i < takenCount; i++) if (!strcmp(taken[i].code, code)) return (int)i;
+    return -1;
+}
+static BOOL isTaken(const char *code) { return find(code) >= 0; }
+static BOOL forget(const char *code) {
+    int i = find(code);
+    if (i >= 0) taken[i] = taken[--takenCount];
+    return i >= 0;
 }
 static void take(const char *code) {
-    if (!isTaken(code, FALSE) && takenCount < 256) taken[takenCount++] = code;
+    int i = find(code);
+    if (i < 0 && takenCount == 256) return;
+    if (i < 0) taken[i = (int)takenCount++].code = code;
+    taken[i].seen = GetTickCount();
 }
 static const struct { int vk; const char *code; } kModifiers[] = {
     {VK_LSHIFT, "ShiftLeft"}, {VK_RSHIFT, "ShiftRight"}, {VK_LCONTROL, "ControlLeft"}, {VK_RCONTROL, "ControlRight"},
@@ -75,12 +97,24 @@ static const struct { int vk; const char *code; } kModifiers[] = {
 };
 static const char *before[8]; /* modifiers Windows already knew to be down when we began: it sees their release too */
 
+static BOOL known(int vk) { return GetAsyncKeyState(vk) < 0; } /* Windows saw its press, and no release */
+
+/* Not armed: taken modifiers that gave no sign for a while. */
+static void forgetOld(void) {
+    DWORD now = GetTickCount();
+    for (int i = 0; i < 8; i++) {
+        int at = find(kModifiers[i].code);
+        if (at >= 0 && now - ended >= MODIFIER_MS && now - taken[at].seen >= MODIFIER_MS) forget(kModifiers[i].code);
+    }
+}
+
 static void begin(void) {
+    forgetOld();
     armed = TRUE;
     for (int i = 0; i < 8; i++) {
-        BOOL mine = isTaken(kModifiers[i].code, FALSE);
-        before[i] = !mine && GetAsyncKeyState(kModifiers[i].vk) < 0 ? kModifiers[i].code : NULL;
-        if (mine || before[i]) PostThreadMessageW(writer, LINE, 8, (LPARAM)kModifiers[i].code);
+        BOOL mine = isTaken(kModifiers[i].code);
+        before[i] = !mine && known(kModifiers[i].vk) ? kModifiers[i].code : NULL;
+        if (mine || before[i]) sayHeld(kModifiers[i].code);
     }
 }
 
@@ -88,44 +122,55 @@ static void begin(void) {
 static void CALLBACK desktopSwitched(HWINEVENTHOOK h, DWORD e, HWND w, LONG o, LONG c, DWORD t, DWORD ms) {
     (void)h; (void)e; (void)w; (void)o; (void)c; (void)t; (void)ms;
     takenCount = 0;
-    if (armed) { armed = FALSE; say("lost"); }
+    if (armed) lost();
 }
 
-static BOOL either(const char *a, const char *b) { return isTaken(a, FALSE) || isTaken(b, FALSE); }
+static BOOL either(const char *a, const char *b) { return isTaken(a) || isTaken(b); }
 
 /* TRUE when the event is ours and Windows must not see it. */
 static BOOL handle(const KBDLLHOOKSTRUCT *k) {
-    if (k->scanCode == 0x21D) return armed; /* the made-up left Ctrl of AltGr */
-    const char *code = codeOf(k);
-    if (!code) return FALSE;
     BOOL down = !(k->flags & LLKHF_UP);
     BOOL caps = GetKeyState(VK_CAPITAL) & 1;
+    BOOL altGr = k->scanCode == 0x21D; /* the left Ctrl that Windows makes up for AltGr */
+    if (altGr && !known(VK_LCONTROL)) return armed || (down && isTaken("AltRight"));
+    const char *code = altGr ? "ControlLeft" : codeOf(k);
+    if (!code) return FALSE;
+    if (!armed) forgetOld();
+    for (int i = 0; i < 8; i++) {
+        if (!before[i]) continue;
+        BOOL release = !down && !strcmp(before[i], code);
+        if (!release && known(kModifiers[i].vk)) continue;
+        if (armed) sayKey(before[i], FALSE, caps);
+        before[i] = NULL;
+        if (release) return FALSE;
+    }
     if (!down) {
-        for (int i = 0; i < 8; i++) {
-            if (!before[i] || strcmp(before[i], code)) continue;
-            before[i] = NULL;
-            if (armed) sayKey(code, FALSE, caps);
-            return FALSE;
-        }
-        if (!isTaken(code, TRUE)) return FALSE;
+        if (!forget(code)) return FALSE;
         if (armed) sayKey(code, FALSE, caps);
         return TRUE;
     }
+    int at = find(code);
+    BOOL noRelease = k->scanCode == 0xF2 || k->scanCode == 0xF1; /* 한/영 and 한자 of Korean keyboards */
+    if (at < 0 && !noRelease && known((int)k->vkCode)) return FALSE; /* a repeat of a press from before */
+    BOOL repeat = at >= 0 && GetTickCount() - taken[at].seen < REPEAT_MS;
     if (!armed) {
         /* Windows does not know that a taken modifier is still down: it would see a key without it. */
-        for (int i = 0; i < 8; i++) if (isTaken(kModifiers[i].code, FALSE)) take(code);
-        return isTaken(code, FALSE);
+        for (int i = 0; i < 8; i++) repeat |= isTaken(kModifiers[i].code) && strcmp(kModifiers[i].code, code);
+        if (repeat) take(code);
+        else forget(code);
+        return repeat;
     }
     BOOL chord = either("ControlLeft", "ControlRight") && either("AltLeft", "AltRight") && either("ShiftLeft", "ShiftRight");
     if (chord && !strcmp(code, "F12")) {
         take(code);
-        armed = FALSE;
+        if (repeat) return TRUE;
+        letGo();
         say("escape");
         return TRUE;
     }
+    for (int i = 0; i < 8; i++) if (before[i]) sayHeld(before[i]);
     sayKey(code, TRUE, caps);
-    /* The 한/영 and 한자 keys of Korean keyboards (scan F2, F1) never report a release. */
-    if (k->scanCode == 0xF2 || k->scanCode == 0xF1) sayKey(code, FALSE, caps);
+    if (noRelease) sayKey(code, FALSE, caps);
     else take(code);
     return TRUE;
 }
@@ -135,7 +180,7 @@ static LRESULT CALLBACK hookProc(int n, WPARAM w, LPARAM l) {
         if (armed) {
             DWORD front = 0;
             GetWindowThreadProcessId(GetForegroundWindow(), &front);
-            if (front != app) { armed = FALSE; say("lost"); }
+            if (front != app) lost();
         }
         if (handle((const KBDLLHOOKSTRUCT *)l)) return 1;
     }
@@ -146,7 +191,7 @@ static DWORD WINAPI readLoop(LPVOID unused) {
     (void)unused;
     char line[64];
     while (fgets(line, sizeof line, stdin)) {
-        if (!strncmp(line, "arm", 3)) PostThreadMessageW(hookThread, ARM, 0, 0);
+        if (!strncmp(line, "arm", 3)) PostThreadMessageW(hookThread, ARM, (WPARAM)atoi(line + 3), 0);
         else if (!strncmp(line, "disarm", 6)) PostThreadMessageW(hookThread, DISARM, 0, 0);
     }
     ExitProcess(0);
@@ -169,10 +214,11 @@ int main(int argc, char **argv) {
             /* A fresh hook goes first in the chain, and Windows silently drops slow old ones. */
             if (hook) UnhookWindowsHookEx(hook);
             hook = SetWindowsHookExW(WH_KEYBOARD_LL, hookProc, GetModuleHandleW(NULL), 0);
-            if (!hook) { armed = FALSE; say("lost"); }
+            times = (int)m.wParam;
+            if (!hook) lost();
             else if (!armed) begin();
         } else if (m.message == DISARM) {
-            armed = FALSE;
+            letGo();
         }
         DispatchMessageW(&m);
     }

@@ -90,7 +90,7 @@ test('macOS: dry run of the event handling', { skip: process.platform !== 'darwi
     'k d ControlLeft 0|= taken|k u KeyA 0|k u KeyS 0|k u ControlLeft 0|h ControlLeft|h ControlLeft|k d KeyA 0|= taken|k u ControlLeft 0|= taken',
     'lost 0|= taken',
     // Not armed: a held key stays silent, and one whose release was never seen works with its next press.
-    '= taken|= local|= local|= local|= local',
+    '= taken|= local|= local|k d ControlLeft 0|= taken|= local|= local',
     // F12 held down since before: its repeats are not a new chord. Then a modifier that nobody told of.
     '= local|h ShiftLeft|k d KeyA 0|= taken',
   ].join('|').split('|'));
@@ -125,7 +125,7 @@ test('X11: takes and frees the keyboard', { skip: process.platform !== 'linux' ?
   assert.deepEqual((await h.heard()).filter((l) => l === 'escape'), ['escape']);
   await h.arm();
   await wait(1000);
-  assert.deepEqual(await h.heard(), ['h ShiftLeft', 'h ControlLeft', 'h AltLeft']);
+  assert.deepEqual(await h.heard(), ['h ControlLeft', 'h ShiftLeft', 'h AltLeft']);
   for (const c of chord.toReversed()) hold(c, false);
   await h.heard('k u ControlLeft 0');
   h.tell('disarm');
