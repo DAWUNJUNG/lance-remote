@@ -232,7 +232,8 @@ class FakeHost(private val name: String, private val platform: String, private v
         fun text(from: Int, length: Int) = String(bytes, from, length, Charsets.UTF_8)
         when (bytes[0].toInt()) {
             0x01 -> lastPointer = "${view.getShort(2).toInt() and 0xffff},${view.getShort(4).toInt() and 0xffff}"
-            0x02, 0x03 -> { clicks += (if (bytes[0].toInt() == 2) "+" else "-") + bytes[2]; note("button ${clicks.last()}") }
+            // A click says where, and takes the place of a move that has not left yet.
+            0x02, 0x03 -> { lastPointer = "${view.getShort(3).toInt() and 0xffff},${view.getShort(5).toInt() and 0xffff}"; clicks += (if (bytes[0].toInt() == 2) "+" else "-") + bytes[2]; note("button ${clicks.last()}") }
             0x04 -> { wheel++; note("wheel") }
             0x05, 0x06 -> if (bytes[2].toInt() == 0) keys += (if (bytes[0].toInt() == 5) "+" else "-") + text(4, bytes[3].toInt() and 0xff)
             0x07 -> texts += text(3, view.getShort(1).toInt() and 0xffff)
