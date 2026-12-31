@@ -60,6 +60,7 @@ export function installMobileUI({
     keysButton.classList.add('dockButton');
     dockKeyboard.after(keysButton);
     keysButton.setAttribute('aria-label', t('keys.special'));
+    keysButton.dataset.i18nAria = 'keys.special'; // the language may arrive later
   }
 
   function refreshTouchMode() {
@@ -582,6 +583,7 @@ export function installMobileUI({
     const hideBtn = el('button', '⌄', 'keyBarHide');
     hideBtn.type = 'button';
     hideBtn.setAttribute('aria-label', t('keys.hide'));
+    hideBtn.dataset.i18nAria = 'keys.hide';
     preventBlur(hideBtn);
     hideBtn.onclick = () => {
       resetKeyboardUi({ closeInput: true });
