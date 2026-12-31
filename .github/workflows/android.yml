@@ -89,8 +89,8 @@ jobs:
       - name: Only a lost emulator is replaced
         if: steps.first.outcome == 'failure'
         run: &replace |
-          if [[ -e "$RUNNER_TEMP/emulator-lived" ]]; then
-            echo "::error::Tests failed and the emulator was still running, so they are not repeated."; exit 1
+          if [[ -e "$RUNNER_TEMP/emulator-lived" ]] || grep 'E/TestRunner([^)]*): failed:' "$RUNNER_TEMP/logcat.txt"; then
+            echo "::error::Tests failed, so they are not repeated."; exit 1
           fi
           echo "::warning::The emulator's process was gone, not a test failure. Starting a new one and running the whole suite again."
       - id: second
