@@ -63,9 +63,7 @@ tr_wl_dnd_result_t tr_wayland_dnd_drop(double x, double y, const char *display, 
 }
 void tr_input_set_output(tr_input_t *in, const char *display) { (void)in; (void)display; }
 void tr_input_mouse_move(tr_input_t *in, double x, double y) { (void)in; (void)x; (void)y; }
-void tr_input_key(tr_input_t *in, const char *code, bool down, uint8_t mods) {
-    (void)in; (void)code; (void)down; (void)mods;
-}
+void tr_input_paste(tr_input_t *in) { (void)in; }
 
 static bool g_trusted_proxy = true;
 

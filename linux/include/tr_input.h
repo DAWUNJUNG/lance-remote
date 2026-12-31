@@ -58,6 +58,8 @@ void tr_input_mouse_wheel(tr_input_t *in, double dx, double dy);
 void tr_input_magnify(tr_input_t *in, tr_magnify_phase_t phase,
                       bool has_pos, double norm_x, double norm_y, double amount);
 void tr_input_key(tr_input_t *in, const char *dom_code, bool down, uint8_t mods);
+/* Ctrl+V; on X11 a Ctrl that another input holds stays down. */
+void tr_input_paste(tr_input_t *in);
 void tr_input_text(tr_input_t *in, const char *utf8_text);
 void tr_input_release_all(tr_input_t *in);
 
