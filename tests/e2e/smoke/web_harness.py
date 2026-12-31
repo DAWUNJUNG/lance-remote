@@ -387,7 +387,7 @@ def run_swap_ctrl_cmd_check(
                 readyState: 'open',
                 bufferedAmount: 0,
                 bufferedAmountLowThreshold: 0,
-                addEventListener() {},
+                addEventListener(type, open) { if (type === 'open') setTimeout(open); }, // keys wait for it
                 removeEventListener() {},
                 close() {},
                 send(data) {
@@ -421,6 +421,8 @@ def run_swap_ctrl_cmd_check(
             lambda: cdp.evaluate("location.pathname === '/display/swap-1' && window.__swapInputOpen === true", session_id),
             "Timed out loading swap-1 with intercepted input DataChannel",
         )
+        # The check before this one typed without a link. After such a loss nothing goes out for 2 s (LOOK_MS in input.js).
+        time.sleep(2.5)
         res = cdp.evaluate(
             """(() => {
               const stage = document.getElementById('stage');

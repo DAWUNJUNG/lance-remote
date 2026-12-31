@@ -289,7 +289,7 @@ DIRECT_TOUCH_INIT_SCRIPT = """(() => {
         readyState: 'open',
         bufferedAmount: 0,
         bufferedAmountLowThreshold: 0,
-        addEventListener() {},
+        addEventListener(type, open) { if (type === 'open') setTimeout(open); },
         removeEventListener() {},
         close() {},
         send(data) {

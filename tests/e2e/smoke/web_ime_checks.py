@@ -1,5 +1,7 @@
 """IME key and soft keyboard ordering checks through the minified app."""
 
+import time
+
 
 def run_ime_checks(cdp, session_id, status_state, wait_until):
     cdp.evaluate(
@@ -13,7 +15,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
             window.__imeInputOpen = true;
             return {
               readyState: 'open', bufferedAmount: 0,
-              addEventListener() {}, removeEventListener() {}, close() {},
+              addEventListener(type, open) { if (type === 'open') setTimeout(open); }, removeEventListener() {}, close() {},
               send(data) {
                 const bytes = new Uint8Array(data.buffer || data, data.byteOffset || 0, data.byteLength);
                 if (bytes[0] === 5 || bytes[0] === 6) {
@@ -39,6 +41,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                 lambda: cdp.evaluate(f"location.pathname === '/display/{display_id}' && window.__imeInputOpen", session_id),
                 f"Timed out opening IME input channel for {platform}",
             )
+            time.sleep(2.5)  # keys typed as the last session ended: LOOK_MS in input.js
             result = cdp.evaluate(
                 f"""(async () => {{
                   const hostPlatform = {platform!r};
