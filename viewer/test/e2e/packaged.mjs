@@ -237,7 +237,8 @@ async function handsOn({ shell, targets, inPeer }) {
     await input.click(...await middle(`[data-place="${second}"]`));
     await wait(700);
     const there = async () => (await log()).filter((k) => k[1] === 'w2').map((k) => (k[2] === 'down' ? '+' : '-') + k[3].replace(/^(Control|Meta)Left$/, 'Mod')); // which one it is depends on the two systems
-    assert.deepEqual(await there(), [], 'the click alone presses nothing there');
+    // Where the click itself says that the key is down (X11), it is one with that key there too.
+    assert.ok(['', '+Mod'].includes((await there()).join()), `the click: ${await there()}`);
     await input.chord('KeyA');
     await input.up(hold);
     await until('used there', async () => { const l = await there(); if (l.length < 4) throw new Error(JSON.stringify(await log())); return true; });
