@@ -55,7 +55,7 @@ jobs:
 
   emulator:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -67,10 +67,10 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - run: ./gradlew assembleDebug assembleDebugAndroidTest
-      # Unexplained: the emulator's process ended without a message in 13 of 49 runs, mostly while several remote
+      # Unexplained: the emulator's process ended without a message in 13 of 49 runs, later in 8 of 17, mostly while several remote
       # screens play. It does so with 36.1.6 and 37.3.10, with WebView's own video decoder, with free memory and no
-      # guest kernel error. A release waits for this job, so the suite gets one more emulator, but only if the first
-      # one was gone or never came up. A test that failed is not run again.
+      # guest kernel error. A release waits for this job, so the suite gets up to three emulators, a new one only if the
+      # last one was gone or never came up. A test that failed is not run again.
       - id: first
         continue-on-error: true
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
@@ -86,14 +86,22 @@ jobs:
             adb logcat -v time >> "$RUNNER_TEMP/logcat.txt" 2>&1 &
             adb shell settings put global hide_error_dialogs 1 # a slow launcher's "isn't responding" box covers the app
             ./gradlew connectedDebugAndroidTest; result=$?; if pgrep qemu-system; then touch "$RUNNER_TEMP/emulator-lived"; fi; exit $result
-      - name: Only a lost emulator gets a second try
+      - name: Only a lost emulator is replaced
         if: steps.first.outcome == 'failure'
-        run: |
+        run: &replace |
           if [[ -e "$RUNNER_TEMP/emulator-lived" ]]; then
             echo "::error::Tests failed and the emulator was still running, so they are not repeated."; exit 1
           fi
-          echo "::warning::The emulator's process was gone, not a test failure. Starting a new one and running the whole suite once more."
-      - if: steps.first.outcome == 'failure'
+          echo "::warning::The emulator's process was gone, not a test failure. Starting a new one and running the whole suite again."
+      - id: second
+        if: steps.first.outcome == 'failure'
+        continue-on-error: true
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with: *emulator
+      - name: Only a lost emulator is replaced, for the last time
+        if: steps.second.outcome == 'failure'
+        run: *replace
+      - if: steps.second.outcome == 'failure'
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with: *emulator
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
