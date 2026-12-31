@@ -340,7 +340,8 @@ bool Encoder::open(ID3D11Device* device, const std::string& backend, int w, int 
     }
 
     st_->mft.As(&codecApi_);
-    const UINT32 rcMode = (vbrRateControl_ || nvencVbr_)
+    const bool amd = vendorId == 0x1002;
+    const UINT32 rcMode = (vbrRateControl_ || nvencVbr_ || amd)
         ? eAVEncCommonRateControlMode_PeakConstrainedVBR
         : eAVEncCommonRateControlMode_CBR;
     setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonRateControlMode, rcMode);
@@ -437,6 +438,8 @@ bool Encoder::open(ID3D11Device* device, const std::string& backend, int w, int 
     setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonRateControlMode, rcMode);
     if (vbrRateControl_) {
         setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonMaxBitRate, 100000000u);
+    } else if (amd && !hevc) {
+        setCodecU32(codecApi_.Get(), CODECAPI_AVEncVideoMinQP, 17u);
     } else if (nvencVbr_) {
         setCodecU32(codecApi_.Get(), CODECAPI_AVEncVideoMinQP, 20u);
         setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonBufferSize, static_cast<UINT32>(std::max(1, bitrate / 2)));
