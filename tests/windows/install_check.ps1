@@ -38,6 +38,10 @@ Check ((Get-CimInstance Win32_Service -Filter "Name='TailRemote'").PathName -lik
 Check (-not (Test-Path "$env:ProgramFiles\TailRemote*")) 'nothing was installed'
 Remove-Service TailRemote
 
+# What the upstream build leaves behind: it turns Direct mode on by itself when Tailscale is missing.
+$data = Join-Path $env:ProgramData 'TailRemote'
+New-Item -ItemType Directory $data -Force | Out-Null
+'{"directNetwork":{"enabled":true,"port":7444,"token":"ABCD23"}}' | Set-Content (Join-Path $data 'settings.json')
 Check ((RunSetup '/S', '--remote-unlock') -eq 0) 'setup installs'
 $dir = (Get-ItemProperty 'HKLM:\Software\TailRemote DAWUNJUNG').InstallLocation
 $service = Get-CimInstance Win32_Service -Filter "Name='TailRemote'"
@@ -47,16 +51,29 @@ Check ($page.StatusCode -eq 403) "a local request without the key is refused: $(
 Check ("$($page.Headers['X-Frame-Options'])" -eq 'SAMEORIGIN') 'pages may be framed by the same origin only'
 $version = (Get-Item (Join-Path $dir 'TailRemote.exe')).VersionInfo.ProductVersion
 Check ($version -eq $env:VERSION) "installed version: $version"
-Check (-not (Get-NetTCPConnection -State Listen -LocalPort 7444 -ErrorAction SilentlyContinue)) 'the Direct port stays closed'
+Check (-not (Get-NetTCPConnection -State Listen -LocalPort 7444 -ErrorAction SilentlyContinue)) 'the Direct port stays closed, although upstream had opened it'
+$direct = (Invoke-RestMethod 'http://127.0.0.1:17581/api/status' -Headers @{ 'X-TailRemote-Local' = (Get-Content (Join-Path $data 'local.key') -Raw).Trim() }).direct
+Check ($direct.turnedOff -and -not $direct.enabled) 'and the panel is told so'
 & (Join-Path $dir 'tailremote.com') status
 Check ($LASTEXITCODE -eq 0) 'the host answers its own command line'
 Restart-Service TailRemote
 Check ((Page).StatusCode -eq 403) 'answers again after a service restart'
 
-# A phone that keeps losing its network: each killed browser leaves a viewer behind that is gone.
+# A viewer that disappears with a key down: Ctrl would change everything that is typed next.
 $urls = & (Join-Path $dir 'tailremote.com') direct on | Out-String
 Check ($urls -match 'http://(?!127\.)[\d.]+:7444/t/\w+') 'Direct mode opens on request'
-python -B "$PSScriptRoot/../linux/vm/observe.py" $Matches[0] 14 --vanish
+$url = $Matches[0]
+$keys = Add-Type -Name Keys -Namespace Test -PassThru -MemberDefinition '[DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);'
+function CtrlDown { $keys::GetAsyncKeyState(0xA2) -lt 0 }
+python -B "$PSScriptRoot/../linux/vm/observe.py" $url --kill-held
+Check (CtrlDown) 'the key of the viewer is down'
+$since = Get-Date
+while ((CtrlDown) -and ((Get-Date) - $since).TotalSeconds -lt 40) { Start-Sleep -Milliseconds 100 }
+$held = [int]((Get-Date) - $since).TotalSeconds
+Check ($held -lt 6) "the key is let go when its viewer is gone: after $held s"
+
+# A phone that keeps losing its network: each killed browser leaves a viewer behind that is gone.
+python -B "$PSScriptRoot/../linux/vm/observe.py" $url 14 --vanish
 Check ($LASTEXITCODE -eq 0) 'fourteen lost connections in a row leave a place for the next one'
 & (Join-Path $dir 'tailremote.com') direct off | Out-Null
 Check (-not (Get-NetTCPConnection -State Listen -LocalPort 7444 -ErrorAction SilentlyContinue)) 'the Direct port is closed again'

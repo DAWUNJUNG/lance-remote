@@ -18,6 +18,7 @@ extern "C" {
 typedef struct {
     bool enabled;
     bool has_enabled;
+    bool turned_off; /* on in the settings, but not by this build */
     uint16_t port;
     char token[65];
 } tr_direct_settings_t;

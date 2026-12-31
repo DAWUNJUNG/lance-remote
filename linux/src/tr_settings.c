@@ -267,7 +267,11 @@ static void parse_direct_from_doc(const tr_jv_t *root, tr_direct_settings_t *out
     if (!tr_jv_is_obj(dn)) return;
     const tr_jv_t *en = tr_jv_get(dn, "enabled");
     if (en && en->type == TR_JV_BOOL) {
-        out->enabled = en->u.b;
+        /* The upstream TailRemote shares this file and turns Direct mode on by itself when Tailscale
+         * is missing. "chosen" says that a person did it here; upstream drops it when it saves. */
+        bool chosen = tr_jv_bool(tr_jv_get(dn, "chosen"), false);
+        out->enabled = en->u.b && chosen;
+        out->turned_off = en->u.b && !chosen;
         out->has_enabled = true;
     }
     uint16_t p = TR_DIRECT_DEFAULT_PORT;
@@ -398,6 +402,7 @@ bool tr_settings_save_direct(const tr_direct_settings_t *cfg) {
     copy_other_root_keys(&jb, root, "directNetwork", "shareTab");
     tr_jb_kv_obj_begin(&jb, "directNetwork");
     tr_jb_kv_bool(&jb, "enabled", cfg->enabled);
+    tr_jb_kv_bool(&jb, "chosen", true);
     tr_jb_kv_uint(&jb, "port", cfg->port ? cfg->port : TR_DIRECT_DEFAULT_PORT);
     tr_jb_kv_str(&jb, "token", cfg->token);
     tr_jb_obj_end(&jb);

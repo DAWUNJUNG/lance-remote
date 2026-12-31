@@ -393,11 +393,19 @@ int main() {
         CHECK(!partialFalse.enabled);
         CHECK(partialFalse.port == DirectConfig::kDefaultPort);
 
-        auto explicitTrueDoc = JsonDoc::parse(R"({"directNetwork":{"enabled":true,"port":8444,"token":"B4M7N9"}})");
+        auto explicitTrueDoc = JsonDoc::parse(R"({"directNetwork":{"enabled":true,"chosen":true,"port":8444,"token":"B4M7N9"}})");
         auto explicitTrue = parseDirectConfig(explicitTrueDoc.root());
         CHECK(explicitTrue.enabled);
         CHECK(explicitTrue.port == 8444);
         CHECK(explicitTrue.token == "B4M7N9");
+        CHECK(!explicitTrue.turnedOff);
+
+        // Saved by the upstream TailRemote, which turns it on without being asked.
+        auto upstreamDoc = JsonDoc::parse(R"({"directNetwork":{"enabled":true,"port":7444,"token":"B4M7N9"}})");
+        auto upstream = parseDirectConfig(upstreamDoc.root());
+        CHECK(!upstream.enabled);
+        CHECK(upstream.turnedOff);
+        CHECK(directStatusDoc(upstream, {}, false).dump().find("\"turnedOff\":true") != std::string::npos);
     }
 
     std::puts("test_direct_network: ALL PASSED");
