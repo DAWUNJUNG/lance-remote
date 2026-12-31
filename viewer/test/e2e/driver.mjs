@@ -745,6 +745,25 @@ async function test() {
     await ui(`app.do('go', '${tab}')`);
   });
 
+  await step('Korean: nothing is cut off at usual widths, and the menu bar has our words', async () => {
+    const { win, page } = S();
+    const size = win.getContentSize();
+    for (const w of [1200, 800]) {
+      win.setContentSize(w, 780);
+      await until('the width', () => ui(`Math.abs(innerWidth - ${w}) <= 2`));
+      for (const [to, has_] of [['home', '.card'], ['settings', '[data-set=keymap]']]) {
+        await ui(`app.do('go', '${to}')`);
+        await until(to, () => has(has_));
+        assert.deepEqual(await ui(`[...document.querySelectorAll('#top button, #page *')].filter((e) => e.checkVisibility() && !e.closest('svg, pre, .cut') && !e.querySelector('.cut') && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map((e) => e.outerHTML.slice(0, 150))`), [], `${to} at ${w}`);
+        await shot(`12-${to}-${w}`);
+      }
+    }
+    win.setContentSize(...size);
+    await ui(`app.do('go', '${page}')`);
+    const labels = (menu) => menu.items.flatMap((i) => [...(i.type === 'separator' ? [] : [i.label]), ...(i.submenu ? labels(i.submenu) : [])]);
+    if (process.platform === 'darwin') assert.deepEqual(labels(Menu.getApplicationMenu()).filter((l) => l !== app.name && !/[가-힣]/.test(l)), []);
+  });
+
   await step('own window for one screen, and back', async () => {
     const x = byDisplay('w2');
     await ui(`app.do('popout', '${x.id}')`);
@@ -1219,12 +1238,14 @@ app.whenReady().then(test).then(
         app.emit('second-instance');
       } catch (e) { console.error('FAILED after the window closed', e); app.exit(1); }
     });
-    const open = tilesNow().length;
+    const open = tilesNow().map((x) => x.session);
     seen.length = 0;
     app.once('will-quit', () => {
-      const ended = seen.filter((r) => r.method === 'DELETE').length;
-      console.log(`# at the end of the app: ${ended} of ${open} sessions ended`);
-      if (ended !== open || !open) app.exit(1);
+      // By name: on a busy computer the end of a screen closed before may arrive only now.
+      const ended = seen.filter((r) => r.method === 'DELETE').map((r) => r.path.split('/').at(-1));
+      const left = open.filter((id) => !ended.includes(id));
+      console.log(`# at the end of the app: ${open.length - left.length} of ${open.length} sessions ended${ended.length > open.length ? `, asked to end: ${ended}, open were: ${open}` : ''}`);
+      if (left.length || !open.length) app.exit(1);
     });
     // Shown only when the app does not end, by run.mjs.
     for (const e of ['before-quit', 'window-all-closed', 'will-quit', 'quit']) app.on(e, () => writeFileSync(path.join(work, 'ending'), `${new Date().toISOString()} ${e}\n`, { flag: 'a' }));

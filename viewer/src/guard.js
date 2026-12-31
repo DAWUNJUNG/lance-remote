@@ -4,8 +4,10 @@ const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 const PLATFORMS = new Set(['macos', 'windows', 'linux']);
 const PHASES = new Set(['connecting', 'connected', 'auth', 'locked', 'failed']);
 
-export const text = (v, max = 120) =>
+const plain = (v, max) =>
   typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, max) : '';
+/** Macs report Korean names as separate letters (NFD), which Windows draws apart. */
+export const text = (v, max = 120) => plain(v, max * 4).normalize('NFC').slice(0, max);
 const px = (v) => (Number.isFinite(v) && v > 0 && v < 1e5 ? Math.round(v) : 0);
 
 /** A full DNS name, or null. Accepts what people paste: a bare name, a URL, a trailing dot. */
@@ -20,7 +22,7 @@ export function parseHost(input, suffix = '') {
 }
 
 export const isHost = (v) => typeof v === 'string' && parseHost(v) === v;
-export const isDisplay = (v) => typeof v === 'string' && v.length > 0 && v.length <= 200 && v === text(v, 200);
+export const isDisplay = (v) => typeof v === 'string' && v.length > 0 && v.length <= 200 && v === plain(v, 200);
 export const originOf = (host) => `https://${host}:${PORT}`;
 export const displayUrl = (host, display) => `${originOf(host)}/display/${encodeURIComponent(display)}`;
 

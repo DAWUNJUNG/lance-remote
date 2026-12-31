@@ -571,7 +571,7 @@ function refresh(changed) {
   })().catch((e) => console.error('refresh', e.message)).finally(() => { if (mine === round) refreshing = null; }));
 }
 const rank = (c) => (c.up ? 0 : c.up === null ? 1 : c.online ? 2 : 3);
-const sort = (list) => [...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+const sort = (list) => [...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, lang(), { numeric: true }));
 const computer = (host) => net_.computers.find((c) => c.host === host && c.up);
 /** Every computer on view is asked now and then, once for all its screens: is it back, and are the monitors
  *  there? A host may let the picture of an unplugged one just stand still, and tells nobody. */
@@ -794,11 +794,13 @@ function tileMenu(id, left, top) {
 
 function appMenu() {
   if (!mac) return Menu.setApplicationMenu(null);
+  // Electron names its roles in English only.
+  const own = (role, key = role) => ({ role, label: t(key, { app: app.name }) });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: app.name, submenu: [{ role: 'about', label: t('about') }, { label: t('check'), click: () => { go('settings'); checkUpdate(true); } }, { label: t('settings'), accelerator: 'Cmd+,', click: () => go('settings') }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { type: 'separator' }, { role: 'quit', label: `${t('app')} ${t('quit')}` }] },
-    { label: t('edit'), submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
+    { label: app.name, submenu: [own('about'), { label: t('check'), click: () => { go('settings'); checkUpdate(true); } }, { label: t('settings'), accelerator: 'Cmd+,', click: () => go('settings') }, { type: 'separator' }, own('hide'), own('hideOthers'), { type: 'separator' }, own('quit')] },
+    { label: t('edit'), submenu: [own('undo', 'undoEdit'), own('redo', 'redoEdit'), { type: 'separator' }, own('cut'), own('copy'), own('paste'), own('selectAll')] },
     // No "Close" here: ⌘W is typed for the remote computer, and here it would end every connection.
-    { label: t('window'), role: 'window', submenu: [{ role: 'minimize' }, { role: 'togglefullscreen', label: t('fullscreen') }] },
+    { label: t('window'), role: 'window', submenu: [own('minimize'), own('togglefullscreen', 'fullscreen')] },
   ]));
 }
 
@@ -984,7 +986,7 @@ function secureSession() {
   remote.setPermissionCheckHandler((wc, permission) => allowed(wc, permission));
   session.defaultSession.setPermissionRequestHandler((_wc, _p, done) => done(false));
   remote.on('will-download', (_e, item) => {
-    const base = path.basename(item.getFilename()).replace(/[\u0000-\u001f<>:"/\\|?*]/g, '_').replace(/^\.+/, '') || 'file';
+    const base = path.basename(item.getFilename()).normalize('NFC').replace(/[\u0000-\u001f<>:"/\\|?*]/g, '_').replace(/^\.+/, '') || 'file';
     const { name, ext } = path.parse(base);
     let dest = path.join(app.getPath('downloads'), base);
     for (let n = 2; existsSync(dest); n++) dest = path.join(app.getPath('downloads'), `${name} (${n})${ext}`);
@@ -1078,8 +1080,16 @@ app.on('before-quit', (e) => {
   e.preventDefault();
   leave().then(() => app.quit());
 });
+/** The person gets a sentence, and what happened is kept for whoever helps. Electron's own window for this is English. */
+function broken(e) {
+  console.error(e);
+  const f = file('error.txt');
+  try { writeFileSync(f, `${new Date().toISOString()} ${app.getVersion()}\n${e?.stack ?? e}\n`); } catch { /* the sentence still helps */ }
+  dialog.showErrorBox(app.name, translator(lang())('broken', { f }));
+}
+process.on('uncaughtException', broken);
 app.on('will-quit', () => capture?.stop());
 app.on('window-all-closed', () => app.quit());
 app.on('web-contents-created', (_e, wc) => wc.on('will-attach-webview', (e) => e.preventDefault()));
 // A worker answers before onlyInterface() is asked: one that an earlier version let in goes before the first page.
-app.whenReady().then(() => session.fromPartition('persist:remote').clearStorageData({ storages: ['serviceworkers'] })).then(start).catch((e) => { dialog.showErrorBox('Lance Version Viewer', String(e?.stack ?? e)); app.exit(1); });
+app.whenReady().then(() => session.fromPartition('persist:remote').clearStorageData({ storages: ['serviceworkers'] })).then(start).catch((e) => { broken(e); app.exit(1); });
