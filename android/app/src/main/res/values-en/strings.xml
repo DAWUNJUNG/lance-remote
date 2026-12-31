@@ -17,6 +17,7 @@
         <item quantity="other">%d monitors</item>
     </plurals>
     <string name="monitor_number">Monitor %d</string>
+    <string name="virtual_monitor">Virtual monitor</string>
     <string name="open_all_monitors">Open all monitors</string>
     <string name="rename">Rename</string>
     <string name="remove">Remove from list</string>

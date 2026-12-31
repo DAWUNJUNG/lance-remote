@@ -909,7 +909,7 @@ class SessionTest {
         val waiting = Thread { Plugged().run { mouse(2); pause(2, 120_000); play() } }.apply { start() }
         until("a mouse") { android.view.InputDevice.getDeviceIds().any { InputDevice.getDevice(it)?.supportsSource(InputDevice.SOURCE_MOUSE) == true && !InputDevice.getDevice(it)!!.isVirtual } }
         finger("더 보기")
-        finger("마우스를 이 화면에 가두기")
+        finger("마우스를 이 화면에서만 쓰기")
         until("captured") { ui { it.findViewById<android.view.View>(R.id.panes).hasPointerCapture() && it.findViewById<android.view.View>(R.id.pointer).isVisible } }
         Plugged().run {
             mouse(3)
@@ -1144,6 +1144,36 @@ class SessionTest {
         press(By.text("다시 열기"))
         until("both again", 40) { ui { a -> a.sessions.size == 2 && a.sessions.all { it.view.isShown } } && ui { it.sessions.toList() }.all(::playing) }
         assertEquals(shop.address, ui { it.current!!.address })
+    }
+
+    @Test fun theScannerSaysWhatToDoAboveTheNavigationBar() {
+        device.executeShellCommand("pm grant ${instrumentation.targetContext.packageName} android.permission.CAMERA")
+        ui { Settings.hosts = emptyList(); it.recreate() }
+        press(By.text("QR 찍기"))
+        val prompt = device.wait(Until.findObject(By.text(instrumentation.targetContext.getString(R.string.scan_prompt))), 8_000)
+        shot("scan-prompt")
+        val bar = ui { ViewCompat.getRootWindowInsets(it.window.decorView)!!.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars()).bottom }
+        val text = prompt.visibleBounds
+        device.pressBack()
+        assertTrue("$text ends above the bar, $bar high", text.bottom <= device.displayHeight - bar)
+    }
+
+    @Test fun computerNamesAreWholeWithLargerText() {
+        try {
+            device.executeShellCommand("wm density 480")
+            device.executeShellCommand("settings put system font_scale 1.3")
+            until("narrow") { ui { it.resources.configuration.run { screenWidthDp == 360 && fontScale > 1.2f } } }
+            until("answered") { device.hasObject(By.text("모니터 2개")) }
+            shot("list-360-large")
+            ui { activity ->
+                val names = java.util.ArrayList<View>().also { activity.findViewById<View>(R.id.root).findViewsWithText(it, "사무실 PC", View.FIND_VIEWS_WITH_TEXT) }.filterIsInstance<TextView>().filter { it.id == R.id.name }
+                assertTrue("in the list", names.isNotEmpty())
+                for (name in names) assertEquals("${name.text} is whole", 0, name.layout.getEllipsisCount(0))
+            }
+        } finally {
+            device.executeShellCommand("settings put system font_scale 1.0")
+            device.executeShellCommand("wm density reset")
+        }
     }
 
     /** Both names can be read on the narrowest phones, and nothing the bar lost is out of reach. */

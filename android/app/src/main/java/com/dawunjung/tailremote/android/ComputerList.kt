@@ -171,7 +171,7 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
             row.action.text = activity.resources.getQuantityString(R.plurals.monitors, displays.size, displays.size)
             row.action.setOnClickListener { pickDisplay(host, displays) }
         }
-        if (activity.resources.configuration.fontScale > LARGE_TEXT) row.stack()
+        if (activity.resources.configuration.run { screenWidthDp / fontScale } < WIDE) row.stack()
         row.menu.setOnClickListener {
             val sheet = Sheet(activity, host.name)
             sheet.row(activity.getString(R.string.rename)) { rename(host) }
@@ -181,7 +181,7 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
         }
     }
 
-    /** With large text the button would squeeze the name; it moves below. */
+    /** On a phone, or with large text, the button would squeeze the name; it moves below. */
     private fun RowComputerBinding.stack() {
         (action.parent as ViewGroup).removeView(action)
         texts.addView(action)
@@ -211,7 +211,7 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
         val sheet = Sheet(activity, host.name)
         sheet.row(activity.getString(R.string.open_all_monitors)) { activity.openAll(host, displays) }
         displays.forEachIndexed { index, display ->
-            sheet.row(activity.getString(R.string.monitor_number, index + 1), display.name.ifEmpty { null }) { activity.open(host, display.id) }
+            sheet.row(activity.getString(R.string.monitor_number, index + 1), if (display.virtual) activity.getString(R.string.virtual_monitor) else display.name.ifEmpty { null }) { activity.open(host, display.id) }
         }
         sheet.show()
     }
@@ -335,7 +335,7 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
     }
 
     companion object {
-        private const val LARGE_TEXT = 1.3f
+        private const val WIDE = 480
 
         fun platformName(platform: String?) = when (platform) {
             "macos" -> "Mac"
