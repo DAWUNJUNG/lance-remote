@@ -67,6 +67,7 @@ said() { journalctl -u "$unit" -n 5 -o cat --no-pager | grep "$1"; }
 sudo systemctl start "$unit" && fail "updated without a way back"
 [[ $(version) == 2.5.101 ]] && echo "PASS without the running version's package: $(said 'could not be undone')" || fail "no way back"
 cp "$old" "$last"; manifest ~/throwaway.pem '' 2.5.101 "$last"
+if [[ ${1:-} == interrupted ]]; then . "$vm/interrupted.sh"; exit; fi
 
 undone() { # undone <what>: the new version does not run, the old one has to answer again
     wait_status >/dev/null; [[ $(version) == 2.5.101 ]] || fail "$1: left at $(version)"

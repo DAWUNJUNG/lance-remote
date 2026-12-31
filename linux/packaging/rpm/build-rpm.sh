@@ -122,7 +122,7 @@ install -dm755 %{buildroot}/usr/share/tailremote/web
 cp -a "${WEB_STAGE}/." %{buildroot}/usr/share/tailremote/web/
 install -Dm644 "${SOURCE_DIR}/linux/packaging/tailremote-host.service" %{buildroot}/usr/lib/systemd/user/tailremote-host.service
 install -Dm644 "${SOURCE_DIR}/linux/packaging/tailremote-headless.service" %{buildroot}/usr/lib/systemd/user/tailremote-headless.service
-install -Dm644 -t %{buildroot}/usr/lib/systemd/system "${SOURCE_DIR}/linux/packaging/tailremote-autoupdate.service" "${SOURCE_DIR}/linux/packaging/tailremote-autoupdate.timer"
+install -Dm644 -t %{buildroot}/usr/lib/systemd/system "${SOURCE_DIR}/linux/packaging/tailremote-autoupdate.service" "${SOURCE_DIR}/linux/packaging/tailremote-autoupdate.timer" "${SOURCE_DIR}/linux/packaging/tailremote-update-finish.service"
 install -Dm755 "${SOURCE_DIR}/linux/packaging/session-start.sh" %{buildroot}/usr/share/tailremote/session-start.sh
 install -Dm644 "${SOURCE_DIR}/linux/packaging/tailremote-autostart.desktop" %{buildroot}/etc/xdg/autostart/tailremote-host.desktop
 install -Dm644 "${SOURCE_DIR}/linux/packaging/tailremote.desktop" %{buildroot}/usr/share/applications/tailremote.desktop
@@ -138,6 +138,7 @@ install -Dm644 "${SOURCE_DIR}/THIRD_PARTY_LICENSES.md" %{buildroot}/usr/share/li
 /usr/lib/systemd/user/tailremote-headless.service
 /usr/lib/systemd/system/tailremote-autoupdate.service
 /usr/lib/systemd/system/tailremote-autoupdate.timer
+/usr/lib/systemd/system/tailremote-update-finish.service
 %config(noreplace) /etc/xdg/autostart/tailremote-host.desktop
 /usr/share/applications/tailremote.desktop
 /usr/share/icons/hicolor/scalable/apps/tailremote.svg
@@ -158,7 +159,7 @@ fi
 
 %preun
 if [ "\$1" -eq 0 ]; then
-    [ -d /run/systemd/system ] && systemctl disable --now tailremote-autoupdate.timer >/dev/null 2>&1 || :
+    [ -d /run/systemd/system ] && systemctl disable --now tailremote-autoupdate.timer tailremote-update-finish.service >/dev/null 2>&1 || :
     for dir in /run/user/[0-9]*; do
         [ -S "\$dir/systemd/private" ] || continue
         systemctl --user --machine="\${dir##*/}@.host" stop tailremote-host.service tailremote-headless.service >/dev/null 2>&1 || :

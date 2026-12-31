@@ -275,8 +275,9 @@ static void check_command(const char *platform, const char *file, const char *ex
 }
 
 static void test_command_formatting(void) {
-    static const char apt[] = "DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confold install -y";
-    static const char apt_back[] = "DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confold install -y --allow-downgrades";
+#define APT "export DEBIAN_FRONTEND=noninteractive; dpkg --force-confold --configure -a; " \
+            "apt-get -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confold install -y"
+    static const char apt[] = APT, apt_back[] = APT " --allow-downgrades --reinstall";
     static const char rpm_back[] = "rpm -U --oldpackage --replacepkgs";
     check_command("linux-arch-x86_64", "tailremote-host-2.6.1-1-x86_64.pkg.tar.zst", "pkg.tar.zst", "pacman -U --noconfirm", "pacman -U --noconfirm");
     check_command("linux-deb-amd64", "tailremote-host_2.6.1_amd64.deb", "deb", apt, apt_back);

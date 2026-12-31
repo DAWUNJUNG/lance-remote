@@ -488,11 +488,13 @@ bool tr_update_format_install(const char *version, const char *platform_key, con
         !parse_semver_strict(version, &parsed, norm_ver, sizeof(norm_ver))) {
         return false;
     }
-    /* The system's own automatic updates may hold the package lock; dnf and rpm wait by themselves. */
+    /* The system's own automatic updates may hold the package lock; dnf and rpm wait by themselves.
+     * apt does nothing at all after a power cut during any installation until dpkg has finished that one. */
     const char *install = "pacman -U --noconfirm";
+#define APT_INSTALL "export DEBIAN_FRONTEND=noninteractive; dpkg --force-confold --configure -a; " \
+                    "apt-get -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confold install -y"
     if (is_deb_platform(platform_key)) {
-        install = back ? "DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confold install -y --allow-downgrades"
-                       : "DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confold install -y";
+        install = back ? APT_INSTALL " --allow-downgrades --reinstall" : APT_INSTALL;
     } else if (is_rpm_platform(platform_key)) {
         install = back ? "rpm -U --oldpackage --replacepkgs" : "dnf install -y";
     }
@@ -634,8 +636,7 @@ bool tr_update_fetch_release(const char *version, tr_update_info_t *out) {
     return fetch_manifest(url, version, NULL, out) && strcmp(out->latest, version) == 0;
 }
 
-#define FAILED_UPDATE_DIR "/var/lib/tailremote"
-#define FAILED_UPDATE_FILE FAILED_UPDATE_DIR "/failed-update"
+#define FAILED_UPDATE_FILE TR_UPDATE_STATE_DIR "/failed-update"
 
 bool tr_update_failed_before(const char *version) {
     char failed[64] = "";
@@ -647,7 +648,7 @@ bool tr_update_failed_before(const char *version) {
 }
 
 void tr_update_set_failed(const char *version) {
-    mkdir(FAILED_UPDATE_DIR, 0755);
+    mkdir(TR_UPDATE_STATE_DIR, 0755);
     FILE *f = fopen(FAILED_UPDATE_FILE, "we");
     if (!f) return;
     fputs(version, f);
