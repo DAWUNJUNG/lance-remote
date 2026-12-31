@@ -149,6 +149,26 @@ export function initSession({
     startCalm();
     onHealing?.();
   }
+  // The poster goes when playing starts, but the video can be black or empty for a moment longer. This lies over it.
+  const lastPicture = $('lastPicture');
+  function followVideo() {
+    if (lastPicture.hidden) return;
+    const { width, height, transform } = video.style;
+    Object.assign(lastPicture.style, { width, height, transform });
+    lastPicture.className = video.className;
+  }
+  new MutationObserver(followVideo).observe(video, { attributes: true, attributeFilter: ['style', 'class'] });
+  video.addEventListener('emptied', () => {
+    if (!video.poster) return;
+    lastPicture.style.background = `center / contain no-repeat url(${video.poster})`;
+    lastPicture.hidden = false;
+    followVideo();
+    const uncover = () => setTimeout(() => {
+      if (video.videoWidth) lastPicture.hidden = true;
+    }, 200);
+    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(uncover);
+    else video.addEventListener('playing', uncover, { once: true });
+  });
   /** The last picture stands in until the next one comes; false when there never was one. */
   function keepPicture() {
     if (!video.srcObject || !video.videoWidth) return Boolean(video.poster);
@@ -156,8 +176,6 @@ export function initSession({
     frame.getContext('2d').drawImage(video, 0, 0);
     // Synchronous: the picture turns black the moment its peer closes.
     video.poster = frame.toDataURL('image/jpeg', 0.9);
-    // The poster goes when playing starts, a moment before the first picture is painted.
-    video.style.background = `center / contain no-repeat url(${video.poster})`;
     return true;
   }
   function showConnecting() {
@@ -189,18 +207,10 @@ export function initSession({
       getTransfer?.()?.showToast(oldNote, { actionLabel: t('conn.reconnect'), onAction: () => $('reconnect').click() });
     } else if ($('transferToastText').textContent === oldNote) getTransfer?.()?.hideToast();
   }
-  function dropBackground() {
-    const { background } = video.style;
-    if (!background) return;
-    const drop = () => { if (video.style.background === background && !video.poster) video.style.background = ''; };
-    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(() => requestAnimationFrame(() => requestAnimationFrame(drop)));
-    else setTimeout(drop, 500);
-  }
   function healed() {
     markOld(false);
     clearTimeout(connectOverlayTimer);
     video.removeAttribute('poster');
-    dropBackground();
     if (!healing) return;
     healing = false;
     onHealing?.();
@@ -303,6 +313,7 @@ export function initSession({
     current = null;
     resetRemoteCursor();
     video.srcObject = null;
+    lastPicture.hidden = true;
     $('sound').disabled = true;
   }
   const retireOnPageHide = () => {

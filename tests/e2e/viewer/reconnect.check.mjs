@@ -59,7 +59,7 @@ export default function ({ check, open, shot, connected, assert }) {
     assert.ok(await pixel(page) > 200);
     await page.evaluate(() => {
       const video = document.getElementById('screen');
-      new MutationObserver(() => { if (!video.poster) window.__behind = video.style.background; }).observe(video, { attributes: true, attributeFilter: ['poster'] });
+      new MutationObserver(() => { if (!video.poster) window.__covered = !document.getElementById('lastPicture').hidden; }).observe(video, { attributes: true, attributeFilter: ['poster'] });
     });
     server.offerStatus = 503;
     await page.evaluate(() => window.__hostPeer.close());
@@ -74,9 +74,9 @@ export default function ({ check, open, shot, connected, assert }) {
     assert.deepEqual(await page.evaluate(() => window.__seen), { card: false, blank: false });
     assert.deepEqual(await phases(page), ['connecting+healing', 'connected']);
     assert.equal(await page.evaluate(() => document.getElementById('screen').hasAttribute('poster')), false);
-    // Playing starts before anything is painted: without the last frame behind it the picture flashes black.
-    assert.match(await page.evaluate(() => window.__behind), /url\(/);
-    await until(page, () => !document.getElementById('screen').style.background);
+    // Playing starts before anything is painted: without the last frame over it the picture flashes black.
+    assert.equal(await page.evaluate(() => window.__covered), true);
+    await until(page, () => document.getElementById('lastPicture').hidden);
     await close();
   });
 
@@ -485,7 +485,7 @@ export default function ({ check, open, shot, connected, assert }) {
       await decoded(before);
       await after(2500);
       assert.equal(offers(), 0);
-      assert.equal(await page.evaluate(() => document.getElementById('screen').hasAttribute('poster')), false, 'an old picture could come back');
+      assert.equal(await page.evaluate(() => document.getElementById('screen').hasAttribute('poster') || !document.getElementById('lastPicture').hidden), false, 'an old picture could come back');
     }],
     'slow but arriving: the session is kept until its picture is there': [CRAWL, async ({ page, after, offers, decoded, before, link }) => {
       await after(3500);
@@ -499,7 +499,7 @@ export default function ({ check, open, shot, connected, assert }) {
       await decoded(before);
       await until(page, () => !document.getElementById('screen').classList.contains('old') && document.getElementById('transferToast').hidden);
       assert.equal(offers(), 0);
-      assert.equal(await page.evaluate(() => document.getElementById('screen').hasAttribute('poster')), false, 'an old picture could come back');
+      assert.equal(await page.evaluate(() => document.getElementById('screen').hasAttribute('poster') || !document.getElementById('lastPicture').hidden), false, 'an old picture could come back');
     }],
     'nothing arrives: replaced as fast as ever': [{ down: true }, async ({ replaced }) => replaced(1100)],
     'arriving without end: replaced in the end': [CRAWL, async ({ page, after, offers, replaced }) => {
@@ -536,8 +536,17 @@ export default function ({ check, open, shot, connected, assert }) {
     const start = Date.now();
     const after = (ms) => page.waitForTimeout(start + ms - Date.now());
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-    await after(300);
-    assert.ok(await pixel(page, PICTURE) > 100, 'the last picture is gone');
+    // Looked at all the way through the change from the last picture to the new one, not at one moment of it.
+    while (Date.now() < start + 900) {
+      const red = await pixel(page, PICTURE);
+      if (red > 100) continue;
+      await shot(page, 'return-dark');
+      assert.fail(`the last picture is gone: ${await page.evaluate(([value, ms]) => {
+        const video = document.getElementById('screen');
+        return JSON.stringify({ value, ms, old: video.className, poster: video.poster.length, covered: !document.getElementById('lastPicture').hidden,
+          width: video.videoWidth, ready: video.readyState, stream: Boolean(video.srcObject), seen: window.__seen });
+      }, [red, Date.now() - start])}`);
+    }
     await shot(page, `return-${Object.keys(RETURNS).indexOf(name)}`);
     await look({ page, link, after, decoded, before, offers: () => server.offers.length - offers, replaced: (from) => offered(server, offers + 1, start, from) });
     assert.deepEqual(await page.evaluate(() => window.__seen), { card: false, blank: false });
