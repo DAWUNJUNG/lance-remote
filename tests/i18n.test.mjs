@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LANGUAGE_NAMES, SUPPORTED_LOCALES, localizeDisplayName, normalizeLanguage, setLocale, t } from '../web/i18n.js';
+import { LANGUAGE_NAMES, SUPPORTED_LOCALES, localizeDisplayName, localizeError, normalizeLanguage, setLocale, t } from '../web/i18n.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const I18N_PACKS_DIR = path.resolve(__dirname, '../web');
@@ -92,4 +92,40 @@ test('the tags of systems and apps lead to a language of the page, others to Eng
     ['zh-TW', 'zh-Hant'], ['zh_TW', 'zh-Hant'], ['zh-HK', 'zh-Hant'], ['zh-Hant-TW', 'zh-Hant'], ['sv-SE', 'en'], ['', 'en'], [undefined, 'en'],
   ]) assert.equal(normalizeLanguage(tag), lang, tag);
   for (const lang of ['en', 'ko', 'ja', 'zh-Hans', 'zh-Hant']) assert.ok(LANGUAGE_NAMES[lang], lang);
+});
+
+// The files whose errors reach a person using the page: connecting, monitors, resolution, files, clipboard.
+const HOST_ANSWERS = [
+  'macos/Sources/TailRemote/HostControllerRoutes.swift', 'macos/Sources/TailRemote/ServerDirectAuth.swift',
+  'macos/Sources/TailRemote/Server.swift',
+  'macos/Sources/TailRemote/Platform/PlatformDisplays.swift', 'macos/Sources/TailRemote/Platform/PlatformTransfer.swift',
+  'windows/host/HostSessionRoutes.cpp', 'windows/host/DisplayModes.cpp', 'windows/host/VirtualDisplay.cpp',
+  'windows/host/VirtualDisplayPackage.cpp', 'windows/host/transfer/Transfer.cpp', 'windows/host/transfer/TransferClipboard.cpp',
+  'linux/src/host/tr_host_offer.c', 'linux/src/host/tr_host_sessions.c', 'linux/src/host/tr_host_transfer.c',
+  'linux/src/transfer/tr_transfer.c', 'linux/src/transfer/tr_transfer_clipboard.c',
+];
+// A request the page itself got wrong, or a fault inside the host: "couldn't do that, try again" is all there is to say.
+const NOTHING_TO_ADD = [
+  /^(?:Invalid|Missing|Expected|Supply|Unsupported) /, /^Out of memory$/, /^(?:Web resource )?not found\.?$/i, /^Method not supported\.$/, /^Unknown endpoint\.$/, /^(?:TailRTC|SDP offer|Audio|Media startup)\b.* failed$/,
+  /^Failed to initialize session$/, /^Video codec changed$/, /^Could not determine process identity\.$/, /MAC address/,
+  /^No active IPv4 interface/, /^Direct port must be/, /^TailRemote\.exe not found next to panel\.$/,
+];
+
+test('an error of a host that a person can meet has its own sentence', async () => {
+  await setLocale('ko');
+  const general = t('err.request');
+  const unsaid = [];
+  for (const file of HOST_ANSWERS) {
+    const source = fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8');
+    const end = file.endsWith('.swift') ? '\\n' : ';';
+    const calls = [...source.matchAll(new RegExp(
+      `(?:tailhttp_send_error\\(|snprintf\\(err|replyError\\(|\\bfail\\(|\\berr(?:or)? = |set\\("error", |PlatformError\\(|return \\.error\\()[^${end}]*`, 'g'))];
+    const texts = calls.flatMap(([call]) => [...call.matchAll(/"([A-Z](?:[^"\\]|\\.)* (?:[^"\\]|\\.)*)"/g)].map((m) => m[1]));
+    assert.ok(texts.length, `${file}: no errors found, has its way to answer changed?`);
+    for (const text of texts) {
+      if (localizeError(text, undefined, 500) === general && !NOTHING_TO_ADD.some((known) => known.test(text))) unsaid.push(`${file}: ${text}`);
+    }
+  }
+  await setLocale('en');
+  assert.deepEqual(unsaid, [], 'add these to HOST_SENTENCES in web/i18n.js, or to NOTHING_TO_ADD');
 });
