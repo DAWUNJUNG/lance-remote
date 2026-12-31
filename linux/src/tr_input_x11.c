@@ -47,7 +47,7 @@ static bool can_suspend_screensaver(Display *display) {
 
 struct tr_input_x11 {
     Display *display;
-    pthread_mutex_t lock;
+    tr_input_x11_t *next;
     char output[64];
     int screen;
     Window root;
@@ -71,6 +71,10 @@ struct tr_input_x11 {
     int scratch_per;
     int64_t scratch_dirty_until_ms;
 };
+
+/* Each viewer has a connection of its own, but the server has one keyboard and one mouse for all of them. */
+static pthread_mutex_t input_lock = PTHREAD_MUTEX_INITIALIZER;
+static tr_input_x11_t *inputs;
 
 static pthread_once_t x11_once = PTHREAD_ONCE_INIT;
 static void init_x11(void) { (void)XInitThreads(); }
@@ -129,14 +133,19 @@ static void refresh_geometry_locked(tr_input_x11_t *in) {
     in->geometry_valid = width > 0 && height > 0;
 }
 
+static void link_input(tr_input_x11_t *in) {
+    pthread_mutex_lock(&input_lock);
+    in->next = inputs;
+    inputs = in;
+    pthread_mutex_unlock(&input_lock);
+}
+
 tr_input_x11_t *tr_input_x11_create(const char *output) {
     pthread_once(&x11_once, init_x11);
     /* Xlib connections are private and every operation is serialized. */
     tr_input_x11_t *in = calloc(1, sizeof(*in));
     if (!in) return NULL;
-    if (pthread_mutex_init(&in->lock, NULL) != 0) { free(in); return NULL; }
     if (pthread_cond_init(&in->scratch_restore_cv, NULL) != 0) {
-        pthread_mutex_destroy(&in->lock);
         free(in);
         return NULL;
     }
@@ -145,17 +154,16 @@ tr_input_x11_t *tr_input_x11_create(const char *output) {
     if (!in->display) {
         if (tr_x11_virtual_id(output)) {
             snprintf(in->output, sizeof(in->output), "%s", output);
+            link_input(in);
             return in; /* Inert object; never fall back to the primary desktop. */
         }
         pthread_cond_destroy(&in->scratch_restore_cv);
-        pthread_mutex_destroy(&in->lock);
         free(in);
         return NULL;
     }
     if (!XTestQueryExtension(in->display, &event, &error, &major, &minor)) {
         tr_x11_close_display(in->display);
         pthread_cond_destroy(&in->scratch_restore_cv);
-        pthread_mutex_destroy(&in->lock);
         free(in);
         return NULL;
     }
@@ -164,13 +172,43 @@ tr_input_x11_t *tr_input_x11_create(const char *output) {
     in->root = RootWindow(in->display, in->screen);
     snprintf(in->output, sizeof(in->output), "%s", output ? output : "");
     refresh_geometry_locked(in);
+    link_input(in);
     return in;
 }
 
+/* A virtual display is a server of its own. */
+static bool same_server(const tr_input_x11_t *a, const tr_input_x11_t *b) {
+    return a->display && b->display && strcmp(DisplayString(a->display), DisplayString(b->display)) == 0;
+}
+
+static bool held_elsewhere_locked(const tr_input_x11_t *in, unsigned key, unsigned button) {
+    for (const tr_input_x11_t *other = inputs; other; other = other->next)
+        if (other != in && same_server(other, in) && (key ? other->keys[key] : other->buttons & (1u << button)))
+            return true;
+    return false;
+}
+
+/* The server reads its connections in no fixed order: with a second viewer, wait until it has taken these. */
+static void flush_locked(tr_input_x11_t *in) {
+    if (inputs && inputs->next) XSync(in->display, False);
+    else XFlush(in->display);
+}
+
+/* Up when the last one lets go. A second one's down goes out: it types, like a key that repeats. */
 static void key_locked(tr_input_x11_t *in, unsigned key, bool down) {
-    if (key < 8 || key > 255) return;
-    XTestFakeKeyEvent(in->display, key, down, CurrentTime);
+    if (key < 8 || key > 255 || (!down && !in->keys[key])) return;
     in->keys[key] = down;
+    if (down || !held_elsewhere_locked(in, key, 0))
+        XTestFakeKeyEvent(in->display, key, down, CurrentTime);
+}
+
+/* One press and one release, however many hold it */
+static void button_locked(tr_input_x11_t *in, unsigned button, bool down) {
+    if (!down && !(in->buttons & (1u << button))) return;
+    if (down) in->buttons |= 1u << button;
+    else in->buttons &= ~(1u << button);
+    if (!held_elsewhere_locked(in, 0, button))
+        XTestFakeButtonEvent(in->display, button, down, CurrentTime);
 }
 
 static void release_locked(tr_input_x11_t *in) {
@@ -181,25 +219,22 @@ static void release_locked(tr_input_x11_t *in) {
     }
     for (unsigned key = 8; key < 256; ++key)
         if (in->keys[key]) key_locked(in, key, false);
-    for (unsigned button = 1; button <= 9; ++button)
-        if (in->buttons & (1u << button))
-            XTestFakeButtonEvent(in->display, button, False, CurrentTime);
-    in->buttons = 0;
+    for (unsigned button = 1; button <= 9; ++button) button_locked(in, button, false);
     in->wheel_x = in->wheel_y = 0;
-    XFlush(in->display);
+    flush_locked(in);
 }
 
 void tr_input_x11_release_all(tr_input_x11_t *in) {
     if (!in) return;
-    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&input_lock);
     release_locked(in);
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_unlock(&input_lock);
 }
 
 void tr_input_x11_set_output(tr_input_x11_t *in, const char *output) {
     if (!in) return;
     const char *target = output ? output : "";
-    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&input_lock);
     if (strcmp(in->output, target) != 0) {
         Display *next = tr_x11_open_display(target);
         int event, error, major, minor;
@@ -226,18 +261,18 @@ void tr_input_x11_set_output(tr_input_x11_t *in, const char *output) {
             tr_x11_close_display(next);
         }
     }
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_unlock(&input_lock);
 }
 
 void tr_input_x11_set_idle_inhibit(tr_input_x11_t *in, bool active) {
     if (!in) return;
-    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&input_lock);
     if (in->display && in->idle_inhibit_supported && in->idle_inhibited != active) {
         xss.suspend(in->display, active ? True : False);
         XFlush(in->display);
         in->idle_inhibited = active;
     }
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_unlock(&input_lock);
 }
 
 static void restore_scratch_locked(tr_input_x11_t *in) {
@@ -258,11 +293,11 @@ static void restore_scratch_locked(tr_input_x11_t *in) {
 
 static void *scratch_restore_thread_main(void *arg) {
     tr_input_x11_t *in = (tr_input_x11_t *)arg;
-    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&input_lock);
     for (;;) {
         if (in->scratch_restore_stop) break;
         if (!in->scratch_dirty) {
-            pthread_cond_wait(&in->scratch_restore_cv, &in->lock);
+            pthread_cond_wait(&in->scratch_restore_cv, &input_lock);
             continue;
         }
         int64_t now = (int64_t)input_monotonic_ms();
@@ -276,12 +311,12 @@ static void *scratch_restore_thread_main(void *arg) {
                 ts.tv_sec += 1;
                 ts.tv_nsec -= 1000000000L;
             }
-            (void)pthread_cond_timedwait(&in->scratch_restore_cv, &in->lock, &ts);
+            (void)pthread_cond_timedwait(&in->scratch_restore_cv, &input_lock, &ts);
             continue;
         }
         restore_scratch_locked(in);
     }
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_unlock(&input_lock);
     return NULL;
 }
 
@@ -289,17 +324,19 @@ void tr_input_x11_destroy(tr_input_x11_t *in) {
     if (!in) return;
     tr_input_x11_release_all(in);
     tr_input_x11_set_idle_inhibit(in, false);
-    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&input_lock);
+    tr_input_x11_t **at = &inputs;
+    while (*at != in) at = &(*at)->next;
+    *at = in->next;
     restore_scratch_locked(in);
     in->scratch_restore_stop = true;
     pthread_cond_broadcast(&in->scratch_restore_cv);
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_unlock(&input_lock);
     if (in->scratch_restore_started) {
         pthread_join(in->scratch_restore_thread, NULL);
     }
     pthread_cond_destroy(&in->scratch_restore_cv);
     tr_x11_close_display(in->display);
-    pthread_mutex_destroy(&in->lock);
     free(in);
 }
 
@@ -309,9 +346,9 @@ void tr_input_x11_move(tr_input_x11_t *in, double x, double y) {
     if (!isfinite(y)) y = 0;
     x = fmin(1, fmax(0, x));
     y = fmin(1, fmax(0, y));
-    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&input_lock);
     Display *d = in->display;
-    if (!d) { pthread_mutex_unlock(&in->lock); return; }
+    if (!d) { pthread_mutex_unlock(&input_lock); return; }
     uint64_t now = input_monotonic_ms();
     if (!in->geometry_valid || now - in->geometry_checked_ms >= 1000ULL)
         refresh_geometry_locked(in);
@@ -322,20 +359,17 @@ void tr_input_x11_move(tr_input_x11_t *in, double x, double y) {
                              CurrentTime);
         XFlush(d);
     }
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_unlock(&input_lock);
 }
 
 void tr_input_x11_button(tr_input_x11_t *in, uint32_t button, bool down) {
     static const unsigned map[] = {1, 2, 3, 8, 9};
     if (!in || button >= sizeof(map) / sizeof(map[0])) return;
-    pthread_mutex_lock(&in->lock);
-    if (!in->display) { pthread_mutex_unlock(&in->lock); return; }
-    unsigned b = map[button];
-    if (down) in->buttons |= 1u << b;
-    else in->buttons &= ~(1u << b);
-    XTestFakeButtonEvent(in->display, b, down, CurrentTime);
-    XFlush(in->display);
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_lock(&input_lock);
+    if (!in->display) { pthread_mutex_unlock(&input_lock); return; }
+    button_locked(in, map[button], down);
+    flush_locked(in);
+    pthread_mutex_unlock(&input_lock);
 }
 
 static void clicks_locked(tr_input_x11_t *in, double *acc, double clicks,
@@ -365,30 +399,30 @@ static void wheel_locked(tr_input_x11_t *in, double *acc, double delta, bool tur
 
 void tr_input_x11_wheel(tr_input_x11_t *in, double dx, double dy) {
     if (!in) return;
-    pthread_mutex_lock(&in->lock);
-    if (!in->display) { pthread_mutex_unlock(&in->lock); return; }
+    pthread_mutex_lock(&input_lock);
+    if (!in->display) { pthread_mutex_unlock(&input_lock); return; }
     uint64_t now = input_monotonic_ms();
     bool begins = now - in->wheel_ms >= 150;
     in->wheel_ms = now;
     wheel_locked(in, &in->wheel_y, dy, begins, 4, 5);
     wheel_locked(in, &in->wheel_x, dx, begins, 6, 7);
     XFlush(in->display);
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_unlock(&input_lock);
 }
 
 void tr_input_x11_magnify(tr_input_x11_t *in, tr_magnify_phase_t phase,
                           bool has_pos, double x, double y, double amount) {
     if (!in) return;
-    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&input_lock);
     Display *d = in->display;
-    if (!d) { pthread_mutex_unlock(&in->lock); return; }
+    if (!d) { pthread_mutex_unlock(&input_lock); return; }
     if (phase == TR_MAGNIFY_END) {
         if (in->magnify_synth_ctrl) {
             key_locked(in, 29 + 8, false);
             in->magnify_synth_ctrl = false;
-            XFlush(d);
+            flush_locked(in);
         }
-        pthread_mutex_unlock(&in->lock);
+        pthread_mutex_unlock(&input_lock);
         return;
     }
     if (has_pos && isfinite(x) && isfinite(y)) {
@@ -412,8 +446,8 @@ void tr_input_x11_magnify(tr_input_x11_t *in, tr_magnify_phase_t phase,
         amount = fmin(4.0, fmax(-4.0, amount));
         clicks_locked(in, &in->wheel_y, -amount * 2.5, 4, 5);
     }
-    XFlush(d);
-    pthread_mutex_unlock(&in->lock);
+    flush_locked(in);
+    pthread_mutex_unlock(&input_lock);
 }
 
 /* Only the kr layout (and recent xkeyboard-config) binds the Korean/English and Hanja keys. On any
@@ -440,8 +474,8 @@ void tr_input_x11_key(tr_input_x11_t *in, uint32_t evdev, bool down, uint8_t mod
     bool modifier = false;
     for (unsigned i = 0; i < 4; ++i)
         if (evdev == left[i] || evdev == right[i]) modifier = true;
-    pthread_mutex_lock(&in->lock);
-    if (!in->display) { pthread_mutex_unlock(&in->lock); return; }
+    pthread_mutex_lock(&input_lock);
+    if (!in->display) { pthread_mutex_unlock(&input_lock); return; }
     if (down && evdev == 29) in->magnify_synth_ctrl = false; /* now the person's own */
     if (!modifier) {
         for (unsigned i = 0; i < 4; ++i) {
@@ -456,14 +490,14 @@ void tr_input_x11_key(tr_input_x11_t *in, uint32_t evdev, bool down, uint8_t mod
     }
     if (down) ensure_korean_keysym_locked(in, evdev);
     key_locked(in, evdev + 8, down);
-    XFlush(in->display);
-    pthread_mutex_unlock(&in->lock);
+    flush_locked(in);
+    pthread_mutex_unlock(&input_lock);
 }
 
 void tr_input_x11_paste(tr_input_x11_t *in) {
     const unsigned left = 29 + 8, right = 97 + 8, v = 47 + 8;
     if (!in) return;
-    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&input_lock);
     if (in->display) {
         /* All connections share the server's keys: letting go of Ctrl here would lift the one a session holds. */
         char keys[32];
@@ -473,9 +507,9 @@ void tr_input_x11_paste(tr_input_x11_t *in) {
         key_locked(in, v, true);
         key_locked(in, v, false);
         if (!held) key_locked(in, left, false);
-        XFlush(in->display);
+        flush_locked(in);
     }
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_unlock(&input_lock);
 }
 
 static const char *decode_utf8_next(const char *p, uint32_t *cp_out) {
@@ -574,16 +608,16 @@ static void x11_tap_key_locked(tr_input_x11_t *in, unsigned keycode, bool shift)
 
 void tr_input_x11_text(tr_input_x11_t *in, const char *utf8_text) {
     if (!in || !utf8_text || !utf8_text[0]) return;
-    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&input_lock);
     Display *d = in->display;
     if (!d) {
-        pthread_mutex_unlock(&in->lock);
+        pthread_mutex_unlock(&input_lock);
         return;
     }
 
     x11_keymap_t km;
     if (!read_keymap(d, &km)) {
-        pthread_mutex_unlock(&in->lock);
+        pthread_mutex_unlock(&input_lock);
         return;
     }
 
@@ -662,7 +696,7 @@ void tr_input_x11_text(tr_input_x11_t *in, const char *utf8_text) {
     for (unsigned k = 8; k < 256; ++k) {
         if (held[k]) key_locked(in, k, true);
     }
-    XFlush(d);
+    flush_locked(in);
     if (km.map) XFree(km.map);
     if (in->scratch_dirty) {
         in->scratch_dirty_until_ms = (int64_t)input_monotonic_ms() + TR_X11_SCRATCH_MS;
@@ -675,5 +709,5 @@ void tr_input_x11_text(tr_input_x11_t *in, const char *utf8_text) {
             restore_scratch_locked(in);
         }
     }
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_unlock(&input_lock);
 }

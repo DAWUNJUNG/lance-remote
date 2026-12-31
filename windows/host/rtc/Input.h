@@ -13,7 +13,19 @@ public:
 
     explicit Input(RECT bounds, InputSink sink = nullptr, void* sinkCtx = nullptr,
                    PenSink penSink = nullptr, void* penSinkCtx = nullptr)
-        : bounds_(bounds), sink_(sink), sinkCtx_(sinkCtx), stylus_(penSink, penSinkCtx) {}
+        : bounds_(bounds), sink_(sink), sinkCtx_(sinkCtx), stylus_(penSink, penSinkCtx) {
+        std::lock_guard lock(mutex_);
+        next_ = inputs_;
+        inputs_ = this;
+    }
+    ~Input() {
+        std::lock_guard lock(mutex_);
+        Input** at = &inputs_;
+        while (*at != this) at = &(*at)->next_;
+        *at = next_;
+    }
+    Input(const Input&) = delete;
+    Input& operator=(const Input&) = delete;
     RECT bounds() { std::lock_guard lock(mutex_); return bounds_; }
     void setBounds(RECT bounds);
     void setStylusTimeoutMs(DWORD timeoutMs) {
@@ -31,6 +43,7 @@ private:
     void mouseButton(uint8_t button, bool down);
     void sendKey(uint8_t encoded, bool up);
     bool isKeyHeld(uint8_t encoded) const;
+    void liftKey(uint8_t encoded);
     void releaseMagnifyCtrl();
     void pressKey(uint8_t encoded);
     void handleKey(std::string_view code, bool down, uint8_t mods);
@@ -42,7 +55,10 @@ private:
     RECT bounds_;
     InputSink sink_ = nullptr;
     void* sinkCtx_ = nullptr;
-    std::mutex mutex_;
+    // Windows has one keyboard and one mouse for all sessions: what another one holds stays down.
+    inline static std::mutex mutex_;
+    inline static Input* inputs_ = nullptr;
+    Input* next_ = nullptr;
     uint64_t keys_[4]{};
     uint8_t silenced_ = 0; // bits of kModifiers
     uint8_t buttons_ = 0;

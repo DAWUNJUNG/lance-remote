@@ -8,6 +8,9 @@ enum {
     TR_BTN_EXTRA  = 0x114,
 };
 
+pthread_mutex_t tr_input_lock = PTHREAD_MUTEX_INITIALIZER;
+struct tr_input *tr_inputs;
+
 static uint32_t dom_button_to_evdev(uint32_t button_index) {
     switch (button_index) {
     case 0: return TR_BTN_LEFT;
@@ -27,22 +30,50 @@ uint32_t tr_input_now_ms(void) {
     return (uint32_t)((uint64_t)ts.tv_sec * 1000ULL + (uint64_t)ts.tv_nsec / 1000000ULL);
 }
 
+/* One press and one release, however many viewers hold it: up on the pointer that has it down */
+static void send_button_locked(struct tr_input *in, uint32_t index, bool down) {
+    const uint32_t bit = 1u << index;
+    if (down) {
+        in->held_buttons |= bit;
+    } else {
+        in->held_buttons &= ~bit;
+    }
+    struct tr_input *at = NULL;
+    for (struct tr_input *o = tr_inputs; o; o = o->next) {
+        if (!down && (o->held_buttons & bit)) return;
+        if (o->sent_buttons & bit) at = o;
+    }
+    if (down == (at != NULL)) return;
+    if (down) at = in;
+    at->sent_buttons ^= bit;
+    zwlr_virtual_pointer_v1_button(
+        at->vptr, tr_input_now_ms(), dom_button_to_evdev(index),
+        down ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED);
+    zwlr_virtual_pointer_v1_frame(at->vptr);
+    wl_display_flush(at->display);
+}
+
 static void release_held_buttons_locked(struct tr_input *in) {
-    if (!in || !in->vptr || in->held_buttons == 0) {
-        return;
-    }
-    const uint32_t ts = tr_input_now_ms();
     for (uint32_t idx = 0; idx <= 4u; ++idx) {
-        if (in->held_buttons & (1u << idx)) {
-            const uint32_t code = dom_button_to_evdev(idx);
-            if (code != 0) {
-                zwlr_virtual_pointer_v1_button(
-                    in->vptr, ts, code, WL_POINTER_BUTTON_STATE_RELEASED);
-            }
-        }
+        if (in->held_buttons & (1u << idx)) send_button_locked(in, idx, false);
     }
-    in->held_buttons = 0;
-    zwlr_virtual_pointer_v1_frame(in->vptr);
+}
+
+static void destroy_pointer_locked(struct tr_input *in) {
+    if (in->vptr) {
+        release_held_buttons_locked(in);
+        /* What another viewer holds comes up on that one's pointer later. */
+        for (struct tr_input *o = tr_inputs; o; o = o->next) {
+            const uint32_t theirs = o != in ? in->sent_buttons & o->held_buttons : 0u;
+            o->sent_buttons |= theirs;
+            in->sent_buttons &= ~theirs;
+        }
+        in->sent_buttons = 0u;
+        zwlr_virtual_pointer_v1_destroy(in->vptr);
+        in->vptr = NULL;
+    }
+    in->bound_to_output = false;
+    in->bound_output_global = 0u;
 }
 
 static void rebind_virtual_pointer_locked(struct tr_input *in) {
@@ -60,13 +91,7 @@ static void rebind_virtual_pointer_locked(struct tr_input *in) {
         return;
     }
 
-    if (in->vptr) {
-        release_held_buttons_locked(in);
-        zwlr_virtual_pointer_v1_destroy(in->vptr);
-        in->vptr = NULL;
-        in->bound_to_output = false;
-        in->bound_output_global = 0u;
-    }
+    destroy_pointer_locked(in);
 
     if (want_pinned) {
         in->vptr = zwlr_virtual_pointer_manager_v1_create_virtual_pointer_with_output(
@@ -264,20 +289,10 @@ static void registry_handle_global(void *data, struct wl_registry *registry,
     }
 }
 
-static void on_bound_output_removed(struct tr_input *in) {
-    if (in->vptr) {
-        release_held_buttons_locked(in);
-        zwlr_virtual_pointer_v1_destroy(in->vptr);
-        in->vptr = NULL;
-    }
-    in->bound_to_output = false;
-    in->bound_output_global = 0u;
-}
-
 static void registry_handle_global_remove(void *data, struct wl_registry *registry,
                                           uint32_t name) {
     (void)registry;
-    tr_input_remove_output_locked((struct tr_input *)data, name, on_bound_output_removed);
+    tr_input_remove_output_locked((struct tr_input *)data, name, destroy_pointer_locked);
 }
 
 static const struct wl_registry_listener k_registry_listener = {
@@ -295,15 +310,9 @@ tr_input_t *tr_input_create_for_display(const char *display_id) {
         snprintf(in->target_output_name, sizeof(in->target_output_name), "%s", display_id);
     }
 
-    if (pthread_mutex_init(&in->lock, NULL) != 0) {
-        free(in);
-        return NULL;
-    }
-
     if (tr_input_use_x11()) {
         in->x11 = tr_input_x11_create(display_id);
         if (!in->x11) {
-            pthread_mutex_destroy(&in->lock);
             free(in);
             return NULL;
         }
@@ -312,7 +321,6 @@ tr_input_t *tr_input_create_for_display(const char *display_id) {
 
     in->display = wl_display_connect(NULL);
     if (!in->display) {
-        pthread_mutex_destroy(&in->lock);
         free(in);
         return NULL;
     }
@@ -320,7 +328,6 @@ tr_input_t *tr_input_create_for_display(const char *display_id) {
     in->registry = wl_display_get_registry(in->display);
     if (!in->registry) {
         wl_display_disconnect(in->display);
-        pthread_mutex_destroy(&in->lock);
         free(in);
         return NULL;
     }
@@ -341,6 +348,7 @@ tr_input_t *tr_input_create_for_display(const char *display_id) {
         tr_input_hypr_open_events(&in->hypr);
     }
 
+    pthread_mutex_lock(&tr_input_lock);
     if (in->vkbd_mgr && in->seat) {
         in->vkbd = zwp_virtual_keyboard_manager_v1_create_virtual_keyboard(
             in->vkbd_mgr, in->seat);
@@ -354,6 +362,10 @@ tr_input_t *tr_input_create_for_display(const char *display_id) {
             }
         }
     }
+
+    in->next = tr_inputs;
+    tr_inputs = in;
+    pthread_mutex_unlock(&tr_input_lock);
 
     wl_display_roundtrip(in->display);
     return in;
@@ -372,7 +384,7 @@ void tr_input_set_output(tr_input_t *in, const char *display_id) {
         return;
     }
 
-    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&tr_input_lock);
     if (display_id && display_id[0]) {
         snprintf(in->target_output_name, sizeof(in->target_output_name), "%s", display_id);
     } else {
@@ -383,7 +395,7 @@ void tr_input_set_output(tr_input_t *in, const char *display_id) {
         in->outputs_dirty = false;
         rebind_virtual_pointer_locked(in);
     }
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_unlock(&tr_input_lock);
 }
 
 void tr_input_set_portal_session(tr_input_t *in, struct tr_portal_session *portal) {
@@ -394,16 +406,17 @@ void tr_input_set_portal_stream(tr_input_t *in, struct tr_portal_session *portal
     if (!in || in->x11) {
         return;
     }
-    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&tr_input_lock);
     if (portal) {
         const struct tr_portal_session_base *base = (const struct tr_portal_session_base *)portal;
         void *route = tr_portal_session_create_route(portal, node);
         tr_input_portal_attach(&in->portal, route ? base->ops : NULL, route);
+        in->portal.device = portal;
         if (route) base->ops->unref(route);
     } else {
         tr_input_portal_detach(&in->portal);
     }
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_unlock(&tr_input_lock);
 }
 
 void tr_input_destroy(tr_input_t *in) {
@@ -414,12 +427,14 @@ void tr_input_destroy(tr_input_t *in) {
     tr_input_release_all(in);
     if (in->x11) {
         tr_input_x11_destroy(in->x11);
-        pthread_mutex_destroy(&in->lock);
         free(in);
         return;
     }
 
-    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&tr_input_lock);
+    struct tr_input **at = &tr_inputs;
+    while (*at != in) at = &(*at)->next;
+    *at = in->next;
     if (in->idle_inhibitor) {
         zwp_idle_inhibitor_v1_destroy(in->idle_inhibitor);
         in->idle_inhibitor = NULL;
@@ -428,14 +443,10 @@ void tr_input_destroy(tr_input_t *in) {
         wl_surface_destroy(in->idle_surface);
         in->idle_surface = NULL;
     }
-    if (in->vptr) {
-        zwlr_virtual_pointer_v1_destroy(in->vptr);
-        in->vptr = NULL;
-    }
-    in->bound_to_output = false;
-    in->bound_output_global = 0u;
+    destroy_pointer_locked(in);
     tr_input_destroy_outputs_locked(in);
     if (in->vkbd) {
+        tr_input_hand_over_keys_locked(in);
         zwp_virtual_keyboard_v1_destroy(in->vkbd);
         in->vkbd = NULL;
     }
@@ -476,9 +487,8 @@ void tr_input_destroy(tr_input_t *in) {
         wl_display_disconnect(in->display);
         in->display = NULL;
     }
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_unlock(&tr_input_lock);
 
-    pthread_mutex_destroy(&in->lock);
     free(in);
 }
 
@@ -505,7 +515,7 @@ void tr_input_mouse_move(tr_input_t *in, double norm_x, double norm_y) {
     if (norm_y < 0.0) norm_y = 0.0;
     if (norm_y > 1.0) norm_y = 1.0;
 
-    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&tr_input_lock);
     tr_input_sync_events_locked(in, false, false);
     if (in->vptr && in->display) {
         motion_locked(in, norm_x, norm_y);
@@ -513,7 +523,7 @@ void tr_input_mouse_move(tr_input_t *in, double norm_x, double norm_y) {
     } else if (tr_input_portal_is_active(&in->portal)) {
         tr_input_portal_mouse_move(&in->portal, norm_x, norm_y);
     }
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_unlock(&tr_input_lock);
 }
 
 void tr_input_mouse_button(tr_input_t *in, uint32_t button_index, bool down) {
@@ -525,31 +535,14 @@ void tr_input_mouse_button(tr_input_t *in, uint32_t button_index, bool down) {
         return;
     }
 
-    const uint32_t code = dom_button_to_evdev(button_index);
-    if (code == 0) {
-        return;
-    }
-
-    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&tr_input_lock);
     tr_input_sync_events_locked(in, false, false);
     if (in->vptr && in->display) {
-        const uint32_t bit = 1u << button_index;
-        if (down) {
-            in->held_buttons |= bit;
-        } else {
-            in->held_buttons &= ~bit;
-        }
-        zwlr_virtual_pointer_v1_button(
-            in->vptr,
-            tr_input_now_ms(),
-            code,
-            down ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED);
-        zwlr_virtual_pointer_v1_frame(in->vptr);
-        wl_display_flush(in->display);
+        send_button_locked(in, button_index, down);
     } else if (tr_input_portal_is_active(&in->portal)) {
         tr_input_portal_mouse_button(&in->portal, button_index, down);
     }
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_unlock(&tr_input_lock);
 }
 
 static void wheel_axis_locked(struct tr_input *in, uint32_t axis, double px) {
@@ -587,7 +580,7 @@ void tr_input_mouse_wheel(tr_input_t *in, double dx, double dy) {
     if (dy < -10000.0) dy = -10000.0;
     if (dy >  10000.0) dy =  10000.0;
 
-    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&tr_input_lock);
     tr_input_sync_events_locked(in, false, false);
     if (in->vptr && in->display) {
         wheel_axis_locked(in, WL_POINTER_AXIS_VERTICAL_SCROLL, dy);
@@ -597,7 +590,7 @@ void tr_input_mouse_wheel(tr_input_t *in, double dx, double dy) {
     } else if (tr_input_portal_is_active(&in->portal)) {
         tr_input_portal_mouse_wheel(&in->portal, dx, dy);
     }
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_unlock(&tr_input_lock);
 }
 
 void tr_input_magnify(tr_input_t *in, tr_magnify_phase_t phase,
@@ -610,11 +603,11 @@ void tr_input_magnify(tr_input_t *in, tr_magnify_phase_t phase,
         return;
     }
 
-    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&tr_input_lock);
     tr_input_sync_events_locked(in, false, false);
     if (!in->vptr && tr_input_portal_is_active(&in->portal)) {
         tr_input_portal_magnify(&in->portal, phase, has_pos, norm_x, norm_y, amount);
-        pthread_mutex_unlock(&in->lock);
+        pthread_mutex_unlock(&tr_input_lock);
         return;
     }
     bool need_flush = false;
@@ -654,7 +647,7 @@ void tr_input_magnify(tr_input_t *in, tr_magnify_phase_t phase,
     if (need_flush && in->display) {
         wl_display_flush(in->display);
     }
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_unlock(&tr_input_lock);
 }
 
 void tr_input_release_all(tr_input_t *in) {
@@ -666,51 +659,29 @@ void tr_input_release_all(tr_input_t *in) {
         return;
     }
 
-    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&tr_input_lock);
     if (in->display) {
-        const uint32_t ts = tr_input_now_ms();
-        bool need_flush = false;
-
-        if (in->vptr && in->held_buttons != 0) {
-            release_held_buttons_locked(in);
-            need_flush = true;
-        }
-
+        release_held_buttons_locked(in);
         if (in->vkbd) {
             if (in->magnify_synth_ctrl) {
-                if (!tr_input_key_bitset_get(in->pressed_keys, TR_KEY_LEFTCTRL)) {
-                    zwp_virtual_keyboard_v1_key(
-                        in->vkbd, ts, TR_KEY_LEFTCTRL, WL_KEYBOARD_KEY_STATE_RELEASED);
-                    need_flush = true;
-                }
                 in->magnify_synth_ctrl = false;
+                tr_input_key_bitset_set(in->pressed_keys, TR_KEY_LEFTCTRL, true);
             }
             for (uint32_t keycode = 0; keycode < 256u; ++keycode) {
                 if (tr_input_key_bitset_get(in->pressed_keys, keycode)) {
-                    zwp_virtual_keyboard_v1_key(
-                        in->vkbd, ts, keycode, WL_KEYBOARD_KEY_STATE_RELEASED);
                     tr_input_key_bitset_set(in->pressed_keys, keycode, false);
-                    need_flush = true;
+                    tr_input_send_key_locked(in, keycode, false, true);
                 }
             }
             tr_xkb_reset_state(&in->xkb);
-            if (in->mods_depressed != 0u || in->mods_latched != 0u || in->mods_locked != 0u) {
-                in->mods_depressed = 0u;
-                in->mods_latched = 0u;
-                in->mods_locked = 0u;
-                zwp_virtual_keyboard_v1_modifiers(in->vkbd, 0u, 0u, 0u, in->active_group);
-                need_flush = true;
-            }
+            tr_input_push_modifiers_locked(in, 0u, 0u, 0u, in->active_group, false);
         }
-
-        if (need_flush) {
-            wl_display_flush(in->display);
-        }
+        wl_display_flush(in->display);
     }
     in->magnify_active = false;
     in->magnify_synth_ctrl = false;
     tr_input_portal_release_all(&in->portal);
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_unlock(&tr_input_lock);
 }
 
 void tr_input_set_idle_inhibit(tr_input_t *in, bool active) {
@@ -722,7 +693,7 @@ void tr_input_set_idle_inhibit(tr_input_t *in, bool active) {
         return;
     }
 
-    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&tr_input_lock);
     if (in->display && in->idle_mgr && in->compositor) {
         if (active) {
             if (!in->idle_inhibitor) {
@@ -743,5 +714,5 @@ void tr_input_set_idle_inhibit(tr_input_t *in, bool active) {
             }
         }
     }
-    pthread_mutex_unlock(&in->lock);
+    pthread_mutex_unlock(&tr_input_lock);
 }
