@@ -22,6 +22,10 @@ const buttonBits = [1, 4, 2, 8, 16];
 const TYPING_WAIT_MS = 8000;
 // A dead link is noticed this much later; what went into it until then may be lost.
 const UNNOTICED_MS = 6000;
+// After a loss, a pause in typing this long means that the person has looked at the screen.
+const LOOK_MS = 2000;
+// Everything else, and these with Ctrl, Alt or ⌘, can move the focus or set something off.
+const LETTER = /^(Key[A-Z]|Digit\d|Numpad(\d|Add|Subtract|Multiply|Divide|Decimal)|Space|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Backquote|Comma|Period|Slash|Intl.+|Lang\d|HangulMode|CapsLock)$/;
 // The turn of a wheel is over when it has stood still for so long.
 const WHEEL_END_MS = 250;
 /** How long the window switcher waits for the next press before it takes the window it is on. */
@@ -38,6 +42,11 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       event.modifiers = wireModMask() | (event.modifiers & 16);
     }
     const ok = rawTransmit(event);
+    if (event?.type === 'text') typedAt = performance.now();
+    else if (event?.type === 'key' && event.action === 'down' && !(modifierBits[event.code] & 7)) {
+      typedAt = performance.now();
+      if (!isLetter(event.code, event.modifiers)) actedAt = typedAt;
+    } else if (event?.type === 'sas' || (event?.type === 'pointer' && event.action === 'down')) actedAt = performance.now();
     if (event?.type === 'pointer') {
       if (ok === false) {
         if (event.action === 'down' || event.action === 'up') wireButtons = 0;
@@ -52,7 +61,6 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   let pendingInput = null;
   let inputGeneration = 0;
   let queuedMove = null;
-  const queuedTaps = [];
   function enqueue(command) {
     if (!pendingInput) {
       const result = command();
@@ -67,69 +75,120 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     const tail = pendingInput;
     tail.finally(() => { if (pendingInput === tail) pendingInput = null; });
   }
+  // Text that arrives late may only go where it was meant to go. So once something that can move the focus was
+  // lost, or may have been, what is typed after it is dropped until a click arrives or the person has looked.
   let gate = null;
   let typedAt = -Infinity;
-  /** Nothing reaches the host until linkUp. Keys and text wait for that; clicks do not, the picture is old. */
+  let actedAt = -Infinity;
+  /** 0: nothing is missing. 1: letters are; more letters may follow, but nothing may be set off with what is left.
+      2: what is typed would go to an unknown place. */
+  let doubt = 0;
+  let lookTimer = 0;
+  const isLetter = (code, mods = 0) => !(mods & 14) && LETTER.test(code);
+  function tellLoss() {
+    if (gate) gate.lost = true;
+    onTypingLost?.();
+  }
+  function look() {
+    clearTimeout(lookTimer);
+    lookTimer = setTimeout(() => {
+      if (gate || !doubt) return;
+      endText();
+      doubt = 0;
+    }, LOOK_MS);
+  }
+  function lost(how) {
+    doubt = Math.max(doubt, how);
+    look();
+    tellLoss();
+  }
+  /** Asked before anything typed is queued; false when it must not go out. */
+  function mayType(letter) {
+    endSwitch();
+    if (doubt && !letter) doubt = 2;
+    if (doubt) look();
+    if (doubt === 2) {
+      tellLoss();
+      return false;
+    }
+    if (gate) {
+      gate.acted ||= !letter;
+      gate.timer ||= setTimeout(() => {
+        gate.timer = 0;
+        dropQueue();
+        cancelSoftKeyboard();
+        lost(1);
+      }, TYPING_WAIT_MS);
+    }
+    return true;
+  }
+  /** A click goes out now or never: the picture it was made on is old. */
+  function mayClick() {
+    doubt = gate ? 2 : 0;
+    return !gate;
+  }
+  /** Nothing reaches the host until linkUp. Keys and text wait for that, clicks do not. */
   function linkDown(sessionOver = true, emitWire = true) {
-    const unsure = performance.now() - typedAt < UNNOTICED_MS;
-    if (sessionOver) letGo(emitWire);
-    gate ||= {};
-    if (!gate.over) {
+    if (!gate) {
+      gate = { sure: sessionOver, since: performance.now() - UNNOTICED_MS };
       gate.over = new Promise((resolve) => { gate.open = resolve; });
       const { over } = gate;
       enqueue(() => over);
     }
-    // The old session never recovered: nobody knows what it still delivered.
-    if (!sessionOver) gate.unsure = unsure;
-    else if (gate.unsure) gate.lost = true;
+    if (!sessionOver) return;
+    // Nobody knows what a session that never recovered still delivered.
+    const unsure = !gate.sure;
+    gate.sure = true;
+    const waiting = gate.timer || activePasteControllers.size;
+    const halfway = activePasteControllers.size || (waiting && wireModMask());
+    letGo();
+    if (emitWire) releaseWire();
+    wireHeld.clear();
+    wireButtons = 0;
+    if (halfway || (unsure && (actedAt > gate.since || (typedAt > gate.since && gate.acted)))) {
+      dropQueue();
+      doubt = 2;
+      if (waiting || typedAt > gate.since) tellLoss();
+    } else {
+      if (unsure && typedAt > gate.since) lost(1);
+      enqueue(releaseWire);
+    }
   }
   function linkUp() {
     if (!gate) return;
-    const { open, lost, timer } = gate;
+    const { open, timer } = gate;
     clearTimeout(timer);
+    const told = gate.lost;
     gate = null;
     open();
-    if (lost) onTypingLost?.();
+    if (doubt) look();
+    if (told) tellLoss();
   }
-  function typed() {
-    endSwitch();
-    typedAt = performance.now();
-    if (!gate || gate.timer) return;
-    gate.timer = setTimeout(() => {
-      gate.timer = 0;
-      gate.lost = true;
-      dropQueue();
-      cancelSoftKeyboard();
-    }, TYPING_WAIT_MS);
-  }
+  /** Only while the link is down: at any other time what is queued still goes out. */
   function dropQueue() {
+    for (const controller of activePasteControllers) controller.abort('release');
+    activePasteControllers.clear();
     inputGeneration++;
     pendingInput = null;
     queuedMove = null;
-    queuedTaps.length = 0;
-    const over = gate?.over;
-    if (over) enqueue(() => over);
+    const { over } = gate;
+    enqueue(() => over);
   }
   function commitTap(tap, emitTap) {
-    if (!tap) return;
-    if (!pendingInput) {
-      emitTap(tap, false);
-      return;
-    }
-    queuedTaps.push({ tap, emitTap });
-    enqueue(() => {
-      const idx = queuedTaps.findIndex((entry) => entry.tap === tap);
-      if (idx >= 0) queuedTaps.splice(idx, 1);
-      emitTap(tap, true);
-    });
+    if (!tap || !mayClick()) return;
+    if (pendingInput) enqueue(() => emitTap(tap, true));
+    else emitTap(tap, false);
   }
   send = (event) => {
-    if (event?.type === 'text') typed();
-    else if (gate && !(event.action === 'up' && wireButtons & buttonBits[event.button])) return;
+    if (event.type === 'text') {
+      if (!mayType(!/[\n\t]/.test(event.text))) return;
+    } else if (event.action === 'down') {
+      if (!mayClick()) return;
+    } else if (gate && !(event.action === 'up' && wireButtons & buttonBits[event.button])) return;
     if (event?.type === 'key' || event?.type === 'text') flushPendingTapRef?.();
     if (event.type === 'wheel') endSwitch();
     if (event.type === 'wheel' || (event.type === 'pointer' && event.action === 'down')) {
-      runKeys(currentKeymap().settle());
+      settleKeys();
     }
     if (pendingInput && event.type === 'pointer' && event.action === 'move') {
       if (
@@ -156,8 +215,13 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     }
   };
   let wheelEnd = 0;
+  function settleKeys(flags) {
+    // The click is not going out, and Win by itself opens the Start menu.
+    if (!gate) runKeys(currentKeymap().settle(flags));
+  }
   const activePasteControllers = new Set();
   function paste(command, payloadPromise, onCancel) {
+    if (!mayType(false)) return onCancel?.();
     flushPendingTapRef?.();
     const generation = inputGeneration;
     const prev = pendingInput;
@@ -385,8 +449,8 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     releaseLatchedCodes(codes, (action, code, flags) => key(action, code, flags));
   }
   function keyTap(code, shift = false) {
-    typed();
     endText();
+    if (!mayType(isLetter(code, latchedMask()))) return;
     const consumed = latched.size && !modifierBits[code] ? consumeLatched() : [];
     flushPendingTapRef?.();
     queuedMove = null;
@@ -478,7 +542,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     event.preventDefault();
     stage.focus({ preventScroll: true });
     state.pos = p;
-    runKeys(currentKeymap().settle(rawEventModifiers(event) & 15));
+    settleKeys(rawEventModifiers(event) & 15);
     pointer('down', event.button, modifiers(event), event.detail);
   });
   window.addEventListener('mousemove', (event) => {
@@ -564,7 +628,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
         return;
       }
       if (pinch) endPinch();
-      runKeys(currentKeymap().settle(rawEventModifiers(event) & 15));
+      settleKeys(rawEventModifiers(event) & 15);
       send({
         type: 'wheel',
         ...p,
@@ -598,8 +662,16 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       return;
     }
     if (!modifierBits[code]) {
-      typed();
       endText();
+      if (!mayType(isLetter(code, flags | latchedMask()))) {
+        event.preventDefault();
+        // Whoever still holds a modifier brings it along with the next key.
+        runKeys(map.release());
+        return;
+      }
+    } else if (doubt && code !== 'ShiftLeft' && code !== 'ShiftRight') {
+      event.preventDefault();
+      return;
     }
     const ops = map.down(code, { repeat: event.repeat, flags, altGraph: event.key === 'AltGraph', native: event.fromShell });
     const pressed = ops.findLast((op) => op.action === 'down' && !modifierBits[op.code])?.code;
@@ -671,9 +743,14 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     }
     hardwareKey(event);
   }
+  /** Nobody sees what the keys would do, and Tab has to reach the buttons of the card. */
+  function coveredByCard(event) {
+    if (!connectionEl || connectionEl.hidden) return false;
+    if (LETTER.test(event.code) && !event.ctrlKey && !event.metaKey) lost(2);
+    return true;
+  }
   stage.addEventListener('keydown', (event) => {
-    // Nobody sees what the keys would do, and Tab has to reach the buttons of the card.
-    if (!connectionEl || connectionEl.hidden) hardwareKey(event);
+    if (!coveredByCard(event)) hardwareKey(event);
   });
   stage.addEventListener('keyup', hardwareKey);
   window.addEventListener('keydown', fallbackHardwareKey);
@@ -732,47 +809,44 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   });
   flushPendingTapRef = flushPendingTap;
 
-  function releaseAll(emitWire = true) {
+  /** Lets go of every key and button, after what was typed and pasted before. */
+  function releaseAll() {
+    endText();
     cancelSoftKeyboard();
-    dropQueue();
-    letGo(emitWire);
+    letGo();
+    enqueue(releaseWire);
   }
-  /** Lets go of every key and button, but not of what is typed and has not gone out yet. */
-  function letGo(emitWire) {
+  /** Forgets what is held here; what the host holds is up to releaseWire. */
+  function letGo() {
     cancelPending?.();
     rawTransmit.cancelPending?.();
-    for (const ctrl of activePasteControllers) {
-      try { ctrl.abort('release'); } catch {}
-    }
-    activePasteControllers.clear();
     clearPendingPaste();
     clearTimeout(switchEnd);
     switchCode = '';
     endPinch();
     const hadLatched = latched.size > 0;
-    if (emitWire) {
-      const order = [...wireHeld].sort((a, b) => Boolean(modifierBits[a]) - Boolean(modifierBits[b]));
-      for (const code of order) emitKey('up', code, 0);
-    }
     held.clear();
-    wireHeld.clear();
     keyResolver.clear();
     keymap.release();
     latched.clear();
     pendingModReleases.clear();
     if (hadLatched) onModifiersChange?.();
-    if (emitWire) {
-      const buttonsToRelease = wireButtons | state.buttons;
-      for (let button = 0; button < buttonBits.length; button++)
-        if (buttonsToRelease & buttonBits[button]) pointer('up', button, 0, 0, true);
-    }
     state.buttons = 0;
-    wireButtons = 0;
     cancelGesture();
   }
+  function releaseWire() {
+    const order = [...wireHeld].sort((a, b) => Boolean(modifierBits[a]) - Boolean(modifierBits[b]));
+    for (const code of order) emitKey('up', code, 0);
+    for (let button = 0; button < buttonBits.length; button++) {
+      if (wireButtons & buttonBits[button]) {
+        transmit({ type: 'pointer', action: 'up', ...state.pos, button, buttons: 0, clickCount: lastClick.count || 1, modifiers: 0 });
+      }
+    }
+  }
   function sendSas() {
+    if (!mayType(false)) return;
     releaseAll();
-    return transmit({ type: 'sas' });
+    enqueue(() => transmit({ type: 'sas' }));
   }
   /** Whether CapsLock is on, from what a shell reports. Its own state comes after the press on macOS, only
       with a later event on Linux and Android, and never on Windows, which does not see the key at all. */
@@ -789,7 +863,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   /** Keys captured by the app shell take the same path as DOM key events. */
   function nativeKey(e) {
     if (typeof e?.code !== 'string' || (e.type !== 'keydown' && e.type !== 'keyup')) return;
-    if (e.type === 'keydown' && ((connectionEl && !connectionEl.hidden) || panelEl?.open)) return;
+    if (e.type === 'keydown' && (coveredByCard(e) || panelEl?.open)) return;
     const capsOn = capsFromShell(e);
     hardwareKey({
       type: e.type,
@@ -818,8 +892,8 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     chord(codes);
   }
   function keyCombo(modCode, keyCode) {
-    typed();
     endText();
+    if (!mayType(false)) return;
     const bit = modifierBits[modCode] || 0;
     const consumed = consumeLatched();
     const combo = () => {
@@ -850,10 +924,10 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     }
     endText();
     if (codes.length === 2 && codes[1] === 'Tab' && modifierBits[codes[0]] & 12) return switchWindow(codes[0]);
-    typed();
+    if (!mayType(false)) return;
     // A latched modifier joins in. Letting go of it first would be a press of its own: Win opens the Start menu.
     const consumed = consumeLatched();
-    if (!consumed.length && !latched.size && !gate) releaseAll();
+    if (!consumed.length && !latched.size) releaseAll();
     enqueue(() => {
       const pressed = codes.filter((code) => !wireHeld.has(code));
       for (const code of pressed) emitKey('down', code);
@@ -872,9 +946,13 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     if (!latched.has(code)) key('up', code);
   }
   function switchWindow(code) {
-    if (switchCode === code) switchCode = '';
-    typed();
+    const goesOn = switchCode === code;
+    if (goesOn) switchCode = '';
     clearTimeout(switchEnd);
+    if (!mayType(false)) {
+      if (goesOn) key('up', code);
+      return;
+    }
     switchCode = code;
     const consumed = consumeLatched().filter((other) => other !== code);
     enqueue(() => {
@@ -892,9 +970,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     const target = event?.relatedTarget || document.activeElement;
     if (capturingPaste || (isAndroidTouch && (target === softKeyboard || target === stage || stage.contains?.(target)))) return;
     flushPendingTap();
-    const surviving = queuedTaps.splice(0);
     releaseAll();
-    for (const { tap, emitTap } of surviving) emitTap(tap, true);
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) releaseAll();
