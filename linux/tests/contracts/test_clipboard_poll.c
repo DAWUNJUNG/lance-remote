@@ -55,7 +55,7 @@ static void check_poll(const char *dir, const char *manager, const char *helper,
         tr_transfer_clipboard_begin(transfer);
         tr_transfer_clipboard_suppress(transfer);
         assert(access(log, F_OK) == -1);
-        char *text = tr_transfer_clipboard_get_text(transfer);
+        char *text = tr_transfer_clipboard_get_text(transfer, NULL);
         assert(text && !strcmp(text, "ok"));
         free(text);
         if (manager) {

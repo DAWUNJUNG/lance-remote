@@ -163,6 +163,14 @@ held) # a viewer that is gone holds no key down, and goes on when it comes back
     bash "$vm/guest.sh" view --freeze-held | tee "$out/held.log"
     grep -qix 'observed: +BackSpace -BackSpace +c -c +BackSpace -BackSpace' "$out/held.log" || { echo "FAIL: held keys"; exit 1; }
     echo "PASS: keys are let go when the viewer is silent" ;;
+clipboard) # copy and paste both ways between a viewer and a browser on the headless desktop
+    xvfb=$(pgrep -x Xvfb | head -1)
+    XAUTHORITY=$(tr '\0' '\n' <"/proc/$xvfb/cmdline" | grep Xauthority); export XAUTHORITY
+    for n in $(ls /tmp/.X11-unix | tr -d X); do DISPLAY=:$n xdpyinfo >/dev/null 2>&1 && export DISPLAY=:$n; done
+    podman run --rm --network host --security-opt label=disable --shm-size=512m -e CHROME_PATH=/usr/bin/chromium \
+        -e DISPLAY -e XAUTHORITY=/xauth -v "$XAUTHORITY:/xauth:ro" -v /tmp/.X11-unix:/tmp/.X11-unix \
+        -e TAILREMOTE_SETTINGS_PATH=/cfg/settings.json -e TAILREMOTE_TEST_HOST=1 -v ~/.config/tailremote:/cfg:ro -v "$(cd "$vm/../../.." && pwd):/src:ro" \
+        localhost/tr-client python3 -B /src/tests/linux/vm/clipboard.py http://127.0.0.1:7442 ;;
 update) . "$vm/update.sh" ;;
 slow) systemctl --user restart tailremote-host; wait_status; bash "$vm/slow.sh" "$@" ;; # the installed version, not one from before
 *) "$step" "$@" ;;

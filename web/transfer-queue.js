@@ -110,7 +110,7 @@ function sendUploadXhr({ file, isDir = false, name = '', relPath, destination, d
   });
 }
 
-export async function uploadPastedFiles(files, { signal, timeoutMs = 10000, keepAlive } = {}) {
+export async function uploadPastedFiles(files, { signal, timeoutMs = 10000, keepAlive, headers } = {}) {
   const transferId = makeTransferId();
   const uploadedPaths = [];
   for (const file of files) {
@@ -137,7 +137,7 @@ export async function uploadPastedFiles(files, { signal, timeoutMs = 10000, keep
     if (signal) signal.addEventListener('abort', onParentAbort, { once: true });
     const timer = setTimeout(() => { timedOut = true; commitCtrl.abort(); }, 5000);
     try {
-      await api('/api/clipboard', 'POST', { files: uploadedPaths }, { signal: commitCtrl.signal });
+      await api('/api/clipboard', 'POST', { files: uploadedPaths }, { signal: commitCtrl.signal, headers });
     } catch (err) {
       if (timedOut) throw Object.assign(new Error(t('transfer.networkError')), { timedOut: true });
       throw err;

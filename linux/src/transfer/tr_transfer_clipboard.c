@@ -109,29 +109,30 @@ void tr_transfer_ensure_staging_dir(char *out, size_t cap) {
     (void)mkdir(out, 0700);
 }
 
-char *tr_transfer_clipboard_get_text(tr_transfer_t *t) {
+char *tr_transfer_clipboard_get_text(tr_transfer_t *t, const char *display) {
     (void)t;
     char mime[128] = {0};
     uint8_t *data = NULL;
     size_t len = 0;
-    if (tr_clipboard_read(mime, sizeof(mime), &data, &len) != 0 || !data) {
+    if (tr_clipboard_read_for_display(display, mime, sizeof(mime), &data, &len) != 0 || !data) {
         free(data);
         return strdup("");
     }
     return (char *)data;
 }
 
-int tr_transfer_clipboard_set_text(tr_transfer_t *t, const char *text, size_t len) {
+int tr_transfer_clipboard_set_text(tr_transfer_t *t, const char *display, const char *text, size_t len) {
     (void)t;
     if (!text) return -1;
-    return tr_clipboard_write("text/plain;charset=utf-8", (const uint8_t *)text, len);
+    return tr_clipboard_write_for_display(display, "text/plain;charset=utf-8", (const uint8_t *)text, len);
 }
 
-int tr_transfer_clipboard_set_html(tr_transfer_t *t, const char *html, size_t html_len,
+int tr_transfer_clipboard_set_html(tr_transfer_t *t, const char *display,
+                                   const char *html, size_t html_len,
                                    const char *fallback_text, size_t text_len) {
     (void)t;
     if (!html) return -1;
-    return tr_clipboard_write_html(html, html_len, fallback_text, text_len);
+    return tr_clipboard_write_html_for_display(display, html, html_len, fallback_text, text_len);
 }
 
 int tr_transfer_build_uri_list(tr_transfer_t *t, const char *const *rel_paths, size_t count,
@@ -204,14 +205,15 @@ int tr_transfer_build_uri_list(tr_transfer_t *t, const char *const *rel_paths, s
     return 0;
 }
 
-int tr_transfer_clipboard_set_files(tr_transfer_t *t, const char *const *rel_paths, size_t count,
+int tr_transfer_clipboard_set_files(tr_transfer_t *t, const char *display,
+                                    const char *const *rel_paths, size_t count,
                                     char *err_out, size_t err_cap) {
     char *uris = NULL;
     size_t len = 0;
     if (tr_transfer_build_uri_list(t, rel_paths, count, &uris, &len, err_out, err_cap) != 0) {
         return -1;
     }
-    int rc = tr_clipboard_write("text/uri-list", (const uint8_t *)uris, len);
+    int rc = tr_clipboard_write_for_display(display, "text/uri-list", (const uint8_t *)uris, len);
     free(uris);
     if (rc != 0 && err_out) {
         snprintf(err_out, err_cap, "Clipboard write failed.");
