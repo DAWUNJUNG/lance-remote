@@ -316,7 +316,7 @@ test('Windows: a key let go in a window with more rights, which hides it from th
   viewer.said.length = 0;
   h.tell('disarm');
   const from = Date.now();
-  while (!viewer.said.length && Date.now() - from < 5000) { k.press('KeyB'); await wait(50); }
+  while (!viewer.said.length && Date.now() - from < 5000) { k.press('KeyB'); await k.typed(); await wait(50); }
   console.log(`# typing works again after ${Date.now() - from} ms`);
   assert.equal(viewer.said[0], 'typed B');
   assert.ok(Date.now() - from < 2000);
