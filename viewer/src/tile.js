@@ -124,9 +124,18 @@ export class Tile {
     this.reload();
   }
 
-  destroy() {
+  /** Leaving the page is what makes it end its session; just closed, it would not even let go of the keys.
+   *  A page that does not answer is closed all the same. */
+  async destroy() {
     clearTimeout(this.#timer);
-    this.releaseAll();
-    if (!this.wc.isDestroyed()) this.wc.close();
+    const { wc } = this;
+    if (wc.isDestroyed()) return;
+    wc.setAudioMuted(true);
+    const leave = async () => {
+      if (this.bridge) await wc.mainFrame.executeJavaScript('window.trViewer?.releaseAll?.();0');
+      await wc.loadURL('about:blank');
+    };
+    await Promise.race([leave().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+    if (!wc.isDestroyed()) wc.close();
   }
 }

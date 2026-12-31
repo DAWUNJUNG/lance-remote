@@ -322,6 +322,30 @@ async function test() {
       assert.ok(!list.some((x) => x[3] === 'ArrowRight'));
     });
 
+    await step('chords pressed again with the modifiers still down type nothing', async () => {
+      await forget();
+      const x = S().tabs[0];
+      const hit = (...keys) => { for (const k of keys) { press(k); letGo(k); } };
+      press('ControlLeft', 'AltLeft', 'ShiftLeft');
+      await until('modifiers there', async () => (await received()).length); // some wait for the key after them
+      hit('Enter');
+      await until('enlarged', () => x.max);
+      hit('Enter');
+      await until('back', () => !x.max);
+      const from = S().target.id;
+      hit('ArrowLeft');
+      const left = await until('one to the left', () => S().target?.id !== from && S().target);
+      hit('ArrowRight');
+      await until('and back', () => S().target?.id === from);
+      hit('ArrowLeft', 'KeyA');
+      await until('left again', () => S().target === left);
+      letGo('ShiftLeft', 'AltLeft', 'ControlLeft');
+      hit('KeyZ');
+      const list = await until('typed', async () => { const l = await received(); return l.at(-1)?.[2] === 'up' && l.at(-1)[3] === 'KeyZ' && l; });
+      assert.ok(balanced(list), wire(list).join(' '));
+      assert.deepEqual([...new Set(list.map((y) => y[3]))].filter((k) => !/^(Control|Alt|Shift)/.test(k)), ['KeyZ'], wire(list).join(' '));
+    });
+
     await step('the escape chord gives the keyboard back, and again takes it', async () => {
       helper('escape');
       await until('off', () => !S().capture.armed && S().settings.capture === false);
@@ -347,7 +371,7 @@ async function test() {
       assert.equal(S().settings.capture, true, 'nothing is switched off by asking');
       helper('trusted 1');
       await ui(`app.do('go', '${tab}')`);
-      await until('captured again', () => kb.said.at(-1) === 'arm');
+      await until('captured again', () => kb.said.at(-1) === 'arm' || Promise.reject(new Error(JSON.stringify([kb.said.slice(-6), S().capture.armed, S().capture.trusted, S().target?.info, S().target?.phase, S().target?.editing, S().target?.bridge, [...S().keyboards.values()].map((k) => [k.front, k.view?.info.display])]))));
     });
 
     await step('a crashed key helper frees the keyboard and comes back', async () => {
@@ -611,6 +635,35 @@ async function test() {
     });
   }
 
+  await step('closing a screen lets go of its keys and ends its session, also when its page is stuck', async () => {
+    const ended = () => seen.filter((r) => r.method === 'DELETE' && r.path.startsWith('/api/sessions/')).length;
+    const only = { host: 'storage.fake.test', display: 'x1' };
+    const open = async () => {
+      await ui(`app.do('go', 'home')`);
+      await ui(`app.do('open', '${only.host}', '${only.display}')`);
+      return until('open', () => { const x = byDisplay('x1'); return x?.phase === 'connected' && S().target === x && x; });
+    };
+    for (const how of ['closePlace', 'closeTab', 'own window', 'stuck']) {
+      const x = await open();
+      if (how === 'own window') { await ui(`app.do('popout', '${x.id}')`); await until('own window', () => x.popout && S().target === x); }
+      await forget();
+      x.wc.sendInputEvent({ type: 'keyDown', keyCode: 'a' });
+      await until('held', async () => (await received()).length === 1);
+      const before = ended();
+      const from = Date.now();
+      if (how === 'stuck') x.wc.executeJavaScript('for (;;);').catch(() => {});
+      await ui(how === 'closeTab' ? `app.do('closeTab', '${S().page}')` : `app.do('closePlace', '${x.id}')`);
+      await until('gone', () => x.wc.isDestroyed(), 5000);
+      console.log(`# ${how}: page gone after ${Date.now() - from} ms, ${ended() - before} session ended, wire: ${wire(await received()).join(' ')}`);
+      if (how === 'stuck') continue;
+      await until('session ended', () => ended() === before + 1, 3000);
+      assert.deepEqual(wire(await received()), ['storage+KeyA', 'storage-KeyA'], how);
+    }
+    await ui(`app.do('go', '${S().tabs[0].id}')`);
+    await ui(`app.do('beside', '${only.host}', '${only.display}')`);
+    await connected(4);
+  });
+
   await step('smaller layouts move screens to another tab, closing cleans up', async () => {
     await ui(`app.do('layout', '2h')`);
     await until('two tabs', () => S().tabs.length === 2 && tilesNow().length === 4);
@@ -646,6 +699,13 @@ app.whenReady().then(test).then(
         app.emit('activate');
         app.emit('second-instance');
       } catch (e) { console.error('FAILED after the window closed', e); app.exit(1); }
+    });
+    const open = tilesNow().length;
+    seen.length = 0;
+    app.once('will-quit', () => {
+      const ended = seen.filter((r) => r.method === 'DELETE').length;
+      console.log(`# at the end of the app: ${ended} of ${open} sessions ended`);
+      if (ended !== open || !open) app.exit(1);
     });
     // Shown only when the app does not end, by run.mjs.
     for (const e of ['before-quit', 'window-all-closed', 'will-quit', 'quit']) app.on(e, () => writeFileSync(path.join(work, 'ending'), `${new Date().toISOString()} ${e}\n`, { flag: 'a' }));

@@ -139,7 +139,7 @@ function geometry() {
 
 /** Put every view where it belongs and tell the shell page what to draw. */
 function render() {
-  if (!win || win.isDestroyed()) return;
+  if (quitting || !win || win.isDestroyed()) return;
   const { slots, dividers } = geometry();
   const bare = full() && slots.length === 1 && !hover;
   const head = bare ? 0 : HEAD;
@@ -215,7 +215,7 @@ function closeTile(id) {
   for (const k of keyboards.values()) if (k.view === tile) k.view = null;
   if (tile.popout) { const w = tile.popout; tile.popout = null; w.contentView.removeChildView(tile.view); w.destroy(); }
   else if (!win.isDestroyed()) win.contentView.removeChildView(tile.view);
-  tile.destroy();
+  return tile.destroy();
 }
 
 function setActive(id, focus = true) {
@@ -899,7 +899,7 @@ function start() {
   if (fits && bounds.max) win.maximize();
   for (const e of ['resize', 'enter-full-screen', 'leave-full-screen']) win.on(e, render);
   win.on('move', save);
-  win.on('close', () => { quitting = true; saveNow(); for (const x of tiles.values()) x.popout?.destroy(); });
+  win.on('close', (e) => { if (tiles.size) { e.preventDefault(); app.quit(); } });
   win.on('closed', () => app.quit());
   win.once('ready-to-show', () => { reveal(win); go(page); });
   nativeTheme.on('updated', render);
@@ -909,6 +909,8 @@ function start() {
   const nudge = (why) => { refresh(); for (const x of tiles.values()) x.call('nudge', why); };
   for (const e of ['resume', 'unlock-screen']) powerMonitor.on(e, () => nudge('resume'));
   const network = () => JSON.stringify(Object.values(os.networkInterfaces()).flat().filter((a) => !a.internal && !a.address.startsWith('fe80')).map((a) => a.address).sort());
+  // Holding up the end of the app would cancel a shutdown on a Mac: then the computers are only told.
+  powerMonitor.on('shutdown', leave);
   let was = network();
   // The window goes a moment before the app does; an error in between would show a message and keep the app open.
   const every = (ms, fn) => setInterval(() => win.isDestroyed() || fn(), ms).unref();
@@ -922,7 +924,17 @@ function start() {
 const comeForward = () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } };
 app.on('second-instance', comeForward);
 app.on('activate', comeForward);
-app.on('before-quit', () => { quitting = true; });
+/** The app ends: the remote computers are told first, which takes a moment. */
+function leave() {
+  if (!quitting && win && !win.isDestroyed()) saveNow();
+  quitting = true;
+  return Promise.all([...tiles.keys()].map(closeTile));
+}
+app.on('before-quit', (e) => {
+  if (!tiles.size) return void leave();
+  e.preventDefault();
+  leave().then(() => app.quit());
+});
 app.on('will-quit', () => capture?.stop());
 app.on('window-all-closed', () => app.quit());
 app.on('web-contents-created', (_e, wc) => wc.on('will-attach-webview', (e) => e.preventDefault()));
