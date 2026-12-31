@@ -56,11 +56,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: macOS arm64, runner: macos-15, updates: mac, args: --mac --arm64, app: dist/mac-arm64/TailRemote Viewer.app/Contents/MacOS/TailRemote Viewer }
-          - { name: macOS x64, runner: macos-15-intel, updates: mac, args: --mac --x64, app: dist/mac/TailRemote Viewer.app/Contents/MacOS/TailRemote Viewer }
-          - { name: Windows, runner: windows-latest, updates: nsis, args: --win --x64 --arm64, app: dist/win-unpacked/TailRemote Viewer.exe }
-          - { name: Linux x64, runner: ubuntu-latest, updates: appimage deb, args: --linux --x64, app: /opt/TailRemote Viewer/tailremote-viewer, screen: 'xvfb-run -a -s "-screen 0 1600x1000x24" sh -c ''openbox & sleep 1; exec "$@"'' x' }
-          - { name: Linux arm64, runner: ubuntu-24.04-arm, updates: appimage deb, args: --linux --arm64, app: /opt/TailRemote Viewer/tailremote-viewer, screen: 'xvfb-run -a -s "-screen 0 1600x1000x24" sh -c ''openbox & sleep 1; exec "$@"'' x' }
+          - { name: macOS arm64, runner: macos-15, updates: mac, args: --mac --arm64, app: dist/mac-arm64/TailRemote Viewer.app/Contents/MacOS/TailRemote Viewer, test: dist/test/mac-arm64/TailRemote Viewer.app/Contents/MacOS/TailRemote Viewer }
+          - { name: macOS x64, runner: macos-15-intel, updates: mac, args: --mac --x64, app: dist/mac/TailRemote Viewer.app/Contents/MacOS/TailRemote Viewer, test: dist/test/mac/TailRemote Viewer.app/Contents/MacOS/TailRemote Viewer }
+          - { name: Windows, runner: windows-latest, updates: nsis, args: --win --x64 --arm64, app: dist/win-unpacked/TailRemote Viewer.exe, test: dist/test/win-unpacked/TailRemote Viewer.exe }
+          - { name: Linux x64, runner: ubuntu-latest, updates: appimage deb, args: --linux --x64, app: /opt/TailRemote Viewer/tailremote-viewer, test: /opt/viewer-test/tailremote-viewer, screen: 'xvfb-run -a -s "-screen 0 1600x1000x24" sh -c ''openbox & sleep 1; exec "$@"'' x' }
+          - { name: Linux arm64, runner: ubuntu-24.04-arm, updates: appimage deb, args: --linux --arm64, app: /opt/TailRemote Viewer/tailremote-viewer, test: /opt/viewer-test/tailremote-viewer, screen: 'xvfb-run -a -s "-screen 0 1600x1000x24" sh -c ''openbox & sleep 1; exec "$@"'' x' }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # Built here, so that Windows and Linux never wait for a macOS runner.
@@ -96,9 +96,15 @@ jobs:
         run: ./macos/import-signing-certificate.sh
       - name: Build packages
         if: ${{ !cancelled() }} # one run tells everything that is wrong
-        run: npm run dist -- ${{ matrix.args }} --publish never ${VERSION:+-c.extraMetadata.version=$VERSION}
+        run: |
+          npm run dist -- ${{ matrix.args }} --publish never ${VERSION:+-c.extraMetadata.version=$VERSION}
+          # The released app refuses the DevTools protocol: this one is for the tests only.
+          npm run dist -- --dir --${{ runner.arch == 'X64' && 'x64' || 'arm64' }} --publish never -c.directories.output=dist/test -c.extraMetadata.debugPort=true ${VERSION:+-c.extraMetadata.version=$VERSION}
       - if: runner.os == 'Linux' && !cancelled()
-        run: sudo apt-get install -y ./dist/*.deb
+        run: |
+          sudo apt-get install -y ./dist/*.deb
+          sudo cp -r dist/test/linux*-unpacked /opt/viewer-test
+          sudo chmod 4755 /opt/viewer-test/chrome-sandbox
       - if: runner.os == 'Linux' && !cancelled()
         name: Install the rpm on Rocky Linux
         run: |
@@ -109,7 +115,7 @@ jobs:
       - name: The built app, with a real keyboard and mouse
         if: ${{ !cancelled() }}
         env: { SHOTS: '${{ github.workspace }}/viewer/shots' }
-        run: ${{ matrix.screen }} npx electron ${{ runner.os == 'Linux' && '--no-sandbox' || '' }} test/e2e/packaged.mjs "${{ matrix.app }}" --show
+        run: ${{ matrix.screen }} npx electron ${{ runner.os == 'Linux' && '--no-sandbox' || '' }} test/e2e/packaged.mjs "${{ matrix.app }}" "${{ matrix.test }}" --show
       - name: Update from one version to the next
         if: ${{ !cancelled() }}
         run: |

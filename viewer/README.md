@@ -21,3 +21,6 @@ by its start script), because a single file cannot install the AppArmor profile 
 
 The tests in `test/e2e` with `--show`, and the update tests for Windows and Linux, use the real keyboard and mouse or
 install the app: only for a computer that nobody uses. `.github/workflows/viewer.yml` runs all of them.
+
+A packaged app does not start with `--remote-debugging-port` or `--remote-debugging-pipe`. The tests that need one build
+their own with `-c.extraMetadata.debugPort=true`; such a build is never published.
