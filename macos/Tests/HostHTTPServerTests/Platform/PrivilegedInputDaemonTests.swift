@@ -241,7 +241,7 @@ final class PrivilegedInputDaemonTests: XCTestCase {
         let tempRoot = fm.temporaryDirectory.appendingPathComponent("tr-daemon-id-\(UUID().uuidString)")
         let contentsDir = tempRoot.appendingPathComponent("Lance Version.app/Contents")
         let macosDir = contentsDir.appendingPathComponent("MacOS")
-        let execURL = macosDir.appendingPathComponent("Lance Version")
+        let execURL = macosDir.appendingPathComponent("LanceVersion")
         let plistURL = contentsDir.appendingPathComponent("Info.plist")
         try fm.createDirectory(at: macosDir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: tempRoot) }

@@ -190,7 +190,7 @@ extension UpdaterMenuTests {
         let traversalExec = try createAppBundle(
             at: fixtureRoot.appendingPathComponent("TraversalExec.app", isDirectory: true),
             executableName: "../MacOS/LanceVersion",
-            actualExecutableName: "Lance Version"
+            actualExecutableName: "LanceVersion"
         )
         XCTAssertNil(InstalledAppBundle.validate(appBundleURL: traversalExec))
 

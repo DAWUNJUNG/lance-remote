@@ -152,7 +152,7 @@ final class UpdaterMenuTests: XCTestCase {
         version: String? = "2.0.0",
         bundleID: String = InstalledAppBundle.expectedBundleIdentifier,
         packageType: String = InstalledAppBundle.expectedPackageType,
-        executableName: String = "Lance Version",
+        executableName: String = "LanceVersion",
         actualExecutableName: String? = nil,
         adHocSign: Bool = false
     ) throws -> URL {
