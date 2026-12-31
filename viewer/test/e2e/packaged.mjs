@@ -236,11 +236,11 @@ async function handsOn({ shell, targets, inPeer }) {
     await until('used here', async () => (await log()).some((k) => k[3] === 'KeyX' && k[2] === 'up'));
     await input.click(...await middle(`[data-place="${second}"]`));
     await wait(700);
-    const there = async () => (await log()).filter((k) => k[1] === 'm1').map((k) => (k[2] === 'down' ? '+' : '-') + k[3].replace(/^(Control|Meta)Left$/, 'Mod')); // which one it is depends on the two systems
+    const there = async () => (await log()).filter((k) => k[1] === 'w2').map((k) => (k[2] === 'down' ? '+' : '-') + k[3].replace(/^(Control|Meta)Left$/, 'Mod')); // which one it is depends on the two systems
     assert.deepEqual(await there(), [], 'the click alone presses nothing there');
     await input.chord('KeyA');
     await input.up(hold);
-    await until('used there', async () => { const l = await there(); if (l.length < 4) throw new Error(l.join(' ')); return true; });
+    await until('used there', async () => { const l = await there(); if (l.length < 4) throw new Error(JSON.stringify(await log())); return true; });
     assert.deepEqual(await there(), ['+Mod', '+KeyA', '-KeyA', '-Mod']);
     console.log(`ok - ${hold} kept down over a click on another screen works there too`);
     await tile();

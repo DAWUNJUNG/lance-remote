@@ -217,14 +217,15 @@ async function test() {
     await click(act(['go', 'home']));
     await until('all button', () => has(act(['openAll'])));
     const before = tilesNow().map((x) => x.id);
+    const from = seen.length;
     await click(act(['openAll']));
     await connected(4);
     await playing(4);
     // Screens that were open already moved here with their connection.
     assert.equal(S().tabs.length, 1);
     assert.ok(before.every((id) => S().tiles.has(id)));
-    const offers = seen.filter((r) => r.path === '/api/offer').map((r) => r.screen);
-    assert.deepEqual(offers.toSorted(), ['m1', 'w1', 'w2', 'x1'], JSON.stringify(seen.filter((r) => r.method !== 'GET')));
+    const offers = seen.slice(from).filter((r) => r.path === '/api/offer').map((r) => r.screen);
+    assert.deepEqual(offers.toSorted(), ['w2', 'x1'], JSON.stringify(seen.filter((r) => r.method !== 'GET')));
     assert.match(S().toast, /옮겼어요: .*사무실 맥/, 'and the person is told');
     await shot('3-four-screens');
     // Asked for again, they are shown where they are.
@@ -340,7 +341,7 @@ async function test() {
       assert.ok(!list.some((x) => x[3] === 'ArrowRight'));
 
       // Ctrl+C here, a click there with Ctrl still down, and V: a paste there.
-      const [a, b] = [byDisplay('w1'), byDisplay('m1')];
+      const [a, b] = [byDisplay('w1'), byDisplay('w2')];
       focus(a);
       await until('armed', () => S().target === a && S().capture.armed);
       await forget();
@@ -350,9 +351,9 @@ async function test() {
       focus(b);
       await until('chosen', () => S().target === b);
       await wait(150);
-      assert.deepEqual([(await received()).filter((x) => x[1] === 'm1'), kb.said], [[], []], 'nothing there yet, and the capture did not end');
+      assert.deepEqual([(await received()).filter((x) => x[1] === 'w2'), kb.said], [[], []], 'nothing there yet, and the capture did not end');
       press('KeyV'); letGo('KeyV', 'ControlLeft');
-      const pasted = await until('pasted', async () => { const l = (await received()).filter((x) => x[1] === 'm1'); return l.length >= 4 && l; });
+      const pasted = await until('pasted', async () => { const l = (await received()).filter((x) => x[1] === 'w2'); return l.length >= 4 && l; });
       assert.deepEqual(pasted.map((x) => (x[2] === 'down' ? '+' : '-') + x[3]), ['+ControlLeft', '+KeyV', '-KeyV', '-ControlLeft']);
       assert.ok(pasted[1][4], 'with Ctrl');
       focus(to);
