@@ -1,7 +1,7 @@
 // What this app carries besides its own code. The page that shows remote screens lists its own.
-export const LICENSES = `TailRemote Viewer, part of an unofficial, modified fork of TailRemote.
+export const LICENSES = `Lance Version Viewer, part of an unofficial, modified fork of TailRemote.
 GNU Affero General Public License v3.0 only, without any warranty.
-Source and full licence: https://github.com/DAWUNJUNG/tailremote
+Source and full licence: https://github.com/DAWUNJUNG/lance-version
 Original: https://github.com/LewisOrton/tailremote
 
 The page that shows remote screens has its own list in its menu.

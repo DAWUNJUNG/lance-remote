@@ -796,7 +796,7 @@ async function test() {
   await step('an update is offered, checked and opened; a changed file is not', async () => {
     const real = net.fetch;
     const file = Buffer.from('new version');
-    const url = 'https://github.com/DAWUNJUNG/tailremote/releases/download/v99.0.0/viewer.bin';
+    const url = 'https://github.com/DAWUNJUNG/lance-version/releases/download/v99.0.0/viewer.bin';
     const pkg = { version: '99.0.0', urls: [url], sha256: createHash('sha256').update('something else').digest('hex') };
     const { privateKey, publicKey } = generateKeyPairSync('ed25519');
     main.hooks.updateKey = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64');
@@ -843,7 +843,7 @@ async function test() {
       } else await until('ready to restart', () => S().update.phase === 'ready');
     } finally { net.fetch = real; }
     if (process.platform === 'linux') {
-      const entry = path.join(work, 'config/autostart/tailremote-viewer.desktop');
+      const entry = path.join(work, 'config/autostart/lance-version-viewer.desktop');
       await ui(`app.do('login', true)`);
       await until('starts at login', () => existsSync(entry) && /^Hidden=false$/m.test(readFileSync(entry, 'utf8')));
       await ui(`app.do('login', false)`);

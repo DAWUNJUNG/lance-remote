@@ -1,6 +1,6 @@
-# TailRemote Viewer for the desktop
+# Lance Version Viewer for the desktop
 
-Shows the screens of several TailRemote computers side by side. For macOS, Windows and Linux (deb, rpm, AppImage).
+Shows the screens of several Lance Version computers side by side. For macOS, Windows and Linux (deb, rpm, AppImage).
 
 ## Which Linux package
 

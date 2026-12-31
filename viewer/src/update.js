@@ -1,7 +1,7 @@
 import { createHash, verify } from 'node:crypto';
 import { text } from './guard.js';
 
-export const REPO = 'https://github.com/DAWUNJUNG/tailremote';
+export const REPO = 'https://github.com/DAWUNJUNG/lance-version';
 export const MANIFEST = `${REPO}/releases/latest/download/latest.json`;
 const DOWNLOADS = `${REPO}/releases/download/`;
 
