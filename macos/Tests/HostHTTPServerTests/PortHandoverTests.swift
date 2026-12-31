@@ -53,9 +53,17 @@ final class PortHandoverTests: XCTestCase {
         await TailRemoteCLI.waitForPort(UInt16(bigEndian: address.sin_port), every: .milliseconds(500)) { refusals += 1 }
         XCTAssertEqual(refusals, 0)
 
-        let server = TailHTTPServer(host: "127.0.0.1", port: UInt16(bigEndian: address.sin_port))
+        let server = TailHTTPServer(host: "127.0.0.1", port: UInt16(bigEndian: address.sin_port), reuse: true)
         let run = Task { try await server.run { _ in HostResponse(status: 200, headers: [:]) } }
         try await server.waitUntilListening()
+
+        let second = TailHTTPServer(host: "127.0.0.1", port: UInt16(bigEndian: address.sin_port), reuse: true)
+        let secondRun = Task { try await second.run { _ in HostResponse(status: 200, headers: [:]) } }
+        do {
+            try await second.waitUntilListening()
+            XCTFail("two hosts share the port")
+        } catch {}
+        secondRun.cancel()
         await server.stop()
         run.cancel()
     }
