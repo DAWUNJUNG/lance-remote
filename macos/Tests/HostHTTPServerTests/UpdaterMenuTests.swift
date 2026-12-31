@@ -105,13 +105,13 @@ final class UpdaterMenuTests: XCTestCase {
         }
         initialWindowIDs = Set(NSApp.windows.map { ObjectIdentifier($0) })
         fixtureRoot = FileManager.default.temporaryDirectory
-            .appendingPathComponent("TailRemote-UpdaterTests-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("LanceVersion-UpdaterTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: fixtureRoot, withIntermediateDirectories: true)
         let defaultApp = try createAppBundle(
-            at: fixtureRoot.appendingPathComponent("Applications/TailRemote.app", isDirectory: true),
+            at: fixtureRoot.appendingPathComponent("Applications/Lance Version.app", isDirectory: true),
             version: "2.0.0"
         )
-        defaultExecutableURL = defaultApp.appendingPathComponent("Contents/MacOS/TailRemote")
+        defaultExecutableURL = defaultApp.appendingPathComponent("Contents/MacOS/LanceVersion")
         let execURL = defaultExecutableURL!
         updater = AppUpdater(
             updatePublicKey: Self.testPublicKey,
@@ -152,7 +152,7 @@ final class UpdaterMenuTests: XCTestCase {
         version: String? = "2.0.0",
         bundleID: String = InstalledAppBundle.expectedBundleIdentifier,
         packageType: String = InstalledAppBundle.expectedPackageType,
-        executableName: String = "TailRemote",
+        executableName: String = "Lance Version",
         actualExecutableName: String? = nil,
         adHocSign: Bool = false
     ) throws -> URL {
@@ -232,7 +232,7 @@ final class UpdaterMenuTests: XCTestCase {
 
     func manifestJSON(
         version: String,
-        url: String = "https://github.com/DAWUNJUNG/tailremote/releases/download/v1/TailRemote.zip"
+        url: String = "https://github.com/DAWUNJUNG/lance-version/releases/download/v1/TailRemote.zip"
     ) -> Data {
         let payload: [String: Any] = [
             "version": version,
@@ -491,11 +491,11 @@ final class UpdaterMenuTests: XCTestCase {
     }
 
     func testArm64XzOTASelectedOnMacOS14PlusAndFallsBackToZipOnMacOS13() throws {
-        let zipURL = "https://github.com/DAWUNJUNG/tailremote/releases/download/v1/TailRemote-2.4.0-arm64.zip"
+        let zipURL = "https://github.com/DAWUNJUNG/lance-version/releases/download/v1/LanceVersion-2.4.0-arm64.zip"
         let zipSha = String(repeating: "a", count: 64)
-        let xzURL = "https://github.com/DAWUNJUNG/tailremote/releases/download/v1/TailRemote-2.4.0-arm64.tar.xz"
+        let xzURL = "https://github.com/DAWUNJUNG/lance-version/releases/download/v1/LanceVersion-2.4.0-arm64.tar.xz"
         let xzSha = String(repeating: "b", count: 64)
-        let xzArm64URL = "https://github.com/DAWUNJUNG/tailremote/releases/download/v1/TailRemote-2.4.0-arm64-bcj.tar.xz"
+        let xzArm64URL = "https://github.com/DAWUNJUNG/lance-version/releases/download/v1/LanceVersion-2.4.0-arm64-bcj.tar.xz"
         let xzArm64Sha = String(repeating: "c", count: 64)
 
         let arm64OnlyPayload: [String: Any] = [

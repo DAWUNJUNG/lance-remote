@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-APP = ROOT / 'macos/.build/TailRemote.app'
+APP = ROOT / 'macos/.build/Lance Version.app'
 
 
 def run(*args):
@@ -30,7 +30,7 @@ def app_files(app):
 @unittest.skipUnless(sys.platform == 'darwin' and APP.exists(), 'Requires a macOS Release app')
 class PackageCompressionTest(unittest.TestCase):
     def test_dmg_disk_and_signed_app_round_trip(self):
-        if 'arm64' not in run('lipo', '-archs', str(APP / 'Contents/MacOS/TailRemote')).stdout:
+        if 'arm64' not in run('lipo', '-archs', str(APP / 'Contents/MacOS/LanceVersion')).stdout:
             self.skipTest('release.sh repacks only the arm64 image')
         with tempfile.TemporaryDirectory(prefix='tailremote-package-test-') as directory:
             temporary = Path(directory)
@@ -45,7 +45,7 @@ class PackageCompressionTest(unittest.TestCase):
                 '-format', 'ULMO', str(original))
             shutil.copyfile(original, packed)
             run(sys.executable, str(ROOT / 'macos/repack-dmg.py'), str(packed),
-                str(APP / 'Contents/MacOS/TailRemote'))
+                str(APP / 'Contents/MacOS/LanceVersion'))
             def udif(image):
                 data = image.read_bytes()
                 offset, length = struct.unpack_from('>QQ', data[-512:], 216)

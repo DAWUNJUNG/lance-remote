@@ -65,7 +65,7 @@ final class MainWindowController: NSObject {
                 self?.fitWindowHeight(to: desiredHeight)
             }
             let win = HubWindow(contentViewController: controller)
-            win.title = "TailRemote"
+            win.title = "Lance Version"
             win.titleVisibility = .hidden
             win.titlebarAppearsTransparent = true
             win.titlebarSeparatorStyle = .none

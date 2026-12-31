@@ -49,9 +49,9 @@ class MacOSReleaseContractTest(unittest.TestCase):
                 #!/bin/bash
                 set -euo pipefail
                 echo "build.sh SIGN_IDENTITY=${{SIGN_IDENTITY:-}} HARDENED_RUNTIME=${{HARDENED_RUNTIME:-}}" >> "{log_file}"
-                app="$PWD/.build/TailRemote.app"
+                app="$PWD/.build/Lance Version.app"
                 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Web"
-                printf 'binary' > "$app/Contents/MacOS/TailRemote"
+                printf 'binary' > "$app/Contents/MacOS/LanceVersion"
                 printf '<html></html>' > "$app/Contents/Resources/Web/index.html"
                 """,
             )
@@ -261,7 +261,7 @@ class MacOSReleaseContractTest(unittest.TestCase):
         self.assertIn("SIGN_IDENTITY=- HARDENED_RUNTIME=\n", calls)
         self.assertIn("codesign --verify --deep --strict", calls)
         self.assertNotIn("notarytool", calls)
-        self.assertIn("TailRemote-2.5.101-arm64.zip", dist_files)
+        self.assertIn("LanceVersion-2.5.101-arm64.zip", dist_files)
         for flag in ("STUB_CODESIGN_VERIFY_APP_FAIL", "STUB_CODESIGN_VERIFY_DMG_FAIL"):
             with self.subTest(flag=flag):
                 proc, _, _ = self._run_release({"NOTARY_PROFILE": None, "SIGN_IDENTITY": "-"}, {flag: "1"})

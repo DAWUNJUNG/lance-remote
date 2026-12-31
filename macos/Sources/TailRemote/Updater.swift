@@ -6,7 +6,7 @@ final class AppUpdater {
     static let shared = AppUpdater()
     static let didChangeNotification = Notification.Name("TailRemoteAppUpdaterDidChange")
 
-    private static let appBundleRequiredMessage = "Automatic updates are only available when running from TailRemote.app."
+    private static let appBundleRequiredMessage = "Automatic updates are only available when running from Lance Version.app."
 
     enum State: Equatable {
         case idle
@@ -276,7 +276,7 @@ final class AppUpdater {
                         )
                     }
                 } else {
-                    NSLog("TailRemote update check: %@", error.localizedDescription)
+                    NSLog("Lance Version update check: %@", error.localizedDescription)
                 }
                 completion?(error.localizedDescription)
             }
@@ -367,7 +367,7 @@ final class AppUpdater {
             try Self.checkInstallWritable(for: target)
         } catch {
             state = .error(error.localizedDescription)
-            NSLog("TailRemote update install rejected: %@", error.localizedDescription)
+            NSLog("Lance Version update install rejected: %@", error.localizedDescription)
             return
         }
         state = .downloading(version: release.version, progress: 0)
@@ -397,7 +397,7 @@ final class AppUpdater {
                         self.state = .available(release)
                     } else {
                         self.state = .error(error.localizedDescription)
-                        NSLog("TailRemote update install failed: %@", error.localizedDescription)
+                        NSLog("Lance Version update install failed: %@", error.localizedDescription)
                     }
                 case .success(let zipURL):
                     keepZip = true
@@ -418,13 +418,13 @@ final class AppUpdater {
                             switch stagedResult {
                             case .failure(let error):
                                 self.state = .error(error.localizedDescription)
-                                NSLog("TailRemote update install failed: %@", error.localizedDescription)
+                                NSLog("Lance Version update install failed: %@", error.localizedDescription)
                             case .success(let staged):
                                 do {
                                     let liveTarget = try self.requireInstalledApp()
                                     guard liveTarget.bundleURL == target.bundleURL else {
                                         throw NSError(domain: "TailRemoteUpdater", code: 12, userInfo: [
-                                            NSLocalizedDescriptionKey: "Installed TailRemote.app location changed during update verification."
+                                            NSLocalizedDescriptionKey: "Installed Lance Version.app location changed during update verification."
                                         ])
                                     }
                                     try Self.checkInstallWritable(for: liveTarget)
@@ -440,7 +440,7 @@ final class AppUpdater {
                                     }
                                 } catch {
                                     self.state = .error(error.localizedDescription)
-                                    NSLog("TailRemote update install failed: %@", error.localizedDescription)
+                                    NSLog("Lance Version update install failed: %@", error.localizedDescription)
                                 }
                             }
                         }

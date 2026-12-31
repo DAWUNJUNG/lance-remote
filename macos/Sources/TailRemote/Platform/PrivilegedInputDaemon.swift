@@ -368,7 +368,7 @@ enum PrivilegedInputDaemon {
 
         let serverFD = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
         guard serverFD >= 0 else {
-            NSLog("TailRemote daemon: socket() failed (%d)", errno)
+            NSLog("Lance Version daemon: socket() failed (%d)", errno)
             exit(1)
         }
 
@@ -386,12 +386,12 @@ enum PrivilegedInputDaemon {
             }
         }
         guard bound == 0, Darwin.listen(serverFD, 4) == 0 else {
-            NSLog("TailRemote daemon: bind/listen failed (%d)", errno)
+            NSLog("Lance Version daemon: bind/listen failed (%d)", errno)
             Darwin.close(serverFD)
             exit(1)
         }
         chmod(path, 0o666)
-        NSLog("TailRemote daemon: listening on %@", path)
+        NSLog("Lance Version daemon: listening on %@", path)
 
         let acceptQueue = DispatchQueue(label: "com.dawunjung.tailremote.daemon.accept", qos: .userInteractive)
         let monitorQueue = DispatchQueue(label: "com.dawunjung.tailremote.daemon.console-monitor", qos: .userInteractive)
@@ -408,7 +408,7 @@ enum PrivilegedInputDaemon {
             }
             let shouldExit = refreshGate.tryTrigger()
             if shouldExit {
-                NSLog("TailRemote daemon: executable replaced on disk, exiting for respawn")
+                NSLog("Lance Version daemon: executable replaced on disk, exiting for respawn")
                 performRefreshShutdown(
                     serverFD: serverFD,
                     incomingFD: incomingFD,
@@ -591,7 +591,7 @@ enum PrivilegedInputDaemon {
             let n = Darwin.read(fd, &chunk, chunk.count)
             if n <= 0 { break }
             if buffer.count + n > maxBufferBytes {
-                NSLog("TailRemote daemon: client exceeded max line buffer (%d bytes)", maxBufferBytes)
+                NSLog("Lance Version daemon: client exceeded max line buffer (%d bytes)", maxBufferBytes)
                 break
             }
             buffer.append(chunk, count: n)

@@ -26,7 +26,7 @@ extension UpdaterMenuTests {
         let listeningPort = await server.listeningPort
         let port = try XCTUnwrap(listeningPort)
         let app = try createAppBundle(at: fixtureRoot.appendingPathComponent("Fresh.app"), version: "2.3.0")
-        let executable = app.appendingPathComponent("Contents/MacOS/TailRemote")
+        let executable = app.appendingPathComponent("Contents/MacOS/LanceVersion")
         let clock = Locked(Date())
         let updater = AppUpdater(
             manifestURL: URL(string: "http://127.0.0.1:\(port)/latest.json")!,

@@ -6,7 +6,7 @@ import MachO
 /// shared/update_trust.h; tests/release_manifest.test.mjs fails when they drift apart.
 enum UpdateTrust {
     static let publicKey = "fRN5QJKO9UKBT0Q3J4rcqFbVE7h3aYNYtYhpv+EQLGA="
-    static let repoURL = "https://github.com/DAWUNJUNG/tailremote"
+    static let repoURL = "https://github.com/DAWUNJUNG/lance-version"
     static let manifestURL = URL(string: repoURL + "/releases/latest/download/latest.json")!
     static let downloadPrefix = repoURL + "/releases/download/"
     static let signatureKey = #","signature":""#

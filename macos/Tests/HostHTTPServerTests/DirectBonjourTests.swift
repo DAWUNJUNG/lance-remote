@@ -110,7 +110,7 @@ final class DirectBonjourTests: XCTestCase {
     }
 
     func testDeviceIDPersistencePreservesSiblingSettings() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("TailRemote-devid-\(UUID())")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("LanceVersion-devid-\(UUID())")
         defer { try? FileManager.default.removeItem(at: dir) }
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let settingsURL = dir.appendingPathComponent("settings.json")

@@ -78,7 +78,7 @@ extension AppUpdater {
                     completion(.failure(urlError))
                     return
                 }
-                NSLog("TailRemote updater: download failed from %@ (%@), trying fallback…",
+                NSLog("Lance Version updater: download failed from %@ (%@), trying fallback…",
                       url.absoluteString, error.localizedDescription)
                 self.downloadWithFallback(
                     urls: urls,
@@ -124,7 +124,7 @@ extension AppUpdater {
             } else if let location {
                 let ext = url.lastPathComponent.hasSuffix(".tar.xz") ? "tar.xz" : "zip"
                 let dest = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("TailRemote-download-\(UUID().uuidString).\(ext)")
+                    .appendingPathComponent("LanceVersion-download-\(UUID().uuidString).\(ext)")
                 do {
                     try FileManager.default.moveItem(at: location, to: dest)
                     onProgress(1.0)
@@ -170,7 +170,7 @@ extension AppUpdater {
     ) throws -> (stageDir: URL, extractedApp: URL) {
         try verifySHA256(fileURL: zipURL, expectedHex: expectedHex)
         let stageDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("TailRemote-Update-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("LanceVersion-Update-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: stageDir, withIntermediateDirectories: true)
         do {
             let extractedApp = try extractAndVerifyApp(
@@ -229,12 +229,12 @@ extension AppUpdater {
         let items = try FileManager.default.contentsOfDirectory(at: stageDir, includingPropertiesForKeys: nil)
         guard let newApp = items.first(where: { $0.pathExtension == "app" }) else {
             throw NSError(domain: "TailRemoteUpdater", code: 6, userInfo: [
-                NSLocalizedDescriptionKey: "Update archive did not contain TailRemote.app."
+                NSLocalizedDescriptionKey: "Update archive did not contain Lance Version.app."
             ])
         }
         guard let stagedBundle = InstalledAppBundle.validate(appBundleURL: newApp) else {
             throw NSError(domain: "TailRemoteUpdater", code: 6, userInfo: [
-                NSLocalizedDescriptionKey: "Update archive did not contain a valid TailRemote.app bundle."
+                NSLocalizedDescriptionKey: "Update archive did not contain a valid Lance Version.app bundle."
             ])
         }
         guard SemVer.isNewer(stagedBundle.version, than: installedApp.version) else {
@@ -262,7 +262,7 @@ extension AppUpdater {
         check.waitUntilExit()
         guard check.terminationStatus == 0 else {
             throw NSError(domain: "TailRemoteUpdater", code: 8, userInfo: [
-                NSLocalizedDescriptionKey: "The update is not signed with the TailRemote certificate."
+                NSLocalizedDescriptionKey: "The update is not signed with the Lance Version certificate."
             ])
         }
 
@@ -312,7 +312,7 @@ extension AppUpdater {
         let fm = FileManager.default
         guard fm.isWritableFile(atPath: parentDir.path) && fm.isWritableFile(atPath: targetApp.path) else {
             throw NSError(domain: "TailRemoteUpdater", code: 9, userInfo: [
-                NSLocalizedDescriptionKey: "Cannot update \(targetApp.lastPathComponent) in \(parentDir.path) without write permission. Move TailRemote.app to ~/Applications or install the update manually."
+                NSLocalizedDescriptionKey: "Cannot update \(targetApp.lastPathComponent) in \(parentDir.path) without write permission. Move Lance Version.app to ~/Applications or install the update manually."
             ])
         }
     }
@@ -333,7 +333,7 @@ extension AppUpdater {
         cleanup_stage(){
         case "$STAGE_DIR" in /*)
         base=$(/usr/bin/basename -- "$STAGE_DIR" 2>/dev/null || true)
-        case "$base" in TailRemote-Update-*)
+        case "$base" in LanceVersion-Update-*)
         [ "$STAGE_DIR" != "/" ] && [ "$STAGE_DIR" != "$TARGET_APP" ] && [ -d "$STAGE_DIR" ] && [ ! -L "$STAGE_DIR" ] && /bin/rm -rf -- "$STAGE_DIR" 2>/dev/null || true
         ;;esac;;esac
         }
@@ -382,11 +382,11 @@ extension AppUpdater {
         done
         if ! validate_app "$TARGET_APP" || ! validate_app "$NEW_APP"; then cleanup_stage;exit 1; fi
         # Next to the app, so on the same volume. A helper that was cut short leaves its folder to the next one.
-        UPDATES="$(/usr/bin/dirname -- "$TARGET_APP")/.TailRemote-update-"
+        UPDATES="$(/usr/bin/dirname -- "$TARGET_APP")/.LanceVersion-update-"
         for left in "$UPDATES"*; do
         [ -d "$left" ] && [ ! -L "$left" ] && ! /bin/kill -0 "${left##*-}" 2>/dev/null && /bin/rm -rf -- "$left"
         done
-        OTHER_APP="$UPDATES$$/TailRemote.app"
+        OTHER_APP="$UPDATES$$/Lance Version.app"
         # In one step: at no moment, not even after a power cut, is there no app to start.
         exchange(){
         /usr/bin/osascript -l JavaScript -e 'ObjC.bindFunction("renamex_np",["int",["char *","char *","unsigned int"]]);

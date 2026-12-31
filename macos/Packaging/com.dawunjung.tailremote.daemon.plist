@@ -5,10 +5,10 @@
     <key>Label</key>
     <string>com.dawunjung.tailremote.daemon</string>
     <key>BundleProgram</key>
-    <string>Contents/MacOS/TailRemote</string>
+    <string>Contents/MacOS/LanceVersion</string>
     <key>ProgramArguments</key>
     <array>
-        <string>Contents/MacOS/TailRemote</string>
+        <string>Contents/MacOS/LanceVersion</string>
         <string>--daemon</string>
     </array>
     <key>RunAtLoad</key>
