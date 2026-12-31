@@ -409,6 +409,7 @@ static int for_each_user(const char *what) {
 #define RESERVE_FILE UPDATE_DIR "/reserve"
 #define PENDING_FILE UPDATE_DIR "/pending"
 #define UPDATE_SPACE (64 * 1024 * 1024)
+#define FINISH_UNIT "tailremote-update-finish.service"
 
 /* Lists the services in one of these states (`a|b`) for restart_hosts. */
 static bool a_service_is(const char *states) {
@@ -469,13 +470,24 @@ static bool save_pending(pending_t *p, const char *stage) {
 
 static void forget_pending(void) {
     unlink(PENDING_FILE);
-    run_shell_command_sync("rm -r " UPDATE_DIR "; systemctl disable --quiet tailremote-update-finish.service");
+    run_shell_command_sync("rm -r " UPDATE_DIR "; systemctl disable --quiet " FINISH_UNIT "; "
+                           "rm -f /etc/systemd/system/" FINISH_UNIT "; systemctl daemon-reload");
 }
 
 static bool run_install(const char *version, bool back) {
     char cmd[1024];
-    return tr_update_format_install(version, tr_update_platform_key(), UPDATE_DIR, back, cmd, sizeof(cmd)) &&
-           run_shell_command_sync(cmd) == 0;
+    const bool ok = tr_update_format_install(version, tr_update_platform_key(), UPDATE_DIR, back, cmd, sizeof(cmd)) &&
+                    run_shell_command_sync(cmd) == 0;
+    sync(); /* rpm leaves that to the kernel: after a power cut its files would be there, but empty */
+    return ok;
+}
+
+/* The computer started with empty files, and systemd takes an empty unit for a masked one. */
+static void start_what_was_empty(void) {
+    run_shell_command_sync("systemctl daemon-reload; ! systemctl is-enabled -q tailremote-autoupdate.timer || "
+                           "systemctl start tailremote-autoupdate.timer");
+    for_each_user("$s daemon-reload; ! $s is-enabled -q tailremote-headless || $s start tailremote-headless; "
+                  "! $s is-enabled -q tailremote-host || ! $s show-environment | grep -q DISPLAY= || $s start tailremote-host");
 }
 
 static int undo_update(pending_t *p, const char *why) {
@@ -519,11 +531,14 @@ static void settle_update(pending_t *p) {
         run_install(p->new, false); /* what it depends on */
         if (!run_install(p->new, true)) {
             undo_update(p, "could not be installed");
+            start_what_was_empty();
             return;
         }
         save_pending(p, "check");
+        start_what_was_empty();
     }
     if (strcmp(p->stage, "undo") == 0) {
+        if (run_install(p->old, true)) start_what_was_empty();
         undo_update(p, "was not usable");
         return;
     }
@@ -629,7 +644,9 @@ static int install_update(const tr_update_info_t *next, bool unattended) {
     snprintf(p.new, sizeof(p.new), "%s", next->latest);
     snprintf(get, sizeof(get), "cp /proc/%d/exe " UPDATE_DIR "/tailremote", (int)getpid());
     if (back && ((!unchecked && run_shell_command_sync(get) != 0) || !save_pending(&p, "install") ||
-                 run_shell_command_sync("systemctl enable --now --quiet tailremote-update-finish.service") != 0)) {
+                 /* a copy, because the package's own file is replaced as well */
+                 run_shell_command_sync("cp /usr/lib/systemd/system/" FINISH_UNIT " /etc/systemd/system/ && "
+                                        "systemctl daemon-reload && systemctl enable --now --quiet " FINISH_UNIT " && sync") != 0)) {
         tr_cli_fail("Could not prepare the way back. Nothing was changed.");
         if (!unchecked) forget_pending();
         goto done;
