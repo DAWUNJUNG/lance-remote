@@ -75,7 +75,13 @@ class FakeHost(private val name: String, private val platform: String, private v
         val managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(store, password) }.keyManagers
         server.useHttps(SSLContext.getInstance("TLS").apply { init(managers, null, null) }.socketFactory)
         server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse = answer(request)
+            // Without this a mistake in here looks to the page like a computer that hangs up, and to the reader like nothing.
+            override fun dispatch(request: RecordedRequest): MockResponse = try {
+                answer(request)
+            } catch (mistake: Exception) {
+                note("could not answer ${request.url.encodedPath}: $mistake")
+                throw mistake
+            }
         }
         server.start(port)
     }
@@ -118,7 +124,7 @@ class FakeHost(private val name: String, private val platform: String, private v
         if (request.method != "GET" && request.headers["Origin"] != address.origin) return json(JSONObject().put("error", "Open this action from TailRemote."), 403)
         return when {
             path == "/api/trace" -> json(JSONObject()).also { note("page ${request.url.query}") }
-            refusing -> json(JSONObject().put("error", "busy"), 503)
+            refusing -> json(JSONObject().put("error", "busy"), 503).also { if (path == "/api/offer") note("refused an offer") }
             path == "/api/status" -> json(status()).also { statusChecks.incrementAndGet() }
             path == "/api/device" -> json(JSONObject().put("service", "tailremote").put("name", name).put("viewing", false))
             path == "/api/peers" -> json(JSONArray())
