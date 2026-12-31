@@ -535,6 +535,7 @@ static int handle_rx_stun(tailrtc_t *rtc, const uint8_t *rx_buf, size_t n,
         int pidx = find_pending_peer(rtc, from);
         if (pidx >= 0) remove_pending_peer(rtc, (size_t)pidx);
     } else if (is_req) {
+        if (rtc->has_remote_addr && sockaddr_eq_storage(from, &rtc->remote_addr)) rtc->last_heard_ms = tailrtc_now_ms();
         if (!rtc->has_remote_addr) {
             if (set_active_peer(rtc, from, from_len) == 0) {
                 rtc->remote_nominated = use_cand ? 1 : 0;

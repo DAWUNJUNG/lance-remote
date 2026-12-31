@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cwchar>
+#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
@@ -118,8 +119,9 @@ std::wstring defaultInstallDir();
 bool hardenInstallDirAcl(const std::wstring &targetDir, std::wstring &errOut, DWORD *winErrOut = nullptr);
 bool extractProtectedPayloadFromSetupExe(const std::wstring &setupExePath, std::wstring &stageDirOut,
                                          std::wstring &errOut, DWORD *winErrOut = nullptr);
+// startHost starts a host that has no service; without it such a host is not checked after an update.
 bool performInstall(const std::wstring &targetDirStr, bool installService, bool desktopShortcut,
-                    std::wstring &errOut, uint32_t *codeOut = nullptr);
+                    std::wstring &errOut, uint32_t *codeOut = nullptr, const std::function<void()> &startHost = {});
 bool performUninstall(std::wstring &errOut, uint32_t *codeOut = nullptr);
 InstallerLaunchArgs parseInstallerCommandLine(const std::wstring &defaultDir, std::string &langOut);
 std::optional<int> runInstallerWorkerOrSilent(const InstallerLaunchArgs &args, const std::wstring &installDir);

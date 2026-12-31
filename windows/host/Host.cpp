@@ -580,12 +580,14 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                 rtc.ensureHevcSupported();
                 if (SUCCEEDED(hrCom)) CoUninitialize();
             }
+            if (!test && ticks == 50) updater::settleAttemptedUpdate(); // not a version that ends right away
             if (!test && (ticks == 50 || ticks % 108000 == 0)) {
                 updaterMgr.checkAsync(resolvedLanguage(), skippedUpdateVersion());
             }
             if (hasSessions) lastBusy = Clock::now();
             if (!test && ticks % 50 == 0 && Clock::now() - lastBusy >= std::chrono::minutes(1) &&
                 updaterMgr.snapshot().phase == updater::RemotePhase::Available &&
+                updaterMgr.snapshot().available != updater::attemptedUpdate() &&
                 updater::canInstallUnattended() && autoUpdate()) {
                 updaterMgr.installAvailable();
             }

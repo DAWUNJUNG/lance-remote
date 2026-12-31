@@ -27,7 +27,9 @@ bool triggerRemoteSas();
 bool serviceInstalled();
 bool serviceManaged();
 ServiceChildExit lastServiceChildExit();
-int installService();
+// restart: a service that runs already changes to this program too. One process does both, so that a setup
+// killed meanwhile does not leave the computer without a host.
+int installService(bool restart = false);
 int uninstallService();
 int startService();
 int requestStartService();

@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 typedef struct {
@@ -451,73 +452,52 @@ bool tr_update_parse_manifest(const char *json, size_t json_len,
                                                  tr_update_platform_key(), out);
 }
 
-static bool format_install(const char *latest_version, const char *pkg_url, const char *sha256,
-                           const char *platform_key, bool unattended, char *out, size_t cap) {
+static const char *package_ext(const char *platform_key) {
+    return is_deb_platform(platform_key) ? "deb" : is_rpm_platform(platform_key) ? "rpm" : "pkg.tar.zst";
+}
+
+static bool finish_command(int n, char *out, size_t cap) {
+    if (n > 0 && (size_t)n < cap) return true;
+    out[0] = '\0';
+    return false;
+}
+
+bool tr_update_format_download(const char *version, const char *pkg_url, const char *sha256,
+                               const char *platform_key, const char *dir, char *out, size_t cap) {
     if (!out || cap == 0) return false;
     out[0] = '\0';
-
-    if (!is_supported_platform(platform_key)) {
+    tr_semver_t parsed;
+    char norm_ver[64], sha_norm[65];
+    if (!is_supported_platform(platform_key) || !version ||
+        !parse_semver_strict(version, &parsed, norm_ver, sizeof(norm_ver)) || !pkg_url ||
+        !is_trusted_pkg_url(pkg_url) || !sha256 || !normalize_sha256_hex(sha256, sha_norm)) {
         return false;
     }
+    return finish_command(snprintf(out, cap, "f='%s/tailremote-%s.%s'; curl -fsSL -o \"$f\" '%s' && "
+                                   "printf '%%s  %%s\\n' '%s' \"$f\" | sha256sum -c -",
+                                   dir, norm_ver, package_ext(platform_key), pkg_url, sha_norm), out, cap);
+}
 
+bool tr_update_format_install(const char *version, const char *platform_key, const char *dir, bool back,
+                              char *out, size_t cap) {
+    if (!out || cap == 0) return false;
+    out[0] = '\0';
     tr_semver_t parsed;
     char norm_ver[64];
-    if (!latest_version || !parse_semver_strict(latest_version, &parsed, norm_ver, sizeof(norm_ver))) {
+    if (!is_supported_platform(platform_key) || !version ||
+        !parse_semver_strict(version, &parsed, norm_ver, sizeof(norm_ver))) {
         return false;
     }
-
-    char sha_norm[65];
-    if (!pkg_url || !is_trusted_pkg_url(pkg_url) || !sha256 || !normalize_sha256_hex(sha256, sha_norm)) {
-        return false;
-    }
-
-    const char *ext = "pkg.tar.zst", *install = unattended ? "pacman -U --noconfirm" : "sudo pacman -U";
+    /* The system's own automatic updates may hold the package lock; dnf and rpm wait by themselves. */
+    const char *install = "pacman -U --noconfirm";
     if (is_deb_platform(platform_key)) {
-        ext = "deb";
-        install = unattended ? "DEBIAN_FRONTEND=noninteractive apt-get -o Dpkg::Options::=--force-confold install -y"
-                             : "sudo apt-get install -y";
+        install = back ? "DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confold install -y --allow-downgrades"
+                       : "DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confold install -y";
     } else if (is_rpm_platform(platform_key)) {
-        ext = "rpm"; install = unattended ? "dnf install -y" : "sudo dnf install -y";
+        install = back ? "rpm -U --oldpackage --replacepkgs" : "dnf install -y";
     }
-    /* Root restarts the host of every user whose manager runs; try-restart starts nothing new. */
-    const char *restart = unattended
-        ? "for r in /run/user/[0-9]*; do [ -S \"$r/systemd/private\" ] || continue; "
-          "u=\"${r##*/}@.host\"; systemctl --user --machine=\"$u\" daemon-reload && "
-          "systemctl --user --machine=\"$u\" try-restart tailremote-host.service tailremote-headless.service; done"
-        : "systemctl --user daemon-reload && "
-          "(! systemctl --user is-enabled --quiet tailremote-host.service || "
-          "systemctl --user reenable tailremote-host.service) && "
-          "systemctl --user try-restart tailremote-host.service tailremote-headless.service";
-
-    int n = snprintf(out, cap,
-                     "d=$(mktemp -d) && (trap 'rm -rf \"$d\"' EXIT; "
-                     "f=\"$d/tailremote-%s.%s\"; curl -fsSL -o \"$f\" '%s' && "
-                     "printf '%%s  %%s\\n' '%s' \"$f\" | sha256sum -c - && "
-                     "%s \"$f\" && %s)",
-                     norm_ver, ext, pkg_url, sha_norm, install, restart);
-    if (n <= 0 || (size_t)n >= cap) {
-        out[0] = '\0';
-        return false;
-    }
-    return true;
-}
-
-bool tr_update_format_command_for_platform(const char *latest_version, const char *pkg_url,
-                                           const char *sha256, const char *platform_key,
-                                           char *out, size_t cap) {
-    return format_install(latest_version, pkg_url, sha256, platform_key, false, out, cap);
-}
-
-bool tr_update_format_unattended_command(const char *latest_version, const char *pkg_url,
-                                         const char *sha256, const char *platform_key,
-                                         char *out, size_t cap) {
-    return format_install(latest_version, pkg_url, sha256, platform_key, true, out, cap);
-}
-
-bool tr_update_format_command(const char *latest_version, const char *pkg_url,
-                              const char *sha256, char *out, size_t cap) {
-    return tr_update_format_command_for_platform(latest_version, pkg_url, sha256,
-                                                 tr_update_platform_key(), out, cap);
+    return finish_command(snprintf(out, cap, "%s '%s/tailremote-%s.%s'", install, dir, norm_ver,
+                                   package_ext(platform_key)), out, cap);
 }
 
 bool tr_update_build_terminal_argv(const char *term, const char *cmd, const char *script,
@@ -560,16 +540,12 @@ bool tr_update_build_terminal_argv(const char *term, const char *cmd, const char
 
 bool tr_update_launch_terminal_for_platform(const char *latest_version, const char *pkg_url,
                                             const char *sha256, const char *platform_key) {
-    char cmd[1024];
-    if (!tr_update_format_command_for_platform(latest_version, pkg_url, sha256, platform_key,
-                                               cmd, sizeof(cmd))) {
+    char check[1024];
+    if (!tr_update_format_download(latest_version, pkg_url, sha256, platform_key, "", check, sizeof(check))) {
         return false;
     }
-    char script[1152];
-    int sn = snprintf(script, sizeof(script),
-                      "%s || { echo ''; read -rp 'Press Enter to close...'; }",
-                      cmd);
-    if (sn <= 0 || (size_t)sn >= sizeof(script)) return false;
+    static const char cmd[] = "tailremote update";
+    static const char script[] = "tailremote update || { echo ''; read -rp 'Press Enter to close...'; }";
 
     static const char *const k_terms[] = {
         "omarchy-launch-floating-terminal-with-presentation",
@@ -602,17 +578,13 @@ bool tr_update_launch_terminal(const char *latest_version, const char *pkg_url,
                                                   tr_update_platform_key());
 }
 
-bool tr_update_fetch(const char *current_version, const atomic_bool *stop_flag,
-                     tr_update_info_t *out) {
+static bool fetch_manifest(const char *url, const char *current_version, const atomic_bool *stop_flag,
+                           tr_update_info_t *out) {
     if (!out || !current_version || !current_version[0]) return false;
     if (stop_flag && atomic_load(stop_flag)) return false;
 
-    const char *url = getenv("TAILREMOTE_UPDATE_URL");
-    const char *key = getenv("TAILREMOTE_UPDATE_PUBKEY");
-    if (!url || !url[0]) {
-        url = TR_UPDATE_DEFAULT_URL;
-        key = NULL;
-    }
+    const char *test_url = getenv("TAILREMOTE_UPDATE_URL");
+    const char *key = test_url && test_url[0] ? getenv("TAILREMOTE_UPDATE_PUBKEY") : NULL;
     if (!key || !key[0]) key = TR_UPDATE_PUBLIC_KEY_B64;
     if (!tr_update_is_safe_url(url)) return false;
 
@@ -648,6 +620,38 @@ bool tr_update_fetch(const char *current_version, const atomic_bool *stop_flag,
               tr_update_parse_manifest(body, body_len, current_version, out);
     free(body);
     return ok;
+}
+
+bool tr_update_fetch(const char *current_version, const atomic_bool *stop_flag,
+                     tr_update_info_t *out) {
+    const char *url = getenv("TAILREMOTE_UPDATE_URL");
+    return fetch_manifest(url && url[0] ? url : TR_UPDATE_DEFAULT_URL, current_version, stop_flag, out);
+}
+
+bool tr_update_fetch_release(const char *version, tr_update_info_t *out) {
+    char url[256];
+    snprintf(url, sizeof(url), TR_UPDATE_DOWNLOAD_PREFIX "v%s/latest.json", version);
+    return fetch_manifest(url, version, NULL, out) && strcmp(out->latest, version) == 0;
+}
+
+#define FAILED_UPDATE_DIR "/var/lib/tailremote"
+#define FAILED_UPDATE_FILE FAILED_UPDATE_DIR "/failed-update"
+
+bool tr_update_failed_before(const char *version) {
+    char failed[64] = "";
+    FILE *f = fopen(FAILED_UPDATE_FILE, "re");
+    if (!f) return false;
+    bool read = fgets(failed, sizeof(failed), f) != NULL;
+    fclose(f);
+    return read && strcmp(failed, version) == 0;
+}
+
+void tr_update_set_failed(const char *version) {
+    mkdir(FAILED_UPDATE_DIR, 0755);
+    FILE *f = fopen(FAILED_UPDATE_FILE, "we");
+    if (!f) return;
+    fputs(version, f);
+    fclose(f);
 }
 
 bool tr_update_refresh_if_stale(const char *current_version, const atomic_bool *stop_flag,

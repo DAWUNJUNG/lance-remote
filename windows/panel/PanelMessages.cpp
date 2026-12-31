@@ -254,7 +254,8 @@ LRESULT handlePanelAppMessage(HWND w, UINT msg, WPARAM a, LPARAM b) {
             dialogs.activeUpdateCurrentVer = res->currentVersion;
             if (!dialogs.updateApplyBusy && model.updateState != "downloading" &&
                 model.updateState != "verifying" && model.updateState != "installing") {
-                model.updateState = "available";
+                model.updateState = res->error.empty() ? "available" : "error";
+                model.updateError = tv::i18n::toWide(res->error);
                 model.updateCurrent = res->currentVersion;
                 model.updateAvailable = res->info.version;
                 model.updateNotes = res->info.notes;

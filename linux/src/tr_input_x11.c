@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 /* Opened at run time: RHEL 10 and its rebuilds no longer ship libXss. */
 static struct {
@@ -40,6 +41,9 @@ static bool can_suspend_screensaver(Display *display) {
            xss.query_version(display, &major, &minor) &&
            (major > 1 || (major == 1 && minor >= 1));
 }
+
+/* How long a character stays on a borrowed keycode after it was typed */
+#define TR_X11_SCRATCH_MS 100
 
 struct tr_input_x11 {
     Display *display;
@@ -474,6 +478,38 @@ static const char *decode_utf8_next(const char *p, uint32_t *cp_out) {
     return p + 1;
 }
 
+typedef struct {
+    KeySym *map;
+    int min, max, per;
+    unsigned unused[128]; /* keycodes without any keysym */
+    size_t unused_count, next;
+} x11_keymap_t;
+
+static bool read_keymap(Display *d, x11_keymap_t *km) {
+    memset(km, 0, sizeof(*km));
+    XDisplayKeycodes(d, &km->min, &km->max);
+    if (km->min < 8) km->min = 8;
+    if (km->max > 255) km->max = 255;
+    if (km->max >= km->min) km->map = XGetKeyboardMapping(d, (KeyCode)km->min, km->max - km->min + 1, &km->per);
+    if (!km->map || km->per <= 0) {
+        if (km->map) XFree(km->map);
+        km->map = NULL;
+        return false;
+    }
+    for (int kc = km->min; kc <= km->max && km->unused_count < 128; ++kc) {
+        const KeySym *row = km->map + (size_t)(kc - km->min) * (size_t)km->per;
+        bool empty = true;
+        for (int i = 0; i < km->per; ++i) {
+            if (row[i] != NoSymbol) {
+                empty = false;
+                break;
+            }
+        }
+        if (empty) km->unused[km->unused_count++] = (unsigned)kc;
+    }
+    return true;
+}
+
 static bool keymap_find_keysym(const KeySym *map, int min_keycode, int max_keycode,
                                int per, KeySym keysym, unsigned *keycode_out,
                                bool *shift_out) {
@@ -510,17 +546,8 @@ void tr_input_x11_text(tr_input_x11_t *in, const char *utf8_text) {
         return;
     }
 
-    int min_keycode = 8, max_keycode = 255;
-    XDisplayKeycodes(d, &min_keycode, &max_keycode);
-    if (min_keycode < 8) min_keycode = 8;
-    if (max_keycode > 255) max_keycode = 255;
-    int per = 0;
-    KeySym *map = max_keycode >= min_keycode
-                      ? XGetKeyboardMapping(d, (KeyCode)min_keycode,
-                                            max_keycode - min_keycode + 1, &per)
-                      : NULL;
-    if (!map || per <= 0) {
-        if (map) XFree(map);
+    x11_keymap_t km;
+    if (!read_keymap(d, &km)) {
         pthread_mutex_unlock(&in->lock);
         return;
     }
@@ -533,24 +560,7 @@ void tr_input_x11_text(tr_input_x11_t *in, const char *utf8_text) {
         }
     }
 
-    unsigned scratch_pool[128];
-    size_t scratch_count = 0;
-    for (int kc = min_keycode; kc <= max_keycode && scratch_count < 128; ++kc) {
-        const KeySym *row = map + (size_t)(kc - min_keycode) * (size_t)per;
-        bool empty = true;
-        for (int i = 0; i < per; ++i) {
-            if (row[i] != NoSymbol) {
-                empty = false;
-                break;
-            }
-        }
-        if (empty) scratch_pool[scratch_count++] = (unsigned)kc;
-    }
-    size_t scratch_next = 0;
-    KeySym *scratch_syms = scratch_count ? calloc((size_t)per, sizeof(KeySym)) : NULL;
-    if (!scratch_syms) scratch_count = 0;
-    bool scratch_dirty = false;
-
+    unsigned lost = 0;
     const char *p = utf8_text;
     while (*p) {
         uint32_t cp = 0;
@@ -584,32 +594,43 @@ void tr_input_x11_text(tr_input_x11_t *in, const char *utf8_text) {
                             ? (KeySym)cp : (KeySym)(0x01000000u | cp);
         unsigned keycode = 0;
         bool shift = false;
-        if (keymap_find_keysym(map, min_keycode, max_keycode, per, keysym,
+        if (keymap_find_keysym(km.map, km.min, km.max, km.per, keysym,
                                &keycode, &shift)) {
             x11_tap_key_locked(in, keycode, shift);
-        } else if (scratch_next < scratch_count && scratch_syms &&
-                   in->scratch_keycode_count < sizeof(in->scratch_keycodes) /
-                                                    sizeof(in->scratch_keycodes[0])) {
-            unsigned scratch = scratch_pool[scratch_next++];
-            memset(scratch_syms, 0, (size_t)per * sizeof(KeySym));
-            scratch_syms[0] = keysym;
-            XChangeKeyboardMapping(d, (int)scratch, per, scratch_syms, 1);
-            scratch_dirty = true;
-            in->scratch_keycodes[in->scratch_keycode_count++] = scratch;
-            in->scratch_per = per;
-            x11_tap_key_locked(in, scratch, false);
+            continue;
         }
+        if (in->scratch_dirty && (km.next >= km.unused_count ||
+                                  in->scratch_keycode_count >= sizeof(in->scratch_keycodes) /
+                                                                   sizeof(in->scratch_keycodes[0]))) {
+            /* All are taken. Programs look a key up only when they handle it, so let them finish. */
+            XFlush(d);
+            usleep(TR_X11_SCRATCH_MS * 1000);
+            restore_scratch_locked(in);
+            XFree(km.map);
+            if (!read_keymap(d, &km)) break;
+        }
+        if (km.next >= km.unused_count) {
+            ++lost;
+            continue;
+        }
+        unsigned scratch = km.unused[km.next++];
+        KeySym *row = km.map + (size_t)((int)scratch - km.min) * (size_t)km.per;
+        row[0] = keysym; /* found above when the character comes again */
+        XChangeKeyboardMapping(d, (int)scratch, km.per, row, 1);
+        in->scratch_dirty = true;
+        in->scratch_keycodes[in->scratch_keycode_count++] = scratch;
+        in->scratch_per = km.per;
+        x11_tap_key_locked(in, scratch, false);
     }
+    if (lost) fprintf(stderr, "[input] %u characters not typed: this keyboard layout leaves no keycode free\n", lost);
 
     for (unsigned k = 8; k < 256; ++k) {
         if (held[k]) key_locked(in, k, true);
     }
     XFlush(d);
-    free(scratch_syms);
-    XFree(map);
-    if (scratch_dirty) {
-        in->scratch_dirty = true;
-        in->scratch_dirty_until_ms = (int64_t)input_monotonic_ms() + 100;
+    if (km.map) XFree(km.map);
+    if (in->scratch_dirty) {
+        in->scratch_dirty_until_ms = (int64_t)input_monotonic_ms() + TR_X11_SCRATCH_MS;
         if (in->scratch_restore_started) {
             pthread_cond_broadcast(&in->scratch_restore_cv);
         } else if (pthread_create(&in->scratch_restore_thread, NULL,

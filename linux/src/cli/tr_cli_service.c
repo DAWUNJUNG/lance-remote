@@ -350,43 +350,168 @@ static int run_shell_command_sync(const char *cmd) {
     return 1;
 }
 
-/* Asks as `uid`, whose settings hold the key the host wants. Exit codes: 0 nobody is connected or
- * no host runs, 1 somebody is, 2 this user may not ask. */
-static int ask_if_busy(uid_t uid) {
+enum { HOST_IDLE, HOST_BUSY, HOST_ASKS, HOST_SILENT, HOST_NONE, HOST_OTHER };
+
+/* Asks as `uid`, whose settings hold the key the host wants. HOST_SILENT: it does not answer or this
+ * user may not ask; HOST_ASKS: after a restart somebody has to allow the sharing on its own screen.
+ * With `version` only: HOST_OTHER if it runs another one. */
+static int ask_host(uid_t uid, const char *version) {
     pid_t pid = fork();
     if (pid == 0) {
         if (uid != geteuid()) {
             const struct passwd *pw = getpwuid(uid);
             if (!pw || initgroups(pw->pw_name, pw->pw_gid) != 0 || setgid(pw->pw_gid) != 0 ||
                 setuid(uid) != 0 || setenv("HOME", pw->pw_dir, 1) != 0) {
-                _exit(2);
+                _exit(HOST_SILENT);
             }
         }
         tr_cli_http_err_t err;
         const tr_jv_t *status = tr_cli_fetch_status(tr_cli_host_port(), &err);
-        if (status) _exit(tr_jv_i64(tr_jv_get(status, "connections"), 1) > 0);
-        _exit(err == TR_CLI_HTTP_NOT_RUNNING ? 0 : 2);
+        if (!status) _exit(err == TR_CLI_HTTP_NOT_RUNNING ? HOST_NONE : HOST_SILENT);
+        const char *runs = tr_jv_str(tr_jv_get(tr_jv_get(status, "update"), "current"), "");
+        if (version && strcmp(runs, version) != 0) _exit(HOST_OTHER);
+        if (!version && tr_jv_bool(tr_jv_get(status, "restartAsksConsent"), false)) _exit(HOST_ASKS);
+        _exit(tr_jv_i64(tr_jv_get(status, "connections"), 1) > 0 ? HOST_BUSY : HOST_IDLE);
     }
     int status = 0;
     while (pid > 0 && waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
-    return pid > 0 && WIFEXITED(status) ? WEXITSTATUS(status) : 2;
+    return pid > 0 && WIFEXITED(status) ? WEXITSTATUS(status) : HOST_SILENT;
 }
 
 /* ponytail: one host per machine, on the default port or TAILREMOTE_HOST_PORT */
-static bool nobody_is_connected(void) {
-    int answer = ask_if_busy(geteuid());
-    DIR *dir = answer == 2 ? opendir("/run/user") : NULL;
+static int find_host(uid_t *owner) {
+    int answer = ask_host(geteuid(), NULL);
+    DIR *dir = answer == HOST_SILENT ? opendir("/run/user") : NULL;
     const struct dirent *entry;
-    while (dir && answer == 2 && (entry = readdir(dir)) != NULL) {
+    while (dir && answer == HOST_SILENT && (entry = readdir(dir)) != NULL) {
         int uid;
-        if (tr_cli_parse_int_strict(entry->d_name, &uid) && uid > 0) answer = ask_if_busy((uid_t)uid);
+        if (tr_cli_parse_int_strict(entry->d_name, &uid) && uid > 0) answer = ask_host(*owner = (uid_t)uid, NULL);
     }
     if (dir) closedir(dir);
-    return answer == 0;
+    return answer;
+}
+
+/* Runs `what`, where $m is the user manager and $s `systemctl` for it, for every user who has one. */
+static int for_each_user(const char *what) {
+    char cmd[1024];
+    snprintf(cmd, sizeof(cmd),
+             "for r in /run/user/[0-9]*; do [ -S \"$r/systemd/private\" ] || continue; "
+             "m=\"${r##*/}@.host\"; s=\"systemctl --user --machine=$m\"; %s; done", what);
+    return run_shell_command_sync(cmd);
+}
+
+/* Lists the running services in <dir>/running. */
+static bool a_service_runs(const char *dir) {
+    char cmd[512];
+    snprintf(cmd, sizeof(cmd), "for n in tailremote-host tailremote-headless; do "
+                               "! $s is-active -q $n || echo \"$m $n\" >>'%s/running'; done", dir);
+    for_each_user(cmd);
+    snprintf(cmd, sizeof(cmd), "%s/running", dir);
+    return access(cmd, F_OK) == 0;
+}
+
+/* Those services again, also one that systemd gave up on because the new version kept failing. */
+static void restart_hosts(const char *dir) {
+    for_each_user("$s daemon-reload; ! $s is-enabled -q tailremote-host || $s reenable -q tailremote-host");
+    char cmd[512];
+    snprintf(cmd, sizeof(cmd), "while read -r m n; do for v in reset-failed restart; do "
+                               "systemctl --user --machine=\"$m\" $v \"$n\" </dev/null; done; done <'%s/running'", dir);
+    run_shell_command_sync(cmd);
+}
+
+/* Three seconds in a row: a host that keeps crashing also answers now and then. */
+static bool host_answers(uid_t owner, const char *version) {
+    const time_t end = time(NULL) + 60;
+    for (int up = 0; time(NULL) < end;) {
+        sleep_ms(1000);
+        up = ask_host(owner, version) <= HOST_BUSY ? up + 1 : 0;
+        if (up == 3) return true;
+    }
+    return false;
+}
+
+/* Runs as root in a system service: the restart ends everything that runs below the host, a terminal
+ * that was opened there included. The host may be the only way into this computer, so the running
+ * version comes back when the new one does not answer. */
+static int install_update(const tr_update_info_t *next, bool unattended) {
+    char dir[] = "/tmp/tailremote-update-XXXXXX", get[1024], install[512], back[512] = "";
+    if (!mkdtemp(dir)) return tr_cli_fail("Could not create a folder for the download.");
+    int rc = 1;
+    uid_t owner = geteuid();
+    const int host = find_host(&owner);
+    const bool service = a_service_runs(dir);
+    if (unattended && (host == HOST_BUSY || host == HOST_SILENT || (host == HOST_NONE && service))) {
+        printf("A viewer is connected or the host does not answer. Trying again later.\n");
+        rc = 0;
+        goto done;
+    }
+    if (unattended && host == HOST_ASKS) {
+        tr_cli_fail("After a restart this desktop asks on its own screen before it is shared again. Not updating by itself. "
+                    "Run `tailremote update` while somebody is at this computer.");
+        goto done;
+    }
+    if (unattended && tr_update_failed_before(next->latest)) {
+        printf("Version %s did not start last time. Not installing it again by itself.\n", next->latest);
+        rc = 0;
+        goto done;
+    }
+    const char *platform = tr_update_platform_key();
+    tr_update_info_t old;
+    if (!tr_update_fetch_release(TAILREMOTE_VERSION, &old) ||
+        !tr_update_format_download(old.latest, old.pkg_url, old.sha256, platform, dir, get, sizeof(get)) ||
+        run_shell_command_sync(get) != 0 ||
+        !tr_update_format_install(old.latest, platform, dir, true, back, sizeof(back))) {
+        back[0] = '\0';
+        if (unattended) {
+            tr_cli_fail("The package of the running version is not available, so a broken update could not be undone. Not updating by itself.");
+            goto done;
+        }
+    }
+    if (!tr_update_format_download(next->latest, next->pkg_url, next->sha256, platform, dir, get, sizeof(get)) ||
+        run_shell_command_sync(get) != 0) {
+        tr_cli_fail("The download failed.");
+        goto done;
+    }
+    if (unattended && find_host(&owner) != host) {
+        printf("Somebody connected meanwhile. Trying again later.\n");
+        rc = 0;
+        goto done;
+    }
+    if (!tr_update_format_install(next->latest, platform, dir, false, install, sizeof(install)) ||
+        run_shell_command_sync(install) != 0) {
+        tr_cli_fail("The installation failed.");
+        if (back[0]) run_shell_command_sync(back);
+        goto done;
+    }
+    while (unattended && ask_host(owner, NULL) == HOST_BUSY) sleep_ms(5000);
+    if (service) restart_hosts(dir);
+    if (!service || host > HOST_ASKS || host_answers(owner, next->latest)) {
+        printf("Updated to %s.\n", next->latest);
+        rc = 0;
+        goto done;
+    }
+    tr_update_set_failed(next->latest);
+    bool undone = false;
+    for (int i = 0; i < 10 && back[0] && !undone; ++i) {
+        if (i) sleep_ms(10000);
+        undone = run_shell_command_sync(back) == 0;
+    }
+    if (undone) {
+        if (service) restart_hosts(dir);
+        fprintf(stderr, "Error: Version %s did not start, so version %s was put back%s\n", next->latest,
+                TAILREMOTE_VERSION, host_answers(owner, TAILREMOTE_VERSION) ? "." : ", but it does not answer either.");
+    } else {
+        fprintf(stderr, "Error: Version %s does not answer and version %s could not be put back.\n", next->latest,
+                TAILREMOTE_VERSION);
+    }
+done:
+    snprintf(get, sizeof(get), "rm -r '%s'", dir);
+    run_shell_command_sync(get);
+    return rc;
 }
 
 int tr_cli_cmd_update(int argc, char **argv) {
-    bool check_only = false, unattended = false;
+    bool check_only = false, unattended = false, as_root = false;
     for (int i = 0; i < argc; ++i) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
             printf("Usage: tailremote update [--check]\n");
@@ -396,21 +521,16 @@ int tr_cli_cmd_update(int argc, char **argv) {
             check_only = true;
             continue;
         }
-        if (strcmp(argv[i], "--unattended") == 0) {
-            unattended = true;
+        if (strcmp(argv[i], "--unattended") == 0 || strcmp(argv[i], "--install") == 0) {
+            as_root = true;
+            unattended = argv[i][2] == 'u';
             continue;
         }
         char msg[160];
         snprintf(msg, sizeof(msg), "Unknown option: %s", argv[i]);
         return tr_cli_fail(msg);
     }
-    if (unattended) {
-        if (geteuid() != 0) return tr_cli_fail("--unattended is for tailremote-autoupdate.timer and needs root.");
-        if (!nobody_is_connected()) {
-            printf("A viewer is connected or the host does not answer. Trying again later.\n");
-            return 0;
-        }
-    }
+    if (as_root && geteuid() != 0) return tr_cli_fail("Only for system services. Use: tailremote update");
 
     tr_update_info_t info;
     if (!tr_update_fetch(TAILREMOTE_VERSION, NULL, &info)) {
@@ -422,9 +542,9 @@ int tr_cli_cmd_update(int argc, char **argv) {
         return 0;
     }
 
-    char cmd[1024];
-    bool has_cmd = (unattended ? tr_update_format_unattended_command : tr_update_format_command_for_platform)(
-        info.latest, info.pkg_url, info.sha256, tr_update_platform_key(), cmd, sizeof(cmd));
+    char cmd[1024], self[PATH_MAX];
+    bool has_cmd = tr_update_format_download(info.latest, info.pkg_url, info.sha256, tr_update_platform_key(),
+                                             "", cmd, sizeof(cmd));
 
     if (check_only) {
         printf("Current:  %s\n", info.current[0] ? info.current : TAILREMOTE_VERSION);
@@ -433,7 +553,7 @@ int tr_cli_cmd_update(int argc, char **argv) {
             printf("Release:  %s\n", info.release_url);
         }
         if (has_cmd) {
-            printf("Command:  %s\n", cmd);
+            printf("Command:  tailremote update\n");
         } else {
             printf("Note:     Automatic updates are not available on this distribution. Download the latest release from GitHub.\n");
         }
@@ -453,12 +573,31 @@ int tr_cli_cmd_update(int argc, char **argv) {
     printf("Updating %s -> %s...\n",
            info.current[0] ? info.current : TAILREMOTE_VERSION,
            info.latest);
-    fflush(stdout);
+    if (as_root) {
+        fflush(stdout);
+        return install_update(&info, unattended);
+    }
 
-    int rc = run_shell_command_sync(cmd);
+    tr_update_info_t old;
+    if (!tr_update_fetch_release(TAILREMOTE_VERSION, &old))
+        printf("Note: the package of version %s is not available. If the update does not start, it cannot be undone.\n", TAILREMOTE_VERSION);
+    if (ask_host(geteuid(), NULL) == HOST_ASKS)
+        printf("Note: this desktop then asks on its own screen before it is shared again. Go on only if somebody is there to allow it.\n");
+    printf("The host restarts at the end, which closes the connections to it for a moment.\n");
+    fflush(stdout);
+    ssize_t n = readlink("/proc/self/exe", self, sizeof(self) - 1);
+    if (n <= 0) return tr_cli_fail("Could not find the program.");
+    self[n] = '\0';
+    setenv("SELF", self, 1);
+    int rc = run_shell_command_sync(
+        "sudo sh -c 'systemd-run --quiet --wait --collect --unit=tailremote-update \"$@\"; r=$?; "
+        "journalctl -q -o cat --no-pager -n 2 _SYSTEMD_UNIT=tailremote-update.service; exit $r' sh "
+        "${TAILREMOTE_UPDATE_URL:+\"--setenv=TAILREMOTE_UPDATE_URL=$TAILREMOTE_UPDATE_URL\"} "
+        "${TAILREMOTE_UPDATE_PUBKEY:+\"--setenv=TAILREMOTE_UPDATE_PUBKEY=$TAILREMOTE_UPDATE_PUBKEY\"} "
+        "${TAILREMOTE_HOST_PORT:+\"--setenv=TAILREMOTE_HOST_PORT=$TAILREMOTE_HOST_PORT\"} "
+        "-- \"$SELF\" update --install");
     if (rc != 0) {
-        fprintf(stderr, "Error: Update command failed (exit %d).\n", rc);
-        fprintf(stderr, "Command: %s\n", cmd);
+        fprintf(stderr, "Error: The update failed. Details: sudo journalctl -u tailremote-update\n");
         return 1;
     }
     return 0;

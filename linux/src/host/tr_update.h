@@ -59,25 +59,20 @@ bool tr_update_parse_manifest_for_platform(const char *json, size_t json_len,
                                            const char *platform_key,
                                            tr_update_info_t *out);
 
-/* Format the package upgrade command. Fails unless pkg_url is one of our release
- * downloads and sha256 is present: there is no unverified fallback. */
-bool tr_update_format_command(const char *latest_version, const char *pkg_url,
-                              const char *sha256, char *out, size_t cap);
+/* Command for root that downloads the package into dir and checks it. Fails unless pkg_url is one of
+ * our release downloads and sha256 is present: there is no unverified fallback. */
+bool tr_update_format_download(const char *version, const char *pkg_url, const char *sha256,
+                               const char *platform_key, const char *dir, char *out, size_t cap);
 
-bool tr_update_format_command_for_platform(const char *latest_version, const char *pkg_url,
-                                           const char *sha256, const char *platform_key,
-                                           char *out, size_t cap);
-
-/* The same for root without a terminal: no questions, and every user's running host restarts. */
-bool tr_update_format_unattended_command(const char *latest_version, const char *pkg_url,
-                                         const char *sha256, const char *platform_key,
-                                         char *out, size_t cap);
+/* Command for root that installs that package without questions. `back`: over a newer version. */
+bool tr_update_format_install(const char *version, const char *platform_key, const char *dir, bool back,
+                              char *out, size_t cap);
 
 /* Build argv[] for a known terminal launcher; returns false if term is unrecognized. */
 bool tr_update_build_terminal_argv(const char *term, const char *cmd, const char *script,
                                    const char *argv_out[8]);
 
-/* Launch a native terminal running the upgrade command. Returns false if unsupported or no terminal is available. */
+/* Launch a native terminal running `tailremote update`. Returns false if unsupported or no terminal is available. */
 bool tr_update_launch_terminal(const char *latest_version, const char *pkg_url,
                                const char *sha256);
 
@@ -88,6 +83,11 @@ bool tr_update_launch_terminal_for_platform(const char *latest_version, const ch
  * manifest, and only then TAILREMOTE_UPDATE_PUBKEY replaces the built-in key. */
 bool tr_update_fetch(const char *current_version, const atomic_bool *stop_flag,
                      tr_update_info_t *out);
+/* The signed manifest of one release: where its package is, for going back to it. */
+bool tr_update_fetch_release(const char *version, tr_update_info_t *out);
+/* A version that was installed but did not answer, so that nobody has to find out twice. */
+bool tr_update_failed_before(const char *version);
+void tr_update_set_failed(const char *version);
 /* Worker-thread manifest refresh with cached release retention on fetch failure. */
 bool tr_update_refresh_if_stale(const char *current_version, const atomic_bool *stop_flag,
                                  tr_update_info_t *cached, uint64_t *last_checked_ms,

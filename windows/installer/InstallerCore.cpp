@@ -5,6 +5,7 @@
 #include "ProtectedFs.h"
 #include "SetupError.h"
 #include "SmallContainers.h"
+#include "updater/Updater.h"
 #include "WinFs.h"
 #include <windows.h>
 #include <aclapi.h>
@@ -226,10 +227,11 @@ static void removeShortcuts() {
     removeShortcutAt(FOLDERID_Desktop);
 }
 
-static void stopRunningInstances() {
+// With keepDir the service, and whatever runs from that folder, goes on.
+static void stopRunningInstances(const std::wstring &keepDir = {}) {
     if (HWND h = FindWindowW(L"TailRemote.NativePanel", nullptr)) PostMessageW(h, WM_CLOSE, 0, 0);
     if (HWND h = FindWindowW(L"TailRemoteHost", nullptr)) PostMessageW(h, WM_CLOSE, 0, 0);
-    SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+    SC_HANDLE scm = keepDir.empty() ? OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT) : nullptr;
     if (scm) {
         SC_HANDLE svc = OpenServiceW(scm, L"TailRemote", SERVICE_STOP | SERVICE_QUERY_STATUS);
         if (svc) {
@@ -258,9 +260,16 @@ static void stopRunningInstances() {
                 if (pe.th32ProcessID == selfPid || (gSetupUiPid && pe.th32ProcessID == gSetupUiPid)) continue;
                 if (_wcsicmp(pe.szExeFile, L"TailRemote.Panel.exe") == 0 ||
                     _wcsicmp(pe.szExeFile, L"TailRemote.exe") == 0) {
-                    if (HANDLE proc = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pe.th32ProcessID)) {
-                        TerminateProcess(proc, 1);
-                        WaitForSingleObject(proc, 3000);
+                    if (HANDLE proc = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE,
+                                                  FALSE, pe.th32ProcessID)) {
+                        wchar_t path[1024]{};
+                        DWORD length = ARRAYSIZE(path);
+                        const bool keep = !keepDir.empty() && QueryFullProcessImageNameW(proc, 0, path, &length) &&
+                                          _wcsicmp(fs::parentPath(path).c_str(), keepDir.c_str()) == 0;
+                        if (!keep) {
+                            TerminateProcess(proc, 1);
+                            WaitForSingleObject(proc, 3000);
+                        }
                         CloseHandle(proc);
                     }
                 }
@@ -320,7 +329,8 @@ static bool hasReparsePoint(const std::wstring &p) {
 }
 
 static bool installFiles(const std::wstring &targetDirStr, bool installService, bool desktopShortcut,
-                         std::wstring &errOut, uint32_t *codeOut, std::optional<fs::InstallRollback> &previous) {
+                         std::wstring &errOut, uint32_t *codeOut, std::optional<fs::InstallRollback> &previous,
+                         const std::function<void()> &startHost) {
     if (codeOut) *codeOut = 0;
     auto failCode = [&](uint32_t code) {
         if (codeOut) *codeOut = code;
@@ -369,7 +379,7 @@ static bool installFiles(const std::wstring &targetDirStr, bool installService, 
         return failStage(tv::SetupStage::ExtractPayload, ERROR_FILE_NOT_FOUND);
     }
 
-    stopRunningInstances();
+    const bool answered = tv::updater::answeringHost() != 0;
 
     if (!fs::createDirectories(targetDir) || hasReparsePoint(targetDir)) {
         DWORD dirErr = GetLastError();
@@ -393,8 +403,17 @@ static bool installFiles(const std::wstring &targetDirStr, bool installService, 
         errOut = L"Could not prepare the install folder.";
         return failStage(tv::SetupStage::PrepareInstallDir, ERROR_CANNOT_MAKE);
     }
-    if (const auto exe = previous->executable(); installService && !exe.empty() && isServiceInstalled())
-        runHidden(exe, L"\"" + exe + L"\" --install-service", 20000);
+    // The old version runs until its copy is ready. Then the service runs from the copy, or the next logon
+    // starts it, so that a setup cut short here never leaves the computer without a host.
+    const auto previousExe = previous->executable();
+    auto runPrevious = [&, service = installService && !previousExe.empty() && isServiceInstalled()] {
+        DWORD code = 1;
+        if (service && runHidden(previousExe, L"\"" + previousExe + L"\" --install-service --restart", 30000, &code) && code == 0)
+            return stopRunningInstances(fs::parentPath(previousExe));
+        tv::updater::setLogonRecovery(previousExe, true);
+        stopRunningInstances();
+    };
+    runPrevious();
 
     // Read previous install manifest (if upgrading) so retired files can be cleaned up after copy
     std::vector<std::wstring> previousRelPaths;
@@ -535,9 +554,7 @@ static bool installFiles(const std::wstring &targetDirStr, bool installService, 
     constexpr auto kAppKey = tv::kInstallKey;
     constexpr auto kUninstKey = tv::kUninstallKey;
     setRegSz(HKEY_LOCAL_MACHINE, kAppKey, L"InstallLocation", targetDir);
-    setRegSz(HKEY_LOCAL_MACHINE, kAppKey, L"Version", gVersion);
     setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"DisplayName", tv::kInstallName);
-    setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"DisplayVersion", gVersion);
     setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"Publisher", tv::kBuildCompany);
     setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"DisplayIcon", hostExe);
     setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"InstallLocation", targetDir);
@@ -548,11 +565,10 @@ static bool installFiles(const std::wstring &targetDirStr, bool installService, 
     setRegDw(HKEY_LOCAL_MACHINE, kUninstKey, L"NoModify", 1);
     setRegDw(HKEY_LOCAL_MACHINE, kUninstKey, L"NoRepair", 1);
 
-    stopRunningInstances(); // the previous version, which ran from its copy meanwhile
-    if (installService) {
+    if (installService) { // takes over from the previous version, which ran from its copy meanwhile
         DWORD svcCode = 1, launchErr = 0;
         bool timedOut = false;
-        if (!runHidden(hostExe, L"\"" + hostExe + L"\" --install-service", 20000, &svcCode, &launchErr, &timedOut)) {
+        if (!runHidden(hostExe, L"\"" + hostExe + L"\" --install-service --restart", 30000, &svcCode, &launchErr, &timedOut)) {
             uint32_t packed = timedOut
                 ? tv::packSetupError(tv::SetupStage::ServiceStart, ERROR_TIMEOUT)
                 : tv::packSetupError(tv::SetupStage::ServiceLaunch, launchErr);
@@ -584,12 +600,23 @@ static bool installFiles(const std::wstring &targetDirStr, bool installService, 
             return failCode(packed);
         }
     }
+    if (answered && !previousExe.empty() && (installService || startHost)) {
+        if (!installService) startHost();
+        if (!tv::updater::waitForHost(hostExe)) {
+            runPrevious();
+            const auto code = tv::packSetupError(tv::SetupStage::HostSilent, ERROR_TIMEOUT);
+            errOut = tv::formatSetupError(code);
+            return failCode(code);
+        }
+    }
+    setRegSz(HKEY_LOCAL_MACHINE, kAppKey, L"Version", gVersion);
+    setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"DisplayVersion", gVersion);
     previous->keep();
     return true;
 }
 
 bool performInstall(const std::wstring &targetDir, bool installService, bool desktopShortcut,
-                    std::wstring &errOut, uint32_t *codeOut) {
+                    std::wstring &errOut, uint32_t *codeOut, const std::function<void()> &startHost) {
     const bool hadService = isServiceInstalled();
     HANDLE installing = fs::lockInstallation(tv::installLockPath(), 2 * 60 * 1000); // a repair takes about one
     if (installing == INVALID_HANDLE_VALUE) {
@@ -600,13 +627,13 @@ bool performInstall(const std::wstring &targetDir, bool installService, bool des
     bool ok;
     {
         std::optional<fs::InstallRollback> previous;
-        ok = installFiles(targetDir, installService, desktopShortcut, errOut, codeOut, previous);
+        ok = installFiles(targetDir, installService, desktopShortcut, errOut, codeOut, previous, startHost);
+        const bool restored = previous && previous->restore(); // nothing to do after a successful setup
+        if (restored) tv::updater::clearLogonRecovery(true);
         if (!ok && hadService) {
-            const bool restored = previous && previous->restore();
-            if (restored) stopRunningInstances();
             const auto exe = restored ? fs::join(fs::stripTrailingSeparators(fs::normalize(targetDir)), L"TailRemote.exe")
                                       : tv::serviceExecutable();
-            runHidden(exe, L"\"" + exe + (restored ? L"\" --install-service" : L"\" --start-service"), 20000);
+            runHidden(exe, L"\"" + exe + (restored ? L"\" --install-service --restart" : L"\" --start-service"), 30000);
         }
     }
     CloseHandle(installing);
@@ -627,6 +654,7 @@ bool performUninstall(std::wstring &errOut, uint32_t *codeOut) {
     }
     stopRunningInstances();
     tv::removeFirewallRules();
+    tv::updater::clearLogonRecovery(true);
 
     removeShortcuts();
     updateSystemPath(targetDir, false);

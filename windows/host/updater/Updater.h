@@ -100,6 +100,24 @@ bool isNewerVersion(const std::string& remote, const std::string& current);
 // Returns true if this executable appears to be an installed build (vs portable zip).
 bool isInstalledBuild();
 
+// The version that an update last tried to install. While another one runs, that update did not work out,
+// and it is neither tried again by itself nor announced as new.
+std::string attemptedUpdate();
+// Called by a host that has run for some seconds: forgets the attempt if it is this version.
+void settleAttemptedUpdate();
+
+// Process id of the host that answers on this computer's own port, 0 when none does. With a program path
+// only that program counts.
+unsigned long answeringHost(const std::wstring& exe = {});
+// Waits until that program has answered for three seconds without being replaced by another process.
+bool waitForHost(const std::wstring& exe);
+
+// What starts the previous version at the next logon if an update without a service is cut short: the copy
+// of that version repairs the installation and starts it. The setup writes for the machine.
+void setLogonRecovery(const std::wstring& previousExe, bool machine);
+void clearLogonRecovery(bool machine);
+int finishInterruptedUpdate();
+
 // Returns false when installing would stop at a UAC prompt that nobody is there to answer.
 bool canInstallUnattended();
 

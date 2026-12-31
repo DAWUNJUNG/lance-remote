@@ -165,7 +165,7 @@ static void *accept_loop(void *arg) {
         if (pfds[0].revents & POLLIN) {
             struct sockaddr_storage ss;
             socklen_t slen = sizeof(ss);
-            int cfd = accept(srv->listen_fd, (struct sockaddr *)&ss, &slen);
+            int cfd = accept4(srv->listen_fd, (struct sockaddr *)&ss, &slen, SOCK_CLOEXEC);
             if (cfd < 0) continue;
 
             if (atomic_load(&srv->active_conns) >= TAILHTTP_MAX_CONNS) {
@@ -243,9 +243,11 @@ tailhttp_server_t *tailhttp_create(const tailhttp_config_t *cfg) {
 
 int tailhttp_start(tailhttp_server_t *srv) {
     if (!srv || srv->started) return -1;
-    if (pipe(srv->wake_pipe) != 0) return -1;
+    /* Programs started later (the virtual desktop, a terminal in it) must not inherit the port: it would
+     * stay taken after this server is stopped. */
+    if (pipe2(srv->wake_pipe, O_CLOEXEC) != 0) return -1;
 
-    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0) {
         close(srv->wake_pipe[0]);
         close(srv->wake_pipe[1]);

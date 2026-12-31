@@ -654,6 +654,15 @@ inline bool copyTree(const std::wstring& src, const std::wstring& dst, bool hard
     return enumOk && ok;
 }
 
+// Programs that are just ending, or a virus scanner, hold files for a moment.
+inline bool copyTreePatiently(const std::wstring& src, const std::wstring& dst, bool harden) {
+    for (int i = 0; i < 20; ++i) {
+        if (i) Sleep(500);
+        if (copyTree(src, dst, harden)) return true;
+    }
+    return false;
+}
+
 // Holds a copy of an installed version beside it while an update replaces it, and puts it back
 // unless keep() was called: the host may be the only way into a remote computer. The setup lets the
 // service run from that copy meanwhile, so that it also survives a killed setup or a power loss;
@@ -704,7 +713,7 @@ public:
     std::wstring executable() const { return copy_.empty() ? copy_ : join(copy_, L"TailRemote.exe"); }
     void keep() { done_ = true; }
     bool restore() {
-        if (!done_ && !copy_.empty()) done_ = copyTree(copy_, dir_, harden_);
+        if (!done_ && !copy_.empty()) done_ = copyTreePatiently(copy_, dir_, harden_);
         return done_ || copy_.empty();
     }
 

@@ -92,6 +92,7 @@ final class AppUpdater {
     private var periodicTimer: DispatchSourceTimer?
     private var lastCheckedAt: Date = .distantPast
     private lazy var lastBusyAt = now()
+    private lazy var failedVersion = SettingsStore.loadFailedUpdateVersion()
     var operationID: UInt64 = 0
     var activeCancel: (() -> Void)?
 
@@ -117,8 +118,22 @@ final class AppUpdater {
         return nil
     }
 
+    /// The swap helper leaves this file when it had to put the old version back.
+    nonisolated static var failedUpdateFile: URL {
+        SettingsStore.defaultURL.deletingLastPathComponent().appendingPathComponent("failed-update")
+    }
+
+    func reportFailedUpdate(file: URL = failedUpdateFile, settings: URL = SettingsStore.defaultURL) {
+        guard let version = try? String(contentsOf: file, encoding: .utf8), !version.isEmpty else { return }
+        try? FileManager.default.removeItem(at: file)
+        SettingsStore.saveFailedUpdateVersion(version, to: settings)
+        failedVersion = version
+        state = .error(AppLanguage.t("update.rolledBack", ["version": version]))
+    }
+
     func startAutomaticChecks() {
         guard periodicTimer == nil else { return }
+        reportFailedUpdate()
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(deadline: .now() + .seconds(6), repeating: .seconds(24 * 60 * 60), leeway: .seconds(60))
         timer.setEventHandler { [weak self] in
@@ -241,7 +256,9 @@ final class AppUpdater {
                 }
 
                 self.lastAvailableRelease = release
-                self.state = .available(release)
+                // Offered again only by hand: installing it by itself would take the host down every time.
+                self.state = !manual && release.version == self.failedVersion
+                    ? .error(AppLanguage.t("update.rolledBack", ["version": release.version])) : .available(release)
                 if manual && showAlerts { self.showAvailableUpdate(release) }
                 completion?(nil)
             case .failure(let error):

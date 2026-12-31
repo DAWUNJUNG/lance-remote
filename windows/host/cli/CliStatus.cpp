@@ -125,6 +125,7 @@ int emitStatus(const JsonDoc& statusDoc, bool includePeers) {
         } else {
             std::fprintf(stdout, "Version:  %s\n", version.c_str());
         }
+        if (const std::string err = updateObj.str("error"); !err.empty()) std::fprintf(stdout, "Update:   %s\n", err.c_str());
     }
     {
         std::string codecs;

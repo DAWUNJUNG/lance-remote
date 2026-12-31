@@ -1,8 +1,10 @@
 #include "Updater.h"
 #include "UpdaterInternal.h"
 #include "HttpClient.h"
+#include "I18n.h"
 #include "OtherBuild.h"
 #include "ProtectedFs.h"
+#include "SettingsStore.h"
 #include "WinFs.h"
 #include "../../third_party/tweetnacl/ed25519_verify.h"
 #include <windows.h>
@@ -165,6 +167,15 @@ bool isInstalledBuild() {
     return false;
 }
 
+std::string attemptedUpdate() {
+    return settings::read()["attemptedUpdateVersion"].str();
+}
+
+void settleAttemptedUpdate() {
+    if (attemptedUpdate() == currentVersion())
+        settings::update([](MutJsonVal root) { root.erase("attemptedUpdateVersion"); });
+}
+
 bool canInstallUnattended() {
     return fs::isCurrentProcessElevated() || !isInstalledBuild();
 }
@@ -294,6 +305,10 @@ CheckResult checkForUpdates(const std::string& resolvedLang, bool manual,
     }
     if (notes.empty()) notes = j.str("notes");
 
+    if (!manual && remoteVer == attemptedUpdate()) {
+        res.error = i18n::toUtf8(i18n::format(i18n::tr(resolvedLang, i18n::Key::UpdateNotInstalledFmt), L"{version}",
+                                              i18n::toWide(remoteVer)));
+    }
     res.updateAvailable = true;
     res.info.version = std::move(remoteVer);
     res.info.notes = std::move(notes);
@@ -428,16 +443,17 @@ void RemoteManager::checkAsync(const std::string& resolvedLang, const std::strin
                 return;
             }
             if (res.ok && res.updateAvailable) {
-                const bool same = impl->state.phase == RemotePhase::Available &&
+                const auto phase = res.error.empty() ? RemotePhase::Available : RemotePhase::Error;
+                const bool same = impl->state.phase == phase &&
                                   impl->state.available == res.info.version &&
                                   impl->state.notes == res.info.notes;
                 impl->lastAvailable = res.info;
                 impl->state.current = res.currentVersion;
                 impl->state.available = res.info.version;
                 impl->state.notes = res.info.notes;
-                impl->state.phase = RemotePhase::Available;
+                impl->state.phase = phase;
                 impl->state.progress = 0.0;
-                impl->state.error.clear();
+                impl->state.error = res.error;
                 changed = !same;
             } else if (res.ok && !res.updateAvailable && impl->state.phase != RemotePhase::Idle) {
                 impl->lastAvailable.reset();
@@ -474,16 +490,17 @@ CheckResult RemoteManager::checkNow(const std::string& resolvedLang, bool manual
             impl_->state.phase != RemotePhase::Verifying &&
             impl_->state.phase != RemotePhase::Installing) {
             if (res.ok && res.updateAvailable) {
-                const bool same = impl_->state.phase == RemotePhase::Available &&
+                const auto phase = res.error.empty() ? RemotePhase::Available : RemotePhase::Error;
+                const bool same = impl_->state.phase == phase &&
                                   impl_->state.available == res.info.version &&
                                   impl_->state.notes == res.info.notes;
                 impl_->lastAvailable = res.info;
                 impl_->state.current = res.currentVersion;
                 impl_->state.available = res.info.version;
                 impl_->state.notes = res.info.notes;
-                impl_->state.phase = RemotePhase::Available;
+                impl_->state.phase = phase;
                 impl_->state.progress = 0.0;
-                impl_->state.error.clear();
+                impl_->state.error = res.error;
                 changed = !same;
             } else if (res.ok && !res.updateAvailable && impl_->state.phase != RemotePhase::Idle) {
                 impl_->lastAvailable.reset();

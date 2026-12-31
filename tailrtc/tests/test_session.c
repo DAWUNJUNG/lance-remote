@@ -1,5 +1,21 @@
 #include "session/support.h"
 
+/* The viewer's own packets show that it is there, even if it never answers ours. */
+static void check_heard(tailrtc_t *rtc, tailrtc_sock_t sock, const peer_udp_ctx_t *pctx, const uint8_t *packet, int len)
+{
+    uint64_t consent = tailrtc_now_ms() - 10000u;
+    rtc->last_consent_ms = consent;
+    rtc->last_heard_ms = 0;
+    CHECK(tailrtc_silent_ms(rtc) >= 10000u);
+    CHECK(tailrtc_sendto(sock, packet, (size_t)len, 0,
+                 (const struct sockaddr *)&pctx->server_addr, sizeof(pctx->server_addr)) == len);
+    for (uint64_t deadline = tailrtc_now_ms() + 2000u; tailrtc_silent_ms(rtc) >= 10000u && tailrtc_now_ms() < deadline;)
+        test_usleep(2000);
+    CHECK(tailrtc_silent_ms(rtc) < 2000u);
+    CHECK(rtc->last_consent_ms == consent); /* RFC 7675: only an answer renews the consent to send */
+    rtc->last_consent_ms = tailrtc_now_ms();
+}
+
 static void run_session_scenario(int destroy_inside_callback)
 {
     session_cb_state_t cb_state;
@@ -120,8 +136,11 @@ static void run_session_scenario(int destroy_inside_callback)
     pli[11] = (uint8_t)(srv_ssrc & 0xFFu);
     int pli_len = 12;
     CHECK(tailrtc_srtp_protect_rtcp(peer_srtp, pli, &pli_len, (int)sizeof(pli)) == 0);
-    CHECK(tailrtc_sendto(peer_sock, pli, (size_t)pli_len, 0,
-                 (const struct sockaddr *)&pctx.server_addr, sizeof(pctx.server_addr)) == pli_len);
+    check_heard(rtc, peer_sock, &pctx, pli, pli_len);
+    uint8_t check[256];
+    int check_len = tailrtc_stun_build_binding_request(srv_ufrag, peer_ufrag, srv_pwd, 0x1122334455667788ULL,
+                                                       (const uint8_t *)"another one!", check, sizeof(check));
+    check_heard(rtc, peer_sock, &pctx, check, check_len);
 
     uint64_t deadline = tailrtc_now_ms() + 2000ULL;
     while (tailrtc_now_ms() < deadline && atomic_load(&cb_state.keyframe_req_count) == 0) {

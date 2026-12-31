@@ -5,7 +5,8 @@ param([Parameter(Mandatory)][string]$OldSetup, [Parameter(Mandatory)][string]$Re
 $ErrorActionPreference = 'Stop'
 if (-not $env:CI) { throw 'CI only: this changes the hosts file and the trusted certificates' }
 $root = Split-Path (Split-Path $PSScriptRoot)
-function Check([bool]$ok, [string]$what) { if (-not $ok) { throw "FAIL: $what" }; Write-Host "PASS: $what" }
+$failed = [Collections.Generic.List[string]]::new() # goes on, so that one run shows everything that is wrong
+function Check([bool]$ok, [string]$what) { if ($ok) { Write-Host "PASS: $what" } else { Write-Host "FAIL: $what"; $failed.Add($what) } }
 
 $tls = Join-Path $env:RUNNER_TEMP 'tls'
 New-Item -ItemType Directory -Force $tls | Out-Null
@@ -24,7 +25,8 @@ try {
     function Version { (Get-Item (Join-Path $dir 'TailRemote.exe') -ErrorAction SilentlyContinue).VersionInfo.ProductVersion }
     function Answers { foreach ($i in 1..60) { & $cli status *> $null; if ($LASTEXITCODE -eq 0) { return $true }; Start-Sleep 1 }; $false }
     function Api([string]$path, [hashtable]$body) {
-        $key = Get-ChildItem "$env:ProgramData\*TailRemote*" -Recurse -Filter local.key | Select-Object -First 1 | Get-Content -Raw
+        $key = Get-ChildItem "$env:ProgramData\*TailRemote*", "$env:LOCALAPPDATA\*TailRemote*" -Recurse -Filter local.key |
+            Sort-Object LastWriteTime | Select-Object -Last 1 | Get-Content -Raw
         $request = @{ Uri = "http://127.0.0.1:17581$path"; Headers = @{ 'X-TailRemote-Local' = $key.Trim(); Origin = 'http://127.0.0.1:17581' } }
         if ($body) { $request += @{ Method = 'Post'; ContentType = 'application/json'; Body = ($body | ConvertTo-Json) } }
         Invoke-RestMethod @request
@@ -41,6 +43,10 @@ try {
         $false
     }
     function ServicePath { (Get-CimInstance Win32_Service -Filter "Name='TailRemote'").PathName }
+    function RunsFromCopy {
+        $service = Get-CimInstance Win32_Service -Filter "Name='TailRemote'"
+        $service.State -eq 'Running' -and (Get-Process -Id $service.ProcessId -ErrorAction SilentlyContinue).Path -like '*.previous\*'
+    }
     # The host may go on from its copy, but the next start uses the installation.
     function ServiceRestored {
         foreach ($i in 1..60) { if ((ServicePath) -notlike '*.previous\*') { return $true }; Start-Sleep 1 }
@@ -52,7 +58,28 @@ try {
         }
         $false
     }
-    function WaitVersion([int]$seconds) { foreach ($i in 1..$seconds) { if ((Version) -eq $env:VERSION) { return $true }; Start-Sleep 1 }; $false }
+    function WaitVersion([int]$seconds, [string]$wanted = $env:VERSION) {
+        foreach ($i in 1..($seconds * 4)) { if ((Version) -eq $wanted) { return $true }; Start-Sleep -Milliseconds 250 }; $false
+    }
+    # Takes the hosts' port as soon as it is free: a new version that is installed but never answers.
+    function BlockPort {
+        $script = Join-Path $env:RUNNER_TEMP 'block.js'
+        "const s = require('net').createServer(c => c.end('HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}'));
+         const go = () => s.listen(17581, '127.0.0.1');
+         s.on('error', () => setTimeout(go, 5)).on('listening', () => console.log('port taken')); go();" | Set-Content $script
+        Start-Process node -ArgumentList "`"$script`"" -PassThru -NoNewWindow
+    }
+    function UpdateFailed { # and says so without being asked
+        foreach ($i in 1..60) {
+            $update = try { (Api /api/status).update } catch { $null }
+            if ($update.state -eq 'error' -and $update.error -match [regex]::Escape($env:VERSION)) { break }
+            Start-Sleep 1
+        }
+        Write-Host "update: $($update | ConvertTo-Json -Compress)"
+        Get-ChildItem "$env:ProgramData\*TailRemote*", "$env:LOCALAPPDATA\*TailRemote*" -Recurse -Filter settings.json |
+            ForEach-Object { Write-Host "$_ $((Get-Content -Raw $_ | ConvertFrom-Json).attemptedUpdateVersion)" }
+        (& $cli status | Out-String) -match "Update: .*$([regex]::Escape($env:VERSION))"
+    }
     $newSetup = (Get-ChildItem $Release -Filter '*-setup.exe').FullName
     Check (Answers) 'the older host answers'
     Check ("$(Api /i18n-ko.js)" -match '[가-힣]') 'the language files are served'
@@ -90,9 +117,9 @@ try {
         Restart-Service TailRemote
         $lock = [IO.File]::Open($page.FullName, 'Open', 'Read', 'Read')
         $p = Start-Process $newSetup -ArgumentList '/S' -PassThru
-        foreach ($i in 1..600) { if ((ServicePath) -like '*.previous\*') { break }; Start-Sleep -Milliseconds 100 }
+        foreach ($i in 1..600) { if (RunsFromCopy) { break }; Start-Sleep -Milliseconds 100 }
         Start-Sleep 1
-        $copying = (ServicePath) -like '*.previous\*' -and -not $p.HasExited # the service repairs it right after
+        $copying = (RunsFromCopy) -and -not $p.HasExited # the service repairs it right after
         & taskkill /F /T /PID $p.Id *> $null
         if ($powerLoss) { Get-Process TailRemote* | Stop-Process -Force }
         $lock.Close()
@@ -111,9 +138,9 @@ try {
     Restart-Service TailRemote
     $lock = [IO.File]::Open($page.FullName, 'Open', 'Read', 'Read')
     $p = Start-Process $newSetup -ArgumentList '/S' -PassThru
-    foreach ($i in 1..600) { if ((ServicePath) -like '*.previous\*') { break }; Start-Sleep -Milliseconds 100 }
+    foreach ($i in 1..600) { if (RunsFromCopy) { break }; Start-Sleep -Milliseconds 100 }
     Start-Sleep 1
-    $copying = (ServicePath) -like '*.previous\*' -and -not $p.HasExited
+    $copying = (RunsFromCopy) -and -not $p.HasExited
     & taskkill /F /T /PID $p.Id *> $null
     Get-Process TailRemote* | Stop-Process -Force
     Check $copying 'setup was killed while it copied, and the host with it'
@@ -129,18 +156,117 @@ try {
     Check ((ServiceRestored) -and (Version) -eq $before -and (Get-FileHash $page.FullName).Hash -eq $whole -and
         (Test-Path $other.FullName) -and (Get-FileHash $other.FullName).Hash -eq $otherHash) 'and has put its installation back whole'
 
+    # Setup is ended at the moment when the old host stops: the new start is not its business any more.
+    $p = Start-Process $newSetup -ArgumentList '/S' -PassThru
+    foreach ($i in 1..600) {
+        $worker = Get-CimInstance Win32_Process -Filter "Name='TailRemote.exe'" | Where-Object CommandLine -match '--setup'
+        if ($worker) { break }; Start-Sleep -Milliseconds 50
+    }
+    foreach ($i in 1..3000) { if ((Get-Service TailRemote).Status -ne 'Running') { break }; Start-Sleep -Milliseconds 10 }
+    $stopped = (Get-Service TailRemote).Status
+    Stop-Process -Id $worker.ProcessId, $p.Id -Force
+    Check ($stopped -ne 'Running') "setup was killed while the old host stopped: $stopped"
+    Check (Answers) 'a host answers without a restart'
+    Check ((ServiceRestored) -and (Version) -eq $before) 'and the installation is whole'
+
+    # A new version that does not answer is taken back, and is not tried again by itself.
+    Restart-Service TailRemote
+    Check (Answers) 'the host runs before the bad update'
     $null = Api /api/settings @{ autoUpdate = $true }
+    $block = BlockPort
     & $cli update
-    Check ($LASTEXITCODE -eq 0) 'the signed update starts'
+    Check (WaitVersion 120) 'the version that will not answer is installed'
+    Check (WaitVersion 120 $before) "and version $before is put back"
+    Stop-Process $block
+    Check ((RunsFromInstallation) -and (Answers)) 'the previous host answers again'
+    Check ((Get-ItemProperty 'HKLM:\Software\TailRemote DAWUNJUNG').Version -eq $before) 'the registered version is right'
+    Check (UpdateFailed) 'the failed update is reported'
+    Start-Sleep 90 # the automatic update starts after a minute without a viewer
+    Check ((Version) -eq $before -and (Answers)) 'the failed version is not installed again by itself'
+
+    & $cli update
+    Check ($LASTEXITCODE -eq 0) 'the signed update starts when somebody asks for it'
     Check (WaitVersion 120) "updated: $before -> $(Version)"
     Check ((RunsFromInstallation) -and (Answers) -and (Get-Service TailRemote).Status -eq 'Running') 'the updated host answers and its service runs'
     Check ((Api /api/status).autoUpdate -eq $true) 'the settings survived'
 
+    Start-Sleep 12 # a version that keeps running counts as installed
     $p = Start-Process $OldSetup -ArgumentList '/S' -PassThru
     $null = $p.Handle
     Check ($p.WaitForExit(180000) -and $p.ExitCode -eq 0 -and (Version) -eq $before) 'the older version is back for the next check'
     Check (WaitVersion 180) 'with nobody connected the update installs by itself'
     Check ((RunsFromInstallation) -and (Answers)) 'the host answers after the automatic update'
+
+    # The setup without a service, cut short while it copies: the next logon repairs it.
+    function Logon([string]$hive) { # runs what Windows would run
+        $command = (Get-ItemProperty "${hive}:\Software\Microsoft\Windows\CurrentVersion\RunOnce").'!TailRemoteUpdate'
+        Write-Host "at logon: $command"
+        if ($command -match '^"(.+)" (.+)$') { Start-Process $Matches[1] -ArgumentList $Matches[2] }
+    }
+    $p = Start-Process $OldSetup -ArgumentList '/S', '--no-remote-unlock' -PassThru
+    $null = $p.Handle
+    Check ($p.WaitForExit(180000) -and $p.ExitCode -eq 0 -and -not (Get-Service TailRemote -ErrorAction SilentlyContinue) -and (Answers)) 'the older version runs without a service'
+    $null = Api /api/settings @{ autoUpdate = $false }
+    $lock = [IO.File]::Open($page.FullName, 'Open', 'Read', 'Read')
+    $p = Start-Process $newSetup -ArgumentList '/S' -PassThru
+    foreach ($i in 1..600) { if (-not (Get-Process TailRemote* | Where-Object Path -like "$dir\*")) { break }; Start-Sleep -Milliseconds 100 }
+    Start-Sleep 1
+    $copying = -not $p.HasExited -and (Test-Path "$dir.previous")
+    & taskkill /F /T /PID $p.Id *> $null
+    $lock.Close()
+    Check $copying 'setup was killed while it copied'
+    Remove-Item $page.FullName
+    Logon HKLM
+    Check ((Answers) -and (WaitVersion 30 $before) -and (Get-FileHash $page.FullName).Hash -eq $whole) 'the next logon puts the old version back and starts it'
+    $p = Start-Process $newSetup -ArgumentList '/S' -PassThru
+    $null = $p.Handle
+    Check ($p.WaitForExit(180000) -and $p.ExitCode -eq 0 -and (Version) -eq $env:VERSION -and (Answers)) 'and the next setup installs'
+    Start-Process (Join-Path $dir 'TailRemote.exe') -ArgumentList '--setup', '--uninstall', '/VERYSILENT'
+    foreach ($i in 1..60) { if (-not (Test-Path "HKLM:\Software\TailRemote DAWUNJUNG")) { break }; Start-Sleep 1 }
+    Check (-not (Test-Path 'HKLM:\Software\TailRemote DAWUNJUNG')) 'uninstalled'
+
+    # The zip, unpacked anywhere and started by hand.
+    $oldZip = (Get-ChildItem (Split-Path $OldSetup) -Filter '*.zip').FullName
+    $portable = Join-Path $env:RUNNER_TEMP 'portable'
+    function OldPortable {
+        Get-Process TailRemote* | Stop-Process -Force; Start-Sleep 1
+        Expand-Archive $oldZip $portable -Force
+        Start-Process $cli.Replace('tailremote.com', 'TailRemote.exe') -ArgumentList '--tray'
+        (Answers) -and (Version) -eq $before
+    }
+    Expand-Archive $oldZip $portable
+    $cli = (Get-ChildItem $portable -Recurse -Filter tailremote.com).FullName
+    $dir = Split-Path $cli
+    $page = Get-ChildItem $dir -Recurse -Filter index.html | Select-Object -First 1
+    Check (OldPortable) 'the older portable host answers'
+    & $cli update
+    Check ((WaitVersion 120) -and (Answers)) 'the portable host updates itself'
+    foreach ($i in 1..30) { if (-not (Test-Path "$dir.previous")) { break }; Start-Sleep 1 }
+    Check (-not (Test-Path "$dir.previous") -and -not (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce').'!TailRemoteUpdate') 'and leaves nothing behind'
+
+    Check (OldPortable) 'the older portable host is back'
+    $lock = [IO.File]::Open($page.FullName, 'Open', 'Read', 'Read')
+    & $cli update
+    foreach ($i in 1..1200) { if ((Test-Path "$dir.previous") -and -not (Get-Process TailRemote -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 100 }
+    Start-Sleep 1
+    $updater = Get-Process TailRemote-updater -ErrorAction SilentlyContinue
+    $updater | Stop-Process -Force
+    $lock.Close()
+    Check ($null -ne $updater) 'the updater was killed while it copied'
+    Remove-Item $page.FullName
+    Logon HKCU
+    Check ((Answers) -and (WaitVersion 30 $before) -and (Get-FileHash $page.FullName).Hash -eq $whole) 'the next logon puts the old version back and starts it'
+
+    Check (OldPortable) 'the older portable host runs before the bad update'
+    $block = BlockPort
+    & $cli update
+    Check (WaitVersion 120) 'the version that will not answer is unpacked'
+    Start-Sleep 2
+    foreach ($i in 1..6000) { if (-not (Get-Process TailRemote -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 20 }
+    Stop-Process $block
+    Check ((WaitVersion 60 $before) -and (Answers)) 'the previous portable host is back and answers'
+    Check (UpdateFailed) 'the failed update is reported'
 } finally {
     Stop-Process $server
 }
+if ($failed) { throw "$($failed.Count) checks failed: $($failed -join '; ')" }

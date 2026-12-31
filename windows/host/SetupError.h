@@ -18,6 +18,7 @@ enum class SetupStage : uint8_t {
     ServiceRemove = 10,
     Uninstall = 11,
     OtherBuild = 12,
+    HostSilent = 13,
 };
 
 constexpr uint32_t kSetupErrorMagic = 0x2C000000u;
@@ -72,6 +73,8 @@ inline std::wstring formatSetupError(uint32_t code, bool uninstall = false) {
         return L"Uninstall could not be completed.";
     case SetupStage::OtherBuild:
         return L"Another TailRemote build is on this PC. Uninstall it first; nothing was changed.";
+    case SetupStage::HostSilent:
+        return L"The new version did not start, so the previous version was put back.";
     case SetupStage::None:
         break;
     }
@@ -98,7 +101,7 @@ constexpr uint32_t kWinErrServiceMarkedForDelete = 1072u;
 constexpr uint32_t kWinErrTimeout = 1460u;
 
 template <typename Ops>
-uint32_t runInstallServiceFlow(Ops& ops) {
+uint32_t runInstallServiceFlow(Ops& ops, bool restart = false) {
     if (uint32_t err = ops.openScm()) {
         return packSetupError(SetupStage::ServiceOpenScm, err);
     }
@@ -149,10 +152,14 @@ uint32_t runInstallServiceFlow(Ops& ops) {
     if (uint32_t qErr = ops.queryStatus(st)) {
         return packSetupError(SetupStage::ServiceStart, qErr);
     }
-    if (st.currentState == kSvcRunning) return 0;
+    if (st.currentState == kSvcRunning) {
+        if (!restart) return 0;
+        if (uint32_t stopErr = ops.stopService()) return packSetupError(SetupStage::ServiceStart, stopErr);
+        st.currentState = kSvcStopPending;
+    }
 
     if (st.currentState == kSvcStopPending) {
-        for (int i = 0; i < 50 && st.currentState == kSvcStopPending; ++i) {
+        for (int i = 0; i < 100 && st.currentState == kSvcStopPending; ++i) {
             ops.sleepMs(100);
             if (uint32_t qErr = ops.queryStatus(st)) {
                 return packSetupError(SetupStage::ServiceStart, qErr);
