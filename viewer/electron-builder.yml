@@ -2,8 +2,12 @@ appId: com.dawunjung.tailremote.viewer
 productName: Lance Version Viewer
 copyright: AGPL-3.0-only. See the source at https://github.com/DAWUNJUNG/lance-version
 artifactName: LanceVersion-Viewer-${version}-${os}-${arch}.${ext}
-files: [src/**, package.json]
-electronLanguages: [ko, en, en-US]
+files:
+  - src/**
+  - package.json
+  # For the app itself. The pages get theirs from the folder below.
+  - { from: ../web, to: web, filter: [i18n.js, i18n-ko.js, i18n-ja.js, i18n-zh-Hans.js, i18n-zh-Hant.js] }
+electronLanguages: [en, en-US, ko, ja, zh-CN, zh-TW]
 publish: null
 afterSign: build/sign.mjs
 extraResources:
@@ -32,7 +36,7 @@ mac:
   extendInfo:
     NSLocalNetworkUsageDescription: To connect to your own computers.
   extraResources:
-    - { from: build/ko.lproj, to: ko.lproj }
+    - { from: build/lproj, to: . }
 win:
   icon: build/icon-tight.png
   target: [nsis]
@@ -43,6 +47,8 @@ nsis:
   oneClick: true
   perMachine: false
   buildUniversalInstaller: false
+  # The first is for everyone else.
+  installerLanguages: [en_US, ko_KR, ja_JP, zh_CN, zh_TW]
   uninstallDisplayName: Lance Version Viewer
 linux:
   icon: build/icon-tight.png
@@ -57,6 +63,9 @@ linux:
       Categories: Network;RemoteAccess;
       Keywords: remote;desktop;tailscale;원격;
       Comment[ko]: 여러 컴퓨터를 한 화면에서 보고 써요
+      Comment[ja]: 複数のパソコンをひとつの画面で見て操作できます
+      Comment[zh_CN]: 在一个画面中查看并操作多台电脑
+      Comment[zh_TW]: 在一個畫面中查看並操作多台電腦
 # The defaults leave out ALSA and GBM, without which the app does not start on a minimal system.
 deb:
   depends: [libgtk-3-0, libnotify4, libnss3, libxss1, libxtst6, xdg-utils, libatspi2.0-0, libuuid1, libsecret-1-0, libgbm1, libasound2t64 | libasound2]

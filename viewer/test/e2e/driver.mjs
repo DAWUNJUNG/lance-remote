@@ -200,7 +200,7 @@ async function test() {
   await step('the list shows reachable computers and why others are not', async () => {
     await until('three computers', async () => (await ui('document.querySelectorAll(".card").length')) === 3);
     const text = await until('list settled', async () => { const x = await ui('document.querySelector("#page").innerText'); return x.includes('응답하지') && x; });
-    for (const s of ['매장 계산대', '사무실 맥', '창고 리눅스', 'LG 세로', 'old-laptop', '꺼져 있어요', 'nas']) assert.ok(text.includes(s), s);
+    for (const s of ['매장 계산대', '사무실 맥', '창고 리눅스', '가상 모니터', 'old-laptop', '꺼져 있어요', 'nas']) assert.ok(text.includes(s), s);
     assert.ok(!text.includes('phone') && !text.includes('this-computer'));
     assert.equal(fooled.length, 0, 'nothing is sent to a host with an unknown certificate');
     await shot('1-list');
@@ -745,23 +745,25 @@ async function test() {
     await ui(`app.do('go', '${tab}')`);
   });
 
-  await step('Korean: nothing is cut off at usual widths, and the menu bar has our words', async () => {
+  await step('each language: nothing is cut off at usual widths, and the menu bar has our words', async () => {
     const { win, page } = S();
     const size = win.getContentSize();
-    for (const w of [1200, 800]) {
+    const labels = (menu) => menu.items.flatMap((i) => [...(i.type === 'separator' ? [] : [i.label]), ...(i.submenu ? labels(i.submenu) : [])]);
+    for (const [lang, letters] of [['en', /[a-z]/i], ['ja', /[ぁ-んァ-ヶ一-鿿]/], ['zh-Hans', /[一-鿿]/], ['zh-Hant', /[一-鿿]/], ['ko', /[가-힣]/]]) for (const w of [1200, 800]) {
+      await ui(`app.do('set', 'lang', '${lang}')`);
+      await until(lang, () => ui(`document.documentElement.lang === '${lang}'`));
+      if (process.platform === 'darwin') assert.deepEqual(labels(Menu.getApplicationMenu()).filter((l) => l !== app.name && !letters.test(l)), []);
       win.setContentSize(w, 780);
       await until('the width', () => ui(`Math.abs(innerWidth - ${w}) <= 2`));
       for (const [to, has_] of [['home', '.card'], ['settings', '[data-set=keymap]']]) {
         await ui(`app.do('go', '${to}')`);
         await until(to, () => has(has_));
-        assert.deepEqual(await ui(`[...document.querySelectorAll('#top button, #page *')].filter((e) => e.checkVisibility() && !e.closest('svg, pre, .cut') && !e.querySelector('.cut') && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map((e) => e.outerHTML.slice(0, 150))`), [], `${to} at ${w}`);
-        await shot(`12-${to}-${w}`);
+        assert.deepEqual(await ui(`[...document.querySelectorAll('#top button, #page *')].filter((e) => e.checkVisibility() && !e.closest('svg, pre, .cut') && !e.querySelector('.cut') && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map((e) => e.outerHTML.slice(0, 150))`), [], `${to} at ${w} in ${lang}`);
+        await shot(`12-${lang}-${to}-${w}`);
       }
     }
     win.setContentSize(...size);
     await ui(`app.do('go', '${page}')`);
-    const labels = (menu) => menu.items.flatMap((i) => [...(i.type === 'separator' ? [] : [i.label]), ...(i.submenu ? labels(i.submenu) : [])]);
-    if (process.platform === 'darwin') assert.deepEqual(labels(Menu.getApplicationMenu()).filter((l) => l !== app.name && !/[가-힣]/.test(l)), []);
   });
 
   await step('own window for one screen, and back', async () => {
@@ -808,7 +810,12 @@ async function test() {
     await shot('6-four-dark');
     await ui(`app.do('set', 'lang', 'en')`);
     await until('English', async () => (await ui('document.querySelector("#top").innerText')).includes('My computers'));
+    const { page } = S();
+    await ui(`app.do('go', 'home')`);
+    await until('a monitor the host named, in English', async () => (await ui('document.querySelector("#page").innerText')).includes('Virtual monitor'));
     await ui(`app.do('set', 'lang', 'ko')`);
+    await until('and in Korean', async () => (await ui('document.querySelector("#page").innerText')).includes('가상 모니터'));
+    await ui(`app.do('go', '${page}')`);
     nativeTheme.themeSource = 'light';
   });
 

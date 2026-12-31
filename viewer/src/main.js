@@ -11,7 +11,7 @@ import { Capture } from './capture.js';
 import * as G from './guard.js';
 import { KeyRouter, chord } from './keyrouter.js';
 import * as L from './layout.js';
-import { pickLang, translator } from './strings.js';
+import { LANGUAGES, pickLang, translator } from './strings.js';
 import { probe, readTailscale } from './tailnet.js';
 import { Tile } from './tile.js';
 import * as U from './update.js';
@@ -49,7 +49,7 @@ const DEFAULTS = {
   keymap: 'smart', capsHangul: false, capture: true, lang: 'auto', theme: 'system', hideAccess: false, manual: [],
 };
 const VALID = {
-  keymap: (v) => ['smart', 'swap', 'raw'].includes(v), lang: (v) => ['auto', 'ko', 'en'].includes(v),
+  keymap: (v) => ['smart', 'swap', 'raw'].includes(v), lang: (v) => v === 'auto' || Object.hasOwn(LANGUAGES, v),
   theme: (v) => ['system', 'light', 'dark'].includes(v), manual: (v) => Array.isArray(v) && v.length < 100 && v.every(G.isHost),
 };
 const validSetting = (k, v) => k in DEFAULTS && (VALID[k]?.(v) ?? typeof v === typeof DEFAULTS[k]);
@@ -79,8 +79,11 @@ let capture;
 const router = new KeyRouter();
 let menusOpen = 0;
 let quitting = false;
-let t = translator('ko');
-const lang = () => pickLang(settings.lang, app.getLocale());
+let t = translator('en');
+/** The page's own texts: a host names some monitors in English only ("Virtual Display"), and the page knows them. */
+let texts;
+const monitorName = (name) => texts.localizeDisplayName(name);
+const lang = () => pickLang(settings.lang, texts?.normalizeLanguage(app.getLocale()));
 
 const tabOf = (id) => tabs.find((x) => L.leaves(x.root).some((l) => l.id === id));
 const tab = () => tabs.find((x) => x.id === page);
@@ -180,7 +183,7 @@ function render() {
     lang: lang(), bar: kbOf(win).bar, here: Boolean(kbOf(win).bar || (active && (tiles.get(active)?.popout ?? !tiles.has(active)))), name: app.name, platform: process.platform, mac, full: full(), page, settings,
     login: opensAtLogin(), version: app.getVersion(), wayland, notice: noticeOn(), accessLost: accessLost(), bare, top: topInset(),
     keys: { capture: settings.capture, able: capture?.trusted ?? false, refused: capture?.refused ?? false },
-    net: net_, hostHere, update, toast, undo: Boolean(undo),
+    net: { ...net_, computers: net_.computers.map((c) => ({ ...c, displays: c.displays.map((d) => ({ ...d, name: monitorName(d.name) })) })) }, hostHere, update, toast, undo: Boolean(undo),
     tabs: tabs.map((x) => ({ id: x.id, name: tabName(x), n: L.leaves(x.root).filter((l) => l.tile).length })),
     slots: slots.map((s) => ({ ...s, ...describe(s.id), active: s.id === active, max: tab().max === s.id })), dividers,
     several: tab() ? L.leaves(tab().root).length > 1 : false, layout: tab() && layoutName(tab().root),
@@ -193,7 +196,7 @@ const describe = (id) => {
   const tile = tiles.get(id);
   if (!place?.tile) return { empty: true };
   const { host, name, display, displayName } = tile?.info ?? place.tile;
-  return { host, name, display, displayName, phase: tile?.phase ?? 'connecting', silent: tile?.silent ?? false, out: Boolean(tile?.popout), muted: tile?.muted ?? false, displays: tile?.displays.length ?? 0 };
+  return { host, name, display, displayName: monitorName(displayName), phase: tile?.phase ?? 'connecting', silent: tile?.silent ?? false, out: Boolean(tile?.popout), muted: tile?.muted ?? false, displays: tile?.displays.length ?? 0 };
 };
 const tabName = (x) => [...new Set(L.leaves(x.root).filter((l) => l.tile).map((l) => l.tile.name))].join(' · ') || t('newTab');
 const layoutName = (root) => Object.keys(L.PRESETS).find((k) => {
@@ -272,7 +275,7 @@ function sayMoved() {
   if (moved.length) say(t('moved', { names: moved.join(', ') }));
   moved = [];
 }
-const screenName = ({ name, displayName }) => [name, displayName].filter(Boolean).join(' · ');
+const screenName = ({ name, displayName }) => [name, monitorName(displayName)].filter(Boolean).join(' · ');
 function take(info) {
   const place = placeOf(info);
   if (!place) return L.leaf(info);
@@ -447,7 +450,7 @@ function layoutPopout(tile) {
   tile.view.setBorderRadius(0);
   tile.view.setVisible(!tile.silent);
   tile.view.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
-  w.setTitle([tile.info.name, tile.info.displayName, t('app')].filter(Boolean).join(' · '));
+  w.setTitle([tile.info.name, monitorName(tile.info.displayName), t('app')].filter(Boolean).join(' · '));
   w.webContents.send('shell:state', {
     popout: tile.id, lang: lang(), bar: kbOf(w).bar, here: Boolean(kbOf(w).bar), full: w.isFullScreen(), mac, top,
     keys: { capture: settings.capture, able: capture?.trusted ?? false, refused: capture?.refused ?? false }, tile: describe(tile.id),
@@ -734,7 +737,7 @@ function toastAt(x, y, width, height) {
     note.webContents.on('focus', () => { if (undo) return takeBack(); toast = null; toScreen(win); render(); }); // a click takes it away
     note.webContents.loadFile(path.join(HERE, 'ui/toast.html'));
   }
-  note.webContents.executeJavaScript(`document.body.textContent = ${JSON.stringify(toast)}; if (${Boolean(undo)}) document.body.append(Object.assign(document.createElement('b'), { className: 'undo', textContent: ${JSON.stringify(t('undo'))} })); 0`).catch(() => {});
+  note.webContents.executeJavaScript(`document.documentElement.lang = '${lang()}'; document.body.textContent = ${JSON.stringify(toast)}; if (${Boolean(undo)}) document.body.append(Object.assign(document.createElement('b'), { className: 'undo', textContent: ${JSON.stringify(t('undo'))} })); 0`).catch(() => {});
   note.setBounds({ x: Math.floor(x), y: Math.floor(y), width: Math.ceil(width), height: Math.ceil(height) });
   win.contentView.addChildView(note);
   note.setVisible(true);
@@ -770,7 +773,7 @@ function tileMenu(id, left, top) {
     ...(tile.displays.some((d) => d.id !== tile.info.display) ? [{
       label: t('switchDisplay'),
       submenu: tile.displays.map((d, i) => ({
-        label: `${d.name || t('monitorN', { n: i + 1 })}${d.width ? `  ${d.width}×${d.height}` : ''}`, type: 'radio', checked: d.id === tile.info.display, click: () => tile.showDisplay(d.id),
+        label: `${monitorName(d.name) || t('monitorN', { n: i + 1 })}${d.width ? `  ${d.width}×${d.height}` : ''}`, type: 'radio', checked: d.id === tile.info.display, click: () => tile.showDisplay(d.id),
       })),
     }] : []),
     { label: t('reload'), click: () => tile.reload() },
@@ -784,7 +787,7 @@ function tileMenu(id, left, top) {
     {
       label: t('toMonitor'),
       submenu: screen.getAllDisplays().map((d, i) => ({
-        label: `${d.label || t('monitorN', { n: i + 1 })}  ${d.size.width}×${d.size.height}${d.id === here ? ` (${t('current')})` : ''}`, click: () => popOut(tile, d),
+        label: `${monitorName(d.label) || t('monitorN', { n: i + 1 })}  ${d.size.width}×${d.size.height}${d.id === here ? ` (${t('current')})` : ''}`, click: () => popOut(tile, d),
       })),
     },
     { type: 'separator' },
@@ -809,7 +812,7 @@ function change(key, value) {
   settings[key] = value;
   writeJson('settings.json', settings);
   if (key === 'theme') nativeTheme.themeSource = value;
-  if (key === 'lang') { t = translator(lang()); appMenu(); }
+  if (key === 'lang') { t = translator(lang()); appMenu(); texts.setLocale(lang()).then(render); }
   if (['keymap', 'capsHangul', 'lang'].includes(key)) for (const x of tiles.values()) x.call('setSettings', bridgeSettings());
   if (key === 'capture') updateCapture();
   render();
@@ -1009,9 +1012,11 @@ export const hooks = {
 const reveal = (w, quiet) => hooks.reveal(w, quiet);
 export const inspect = () => ({ toast, win, tabs, tiles, page, capture, target, settings, update, net: net_, keyboards });
 
-function start() {
+async function start() {
   const bounds = restore();
+  texts = await import(app.isPackaged ? '../web/i18n.js' : '../../web/i18n.js');
   t = translator(lang());
+  await texts.setLocale(lang());
   nativeTheme.themeSource = settings.theme;
   secureSession();
   listen();
