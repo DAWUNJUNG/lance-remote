@@ -634,8 +634,12 @@ export function installMobileUI({
     e.stopPropagation();
     toggleSoftKeyboard();
   };
-  // A press must not take the focus, or the keyboard would close.
-  for (const event of ['pointerdown', 'mousedown']) mouseButton.addEventListener(event, (e) => e.preventDefault());
+  // A press that takes the focus closes the keyboard: what lies above it moves, and the click goes past its button.
+  for (const event of ['pointerdown', 'mousedown']) {
+    document.addEventListener(event, (e) => {
+      if (mouseButton.contains(e.target) || (!keyBar.hidden && e.target.closest('button'))) e.preventDefault();
+    });
+  }
 
   return {
     refreshTouchMode,

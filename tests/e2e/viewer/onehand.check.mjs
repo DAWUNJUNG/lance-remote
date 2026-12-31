@@ -165,6 +165,100 @@ export default function ({ check, open, wire, shot, assert }) {
     await close();
   });
 
+  // Taking the focus from the text would close the keyboard, the note would move, and the click would go past its button.
+  for (const [name, at, typing] of [
+    ['one screen', '/', { width: 390, height: 544 }],
+    ['two screens upright', '/?split=2', { width: 390, height: 544 }],
+    ['four screens upright', '/?split=4', { width: 390, height: 544 }],
+    ['four screens sideways', '/?split=4', { width: 844, height: 190 }],
+  ]) {
+    check(`the file note over an open keyboard, ${name}: seen whole, and the first tap counts`, async () => {
+      const full = typing.width > typing.height ? { width: 844, height: 390 } : { width: 390, height: 844 };
+      const { page, close } = await open({ size: full, touch: true, host: { displays: 4 }, at, wait: false, locale: 'ko-KR' });
+      if (at !== '/') await page.locator('#split iframe').nth(Number(at.at(-1)) - 1).waitFor();
+      const frame = at === '/' ? page.mainFrame() : await (await page.locator('#split iframe').first().elementHandle()).contentFrame();
+      const pane = at === '/' ? { x: 0, y: 0 } : await page.locator('#split iframe').first().boundingBox();
+      await frame.waitForFunction(() => window.__hostChannel?.readyState === 'open' && document.getElementById('connection').hidden);
+      await page.waitForTimeout(800);
+      const note = (name) => frame.evaluate((name) => {
+        const file = new TextEncoder().encode(name);
+        window.__hostChannel.send(new Uint8Array([0x13, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 3, 0, 116, 111, 107, file.length, 0, ...file]));
+      }, name);
+      const look = () => frame.evaluate(() => {
+        const box = (id) => document.getElementById(id).getBoundingClientRect().toJSON();
+        const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+        const toast = box('transferToast');
+        const visible = (id) => document.getElementById(id).checkVisibility() && !document.getElementById(id).classList.contains('dock-hidden');
+        return {
+          toast,
+          text: box('transferToastText'),
+          room: innerHeight - (visible('keyBar') ? box('keyBar').height : 0),
+          inside: toast.left >= 0 && toast.right <= innerWidth && toast.top >= 0 && toast.bottom <= innerHeight,
+          covers: ['mouseButton', 'dockKeyboard', 'keysButton', 'mouseDock', 'keyBar'].filter((id) => visible(id) && !apart(toast, box(id))),
+          reached: ['transferToastAction', 'transferToastDismiss'].map((id) => { const b = box(id); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.id; }),
+        };
+      });
+      const whole = (seen, when) => {
+        assert.ok(seen.inside, `${when}: out of view ${JSON.stringify(seen.toast)}`);
+        assert.deepEqual(seen.reached, ['transferToastAction', 'transferToastDismiss'], when);
+        assert.ok(seen.text.width > 90, `${when}: the text is ${seen.text.width} wide`);
+        // A pane as low as the key rows themselves has no other place.
+        if (seen.room > seen.toast.height + 20) assert.deepEqual(seen.covers, [], `${when}: covers`);
+      };
+      const tap = async (id) => { const b = await frame.evaluate((id) => document.getElementById(id).getBoundingClientRect().toJSON(), id); await page.touchscreen.tap(pane.x + b.x + b.width / 2, pane.y + b.y + b.height / 2); };
+
+      await note('보고서.pdf');
+      await page.waitForTimeout(500);
+      await shot(page, `note-${name}`);
+      whole(await look(), 'before typing');
+      await frame.locator('#dockKeyboard').tap();
+      await page.setViewportSize(typing);
+      await page.waitForTimeout(700);
+      await shot(page, `note-typing-${name}`);
+      whole(await look(), 'typing');
+      const asked = page.waitForEvent('download', { timeout: 3000 });
+      await tap('transferToastAction');
+      await asked;
+      assert.equal(await frame.evaluate(() => document.activeElement.id), 'softKeyboard', 'the keyboard closed');
+      await note('보고서.pdf');
+      await page.waitForTimeout(500);
+      await tap('transferToastDismiss');
+      await page.waitForTimeout(500);
+      assert.equal(await frame.locator('#transferToast').isVisible(), false, 'the note stayed');
+      assert.equal(await frame.evaluate(() => document.activeElement.id), 'softKeyboard', 'the keyboard closed');
+      // The card of a lost screen closes the keyboard itself; nothing may lie on its button then.
+      await frame.evaluate(() => window.__hostChannel.send('session-replaced'));
+      await frame.locator('#reconnect').waitFor();
+      await page.setViewportSize(full);
+      await page.waitForTimeout(700);
+      await shot(page, `card-${name}`);
+      await tap('reconnect');
+      await frame.locator('#connection').waitFor({ state: 'hidden', timeout: 5000 });
+      await close();
+    });
+  }
+
+  check('the toolbar while typing: the first tap counts, and only a panel closes the keyboard', async () => {
+    const { page, close } = await start();
+    await page.locator('#dockKeyboard').tap();
+    await page.setViewportSize({ width: 390, height: 544 });
+    await page.waitForTimeout(500);
+    const bar = async (id) => {
+      if (await page.locator('#revealBar.visible').count()) await page.locator('#revealBar').tap();
+      await page.waitForTimeout(500);
+      await page.locator(id).tap();
+      await page.waitForTimeout(400);
+    };
+    const sound = await page.locator('#sound').getAttribute('aria-pressed');
+    await bar('#sound');
+    assert.notEqual(await page.locator('#sound').getAttribute('aria-pressed'), sound);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'softKeyboard', 'the keyboard closed');
+    await bar('#displayButton');
+    assert.ok(await page.locator('#panel').isVisible(), 'no panel');
+    assert.equal(await page.locator('#keyBar').isVisible(), false, 'the keys lie on the panel');
+    await close();
+  });
+
   check('upright, all of it is in one line at the bottom, and the mouse stays while typing', async () => {
     const { page, buttons, close } = await start();
     const row = ['mouseButton', 'mouseDock', 'dockKeyboard', 'keysButton'];
