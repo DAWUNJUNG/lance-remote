@@ -330,6 +330,84 @@ void testMouseButtonsAndXButtons() {
 }
 
 // A viewer that comes back after a silence still holds its modifiers and never presses them again.
+// "+1d -9de m2": scan code (e: extended), or the flags of a mouse event that is not a move
+std::string sentBy(RecordedSink& sink) {
+    std::string out;
+    for (const auto& ev : sink.events) {
+        char b[24];
+        if (ev.type == INPUT_KEYBOARD) {
+            std::snprintf(b, sizeof b, "%s%02x%s", (ev.ki.dwFlags & KEYEVENTF_KEYUP) ? "-" : "+", unsigned(ev.ki.wScan),
+                (ev.ki.dwFlags & KEYEVENTF_EXTENDEDKEY) ? "e" : "");
+        } else if (ev.mi.dwFlags & MOUSEEVENTF_MOVE) {
+            continue;
+        } else {
+            std::snprintf(b, sizeof b, "m%x", unsigned(ev.mi.dwFlags));
+        }
+        out += (out.empty() ? "" : " ") + std::string(b);
+    }
+    sink.clear();
+    return out;
+}
+
+// One keyboard and one mouse for all sessions: what another one still holds stays down.
+void testTwoSessions() {
+    RecordedSink sink;
+    const RECT screen{0, 0, 1920, 1080};
+    Input a(screen, &RecordedSink::callback, &sink);
+    auto key = [&](Input& input, bool down, std::string_view code, uint8_t mods = 0) {
+        auto buf = makeBinaryKey(down, code, mods);
+        input.receiveBinary(buf.data(), buf.size());
+    };
+    auto button = [&](Input& input, bool down) {
+        auto buf = makeBinaryMouseButton(down, 0);
+        input.receiveBinary(buf.data(), buf.size());
+    };
+    {
+        Input b(screen, &RecordedSink::callback, &sink);
+        // The late Ctrl-up of the screen the person left; then the one whose link was cut
+        for (int cut = 0; cut < 3; ++cut) {
+            key(a, true, "ControlLeft", 2); key(b, true, "ControlLeft", 2);
+            sentBy(sink);
+            if (cut == 0) key(a, false, "ControlLeft"); else if (cut == 1) a.releaseSilent(); else a.release();
+            key(b, true, "KeyV", 2); key(b, false, "KeyV", 2);
+            CHECK(sentBy(sink) == "+2f -2f");
+            key(a, false, "ControlLeft"); // not its own any more
+            CHECK(sentBy(sink).empty());
+            key(b, false, "ControlLeft");
+            CHECK(sentBy(sink) == "-1d");
+        }
+        // The Ctrl of a pinch is held like any other
+        auto pinch = makeBinaryMagnify(0, false, 0, 0, 0.0f), end = makeBinaryMagnify(2, false, 0, 0, 0.0f);
+        key(a, true, "ControlLeft", 2);
+        b.receiveBinary(pinch.data(), pinch.size());
+        key(a, false, "ControlLeft");
+        CHECK(sentBy(sink) == "+1d +1d");
+        key(a, true, "ControlLeft", 2);
+        b.receiveBinary(end.data(), end.size());
+        CHECK(sentBy(sink) == "+1d");
+        key(a, false, "ControlLeft");
+        CHECK(sentBy(sink) == "-1d");
+        // Letters: the second one is typed, and one that is held goes on repeating
+        key(a, true, "KeyX"); key(b, true, "KeyX"); key(b, false, "KeyX"); key(a, true, "KeyX"); key(a, false, "KeyX");
+        CHECK(sentBy(sink) == "+2d +2d +2d -2d");
+        // A drag is one press and one release, whoever lets go first
+        button(a, true); button(b, true); button(a, false);
+        CHECK(sentBy(sink) == "m2");
+        button(b, false);
+        CHECK(sentBy(sink) == "m4");
+        button(a, true); button(b, true); b.releaseSilent(); button(b, false);
+        CHECK(sentBy(sink) == "m2");
+        button(a, false);
+        CHECK(sentBy(sink) == "m4");
+        key(a, true, "ControlLeft", 2); key(b, true, "ControlLeft", 2);
+        b.close();
+        key(a, true, "KeyV", 2);
+        CHECK(sentBy(sink) == "+1d +1d +2f");
+    }
+    a.release(); // the other one is gone and holds nothing
+    CHECK(sentBy(sink) == "-1d -2f");
+}
+
 void testModifiersAfterSilence() {
     RecordedSink sink;
     Input input(RECT{0, 0, 1920, 1080}, &RecordedSink::callback, &sink);
@@ -341,24 +419,7 @@ void testModifiersAfterSilence() {
         buf[1] = mods;
         input.receiveBinary(buf.data(), buf.size());
     };
-    // "+1d -9de m2": scan code (e: extended), or the flags of a mouse event that is not a move
-    auto sent = [&] {
-        std::string out;
-        for (const auto& ev : sink.events) {
-            char b[24];
-            if (ev.type == INPUT_KEYBOARD) {
-                std::snprintf(b, sizeof b, "%s%02x%s", (ev.ki.dwFlags & KEYEVENTF_KEYUP) ? "-" : "+", unsigned(ev.ki.wScan),
-                    (ev.ki.dwFlags & KEYEVENTF_EXTENDEDKEY) ? "e" : "");
-            } else if (ev.mi.dwFlags & MOUSEEVENTF_MOVE) {
-                continue;
-            } else {
-                std::snprintf(b, sizeof b, "m%x", unsigned(ev.mi.dwFlags));
-            }
-            out += (out.empty() ? "" : " ") + std::string(b);
-        }
-        sink.clear();
-        return out;
-    };
+    auto sent = [&] { return sentBy(sink); };
     const std::vector<uint8_t> wheel = {0x04, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xF0, 0x42}; // dy 120
 
     // Key: Ctrl again, once; its key-up releases it
@@ -867,6 +928,7 @@ int main(int argc, char** argv) {
     testHeldKeysRepeatReleaseAndMalformed();
     testMouseButtonsAndXButtons();
     testModifiersAfterSilence();
+    testTwoSessions();
     testLayoutTranslationMatrix();
     testFractionalWheelAndClose();
     testBinaryText();

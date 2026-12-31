@@ -13,11 +13,22 @@ extern "C" {
 typedef struct tr_input_portal {
     const tr_portal_input_ops_t *ops;
     void *ctx;
+    struct tr_input_portal *next;
+    const void *device; /* the portal session: the desktop has one keyboard and one mouse for each */
     uint32_t held_buttons;
     uint64_t pressed_keys[4];
     bool magnify_active;
     bool magnify_synth_ctrl;
 } tr_input_portal_t;
+
+/* Fingers on a trackpad */
+#define TR_WHEEL_UNITS_PER_PX 0.30
+
+/* Shift, Ctrl, Alt and Meta, left and right */
+static inline bool tr_is_modifier_keycode(uint32_t keycode) {
+    return keycode == 42u || keycode == 54u || keycode == 29u || keycode == 97u ||
+           keycode == 56u || keycode == 100u || keycode == 125u || keycode == 126u;
+}
 
 uint32_t tr_input_portal_dom_button_to_evdev(uint32_t button_index);
 void tr_input_portal_norm_to_stream(double norm_x, double norm_y,

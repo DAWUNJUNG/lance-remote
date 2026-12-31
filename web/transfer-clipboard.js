@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { canWriteClipboard, copyTextViaExecCommand, extractClipboardData, readClipboardPayload, writeClipboardText } from './clipboard-data.js';
+import { canWriteClipboard, copyTextViaExecCommand, extractClipboardData, noteLeftThere, readClipboardPayload, readLeftThere, writeClipboardText } from './clipboard-data.js';
 import { t } from './i18n.js';
 import { formatBytes, uploadPastedFiles } from './transfer-queue.js';
 
@@ -33,6 +33,7 @@ function linkAbort(parentSignal, timeoutMs = 0) {
 
 export function installClipboard({
   getCurrent,
+  getDisplay,
   getHostName,
   showTransferToast,
   hideTransferToast,
@@ -64,7 +65,52 @@ export function installClipboard({
   let clipboardToastActive = false;
   let pasteHintShown = false;
 
+  // Other screens of this computer that are open here share its clipboard: what one of them knows holds for all.
+  const others = typeof BroadcastChannel === 'function' ? new BroadcastChannel('tailremote-clipboard') : null;
+  let knownAt = -Infinity;
+  let toldAt = -Infinity;
+  let toastWait = null;
+  const hasFocus = () => !document.hidden && (typeof document.hasFocus !== 'function' || document.hasFocus());
+  /** Virtual desktops on X11 have a clipboard of their own. */
+  const desktop = () => {
+    const id = String(getDisplay?.()?.id || '');
+    return id.startsWith('tailremote-xvfb-') ? id : '';
+  };
+  const tellOthers = (news = {}) => others?.postMessage({ ...news, desktop: desktop() });
+
+  /** With `sig` on the clipboard here there is nothing to send: it is there already, or older than what is there. */
+  function setKnown(sig) {
+    lastLocalSig = sig;
+    knownAt = performance.now();
+  }
+
+  if (others) others.onmessage = ({ data }) => {
+    if (data.desktop !== desktop()) return;
+    toldAt = performance.now();
+    clearTimeout(toastWait);
+    if (data.sent) {
+      remoteClipboardVersion++;
+      cancelPendingClipboardWrite();
+      clearActiveClipboardToast();
+      abortClipboardGet();
+      remoteOwnsClipboard = false;
+    }
+    if (data.sig !== undefined) setKnown(data.sig);
+  };
+
+  /** One message for a copy, not one per screen: on the one in use, or on any when none is. */
+  function showOnce(show) {
+    clearTimeout(toastWait);
+    if (hasFocus()) {
+      tellOthers();
+      show();
+    } else if (performance.now() - toldAt > 2000) {
+      toastWait = setTimeout(() => { tellOthers(); show(); }, 500 + Math.random() * 500);
+    }
+  }
+
   function clearActiveClipboardToast(restoreFocus = false) {
+    clearTimeout(toastWait);
     if (!clipboardToastActive) return;
     clipboardToastActive = false;
     hideTransferToast({ restoreFocus });
@@ -168,14 +214,14 @@ export function installClipboard({
     try { clipboardGetAbort?.abort(); } catch {}
   }
 
-  function claimRemoteOwnership({ clearEchoes = false } = {}) {
+  function claimRemoteOwnership({ announced = false } = {}) {
     cancelPendingClipboardWrite();
     clearActiveClipboardToast(true);
-    if (clearEchoes) clearPendingEchoes();
+    if (announced) clearPendingEchoes();
     pendingRemoteAfterPost = false;
     pendingRemoteAfterPostSessionKey = null;
     abortClipboardGet();
-    snapshotLocalForRemoteOwnership(++remoteClipboardVersion);
+    snapshotLocalForRemoteOwnership(++remoteClipboardVersion, announced);
   }
 
   function resetClipboardState(nextKey = null) {
@@ -244,6 +290,7 @@ export function installClipboard({
     if (payload.kind === 'text') {
       return { kind: 'text', text: payload.text, sig: textSig(payload.text) };
     }
+    if (payload.kind === 'left-there') return { ...payload, sig: `left-there:${payload.id}` };
     return { kind: 'empty', sig: '' };
   }
 
@@ -305,11 +352,20 @@ export function installClipboard({
     pendingRemoteAfterPostSessionKey = null;
     abortClipboardGet();
     const commitRes = await api('/api/clipboard', 'POST', payload, { headers: sessionHeaders() });
+    const landed = Boolean(commitRes?.pasted || commitRes?.dropped || commitRes?.pending);
     if (commitSess && activeSessionKey() === commitSess && commitVersion === remoteClipboardVersion) {
-      remoteOwnsClipboard = false;
-      leftSinceRemoteOwnership = false;
+      if (landed) {
+        remoteOwnsClipboard = false;
+        leftSinceRemoteOwnership = false;
+        setKnown(null);
+        tellOthers({ sig: null, sent: true });
+      } else {
+        // The person is told to paste the files.
+        snapshotLocalForRemoteOwnership(commitVersion);
+        leftSinceRemoteOwnership = false;
+      }
     }
-    return Boolean(commitRes?.pasted || commitRes?.dropped || commitRes?.pending);
+    return landed;
   }
 
   async function syncClipboardBeforePaste(pastedPayload, { force = false, signal, keepAlive } = {}) {
@@ -343,7 +399,7 @@ export function installClipboard({
       } else if (pastedPayload?.kind === 'text' && pastedPayload.text) {
         local = { kind: 'text', text: pastedPayload.text, sig: textSig(pastedPayload.text) };
       } else {
-        local = { kind: 'empty', sig: '' };
+        local = await readLeftThere() || { kind: 'empty', sig: '' };
       }
     } else {
       local = await readLocalClipboard();
@@ -390,6 +446,14 @@ export function installClipboard({
       return true;
     }
     if (local.kind === 'empty') return true;
+    if (local.kind === 'left-there') {
+      if (local.from === location.origin + desktop()) return true;
+      // What is on the clipboard over there is something older. Better nothing than that.
+      showTransferToast(!local.file ? t('transfer.pictureLeftThere', { name: local.name })
+        : local.count > 1 ? t('transfer.filesLeftThere', { name: local.name, count: local.count })
+          : t('transfer.fileLeftThere', { name: local.name, file: local.file }), { autoHideMs: 12000 });
+      return false;
+    }
     if (!force && remoteOwnsClipboard && !leftSinceRemoteOwnership) return true;
     if (!force && lastLocalSig !== null && local.sig === lastLocalSig) return true;
 
@@ -427,7 +491,8 @@ export function installClipboard({
         if (postVersion === remoteClipboardVersion) {
           remoteOwnsClipboard = false;
           leftSinceRemoteOwnership = false;
-          lastLocalSig = local.sig;
+          setKnown(local.sig);
+          tellOthers({ sig: local.sig, sent: true });
           if (!inFlightPostEchoConsumed) expectPostEcho(local.sig);
         }
         return true;
@@ -465,15 +530,34 @@ export function installClipboard({
     return next;
   }
 
-  function snapshotLocalForRemoteOwnership(version) {
+  function snapshotLocalForRemoteOwnership(version, announced = true) {
     remoteOwnsClipboard = true;
     leftSinceRemoteOwnership = Boolean(document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()));
     localSnapshot = (async () => {
       const local = await readLocalClipboard();
-      if (version === remoteClipboardVersion && local && local.kind !== 'empty') {
-        lastLocalSig = local.sig;
+      if (version !== remoteClipboardVersion) return;
+      if (local && local.kind !== 'empty') {
+        setKnown(local.sig);
+        // Keys that may copy are no news yet.
+        if (announced) tellOthers({ sig: local.sig });
+      } else if (!local && !hasFocus() && performance.now() - knownAt > 3000) {
+        // Someone else's copy: what was sent before it is not there any more.
+        lastLocalSig = null;
       }
     })();
+  }
+
+  /** A paste into another computer must not bring something older, without a word. */
+  function leaveNote(files = []) {
+    const version = remoteClipboardVersion;
+    localSnapshot = localSnapshot.then(async () => {
+      if (version !== remoteClipboardVersion || !hasFocus()) return;
+      const id = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+      const note = { id, from: location.origin + desktop(), name: getHostName(), file: files[0]?.name || '', count: files.length };
+      if (!await noteLeftThere(note)) return;
+      setKnown(`left-there:${id}`);
+      tellOthers({ sig: lastLocalSig });
+    });
   }
 
   function scheduleRemoteClipboardWrite(text, version, sessKey) {
@@ -508,7 +592,8 @@ export function installClipboard({
     const markCopied = () => {
       remoteOwnsClipboard = false;
       leftSinceRemoteOwnership = false;
-      lastLocalSig = sig;
+      setKnown(sig);
+      tellOthers({ sig });
     };
     const openCopySurface = () => {
       if (!showClipboardSurface || !text) return;
@@ -564,7 +649,7 @@ export function installClipboard({
       (!fromUserGesture && (document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus())))
     ) {
       snapshotLocalForRemoteOwnership(version);
-      showCopyToast();
+      showOnce(showCopyToast);
       return;
     }
     try {
@@ -575,6 +660,8 @@ export function installClipboard({
           clipboardToastActive = false;
           hideTransferToast();
           restoreStageFocus?.();
+        } else if (text) {
+          showTransferToast(label, { autoHideMs: 2000 });
         }
       }
     } catch {
@@ -583,7 +670,7 @@ export function installClipboard({
       if (fromUserGesture) {
         openCopySurface();
       } else {
-        showCopyToast();
+        showOnce(showCopyToast);
       }
     }
   }
@@ -638,7 +725,8 @@ export function installClipboard({
     const sessKey = activeSessionKey();
     if (!sessKey) return;
     if (msg.type === 'clipboard-rich') {
-      claimRemoteOwnership({ clearEchoes: true });
+      claimRemoteOwnership({ announced: true });
+      leaveNote();
       return;
     }
     if (msg.type === 'clipboard-text') {
@@ -662,18 +750,18 @@ export function installClipboard({
       return;
     }
     if (msg.type === 'clipboard-file') {
-      claimRemoteOwnership({ clearEchoes: true });
+      claimRemoteOwnership({ announced: true });
       const rawFiles = Array.isArray(msg.files) && msg.files.length > 0 ? msg.files : [msg];
       const files = rawFiles
         .filter((f) => f && typeof f.token === 'string' && f.token && typeof f.name === 'string' && f.name)
         .slice(0, 32);
+      leaveNote(files);
       if (!files.length) return;
       const totalSize = files.reduce((sum, f) => sum + (Number(f.size) || 0), 0);
       const label = files.length === 1
         ? t('transfer.downloadLabel', { name: files[0].name, size: formatBytes(files[0].size) })
         : `${t('transfer.download')} · ${t('transfer.fileCount', { count: files.length })} (${formatBytes(totalSize)})`;
-      clipboardToastActive = true;
-      showTransferToast(label, {
+      const offer = {
         actionLabel: t('transfer.download'),
         onAction: () => {
           clipboardToastActive = false;
@@ -689,6 +777,10 @@ export function installClipboard({
           }
         },
         autoHideMs: 12000,
+      };
+      showOnce(() => {
+        clipboardToastActive = true;
+        showTransferToast(label, offer);
       });
     }
   }

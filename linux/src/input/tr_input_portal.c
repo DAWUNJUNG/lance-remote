@@ -28,6 +28,30 @@ static void key_bit_set(uint64_t bits[4], uint32_t keycode, bool down) {
     }
 }
 
+/* The viewers' inputs that are attached. Used under the lock of tr_input. */
+static tr_input_portal_t *portals;
+
+static bool held_elsewhere(const tr_input_portal_t *p, uint32_t keycode, uint32_t button_bit) {
+    for (const tr_input_portal_t *q = portals; q; q = q->next) {
+        if (q != p && q->device == p->device &&
+            ((q->held_buttons & button_bit) || key_bit_get(q->pressed_keys, keycode) ||
+             (keycode == TR_PORTAL_KEY_LCTRL && q->magnify_synth_ctrl))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Up when the last one lets go. A letter that another one holds is typed all the same: up first, the desktop drops a
+ * second down. */
+static void send_key(tr_input_portal_t *p, uint32_t keycode, bool down, bool was_down) {
+    if (held_elsewhere(p, keycode, 0u)) {
+        if (!down || was_down || tr_is_modifier_keycode(keycode)) return;
+        (void)p->ops->keyboard_keycode(p->ctx, (int32_t)keycode, 0u);
+    }
+    (void)p->ops->keyboard_keycode(p->ctx, (int32_t)keycode, down ? 1u : 0u);
+}
+
 uint32_t tr_input_portal_dom_button_to_evdev(uint32_t button_index) {
     switch (button_index) {
         case 0u: return TR_PORTAL_BTN_LEFT;
@@ -83,12 +107,20 @@ void tr_input_portal_attach(tr_input_portal_t *p, const tr_portal_input_ops_t *o
         }
         p->ops = ops;
         p->ctx = ctx;
+        p->next = portals;
+        portals = p;
     }
 }
 
 void tr_input_portal_detach(tr_input_portal_t *p) {
     if (!p) return;
     tr_input_portal_release_all(p);
+    for (tr_input_portal_t **at = &portals; *at; at = &(*at)->next) {
+        if (*at == p) {
+            *at = p->next;
+            break;
+        }
+    }
     if (p->ops && p->ctx && p->ops->unref) {
         p->ops->unref(p->ctx);
     }
@@ -122,10 +154,12 @@ void tr_input_portal_mouse_button(tr_input_portal_t *p, uint32_t button_index, b
         return;
     }
     uint32_t bit = 1u << button_index;
-    if (down) {
-        p->held_buttons |= bit;
-    } else {
-        p->held_buttons &= ~bit;
+    if (down == ((p->held_buttons & bit) != 0u)) {
+        return;
+    }
+    p->held_buttons ^= bit;
+    if (held_elsewhere(p, 0u, bit)) {
+        return; /* one press and one release, however many hold it */
     }
     (void)p->ops->pointer_button(p->ctx, (int32_t)code, down ? 1u : 0u);
 }
@@ -139,12 +173,17 @@ void tr_input_portal_mouse_wheel(tr_input_portal_t *p, double dx, double dy) {
     if (dx == 0.0 && dy == 0.0) {
         return;
     }
-    static const double k_portal_wheel_scale = 0.30;
     if (dx < -10000.0) dx = -10000.0;
     if (dx >  10000.0) dx =  10000.0;
     if (dy < -10000.0) dy = -10000.0;
     if (dy >  10000.0) dy =  10000.0;
-    (void)p->ops->pointer_axis(p->ctx, dx * k_portal_wheel_scale, dy * k_portal_wheel_scale);
+    if (p->ops->pointer_axis_discrete) {
+        int nx = tr_wheel_notches(dx), ny = tr_wheel_notches(dy);
+        if (ny) { (void)p->ops->pointer_axis_discrete(p->ctx, 0u, ny); dy = 0.0; }
+        if (nx) { (void)p->ops->pointer_axis_discrete(p->ctx, 1u, nx); dx = 0.0; }
+        if (dx == 0.0 && dy == 0.0) return;
+    }
+    (void)p->ops->pointer_axis(p->ctx, dx * TR_WHEEL_UNITS_PER_PX, dy * TR_WHEEL_UNITS_PER_PX);
 }
 
 static void set_magnify_ctrl(tr_input_portal_t *p, bool active) {
@@ -156,14 +195,14 @@ static void set_magnify_ctrl(tr_input_portal_t *p, bool active) {
             return;
         }
         p->magnify_synth_ctrl = true;
-        (void)p->ops->keyboard_keycode(p->ctx, TR_PORTAL_KEY_LCTRL, 1u);
+        send_key(p, TR_PORTAL_KEY_LCTRL, true, false);
     } else {
         if (!p->magnify_synth_ctrl) {
             return;
         }
         p->magnify_synth_ctrl = false;
         if (!key_bit_get(p->pressed_keys, TR_PORTAL_KEY_LCTRL)) {
-            (void)p->ops->keyboard_keycode(p->ctx, TR_PORTAL_KEY_LCTRL, 0u);
+            send_key(p, TR_PORTAL_KEY_LCTRL, false, true);
         }
     }
 }
@@ -196,11 +235,15 @@ void tr_input_portal_key(tr_input_portal_t *p, uint32_t evdev_keycode, bool down
     if (!tr_input_portal_is_active(p) || !p->ops->keyboard_keycode || evdev_keycode == 0u) {
         return;
     }
+    const bool was_down = key_bit_get(p->pressed_keys, evdev_keycode);
+    if (!down && !was_down) {
+        return;
+    }
     if (down && evdev_keycode == TR_PORTAL_KEY_LCTRL && p->magnify_synth_ctrl) {
         p->magnify_synth_ctrl = false;
     }
     key_bit_set(p->pressed_keys, evdev_keycode, down);
-    (void)p->ops->keyboard_keycode(p->ctx, (int32_t)evdev_keycode, down ? 1u : 0u);
+    send_key(p, evdev_keycode, down, was_down);
 }
 
 void tr_input_portal_text(tr_input_portal_t *p, const char *utf8_text) {
@@ -232,28 +275,9 @@ void tr_input_portal_release_all(tr_input_portal_t *p) {
     if (!p) {
         return;
     }
-    if (tr_input_portal_is_active(p)) {
-        if (p->ops->pointer_button && p->held_buttons != 0u) {
-            for (uint32_t idx = 0u; idx <= 4u; ++idx) {
-                if (p->held_buttons & (1u << idx)) {
-                    uint32_t code = tr_input_portal_dom_button_to_evdev(idx);
-                    if (code != 0u) {
-                        (void)p->ops->pointer_button(p->ctx, (int32_t)code, 0u);
-                    }
-                }
-            }
-        }
-        if (p->ops->keyboard_keycode) {
-            if (p->magnify_synth_ctrl && !key_bit_get(p->pressed_keys, TR_PORTAL_KEY_LCTRL)) {
-                (void)p->ops->keyboard_keycode(p->ctx, TR_PORTAL_KEY_LCTRL, 0u);
-            }
-            for (uint32_t kc = 0u; kc < 256u; ++kc) {
-                if (key_bit_get(p->pressed_keys, kc)) {
-                    (void)p->ops->keyboard_keycode(p->ctx, (int32_t)kc, 0u);
-                }
-            }
-        }
-    }
+    for (uint32_t idx = 0u; idx <= 4u; ++idx) tr_input_portal_mouse_button(p, idx, false);
+    set_magnify_ctrl(p, false);
+    for (uint32_t kc = 0u; kc < 256u; ++kc) tr_input_portal_key(p, kc, false);
     p->held_buttons = 0u;
     memset(p->pressed_keys, 0, sizeof(p->pressed_keys));
     p->magnify_active = false;

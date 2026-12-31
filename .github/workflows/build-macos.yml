@@ -31,6 +31,11 @@ jobs:
       - run: ./tailrtc/scripts/build_mbedtls_min.sh
       - run: python3 -m unittest -v tests/macos/test_release_contract.py
       - run: swift test --package-path macos
+      - name: Dual-stack sockets of TailRTC
+        run: |
+          cmake -S tailrtc -B build-tailrtc -DTAILRTC_BUILD_TESTS=ON
+          cmake --build build-tailrtc --target test_session_dualstack
+          ./build-tailrtc/test_session_dualstack
 
   package:
     name: Package ${{ matrix.arch }}

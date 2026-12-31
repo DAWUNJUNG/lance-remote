@@ -263,6 +263,7 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
 
   const clipboard = installClipboard({
     getCurrent,
+    getDisplay,
     getHostName,
     showTransferToast,
     hideTransferToast,

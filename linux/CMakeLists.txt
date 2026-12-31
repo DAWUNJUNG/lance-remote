@@ -904,6 +904,7 @@ if(BUILD_TESTING)
 
   add_executable(test_idle_inhibit_x11
     tests/test_idle_inhibit_x11.c
+    tests/contracts/test_input_wayland.c
     src/tr_input_x11.c
     src/tr_input_wayland.c
     src/tr_input_keyboard.c
@@ -929,6 +930,7 @@ if(BUILD_TESTING)
     target_compile_definitions(test_idle_inhibit_x11 PRIVATE TAILREMOTE_HAS_LIBEI=1)
     target_link_libraries(test_idle_inhibit_x11 PRIVATE PkgConfig::LIBEI)
   endif()
+  add_test(NAME test_input_wayland COMMAND test_idle_inhibit_x11 --wayland)
   if(XVFB_RUN)
     add_test(NAME test_idle_inhibit_x11 COMMAND ${XVFB_RUN} -a
       -s "-screen 0 640x480x24" $<TARGET_FILE:test_idle_inhibit_x11> --fixture)

@@ -62,7 +62,7 @@ typedef struct tr_input_output {
 } tr_input_output_t;
 
 struct tr_input {
-    pthread_mutex_t lock;
+    struct tr_input *next;
 
     struct wl_display *display;
     struct wl_registry *registry;
@@ -94,6 +94,8 @@ struct tr_input {
 
     uint32_t held_buttons;      /* bitmask by DOM button_index (0..4) */
     uint64_t pressed_keys[4];   /* bitset for Linux evdev keycodes 0..255 */
+    uint32_t sent_buttons;      /* what this viewer's pointer and keyboard have down at the compositor */
+    uint64_t sent_keys[4];
     uint32_t mods_depressed;
     uint32_t mods_latched;
     uint32_t mods_locked;
@@ -109,6 +111,11 @@ struct tr_input {
     tr_input_x11_t *x11;
 };
 
+/* The compositor gives each viewer a keyboard and a pointer of its own, but the programs see one of each:
+ * what another viewer holds stays down. The lock covers all of them. */
+extern pthread_mutex_t tr_input_lock;
+extern struct tr_input *tr_inputs;
+
 extern const struct wl_keyboard_listener tr_input_keyboard_listener;
 
 uint32_t tr_input_now_ms(void);
@@ -119,6 +126,8 @@ void tr_input_ensure_default_keymap(struct tr_input *in);
 int tr_input_upload_xkb_keymap(struct tr_input *in);
 void tr_input_push_modifiers_locked(struct tr_input *in, uint32_t dep, uint32_t lat,
                                     uint32_t lock, uint32_t grp, bool force);
+void tr_input_send_key_locked(struct tr_input *in, uint32_t keycode, bool down, bool was_down);
+void tr_input_hand_over_keys_locked(struct tr_input *in);
 bool tr_input_set_magnify_ctrl_locked(struct tr_input *in, bool active);
 void tr_input_bind_output_locked(struct tr_input *in, struct wl_registry *registry,
                                  uint32_t name, uint32_t version);
