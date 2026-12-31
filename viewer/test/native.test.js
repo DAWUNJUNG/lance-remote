@@ -24,7 +24,7 @@ function startFile(file, ...args) {
   let [rest, times] = ['', 0];
   p.stdout.on('data', (d) => { const lines = (rest + d).split(/\r?\n/); rest = lines.pop(); said.push(...lines); });
   return {
-    p, tell: (s) => p.stdin.write(s + '\n'),
+    p, said, tell: (s) => p.stdin.write(s + '\n'),
     async arm() { p.stdin.write(`arm ${++times}\n`); await wait(400); },
     /** Everything said since the last call, once `last` has come (or after a pause, for "nothing"). */
     async heard(last) {
@@ -192,11 +192,9 @@ async function windows(use) {
         'k' { [K]::Key($p[1], $p[2], $p[3]); Start-Sleep -Milliseconds 20 }
         'unseen' { [K]::Hide($true); [K]::Key($p[1], $p[2], $p[3]); [K]::Hide($false) }
         'desktop' { if (-not [K]::Away()) { [Console]::Error.WriteLine('the desktop did not switch') } }
-        'bring' { # the window of that process to the front, or this one again
-          if ($p[1] -eq $PID) { [void][K]::ShowWindow([K]::GetForegroundWindow(), 6); [void][K]::SetForegroundWindow($f.Handle) }
-          else { $o = Get-Process -Id $p[1]; for ($n = 0; $n -lt 100 -and $o.MainWindowHandle -eq 0; $n++) { Start-Sleep -Milliseconds 50; $o.Refresh() }
-            [void][K]::ShowWindow($o.MainWindowHandle, 9); [void][K]::SetForegroundWindow($o.MainWindowHandle) }
-          if ($o) { [Console]::Error.WriteLine("window of $($o.ProcessName): $($o.MainWindowHandle), ended: $($o.HasExited)") }
+        'bring' { # a window of another program to the front, or this one again
+          if ($p[1] -eq '0') { [void][K]::ShowWindow([K]::GetForegroundWindow(), 6); [void][K]::SetForegroundWindow($f.Handle) }
+          else { [void][K]::ShowWindow([IntPtr][long]$p[1], 9); [void][K]::SetForegroundWindow([IntPtr][long]$p[1]) }
           Start-Sleep -Milliseconds 300
           [void][K]::GetWindowThreadProcessId([K]::GetForegroundWindow(), [ref]$front); [Console]::WriteLine("typed $front") }
         'layout' { [void][K]::LoadKeyboardLayout($p[1], 1) }
@@ -220,7 +218,7 @@ async function windows(use) {
       async repeat(c, ms) { for (const end = Date.now() + ms; Date.now() < end;) { one(c, 0); await wait(60); } },
       unseen: (c) => one(c, 2, 'unseen'),
       typed: () => { tell('typed'); return answer(/typed ([^\r\n]*)\r?\n/); },
-      bring: (pid) => { tell(`bring ${pid}`); return answer(/typed (\d+)\s/); },
+      bring: (window = 0) => { tell(`bring ${window}`); return answer(/typed (\d+)\s/); },
       isDown: (vk) => { tell(`down ${vk}`); return answer(/typed (True|False)\s/).then((x) => x === 'True'); },
     });
   } finally {
@@ -289,35 +287,39 @@ test('Windows: a release that nobody sees leaves the keyboard alive', onWindows,
 }));
 
 test('Windows: a key let go in a window with more rights, which hides it from the helper', onWindows, () => windows(async (k) => {
-  // The other way round here: this window has more rights than the helper and the app in front.
+  // The other way round here: the window of this test has more rights than the helper and the app in front.
   const dir = mkdtempSync(path.join(tmpdir(), 'low-'));
   const low = (file) => { const to = path.join(dir, path.basename(file)); copyFileSync(file, to); execFileSync('icacls', [to, '/setintegritylevel', 'low']); return to; };
-  const viewer = spawn(low(path.join(process.env.SystemRoot, 'System32', 'charmap.exe')));
-  running.add(viewer);
-  const h = startFile(low(helper), viewer.pid);
+  const viewer = startFile(low(path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe')), '-NoProfile', '-Command', `
+    Add-Type -AssemblyName System.Windows.Forms
+    $f = New-Object Windows.Forms.Form; $f.KeyPreview = $true
+    $f.Add_KeyDown({ [Console]::WriteLine("typed $($_.KeyCode)") })
+    $f.Add_Shown({ [Console]::WriteLine("window $($f.Handle)") })
+    [Windows.Forms.Application]::Run($f)`);
+  viewer.p.stderr.on('data', (d) => console.log(`# ${d}`));
+  let window;
+  for (let i = 0; i < 200 && !window; i++) { await wait(50); window = /^window (\d+)/m.exec(viewer.said.join('\n'))?.[1]; }
+  const pid = String(viewer.p.pid);
+  const h = startFile(low(helper), pid);
   await h.heard('trusted 1');
-  viewer.on('exit', (code) => console.log(`# charmap ended: ${code}`));
-  assert.equal(await k.bring(viewer.pid), String(viewer.pid));
+  assert.equal(await k.bring(window), pid, `the window ${window} comes to the front`);
   await h.arm();
   k.hold('ControlLeft', true);
   assert.deepEqual(await h.heard('k d ControlLeft 0'), ['k d ControlLeft 0']);
-  assert.equal(await k.bring(k.front), k.front);
-  await h.heard();
+  assert.equal(await k.bring(), k.front);
   await k.typed();
   k.hold('ControlLeft', false);
   k.press('KeyA');
   assert.equal(await k.typed(), 'A');
   assert.deepEqual(await h.heard(), [], 'Windows hides these keys from the helper');
-  assert.equal(await k.bring(viewer.pid), String(viewer.pid));
+  assert.equal(await k.bring(window), pid);
+  viewer.said.length = 0;
   h.tell('disarm');
   const from = Date.now();
-  for (let typed = false; !typed;) {
-    k.hold('KeyB', true);
-    typed = await k.isDown(0x42);
-    k.hold('KeyB', false);
-    assert.ok(Date.now() - from < 2000, 'typing works again');
-  }
+  while (!viewer.said.length && Date.now() - from < 5000) { k.press('KeyB'); await wait(50); }
   console.log(`# typing works again after ${Date.now() - from} ms`);
+  assert.equal(viewer.said[0], 'typed B');
+  assert.ok(Date.now() - from < 2000);
   await h.arm();
   k.press('KeyA');
   assert.deepEqual(await h.heard('k u KeyA 0'), ['k d KeyA 0', 'k u KeyA 0'], 'nothing counts as held');

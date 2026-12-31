@@ -232,7 +232,10 @@ latest = signed(manifest());
 send = (r) => r.end(pkg);
 await ui('app.do("checkUpdate")');
 const offer = selfInstalls ? 'applyUpdate' : 'getUpdate';
-await until('offered', () => ui(`Boolean(document.querySelector("#page [data-do*=${offer}]"))`));
+await until('offered', async () => {
+  if (await ui(`Boolean(document.querySelector("#page [data-do*=${offer}]"))`)) return true;
+  throw new Error(`${downloads} downloads, the page says: ${await ui('document.querySelector("#page").innerText')}`);
+});
 assert.equal(it.version(), OLD, 'nothing changes before the person agrees');
 assert.deepEqual(await screens(), before, 'the open screens stay');
 await ui('app.do("go", "home")');
