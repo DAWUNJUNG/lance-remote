@@ -1223,9 +1223,7 @@ body.view-mode {
   display: grid;
   place-items: center;
   border-radius: 999px;
-  background: rgba(18, 18, 22, 0.44);
-  -webkit-backdrop-filter: blur(12px) saturate(140%);
-  backdrop-filter: blur(12px) saturate(140%);
+  background: rgba(18, 18, 22, 0.6);
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: rgba(244, 244, 245, 0.92);
   box-shadow:
