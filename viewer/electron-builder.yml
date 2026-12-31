@@ -31,6 +31,8 @@ mac:
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
     NSLocalNetworkUsageDescription: To connect to your own computers.
+  extraResources:
+    - { from: build/ko.lproj, to: ko.lproj }
 win:
   icon: build/icon-tight.png
   target: [nsis]
@@ -54,6 +56,7 @@ linux:
     entry:
       Categories: Network;RemoteAccess;
       Keywords: remote;desktop;tailscale;원격;
+      Comment[ko]: 여러 컴퓨터를 한 화면에서 보고 써요
 # The defaults leave out ALSA and GBM, without which the app does not start on a minimal system.
 deb:
   depends: [libgtk-3-0, libnotify4, libnss3, libxss1, libxtst6, xdg-utils, libatspi2.0-0, libuuid1, libsecret-1-0, libgbm1, libasound2t64 | libasound2]

@@ -273,6 +273,14 @@ test('updates: only newer versions, only our release downloads, checksum enforce
   assert.equal(U.viewerKey({ platform: 'linux', arch: 'x64', rpm: true }), 'viewer-linux-x64-rpm');
 });
 
+test('Korean names from a Mac are put together again', () => {
+  const nfd = '매장 계산대'.normalize('NFD');
+  assert.notEqual(nfd, '매장 계산대');
+  assert.equal(G.text(nfd), '매장 계산대');
+  assert.equal(G.text('가'.repeat(120).normalize('NFD')), '가'.repeat(120), 'the limit counts what is seen');
+  assert.ok(G.isDisplay(nfd), 'an id goes back as it came');
+});
+
 test('both languages have the same sentences', async () => {
   const { dicts, pickLang, translator } = await import('../src/strings.js');
   assert.deepEqual(Object.keys(dicts.ko).sort(), Object.keys(dicts.en).sort());
@@ -280,7 +288,18 @@ test('both languages have the same sentences', async () => {
     const holes = (s) => (s.match(/\{\w+\}/g) ?? []).sort().join();
     assert.equal(holes(dicts.ko[k]), holes(dicts.en[k]), k);
   }
-  for (const [k, v] of Object.entries(dicts.ko)) assert.doesNotMatch(v, /호스트|데스크톱|상대|\{v\}[이을]/, k);
+  const names = /Lance Version|Tailscale|Chromium|AGPL-3\.0|Applications|office-pc|CapsLock|Ctrl|Alt|Shift|Tab|Space|Esc|IP|\{\w+\}/g;
+  for (const [k, v] of Object.entries(dicts.ko)) {
+    if (k !== 'app') assert.match(v, /[가-힣]/, k);
+    assert.doesNotMatch(v.replace(k === 'app' ? /.*/ : names, ''), /[a-z]{2,}/i, `${k}: only names and keys are not Korean`);
+    assert.doesNotMatch(v, /호스트|데스크톱|상대|활성화|액세스|인터페이스|니다|십시오|\([이가은는을를으]\)/, k);
+    // A name that is put in may end in any letter. The app's own name and the letter M are always the same.
+    assert.doesNotMatch(v, /\{(?!app\}|k\})\w+\}(은|는|이|가|을|를|와|과|로|으로)(?![가-힣])/, k);
+  }
+  const code = ['main.js', 'ui/shell.js', 'ui/index.html'].map((f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')).join('\n');
+  for (const [, k] of code.matchAll(/\bt\('(\w+)'\s*[,)]|data-t="(\w+)"/g)) if (k) assert.ok(k in dicts.ko, `the code asks for ${k}`);
+  for (const k of Object.keys(dicts.ko)) if (!/^layout\d/.test(k)) assert.match(code, new RegExp(`\\b${k.replace(/Sub$/, '')}\\b`), `${k} is used`);
+  assert.doesNotMatch(code, /\{ role: '\w+' \}/, 'menu entries have our words');
   assert.deepEqual([pickLang('auto', 'ko-KR'), pickLang('auto', 'de'), pickLang('en', 'ko')], ['ko', 'en', 'en']);
   assert.equal(translator('en')('openMonitors', { n: 2 }), 'Show all 2 monitors');
 });

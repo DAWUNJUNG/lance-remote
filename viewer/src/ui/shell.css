@@ -18,7 +18,7 @@
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; overflow: hidden; }
-body { background: var(--bg); color: var(--text); word-break: keep-all; user-select: none; -webkit-font-smoothing: antialiased; }
+body { background: var(--bg); color: var(--text); word-break: keep-all; overflow-wrap: break-word; user-select: none; -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; border: 0; background: none; border-radius: 8px; cursor: default; }
 button:hover { background: var(--hover); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
