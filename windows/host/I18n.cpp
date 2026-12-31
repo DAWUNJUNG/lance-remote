@@ -1,5 +1,5 @@
 #include "I18n.h"
-#include "ko_text.h"
+#include "../../shared/ko_text.h"
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
