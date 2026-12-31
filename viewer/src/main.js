@@ -211,6 +211,8 @@ function openTile(id, info) {
   win.contentView.addChildView(tile.view);
 }
 
+const closing = new Set(); // screens that are telling their computer that they end
+
 function closeTile(id) {
   const tile = tiles.get(id);
   if (!tile) return;
@@ -218,7 +220,8 @@ function closeTile(id) {
   for (const k of keyboards.values()) if (k.view === tile) k.view = null;
   if (tile.popout) { const w = tile.popout; tile.popout = null; w.contentView.removeChildView(tile.view); w.destroy(); }
   else if (!win.isDestroyed()) win.contentView.removeChildView(tile.view);
-  return tile.destroy();
+  const end = tile.destroy().finally(() => closing.delete(end));
+  closing.add(end);
 }
 
 function setActive(id, focus = true) {
@@ -911,7 +914,7 @@ function start() {
   if (fits && bounds.max) win.maximize();
   for (const e of ['resize', 'enter-full-screen', 'leave-full-screen']) win.on(e, render);
   win.on('move', save);
-  win.on('close', (e) => { if (tiles.size) { e.preventDefault(); app.quit(); } });
+  win.on('close', (e) => { if (tiles.size || closing.size) { e.preventDefault(); app.quit(); } });
   win.on('closed', () => app.quit());
   win.once('ready-to-show', () => { reveal(win); go(page); });
   nativeTheme.on('updated', render);
@@ -940,11 +943,12 @@ app.on('activate', comeForward);
 function leave() {
   if (!quitting && win && !win.isDestroyed()) saveNow();
   quitting = true;
-  return Promise.all([...tiles.keys()].map(closeTile));
+  for (const id of [...tiles.keys()]) closeTile(id);
+  return Promise.all(closing);
 }
 app.on('before-quit', (e) => {
   if (!win || win.isDestroyed()) return; // its screens went with it
-  if (!tiles.size) return void leave();
+  if (!tiles.size && !closing.size) return void leave();
   e.preventDefault();
   leave().then(() => app.quit());
 });
