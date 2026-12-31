@@ -1295,6 +1295,10 @@ body.view-mode {
   #viewer { --half: 104px; }
   #mouseDock { --dock-scale: 1.16; }
 }
+/* Two buttons on the right, one on the left: the whole line stands in the middle, not the mouse. */
+@media (min-width: 301px) and (max-width: 480px) and (orientation: portrait) {
+  #mouseDock, .dockButton { left: calc(50% - 25px); }
+}
 @media (orientation: landscape) and (max-height: 500px) {
   #viewer { --half: 65px; }
   #viewer.pad-hidden { --half: 0px; }
