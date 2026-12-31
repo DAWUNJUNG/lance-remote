@@ -1238,12 +1238,14 @@ app.whenReady().then(test).then(
         app.emit('second-instance');
       } catch (e) { console.error('FAILED after the window closed', e); app.exit(1); }
     });
-    const open = tilesNow().length;
+    const open = tilesNow().map((x) => x.session);
     seen.length = 0;
     app.once('will-quit', () => {
-      const ended = seen.filter((r) => r.method === 'DELETE').length;
-      console.log(`# at the end of the app: ${ended} of ${open} sessions ended`);
-      if (ended !== open || !open) app.exit(1);
+      // By name: on a busy computer the end of a screen closed before may arrive only now.
+      const ended = seen.filter((r) => r.method === 'DELETE').map((r) => r.path.split('/').at(-1));
+      const left = open.filter((id) => !ended.includes(id));
+      console.log(`# at the end of the app: ${open.length - left.length} of ${open.length} sessions ended${ended.length > open.length ? `, asked to end: ${ended}, open were: ${open}` : ''}`);
+      if (left.length || !open.length) app.exit(1);
     });
     // Shown only when the app does not end, by run.mjs.
     for (const e of ['before-quit', 'window-all-closed', 'will-quit', 'quit']) app.on(e, () => writeFileSync(path.join(work, 'ending'), `${new Date().toISOString()} ${e}\n`, { flag: 'a' }));

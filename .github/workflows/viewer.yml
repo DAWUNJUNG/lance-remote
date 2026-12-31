@@ -97,7 +97,9 @@ jobs:
       - name: Build packages
         if: ${{ !cancelled() }} # one run tells everything that is wrong
         run: |
-          npm run dist -- ${{ matrix.args }} --publish never ${VERSION:+-c.extraMetadata.version=$VERSION}
+          pack() { npm run dist -- ${{ matrix.args }} --publish never ${VERSION:+-c.extraMetadata.version=$VERSION}; }
+          # macOS sometimes does not let go of the disk image it made ("Resource busy").
+          pack || { [ "$RUNNER_OS" = macOS ] && sleep 20 && pack; }
           # The released app refuses the DevTools protocol: this one is for the tests only.
           npm run dist -- --dir --${{ runner.arch == 'X64' && 'x64' || 'arm64' }} --publish never -c.directories.output=dist/test -c.extraMetadata.debugPort=true ${VERSION:+-c.extraMetadata.version=$VERSION}
       - if: runner.os == 'Linux' && !cancelled()
