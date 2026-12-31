@@ -18,6 +18,7 @@ extension AppLanguage {
                     table[key] = value
                 }
             }
+            if code == "ko" { table.merge(koreanExtraStrings) { current, _ in current } }
             result[code] = table
         }
         return result
@@ -39,6 +40,24 @@ extension AppLanguage {
         "ai.tailscaleFailed": "Tailscale connection hit an unexpected issue.",
         "tailscale.tunRequired": "Tailscale requires TUN mode (userspace unsupported).",
         "ai.updateFailed": "Couldn’t complete the update.",
+    ]
+
+    // The same messages in Korean.
+    private static let koreanExtraStrings: [String: String] = [
+        "direct.noInterface": "연결된 네트워크가 없어요",
+        "devices.errorTitle": "기기 목록을 불러오지 못했어요",
+        "update.checkFailedTitle": "업데이트를 확인하지 못했어요",
+        "alert.openFailed": "{name}에 연결하지 못했어요",
+        "alert.checkTailscale": "두 기기가 모두 Tailscale에 연결되어 있는지 확인해 주세요.",
+        "alert.launchAtLoginFailed": "로그인 시 실행을 바꾸지 못했어요",
+        "alert.remoteUnlockFailed": "원격 잠금 해제를 켜려면 허용이 필요해요",
+        "alert.launchAtLoginSummary": "macOS가 Lance Version의 로그인 항목을 바꾸지 못했어요.",
+        "alert.remoteUnlockSummary": "macOS가 원격 잠금 해제 도우미를 바꾸지 못했어요.",
+        "alert.loginItemRequiresApproval": "시스템 설정 → 일반 → 로그인 항목 및 확장 프로그램의 ‘앱 백그라운드 활동’에서 Lance Version을 켠 다음, 다시 눌러 주세요.",
+        "ai.directFailed": "이 포트로 직접 연결을 시작하지 못했어요.",
+        "ai.tailscaleFailed": "Tailscale 연결에 문제가 생겼어요.",
+        "tailscale.tunRequired": "Tailscale을 TUN 방식으로 실행해야 해요. (userspace 방식은 쓸 수 없어요.)",
+        "ai.updateFailed": "업데이트를 마치지 못했어요.",
     ]
 
     private static let rawKeys = """
@@ -434,82 +453,82 @@ extension AppLanguage {
         バージョン {version} が起動しなかったため、以前のバージョンに戻しました。
         """),
         ("ko", """
-        Lance Version · 로컬
+        Lance Version · 이 Mac만
         Lance Version · {count}개 연결됨
-        기기 검색 중…
-        온라인 상태인 다른 데스크톱 없음
-        {name} · 이 Mac 제어 중
-        {name} · 사용 불가
-        창 표시
-        Tailscale 연결
+        다른 컴퓨터를 찾고 있어요…
+        켜져 있는 다른 컴퓨터가 없어요
+        {name} · 이 Mac을 보고 있어요
+        {name} · 연결할 수 없어요
+        창 열기
+        Tailscale에 연결
         업데이트 확인…
-        업데이트 가능 (v{version})…
+        새 버전이 있어요 (v{version})…
         Lance Version 종료
         종료
         {count}개 연결됨
         준비됨
-        설정 필요
-        오프라인
-        macOS 권한 필요
+        설정이 필요해요
+        연결 안 됨
+        macOS 권한을 허용해 주세요
         화면 기록
-        이 Mac 화면 보기
+        이 Mac의 화면을 보여 줘요
         손쉬운 사용
-        마우스 및 키보드 제어
+        마우스와 키보드를 움직여요
         허용
         허용됨
         이 Mac 공유
-        휴대폰으로 스캔하거나 링크 복사
-        Tailscale에 연결 중…
-        복사됨
+        휴대폰으로 QR 코드를 찍거나 링크를 복사하세요
+        Tailscale에 연결하고 있어요…
+        복사했어요
         링크 복사
-        Tailscale 관리 콘솔에서 HTTPS 인증서를 활성화하세요
+        Tailscale 관리 콘솔에서 HTTPS 인증서를 켜 주세요
         콘솔 열기
         Tailscale 받기
-        Tailscale이 설치되어 있지 않습니다.
+        Tailscale이 설치되어 있지 않아요.
         직접 연결
-        모든 네트워크 활성 · 공유할 주소 선택
-        Wi-Fi, EasyTier, NetBird, WireGuard 연결도 허용
-        액세스 토큰 재설정 및 기존 브라우저 로그아웃
-        클릭하여 포트 변경
+        모든 네트워크에서 연결할 수 있어요 · 공유할 주소를 고르세요
+        Wi-Fi, EasyTier, NetBird, WireGuard로도 연결할 수 있게 해요
+        접속 토큰을 새로 만들고, 연결했던 브라우저를 모두 로그아웃해요
+        눌러서 포트 바꾸기
         직접 연결 포트
         적용
-        1024-65535 (7443, 17581 제외)
-        1024~65535 사이의 포트를 입력하세요 (7443, 17581 제외).
+        1024~65535 (7443, 17581 제외)
+        1024~65535 사이의 숫자를 넣어 주세요. (7443, 17581은 쓸 수 없어요.)
         내 기기
-        다른 기기 검색 중…
-        다른 기기가 아직 없습니다
-        다른 컴퓨터에서 Lance Version을 열어 원클릭으로 연결하거나 위 QR 코드를 스캔하세요.
-        이 Mac 제어 중
-        온라인
-        오프라인
+        내 다른 기기를 찾고 있어요…
+        아직 다른 기기가 없어요
+        다른 컴퓨터에서 Lance Version을 열면 한 번 눌러 연결할 수 있어요. 휴대폰은 위의 QR 코드를 찍어 주세요.
+        이 Mac을 보고 있어요
+        켜져 있음
+        꺼져 있음
         연결
         연결됨
-        전환
+        화면 보기
         원격 잠금 해제
-        macOS 잠금 화면에서 원격으로 암호 입력 허용
+        Mac이 잠겨 있을 때도 원격으로 암호를 입력할 수 있어요
         로그인 시 실행
-        v{version} 다운로드 중… {pct}%
-        업데이트 검증 중…
-        설치 및 재시작 중…
-        최신 버전입니다
-        현재 최신 버전(Lance Version {version})을 사용 중입니다.
+        v{version} 받는 중… {pct}%
+        업데이트 확인 중…
+        설치하고 다시 여는 중…
+        최신 버전이에요
+        지금 쓰는 Lance Version {version}이 가장 새 버전이에요.
         확인
-        업데이트 가능 (v{version})
+        새 버전이 있어요 (v{version})
         지금 업데이트
         나중에
-        AI용으로 복사
-        복사됨 · AI에 붙여넣기
+        AI에게 물어볼 내용 복사
+        복사했어요 · AI에 붙여 넣으세요
         깨우기
-        깨우는 중…
-        동일 LAN 릴레이 없음
-        깨우기 실패
+        깨우고 있어요…
+        같은 네트워크에 켜진 컴퓨터가 없어요
+        깨우지 못했어요
         방금 전
         {n}분 전
         {n}시간 전
         {n}일 전
-        아무도 연결하지 않았을 때 자동 업데이트
+        아무도 연결하지 않았을 때 자동으로 업데이트
         업데이트한 뒤에는 그 Mac에서 화면 기록과 손쉬운 사용을 다시 허용해 주세요. 허용하기 전에는 원격 화면이 보이지 않아요.
-        {version} 버전이 실행되지 않아 이전 버전으로 되돌렸습니다.
+        {version} 버전이 실행되지 않아 이전 버전으로 되돌렸어요.
         """),
         ("de", """
         Lance Version · Lokal
