@@ -169,7 +169,7 @@ function render() {
   mixSound(slots);
   const active = tab()?.active;
   win.webContents.send('shell:state', {
-    lang: lang(), bar: kbOf(win).bar, name: listedAs(), platform: process.platform, mac, full: full(), page, settings,
+    lang: lang(), bar: kbOf(win).bar, here: Boolean(kbOf(win).bar || (active && (tiles.get(active)?.popout ?? !tiles.has(active)))), name: listedAs(), platform: process.platform, mac, full: full(), page, settings,
     login: opensAtLogin(), version: app.getVersion(), wayland, notice: noticeOn(), accessLost: accessLost(), bare, top: topInset(),
     keys: { capture: settings.capture, able: capture?.trusted ?? false, refused: capture?.refused ?? false },
     net: net_, hostHere, update, toast,
@@ -293,7 +293,7 @@ function go(where) {
   page = where;
   render();
   const x = tab();
-  if (x) focusActive(x);
+  if (x) { focusActive(x); lookAfter(); }
   else { win.webContents.focus(); if (where === 'home') refresh(); if (where === 'settings') checkHostHere(); }
 }
 const focusActive = (x) => (tiles.get(x.active) && !tiles.get(x.active).popout ? tiles.get(x.active).wc.focus() : win.webContents.focus());
@@ -414,7 +414,7 @@ function layoutPopout(tile) {
   tile.view.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
   w.setTitle([tile.info.name, tile.info.displayName, t('app')].filter(Boolean).join(' · '));
   w.webContents.send('shell:state', {
-    popout: tile.id, lang: lang(), bar: kbOf(w).bar, full: w.isFullScreen(), mac, top,
+    popout: tile.id, lang: lang(), bar: kbOf(w).bar, here: Boolean(kbOf(w).bar), full: w.isFullScreen(), mac, top,
     keys: { capture: settings.capture, able: capture?.trusted ?? false, refused: capture?.refused ?? false }, tile: describe(tile.id),
   });
 }
@@ -527,6 +527,20 @@ function refresh(changed) {
 const rank = (c) => (c.up ? 0 : c.up === null ? 1 : c.online ? 2 : 3);
 const sort = (list) => [...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 const computer = (host) => net_.computers.find((c) => c.host === host && c.up);
+/** Every computer on view is asked now and then, once for all its screens: is it back, and are the monitors
+ *  there? A host may let the picture of an unplugged one just stand still, and tells nobody. */
+async function lookAfter() {
+  const shown = [...tiles.values()].filter((x) => x.bridge && x.view.getVisible());
+  const remote = session.fromPartition('persist:remote');
+  await Promise.all([...new Set(shown.map((x) => x.info.host))].map(async (host) => {
+    const s = await probe(host, (url, o) => remote.fetch(url, { ...o, credentials: 'include' })); // it may ask for a code
+    if (!s) return;
+    for (const x of shown.filter((y) => y.info.host === host)) {
+      const there = !s.displays.length || x.info.display === 'main' || s.displays.some((d) => d.id === x.info.display);
+      if (x.phase === (there ? 'failed' : 'connected')) x.call('nudge', there ? 'back' : 'displays');
+    }
+  }));
+}
 /** A computer that asks for a code first shows its displays only afterwards; any id opens the main one. */
 const screensOf = (c) => (c.displays.length ? c.displays : [{ id: 'main', name: '' }]);
 
@@ -706,7 +720,7 @@ function tileMenu(id, left, top) {
   const w = windowOf(tile);
   const here = screen.getDisplayMatching(w.getBounds()).id;
   popup([
-    ...(tile.displays.length > 1 ? [{
+    ...(tile.displays.some((d) => d.id !== tile.info.display) ? [{
       label: t('switchDisplay'),
       submenu: tile.displays.map((d, i) => ({
         label: `${d.name || t('monitorN', { n: i + 1 })}${d.width ? `  ${d.width}×${d.height}` : ''}`, type: 'radio', checked: d.id === tile.info.display, click: () => tile.showDisplay(d.id),
@@ -909,11 +923,7 @@ function secureSession() {
     return Boolean(x) && URL.parse(wc.getURL())?.origin === x.origin && (FREE.has(permission) || (FOCUSED.has(permission) && x === target));
   };
   const remote = session.fromPartition('persist:remote');
-  onlyInterface(remote, BUNDLE, (id, path) => {
-    const of = /^\/api\/sessions\/([^/]+)/.exec(path)?.[1];
-    const x = of && [...tiles.values()].find((y) => !y.wc.isDestroyed() && y.wc.id === id);
-    if (x) x.connection = of;
-  });
+  onlyInterface(remote, BUNDLE);
   remote.setPermissionRequestHandler((wc, permission, done) => done(allowed(wc, permission)));
   remote.setPermissionCheckHandler((wc, permission) => allowed(wc, permission));
   session.defaultSession.setPermissionRequestHandler((_wc, _p, done) => done(false));
@@ -986,6 +996,7 @@ function start() {
   // The window goes a moment before the app does; an error in between would show a message and keep the app open.
   const every = (ms, fn) => setInterval(() => win.isDestroyed() || fn(), ms).unref();
   every(3000, () => { const now = network(); if (now !== was) { was = now; nudge('network'); } });
+  every(15000, lookAfter);
   every(15000, () => { if (win.isVisible() && (page === 'home' || net_.state !== 'ok')) refresh(); });
   clearOldUpdate();
   if (mac) every(120, watchEdge);

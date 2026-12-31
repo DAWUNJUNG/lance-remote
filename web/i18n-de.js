@@ -44,6 +44,7 @@ export default {
   "conn.addVirtual": "Virtuellen Bildschirm hinzufügen",
   "conn.sameDevice": "Das ist der Computer, an dem du gerade sitzt. Wähle im TailRemote-Menü einen anderen.",
   "conn.displayGone": "Dieser Bildschirm ist aus oder nicht mehr angeschlossen. Wähle einen anderen.",
+  "conn.displayMissing": "Dieser Bildschirm ist aus oder nicht angeschlossen.",
   "conn.needScreenPerm": "Öffne auf dem Remote-Mac „Systemeinstellungen › Datenschutz & Sicherheit“ und erlaube TailRemote die Bildschirmaufnahme.",
   "conn.noDisplay": "Am Remote-Computer ist kein Bildschirm eingeschaltet. Schalte einen ein oder füge einen virtuellen hinzu.",
   "conn.desktopUnavailable": "Am Remote-Computer ist niemand angemeldet. Melde dich dort an und verbinde dich dann erneut.",

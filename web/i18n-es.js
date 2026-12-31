@@ -44,6 +44,7 @@ export default {
   "conn.addVirtual": "Añadir pantalla virtual",
   "conn.sameDevice": "Este es el equipo que estás usando. Elige otro en el menú de TailRemote.",
   "conn.displayGone": "Esta pantalla está apagada o desconectada. Elige otra.",
+  "conn.displayMissing": "Esta pantalla está apagada o desconectada.",
   "conn.needScreenPerm": "En el Mac remoto, abre Ajustes del Sistema › Privacidad y seguridad y permite que TailRemote grabe la pantalla.",
   "conn.noDisplay": "El equipo remoto no tiene ninguna pantalla encendida. Enciende una o añade una pantalla virtual.",
   "conn.desktopUnavailable": "Nadie ha iniciado sesión en el equipo remoto. Inicia sesión allí y vuelve a conectar.",

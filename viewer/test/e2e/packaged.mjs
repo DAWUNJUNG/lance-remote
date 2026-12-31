@@ -248,6 +248,14 @@ async function handsOn({ shell, targets, inPeer }) {
     await until('back at the first', inFront);
     await wait(500);
 
+    // A click on a button of a tile, and typing goes on in the screen in use.
+    for (let i = 0; i < 2; i++) {
+      await input.click(...await middle('.place.active [data-do*=mute]'));
+      await until('the keyboard is back at the screen', inFront);
+      await check(chords[0]);
+    }
+    console.log('ok - after a click on a button up here typing goes on in the screen');
+
     // From the screen to the top bar, along it, and back, with nothing but the keyboard.
     await forget();
     await input.chord('ControlLeft', 'AltLeft', 'ShiftLeft', 'KeyM');
