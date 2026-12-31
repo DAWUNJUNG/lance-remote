@@ -196,6 +196,7 @@ async function windows(use) {
           if ($p[1] -eq $PID) { [void][K]::ShowWindow([K]::GetForegroundWindow(), 6); [void][K]::SetForegroundWindow($f.Handle) }
           else { $o = Get-Process -Id $p[1]; for ($n = 0; $n -lt 100 -and $o.MainWindowHandle -eq 0; $n++) { Start-Sleep -Milliseconds 50; $o.Refresh() }
             [void][K]::ShowWindow($o.MainWindowHandle, 9); [void][K]::SetForegroundWindow($o.MainWindowHandle) }
+          if ($o) { [Console]::Error.WriteLine("window of $($o.ProcessName): $($o.MainWindowHandle), ended: $($o.HasExited)") }
           Start-Sleep -Milliseconds 300
           [void][K]::GetWindowThreadProcessId([K]::GetForegroundWindow(), [ref]$front); [Console]::WriteLine("typed $front") }
         'layout' { [void][K]::LoadKeyboardLayout($p[1], 1) }
@@ -295,6 +296,7 @@ test('Windows: a key let go in a window with more rights, which hides it from th
   running.add(viewer);
   const h = startFile(low(helper), viewer.pid);
   await h.heard('trusted 1');
+  viewer.on('exit', (code) => console.log(`# charmap ended: ${code}`));
   assert.equal(await k.bring(viewer.pid), String(viewer.pid));
   await h.arm();
   k.hold('ControlLeft', true);
