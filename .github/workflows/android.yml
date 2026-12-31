@@ -85,8 +85,7 @@ jobs:
           script: |
             adb logcat -v time >> "$RUNNER_TEMP/logcat.txt" 2>&1 &
             adb shell settings put global hide_error_dialogs 1 # a slow launcher's "isn't responding" box covers the app
-            if mkdir "$RUNNER_TEMP/killed"; then (until adb logcat -d -s TestRunner | grep -q "started: "; do sleep 2; done; sleep 10; date; pkill -KILL qemu-system) > "$RUNNER_TEMP/killed/log" 2>&1 & fi
-            ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.dawunjung.tailremote.android.SessionTest#aShortVisitToAnotherAppKeepsTheConnection; result=$?; if pgrep qemu-system; then touch "$RUNNER_TEMP/emulator-lived"; fi; exit $result
+            ./gradlew connectedDebugAndroidTest; result=$?; if pgrep qemu-system; then touch "$RUNNER_TEMP/emulator-lived"; fi; exit $result
       - name: Only a lost emulator gets a second try
         if: steps.first.outcome == 'failure'
         run: |
