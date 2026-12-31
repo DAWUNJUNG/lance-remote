@@ -909,7 +909,11 @@ function secureSession() {
     return Boolean(x) && URL.parse(wc.getURL())?.origin === x.origin && (FREE.has(permission) || (FOCUSED.has(permission) && x === target));
   };
   const remote = session.fromPartition('persist:remote');
-  onlyInterface(remote, BUNDLE);
+  onlyInterface(remote, BUNDLE, (id, path) => {
+    const of = /^\/api\/sessions\/([^/]+)/.exec(path)?.[1];
+    const x = of && [...tiles.values()].find((y) => !y.wc.isDestroyed() && y.wc.id === id);
+    if (x) x.connection = of;
+  });
   remote.setPermissionRequestHandler((wc, permission, done) => done(allowed(wc, permission)));
   remote.setPermissionCheckHandler((wc, permission) => allowed(wc, permission));
   session.defaultSession.setPermissionRequestHandler((_wc, _p, done) => done(false));
