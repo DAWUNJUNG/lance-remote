@@ -13,6 +13,7 @@ final class PrivilegedInputDaemonTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         var enabled = true
         var failures = 0
+        var stale = 0 // registrations that macOS still ties to the old build
         var calls: [String] = []
         func start(_ build: String) async {
             calls = []
@@ -23,10 +24,13 @@ final class PrivilegedInputDaemonTests: XCTestCase {
                     calls.append("on")
                     if failures > 0 { failures -= 1; throw CocoaError(.featureUnsupported) }
                     enabled = true
+                    stale -= 1
                 },
+                answers: { stale < 0 },
                 retryDelay: .zero
             )
         }
+        func start(_ build: String, stale count: Int) async { stale = count; await start(build) }
         await start("a")
         XCTAssertEqual(calls, ["off", "on"], "registered by a build that did not note it")
         await start("a")
@@ -40,8 +44,16 @@ final class PrivilegedInputDaemonTests: XCTestCase {
         await start("c")
         XCTAssertEqual(calls, ["off", "on"], "cut off half-way: the next start brings it back")
         XCTAssertTrue(enabled)
-        enabled = false
+        await start("d", stale: 1)
+        XCTAssertEqual(calls, ["off", "on", "off", "on"], "registered, but the helper of the new build did not start")
         await start("d")
+        XCTAssertEqual(calls, [])
+        await start("e", stale: 9)
+        XCTAssertEqual(calls, ["off", "on", "off", "on", "off", "on"], "gives up")
+        await start("e", stale: 0)
+        XCTAssertEqual(calls, ["off", "on"], "and tries again at the next start")
+        enabled = false
+        await start("f")
         XCTAssertEqual(calls, [], "never switches on what is off")
     }
 

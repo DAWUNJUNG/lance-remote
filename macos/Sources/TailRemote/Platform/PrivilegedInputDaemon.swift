@@ -41,28 +41,34 @@ enum PrivilegedDaemonService {
 
     /// launchd ties a helper of an app without a team ID to the very build that registered it: after an update it
     /// refuses to start the new one ("needs LWCR update"), while the status stays `enabled`. Registering again helps
-    /// and needs no new approval. The empty mark brings a registration back that was cut off half-way.
+    /// and needs no new approval. macOS sometimes keeps the tie to the old build even then and reports success, so
+    /// only a helper that answers counts. The empty mark makes the next start try again after one that was cut off.
     static func renewAfterReplacement(
         current: String? = codeIdentity,
         defaults: UserDefaults = .standard,
         isEnabled: () -> Bool = { service.status == .enabled },
         unregister: () async throws -> Void = { try await service.unregister() },
         register: () throws -> Void = { try service.register() },
+        answers: () -> Bool = { PrivilegedInputClient.shared.isReachable },
         retryDelay: Duration = .seconds(1)
     ) async {
         let registered = defaults.string(forKey: registeredCodeKey)
         guard let current, registered == "" || (registered != current && isEnabled()) else { return }
         defaults.set("", forKey: registeredCodeKey)
-        try? await unregister()
-        for attempt in 1...5 {
-            do {
-                try register()
-                defaults.set(current, forKey: registeredCodeKey)
-                return
-            } catch {
-                NSLog("Lance Version: registering Remote Unlock again failed (%d): %@", attempt, error.localizedDescription)
+        for round in 1...3 {
+            try? await unregister()
+            for attempt in 1...5 {
+                do { try register(); break } catch {
+                    NSLog("Lance Version: registering Remote Unlock again failed (%d): %@", attempt, error.localizedDescription)
+                    try? await Task.sleep(for: retryDelay)
+                }
+            }
+            guard isEnabled() else { return }
+            for _ in 1...5 {
+                if answers() { return defaults.set(current, forKey: registeredCodeKey) }
                 try? await Task.sleep(for: retryDelay)
             }
+            NSLog("Lance Version: Remote Unlock is registered but does not answer (%d)", round)
         }
     }
 }
@@ -117,6 +123,13 @@ final class PrivilegedInputClient: @unchecked Sendable {
     func release(sessionID: String) {
         guard let line = Self.encodeNDJSONEnvelope(["session": sessionID, "action": "release"]) else { return }
         _ = sendLine(line, connectIfNeeded: false)
+    }
+
+    var isReachable: Bool {
+        lock.withLock {
+            if fd >= 0 && isSocketDisconnectedLocked() { closeConnectionLocked() }
+            return fd >= 0 || connectLocked()
+        }
     }
 
     private func sendBytesLocked(_ line: String) -> Bool {
