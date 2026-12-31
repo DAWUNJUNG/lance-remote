@@ -49,6 +49,7 @@ enum PrivilegedDaemonService {
         current: String? = codeIdentity,
         defaults: UserDefaults = .standard,
         isEnabled: () -> Bool = { service.status == .enabled },
+        needsApproval: () -> Bool = { service.status == .requiresApproval },
         unregister: () async throws -> Void = { try await service.unregister() },
         register: () throws -> Void = { try service.register() },
         answers: () -> Bool = { PrivilegedInputClient.shared.isReachable },
@@ -56,6 +57,15 @@ enum PrivilegedDaemonService {
     ) async {
         let registered = defaults.string(forKey: registeredCodeKey)
         guard let current, registered == "" || (registered != current && isEnabled()) else { return }
+        // Nothing is noted after an approval either, as register() fails until the person has allowed it. A helper that
+        // still answers when one of another version would have left (it looks every 5 s) needs no new registration.
+        if registered?.isEmpty != false {
+            if needsApproval() { return }
+            if isEnabled() {
+                try? await Task.sleep(for: retryDelay * 10)
+                if answers() { return defaults.set(current, forKey: registeredCodeKey) }
+            }
+        }
         defaults.set("", forKey: registeredCodeKey)
         for round in 1...3 {
             try? await unregister()

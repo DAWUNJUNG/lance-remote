@@ -12,6 +12,7 @@ final class PrivilegedInputDaemonTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         var enabled = true
+        var waiting = false
         var failures = 0
         var stale = 0 // registrations that macOS still ties to the old build
         var calls: [String] = []
@@ -19,6 +20,7 @@ final class PrivilegedInputDaemonTests: XCTestCase {
             calls = []
             await PrivilegedDaemonService.renewAfterReplacement(
                 current: build, defaults: defaults, isEnabled: { enabled },
+                needsApproval: { waiting },
                 unregister: { calls.append("off"); enabled = false },
                 register: {
                     calls.append("on")
@@ -31,6 +33,15 @@ final class PrivilegedInputDaemonTests: XCTestCase {
             )
         }
         func start(_ build: String, stale count: Int) async { stale = count; await start(build) }
+        (enabled, waiting) = (false, true)
+        await start("0")
+        XCTAssertEqual(calls, [], "the person has not allowed it yet")
+        (enabled, waiting) = (true, false)
+        await start("0", stale: -1)
+        XCTAssertEqual(calls, [], "allowed meanwhile, and the helper works")
+        await start("0", stale: 0)
+        XCTAssertEqual(calls, [], "which is noted now")
+        defaults.removeObject(forKey: "RemoteUnlockRegisteredCode")
         await start("a")
         XCTAssertEqual(calls, ["off", "on"], "registered by a build that did not note it")
         await start("a")
