@@ -1,6 +1,7 @@
 #include "I18n.h"
 #include "InstallerInternal.h"
 #include "OtherBuild.h"
+#include "ProtectedFs.h"
 #include "SetupError.h"
 #include "updater/Updater.h"
 #include "WinFs.h"
@@ -401,7 +402,7 @@ void startWork() {
     if (gState == State::Working) return;
     gState = State::Working;
     gErrorMsg.clear();
-    gWasUserHostRunning = (gMode == Mode::Install) && isUserHostRunning();
+    gWasUserHostRunning = (gMode == Mode::Install) && (isUserHostRunning() || tv::updater::answeringHost() != 0);
     gAutoRelaunched = false;
     layoutControls();
 
@@ -624,10 +625,14 @@ LRESULT CALLBACK wndProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
             gState = State::Error;
             gErrorMsg = err ? *err : (gMode == Mode::Uninstall ? L"Uninstall could not be completed." : L"Installation could not be completed.");
         }
-        // Also after a failure: then the previous version is back.
+        // Also after a failure: then the previous version is back, or its copy is, if setup was killed.
         if (gState != State::Ready && gMode == Mode::Install && gWasUserHostRunning && !gAutoRelaunched) {
             gAutoRelaunched = true;
-            startHost(gInstallDir, false);
+            const auto copy = tv::fs::join(gInstallDir + tv::fs::kPreviousSuffix, L"TailRemote.exe");
+            if (gState == State::Error && !isServiceInstalled() && tv::fs::exists(copy))
+                ShellExecuteW(nullptr, L"open", copy.c_str(), L"--finish-update", nullptr, SW_SHOWNORMAL);
+            else
+                startHost(gInstallDir, false);
         }
         layoutControls();
         return 0;
@@ -674,6 +679,9 @@ LRESULT CALLBACK wndProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
         }
         break;
     }
+    case WM_CLOSE: // Alt+F4 and the taskbar; the installation would end half way with this process
+        if (gState == State::Working) return 0;
+        break;
     case WM_DESTROY:
         discardResources();
         PostQuitMessage(0);

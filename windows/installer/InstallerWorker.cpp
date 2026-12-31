@@ -244,16 +244,13 @@ bool runElevatedSetupWorker(HWND owner, bool uninstall, const std::wstring &dir,
         errOut = uninstall ? L"Uninstall could not be completed." : L"Installation could not be completed.";
         return false;
     }
-    DWORD wait = WaitForSingleObject(sei.hProcess, 300000);
+    // However long: only its end tells whether there is a host to start. Each of its own steps has a limit.
+    DWORD wait = WaitForSingleObject(sei.hProcess, INFINITE);
     DWORD code = 1;
     if (wait == WAIT_OBJECT_0) {
         GetExitCodeProcess(sei.hProcess, &code);
     }
     CloseHandle(sei.hProcess);
-    if (wait == WAIT_TIMEOUT) {
-        errOut = uninstall ? L"Uninstall timed out." : L"Installation timed out.";
-        return false;
-    }
     if (wait != WAIT_OBJECT_0) {
         errOut = uninstall ? L"Uninstall could not be completed." : L"Installation could not be completed.";
         return false;
