@@ -120,7 +120,7 @@ int emitStatus(const JsonDoc& statusDoc, bool includePeers) {
     std::fprintf(stdout, "Device:   %s\n", status.str("name", "This PC").c_str());
     if (!version.empty()) {
         if (!availableVersion.empty() && availableVersion != version) {
-            std::fprintf(stdout, "Version:  %s (%s available; run `tailremote update`)\n",
+            std::fprintf(stdout, "Version:  %s (%s available; run `lance-version update`)\n",
                          version.c_str(), availableVersion.c_str());
         } else {
             std::fprintf(stdout, "Version:  %s\n", version.c_str());
@@ -311,7 +311,7 @@ int emitStatus(const JsonDoc& statusDoc, bool includePeers) {
         }
     }
     if (!actions.empty() || !hints.empty()) {
-        std::fputs("\nHelp:     https://github.com/DAWUNJUNG/tailremote/blob/main/SKILL.md\n", stdout);
+        std::fputs("\nHelp:     https://github.com/DAWUNJUNG/lance-version/blob/main/SKILL.md\n", stdout);
     }
     std::fflush(stdout);
     return 0;
@@ -332,7 +332,7 @@ int runStatus() {
                 std::fprintf(stderr, "  - %s\n", line.c_str());
             }
         }
-        std::fputs("\nAction required:\n  - TailRemote is not running. Run `tailremote start`.\n", stderr);
+        std::fputs("\nAction required:\n  - Lance Version is not running. Run `lance-version start`.\n", stderr);
         std::fflush(stderr);
         return 1;
     }

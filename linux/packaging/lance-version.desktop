@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=TailRemote
+Name=Lance Version
 Comment=Zero-client remote desktop over Tailscale
-Exec=/usr/bin/tailremote panel
-Icon=tailremote
-StartupWMClass=tailremote
+Exec=/usr/bin/lance-version panel
+Icon=lance-version
+StartupWMClass=lance-version
 Terminal=false
 Categories=Network;RemoteAccess;

@@ -1,5 +1,5 @@
 #requires -Version 7.0
-# Installs the packaged setup.exe on a disposable CI machine: it must leave another TailRemote build
+# Installs the packaged setup.exe on a disposable CI machine: it must leave the upstream TailRemote
 # alone, then install, answer on its port, survive a service restart and uninstall cleanly.
 param([Parameter(Mandatory)][string]$Setup)
 $ErrorActionPreference = 'Stop'
@@ -35,7 +35,7 @@ Remove-Item $key -Recurse
 New-Service TailRemote -BinaryPathName "`"$exe`" /c exit" -StartupType Manual | Out-Null
 Check ((RunSetup '/S') -ne 0) 'setup refuses beside the service of another build'
 Check ((Get-CimInstance Win32_Service -Filter "Name='TailRemote'").PathName -like "*$exe*") 'the other service is unchanged'
-Check (-not (Test-Path "$env:ProgramFiles\TailRemote*")) 'nothing was installed'
+Check (-not (Test-Path "$env:ProgramFiles\Lance Version*")) 'nothing was installed'
 Remove-Service TailRemote
 
 # What the upstream build leaves behind: it turns Direct mode on by itself when Tailscale is missing.
@@ -43,24 +43,24 @@ $data = Join-Path $env:ProgramData 'TailRemote'
 New-Item -ItemType Directory $data -Force | Out-Null
 '{"directNetwork":{"enabled":true,"port":7444,"token":"ABCD23"}}' | Set-Content (Join-Path $data 'settings.json')
 Check ((RunSetup '/S', '--remote-unlock') -eq 0) 'setup installs'
-$dir = (Get-ItemProperty 'HKLM:\Software\TailRemote DAWUNJUNG').InstallLocation
-$service = Get-CimInstance Win32_Service -Filter "Name='TailRemote'"
+$dir = (Get-ItemProperty 'HKLM:\Software\Lance Version').InstallLocation
+$service = Get-CimInstance Win32_Service -Filter "Name='Lance Version'"
 Check ($service.StartMode -eq 'Auto' -and $service.State -eq 'Running') 'the service runs and starts with Windows'
 $page = Page
 Check ($page.StatusCode -eq 403) "a local request without the key is refused: $($page.StatusCode)"
 Check ("$($page.Headers['X-Frame-Options'])" -eq 'SAMEORIGIN') 'pages may be framed by the same origin only'
-$version = (Get-Item (Join-Path $dir 'TailRemote.exe')).VersionInfo.ProductVersion
+$version = (Get-Item (Join-Path $dir 'LanceVersion.exe')).VersionInfo.ProductVersion
 Check ($version -eq $env:VERSION) "installed version: $version"
 Check (-not (Get-NetTCPConnection -State Listen -LocalPort 7444 -ErrorAction SilentlyContinue)) 'the Direct port stays closed, although upstream had opened it'
 $direct = (Invoke-RestMethod 'http://127.0.0.1:17581/api/status' -Headers @{ 'X-TailRemote-Local' = (Get-Content (Join-Path $data 'local.key') -Raw).Trim() }).direct
 Check ($direct.turnedOff -and -not $direct.enabled) 'and the panel is told so'
-& (Join-Path $dir 'tailremote.com') status
+& (Join-Path $dir 'lance-version.com') status
 Check ($LASTEXITCODE -eq 0) 'the host answers its own command line'
-Restart-Service TailRemote
+Restart-Service 'Lance Version'
 Check ((Page).StatusCode -eq 403) 'answers again after a service restart'
 
 # A viewer that disappears with a key down: Ctrl would change everything that is typed next.
-$urls = & (Join-Path $dir 'tailremote.com') direct on | Out-String
+$urls = & (Join-Path $dir 'lance-version.com') direct on | Out-String
 Check ($urls -match 'http://(?!127\.)[\d.]+:7444/t/\w+') 'Direct mode opens on request'
 $url = $Matches[0]
 $keys = Add-Type -Name Keys -Namespace Test -PassThru -MemberDefinition '[DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);'
@@ -75,19 +75,18 @@ Check ($held -lt 6) "the key is let go when its viewer is gone: after $held s"
 # A phone that keeps losing its network: each killed browser leaves a viewer behind that is gone.
 python -B "$PSScriptRoot/../linux/vm/observe.py" $url 14 --vanish
 Check ($LASTEXITCODE -eq 0) 'fourteen lost connections in a row leave a place for the next one'
-& (Join-Path $dir 'tailremote.com') direct off | Out-Null
+& (Join-Path $dir 'lance-version.com') direct off | Out-Null
 Check (-not (Get-NetTCPConnection -State Listen -LocalPort 7444 -ErrorAction SilentlyContinue)) 'the Direct port is closed again'
 
-# The upstream setup does not know this build: it registers its own folder and takes the service.
-$ours = (Get-CimInstance Win32_Service -Filter "Name='TailRemote'").PathName
-Stop-Service TailRemote
-& sc.exe config TailRemote binPath= "`"$exe`" /c exit" | Out-Null
-$said = & (Join-Path $dir 'tailremote.com') start 2>&1 | Out-String
-Check ($LASTEXITCODE -ne 0 -and $said -match 'Another TailRemote build') "a later upstream setup is reported at start: $($said.Trim() -replace '\s+', ' ')"
-& sc.exe config TailRemote binPath= $ours | Out-Null
-Start-Service TailRemote
+# The upstream setup does not know this build: it registers its own service, on the same port.
+Stop-Service 'Lance Version'
+New-Service TailRemote -BinaryPathName "`"$exe`" /c exit" -StartupType Manual | Out-Null
+$said = & (Join-Path $dir 'lance-version.com') start 2>&1 | Out-String
+Check ($LASTEXITCODE -ne 0 -and $said -match 'TailRemote or another build') "a later upstream setup is reported at start: $($said.Trim() -replace '\s+', ' ')"
+Remove-Service TailRemote
+Start-Service 'Lance Version'
 
 Check ((RunSetup '/S', '--uninstall') -eq 0) 'uninstalls'
 Start-Sleep 3
-Check (-not (Get-Service TailRemote -ErrorAction SilentlyContinue)) 'the service is gone'
-Check (-not (Test-Path (Join-Path $dir 'TailRemote.exe'))) 'the program is gone'
+Check (-not (Get-Service 'Lance Version' -ErrorAction SilentlyContinue)) 'the service is gone'
+Check (-not (Test-Path (Join-Path $dir 'LanceVersion.exe'))) 'the program is gone'

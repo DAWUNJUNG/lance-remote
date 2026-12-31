@@ -12,7 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const char payload[] = "file:///tmp/tailremote%20one.txt\r\nfile:///tmp/second.txt\r\n";
+static const char payload[] = "file:///tmp/lance-version%20one.txt\r\nfile:///tmp/second.txt\r\n";
 static Window target;
 static int receiver_ok;
 static int reject_drop;

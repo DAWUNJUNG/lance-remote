@@ -33,7 +33,7 @@ bool isElevated() {
 bool isServiceInstalled() {
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (!scm) return false;
-    SC_HANDLE svc = OpenServiceW(scm, L"TailRemote", SERVICE_QUERY_STATUS);
+    SC_HANDLE svc = OpenServiceW(scm, L"Lance Version", SERVICE_QUERY_STATUS);
     bool exists = svc != nullptr;
     if (svc) CloseServiceHandle(svc);
     CloseServiceHandle(scm);
@@ -107,7 +107,7 @@ bool isSafeInstallDir(const std::wstring &dir, std::wstring &errOut) {
     }
     if (fs::isEmptyDir(norm)) return true;
     if (isRegisteredInstallDir(norm)) return true;
-    errOut = L"Selected folder is not empty. Choose an empty folder or the existing TailRemote folder.";
+    errOut = L"Selected folder is not empty. Choose an empty folder or the existing Lance Version folder.";
     return false;
 }
 
@@ -197,7 +197,7 @@ static void createShortcutAt(const KNOWNFOLDERID &folderId, const std::wstring &
         return;
     link->SetPath(targetExe.c_str());
     link->SetWorkingDirectory(fs::parentPath(targetExe).c_str());
-    link->SetDescription(L"TailRemote Remote Desktop");
+    link->SetDescription(L"Lance Version Remote Desktop");
     link->SetIconLocation(targetExe.c_str(), 0);
     ComPtr<IPersistFile> pf;
     if (SUCCEEDED(link.As(&pf))) {
@@ -233,7 +233,7 @@ static void stopRunningInstances(const std::wstring &keepDir = {}) {
     if (HWND h = FindWindowW(L"TailRemoteHost", nullptr)) PostMessageW(h, WM_CLOSE, 0, 0);
     SC_HANDLE scm = keepDir.empty() ? OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT) : nullptr;
     if (scm) {
-        SC_HANDLE svc = OpenServiceW(scm, L"TailRemote", SERVICE_STOP | SERVICE_QUERY_STATUS);
+        SC_HANDLE svc = OpenServiceW(scm, L"Lance Version", SERVICE_STOP | SERVICE_QUERY_STATUS);
         if (svc) {
             SERVICE_STATUS st{};
             ControlService(svc, SERVICE_CONTROL_STOP, &st);
@@ -259,7 +259,7 @@ static void stopRunningInstances(const std::wstring &keepDir = {}) {
             do {
                 if (pe.th32ProcessID == selfPid || (gSetupUiPid && pe.th32ProcessID == gSetupUiPid)) continue;
                 if (_wcsicmp(pe.szExeFile, L"TailRemote.Panel.exe") == 0 ||
-                    _wcsicmp(pe.szExeFile, L"TailRemote.exe") == 0) {
+                    _wcsicmp(pe.szExeFile, L"LanceVersion.exe") == 0) {
                     if (HANDLE proc = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE,
                                                   FALSE, pe.th32ProcessID)) {
                         wchar_t path[1024]{};
@@ -371,9 +371,9 @@ static bool installFiles(const std::wstring &targetDirStr, bool installService, 
         errOut = L"Could not unpack the installer files.";
         return failStage(tv::SetupStage::ExtractPayload);
     }
-    if (fs::exists(fs::join(fs::join(sourceRoot, L"TailRemote"), L"TailRemote.exe")))
-        sourceRoot = fs::join(sourceRoot, L"TailRemote");
-    if (hasReparsePoint(sourceRoot) || !fs::exists(fs::join(sourceRoot, L"TailRemote.exe"))) {
+    if (fs::exists(fs::join(fs::join(sourceRoot, L"Lance Version"), L"LanceVersion.exe")))
+        sourceRoot = fs::join(sourceRoot, L"Lance Version");
+    if (hasReparsePoint(sourceRoot) || !fs::exists(fs::join(sourceRoot, L"LanceVersion.exe"))) {
         cleanupOwned();
         errOut = L"The installer files are incomplete.";
         return failStage(tv::SetupStage::ExtractPayload, ERROR_FILE_NOT_FOUND);
@@ -395,7 +395,7 @@ static bool installFiles(const std::wstring &targetDirStr, bool installService, 
         return failStage(tv::SetupStage::HardenPermissions, aclErr);
     }
 
-    const auto copyExe = fs::join(targetDir + fs::kPreviousSuffix, L"TailRemote.exe");
+    const auto copyExe = fs::join(targetDir + fs::kPreviousSuffix, L"LanceVersion.exe");
     previous.emplace(targetDir, true, _wcsicmp(tv::serviceExecutable().c_str(), copyExe.c_str()) == 0 ||
                                           tv::updater::logonRecoveryPending(copyExe, true));
     if (!previous->ready()) {
@@ -455,7 +455,7 @@ static bool installFiles(const std::wstring &targetDirStr, bool installService, 
         }
         if (!copied) {
             copyFailErr = lastCopyErr;
-            errOut = L"Could not copy all files. Close TailRemote and try again.";
+            errOut = L"Could not copy all files. Close Lance Version and try again.";
             copyOk = false;
             return false;
         }
@@ -536,7 +536,7 @@ static bool installFiles(const std::wstring &targetDirStr, bool installService, 
         }
     }
 
-    auto hostExe = fs::join(targetDir, L"TailRemote.exe");
+    auto hostExe = fs::join(targetDir, L"LanceVersion.exe");
     tv::ensureFirewallRules(hostExe);
 
     // Start Menu shortcut (always) + optional Desktop shortcut & system PATH
@@ -620,7 +620,7 @@ bool performInstall(const std::wstring &targetDir, bool installService, bool des
     const bool hadService = isServiceInstalled();
     HANDLE installing = fs::lockInstallation(tv::installLockPath(), 2 * 60 * 1000); // a repair takes about one
     if (installing == INVALID_HANDLE_VALUE) {
-        errOut = L"Another TailRemote setup is still running. Try again in a few minutes.";
+        errOut = L"Another Lance Version setup is still running. Try again in a few minutes.";
         if (codeOut) *codeOut = tv::packSetupError(tv::SetupStage::PrepareInstallDir, ERROR_INSTALL_ALREADY_RUNNING);
         return false;
     }
@@ -631,7 +631,7 @@ bool performInstall(const std::wstring &targetDir, bool installService, bool des
         const bool restored = previous && previous->restore(); // nothing to do after a successful setup
         if (restored) tv::updater::clearLogonRecovery(true);
         if (!ok && hadService) {
-            const auto exe = restored ? fs::join(fs::stripTrailingSeparators(fs::normalize(targetDir)), L"TailRemote.exe")
+            const auto exe = restored ? fs::join(fs::stripTrailingSeparators(fs::normalize(targetDir)), L"LanceVersion.exe")
                                       : tv::serviceExecutable();
             runHidden(exe, L"\"" + exe + (restored ? L"\" --install-service --restart" : L"\" --start-service"), 30000);
         }
@@ -648,7 +648,7 @@ bool performUninstall(std::wstring &errOut, uint32_t *codeOut) {
         return false;
     }
     std::wstring targetDir = fs::stripTrailingSeparators(fs::normalize(defaultInstallDir()));
-    auto hostExe = fs::join(targetDir, L"TailRemote.exe");
+    auto hostExe = fs::join(targetDir, L"LanceVersion.exe");
     if (fs::exists(hostExe)) {
         runHidden(hostExe, L"\"" + hostExe + L"\" --uninstall-service", 15000);
     }
@@ -659,7 +659,7 @@ bool performUninstall(std::wstring &errOut, uint32_t *codeOut) {
     removeShortcuts();
     updateSystemPath(targetDir, false);
     if (!fs::isReparsePoint(targetDir + fs::kPreviousSuffix)) fs::removeAll(targetDir + fs::kPreviousSuffix);
-    RegDeleteKeyValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", L"TailRemote");
+    RegDeleteKeyValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", L"Lance Version");
     RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\TailRemote");
     RegDeleteTreeW(HKEY_LOCAL_MACHINE, tv::kUninstallKey);
     RegDeleteTreeW(HKEY_LOCAL_MACHINE, tv::kInstallKey);
@@ -668,7 +668,7 @@ bool performUninstall(std::wstring &errOut, uint32_t *codeOut) {
                      nullptr) != ERROR_SUCCESS)
         RegDeleteTreeW(HKEY_LOCAL_MACHINE, L"Software\\TailRemote");
 
-    // Remove only TailRemote-installed files (manifest-driven, never recursive delete of user files)
+    // Remove only Lance Version-installed files (manifest-driven, never recursive delete of user files)
     if (!targetDir.empty() && fs::isAbsolute(targetDir) && !fs::isRootPath(targetDir) &&
         fs::isDirectory(targetDir)) {
         std::vector<std::wstring> relFiles;
@@ -678,7 +678,7 @@ bool performUninstall(std::wstring &errOut, uint32_t *codeOut) {
         } else {
             // Fallback for legacy installs predating install-manifest.txt
             relFiles = {
-                L"TailRemote.exe", L"tailremote.com", L"LICENSE", L"THIRD_PARTY_LICENSES.md",
+                L"LanceVersion.exe", L"lance-version.com", L"LICENSE", L"THIRD_PARTY_LICENSES.md",
                 L"Uninstall.exe", L"install-manifest.txt",
             };
             auto webDir = fs::join(targetDir, L"Web");
@@ -713,7 +713,7 @@ bool performUninstall(std::wstring &errOut, uint32_t *codeOut) {
         }
 
         // Elevated deferred cleanup: wait for the setup UI (or self) to exit, then delete
-        // TailRemote.exe / legacy Uninstall.exe and remove targetDir only if empty.
+        // LanceVersion.exe / legacy Uninstall.exe and remove targetDir only if empty.
         auto legacyUninstall = fs::join(targetDir, L"Uninstall.exe");
         MoveFileExW(hostExe.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
         MoveFileExW(legacyUninstall.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);

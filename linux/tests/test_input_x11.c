@@ -349,7 +349,7 @@ int main(void) {
     assert(len == large_len && data[0] == '<' && data[3] == 'L' && data[len - 1] == '>');
     free(data);
 
-    const uint8_t text[] = "TailRemote X11 UTF-8: 日本語\n";
+    const uint8_t text[] = "Lance Version X11 UTF-8: 日本語\n";
     assert(tr_clipboard_write("text/plain;charset=utf-8", text, sizeof(text) - 1) == 0);
     /* Let xclip acquire ownership. */
     usleep(50000);

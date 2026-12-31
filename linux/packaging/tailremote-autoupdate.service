@@ -1,7 +1,0 @@
-[Unit]
-Description=Update TailRemote while nobody is connected
-Documentation=https://github.com/DAWUNJUNG/tailremote
-
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/tailremote update --unattended

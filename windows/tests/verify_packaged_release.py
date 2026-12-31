@@ -65,7 +65,7 @@ def verify(setup, portable):
                 if process.poll() is not None:
                     raise RuntimeError(f'Setup exited before launching its payload: {process.returncode}')
                 time.sleep(0.1)
-            assert child, 'Bootstrap did not launch extracted TailRemote.exe'
+            assert child, 'Bootstrap did not launch extracted LanceVersion.exe'
             stages = list(stagebase.glob('TailRemote-setup-*'))
             assert len(stages) == 1, stages
             stage = stages[0]

@@ -374,7 +374,7 @@ void pickInstallFolder() {
                     chosen = tv::fs::join(chosen, tv::kInstallName);
                 std::wstring err;
                 if (!isSafeInstallDir(chosen, err)) {
-                    MessageBoxW(gWnd, err.c_str(), L"TailRemote Setup", MB_OK | MB_ICONWARNING);
+                    MessageBoxW(gWnd, err.c_str(), L"Lance Version Setup", MB_OK | MB_ICONWARNING);
                     return;
                 }
                 gInstallDir = chosen;
@@ -457,7 +457,7 @@ void paintWindow() {
 
         // Header: 44x44 brand icon + Title + version + subtitle
         drawBrandIcon(pxf(28.0f), pxf(28.0f), pxf(44.0f), pxf(44.0f));
-        std::wstring heading = gMode == Mode::Install ? L"TailRemote" : T(i18n::Key::InstUninstallTitle);
+        std::wstring heading = gMode == Mode::Install ? L"Lance Version" : T(i18n::Key::InstUninstallTitle);
         drawText(heading, gFmtTitle.Get(), pxf(86.0f), pxf(27.0f), float(cw) - pxf(144.0f), pxf(24.0f), cInk);
         std::wstring sub = gMode == Mode::Install
             ? (T(i18n::Key::InstSubtitle) + L"  ·  v" + gVersion)
@@ -628,7 +628,7 @@ LRESULT CALLBACK wndProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
         // Also after a failure: then the previous version is back, or its copy is, if setup was killed.
         if (gState != State::Ready && gMode == Mode::Install && gWasUserHostRunning && !gAutoRelaunched) {
             gAutoRelaunched = true;
-            const auto copy = tv::fs::join(gInstallDir + tv::fs::kPreviousSuffix, L"TailRemote.exe");
+            const auto copy = tv::fs::join(gInstallDir + tv::fs::kPreviousSuffix, L"LanceVersion.exe");
             if (gState == State::Error && !isServiceInstalled() && tv::fs::exists(copy))
                 ShellExecuteW(nullptr, L"open", copy.c_str(), L"--finish-update", nullptr, SW_SHOWNORMAL);
             else
@@ -659,13 +659,13 @@ LRESULT CALLBACK wndProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
             return 0;
         }
         if (id == IdPrivacy) {
-            ShellExecuteW(w, L"open", L"https://github.com/DAWUNJUNG/tailremote/blob/main/SECURITY.md", nullptr, nullptr, SW_SHOWNORMAL);
+            ShellExecuteW(w, L"open", L"https://github.com/DAWUNJUNG/lance-version/blob/main/SECURITY.md", nullptr, nullptr, SW_SHOWNORMAL);
             return 0;
         }
         if (id == IdAction) {
             if (gState == State::Done) {
                 if (gMode == Mode::Install) {
-                    auto app = tv::fs::join(gInstallDir, L"TailRemote.exe");
+                    auto app = tv::fs::join(gInstallDir, L"LanceVersion.exe");
                     if (tv::fs::exists(app))
                         ShellExecuteW(nullptr, L"open", app.c_str(), nullptr, gInstallDir.c_str(), SW_SHOWNORMAL);
                 }
@@ -725,7 +725,7 @@ int installer::runInstaller(HINSTANCE instance, int show) {
     int x = work.left + (work.right - work.left - w) / 2;
     int y = work.top + (work.bottom - work.top - h) / 2;
 
-    HWND hwnd = CreateWindowExW(0, kClassName, L"TailRemote Setup", WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN,
+    HWND hwnd = CreateWindowExW(0, kClassName, L"Lance Version Setup", WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN,
                                 x, y, w, h, nullptr, nullptr, instance, nullptr);
     if (!hwnd) { CoUninitialize(); return 1; }
     ShowWindow(hwnd, show);

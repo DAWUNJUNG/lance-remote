@@ -473,7 +473,7 @@ bool tr_update_format_download(const char *version, const char *pkg_url, const c
         !is_trusted_pkg_url(pkg_url) || !sha256 || !normalize_sha256_hex(sha256, sha_norm)) {
         return false;
     }
-    return finish_command(snprintf(out, cap, "f='%s/tailremote-%s.%s'; curl -fsSL -o \"$f\" '%s' && "
+    return finish_command(snprintf(out, cap, "f='%s/lance-version-%s.%s'; curl -fsSL -o \"$f\" '%s' && "
                                    "printf '%%s  %%s\\n' '%s' \"$f\" | sha256sum -c -",
                                    dir, norm_ver, package_ext(platform_key), pkg_url, sha_norm), out, cap);
 }
@@ -497,10 +497,10 @@ bool tr_update_format_install(const char *version, const char *platform_key, con
         install = back ? APT_INSTALL " --allow-downgrades --reinstall" : APT_INSTALL;
     } else if (is_rpm_platform(platform_key)) {
         /* rpm keeps a changed configuration file, also one that a power cut left empty, but restores a missing one */
-        install = back ? "find /etc/xdg/autostart/tailremote-host.desktop -empty -delete; rpm -U --oldpackage --replacepkgs"
+        install = back ? "find /etc/xdg/autostart/lance-version-host.desktop -empty -delete; rpm -U --oldpackage --replacepkgs"
                        : "dnf install -y";
     }
-    return finish_command(snprintf(out, cap, "%s '%s/tailremote-%s.%s'", install, dir, norm_ver,
+    return finish_command(snprintf(out, cap, "%s '%s/lance-version-%s.%s'", install, dir, norm_ver,
                                    package_ext(platform_key)), out, cap);
 }
 
@@ -548,8 +548,8 @@ bool tr_update_launch_terminal_for_platform(const char *latest_version, const ch
     if (!tr_update_format_download(latest_version, pkg_url, sha256, platform_key, "", check, sizeof(check))) {
         return false;
     }
-    static const char cmd[] = "tailremote update";
-    static const char script[] = "tailremote update || { echo ''; read -rp 'Press Enter to close...'; }";
+    static const char cmd[] = "lance-version update";
+    static const char script[] = "lance-version update || { echo ''; read -rp 'Press Enter to close...'; }";
 
     static const char *const k_terms[] = {
         "omarchy-launch-floating-terminal-with-presentation",

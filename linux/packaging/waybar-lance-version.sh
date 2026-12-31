@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Lightweight Waybar custom module for TailRemote (Omarchy / Hyprland).
+# Lightweight Waybar custom module for Lance Version (Omarchy / Hyprland).
 # Waybar config snippet:
-#   "custom/tailremote": {
-#     "exec": "/usr/share/tailremote/waybar-tailremote.sh",
+#   "custom/lance-version": {
+#     "exec": "/usr/share/lance-version/waybar-lance-version.sh",
 #     "return-type": "json",
 #     "interval": 5,
 #     "tooltip": true
@@ -33,12 +33,12 @@ json_escape() {
 
 if [[ -n "$LOCAL_KEY" ]]; then
     if ! payload="$(printf 'header = "X-TailRemote-Local: %s"\n' "$LOCAL_KEY" | curl -fsS --max-time 1 --config - "$API_URL" 2>/dev/null)"; then
-        printf '{"text":"","tooltip":"TailRemote offline","class":"offline","alt":"offline"}\n'
+        printf '{"text":"","tooltip":"Lance Version offline","class":"offline","alt":"offline"}\n'
         exit 0
     fi
 else
     if ! payload="$(curl -fsS --max-time 1 "$API_URL" 2>/dev/null)"; then
-        printf '{"text":"","tooltip":"TailRemote offline","class":"offline","alt":"offline"}\n'
+        printf '{"text":"","tooltip":"Lance Version offline","class":"offline","alt":"offline"}\n'
         exit 0
     fi
 fi
@@ -62,9 +62,9 @@ if ! [[ "$connections" =~ ^[0-9]+$ ]]; then
     connections=0
 fi
 
-header="TailRemote"
+header="Lance Version"
 if [[ -n "$name" ]]; then
-    header="TailRemote (${name})"
+    header="Lance Version (${name})"
 fi
 
 if (( connections > 0 )); then

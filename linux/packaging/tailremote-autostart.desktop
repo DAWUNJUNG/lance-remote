@@ -1,7 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=TailRemote Host
-Comment=Start the enabled TailRemote user service in this session
-Exec=/usr/share/tailremote/session-start.sh
-Icon=tailremote
-NoDisplay=true

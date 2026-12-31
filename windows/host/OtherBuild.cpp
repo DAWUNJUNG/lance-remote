@@ -34,11 +34,11 @@ std::wstring trayExecutable() {
 
 } // namespace
 
-std::wstring serviceExecutable() {
+std::wstring serviceExecutable(const wchar_t* service) {
     std::wstring exe;
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (!scm) return exe;
-    if (SC_HANDLE svc = OpenServiceW(scm, L"TailRemote", SERVICE_QUERY_CONFIG)) {
+    if (SC_HANDLE svc = OpenServiceW(scm, service, SERVICE_QUERY_CONFIG)) {
         DWORD size = 0;
         QueryServiceConfigW(svc, nullptr, 0, &size);
         std::vector<BYTE> buffer(size);
@@ -77,7 +77,7 @@ bool isOtherBuild(const std::wstring& exe) {
 }
 
 std::wstring otherBuildPath() {
-    for (const auto& exe : {serviceExecutable(), installedExecutable(HKEY_LOCAL_MACHINE),
+    for (const auto& exe : {serviceExecutable(), serviceExecutable(L"TailRemote"), installedExecutable(HKEY_LOCAL_MACHINE),
                             installedExecutable(HKEY_CURRENT_USER), trayExecutable()}) {
         if (isOtherBuild(exe)) return exe;
     }
@@ -85,8 +85,8 @@ std::wstring otherBuildPath() {
 }
 
 std::wstring otherBuildMessage(const std::wstring& path) {
-    return L"Another TailRemote build is on this PC:\r\n" + path +
-           L"\r\n\r\nBoth use the same service, settings and port, so only one can be used. "
+    return L"TailRemote or another build of this program is on this PC:\r\n" + path +
+           L"\r\n\r\nBoth use the same settings and port, so only one can be used. "
            L"Close or uninstall it first. If it was installed after this build, run this build's setup "
            L"again afterwards.";
 }
