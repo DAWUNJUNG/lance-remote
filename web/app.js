@@ -673,7 +673,6 @@ function startViewer() {
     toolbar,
     zoom,
     touchViewer,
-    phoneViewer,
     input,
     getHost,
     setHost: (next) => {

@@ -39,7 +39,6 @@ export function installPanels({
   toolbar,
   zoom,
   touchViewer,
-  phoneViewer,
   input,
   getHost,
   setHost,
@@ -479,10 +478,10 @@ export function installPanels({
       renderModeControls(latestHost);
     }
   }
-  /** Only in a plain browser with room for it: the apps have their own tiles. */
+  /** Only in a plain browser: the apps have their own tiles. */
   function renderSplitChoice(hostData) {
     const most = Math.min(MAX_PANES, hostData.displays?.length || 0);
-    if (most < 2 || phoneViewer || window.trNative) return;
+    if (most < 2 || window.trNative) return;
     const open = (count) => {
       const id = getDisplay()?.id;
       window.top.location.href = count === 1

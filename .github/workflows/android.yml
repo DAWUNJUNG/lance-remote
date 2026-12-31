@@ -67,9 +67,11 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - run: ./gradlew assembleDebug assembleDebugAndroidTest
-      # Unexplained: the emulator's process ended without a message in 13 of 49 runs, later in 8 of 17, mostly while several remote
-      # screens play. It does so with 36.1.6 and 37.3.10, with WebView's own video decoder, with free memory and no
-      # guest kernel error. A release waits for this job, so the suite gets up to three emulators, a new one only if the
+      # The emulator's default renderer, swiftshader_indirect, crashes on this page: a SIGSEGV in the emulator's own
+      # RenderThread on the runner, in the kernel's trace of 38 out of 38 lost emulators and of none that lived. With one
+      # test run up to twice it lost 6 of 6, swangle 0 of 3, on the same page. The trigger is the fading mask of the mouse
+      # pad at some sizes, nothing a page may not draw, so the test machine changes and not the page.
+      # A release waits for this job, so the suite still gets up to three emulators, a new one only if the
       # last one was gone or never came up. A test that failed is not run again.
       - id: first
         continue-on-error: true
@@ -81,6 +83,7 @@ jobs:
           profile: medium_phone
           cores: 4
           ram-size: 4096M
+          emulator-options: -no-window -gpu swangle -no-snapshot -noaudio -no-boot-anim
           working-directory: android
           script: |
             adb logcat -v time >> "$RUNNER_TEMP/logcat.txt" 2>&1 &
