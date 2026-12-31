@@ -227,6 +227,41 @@ async function handsOn({ shell, targets, inPeer }) {
     } finally { busy.forEach((p) => p.kill('SIGKILL')); }
     console.log(`ok - 100 shortcuts in a row with every core busy, slowest ${slowest} ms`);
 
+    // A shortcut in one screen, a click on the next with the modifier still down, and another shortcut there.
+    const second = await ui(`[...document.querySelectorAll('.place')].find((n) => n.innerText.includes('LG 세로')).dataset.place`);
+    const hold = mac ? 'MetaLeft' : 'ControlLeft';
+    await forget();
+    await input.down(hold);
+    await input.chord('KeyX');
+    await until('used here', async () => (await log()).some((k) => k[3] === 'KeyX' && k[2] === 'up'));
+    await input.click(...await middle(`[data-place="${second}"]`));
+    await wait(700);
+    const there = async () => (await log()).filter((k) => k[1] === 'w2').map((k) => (k[2] === 'down' ? '+' : '-') + k[3].replace(/^(Control|Meta)Left$/, 'Mod')); // which one it is depends on the two systems
+    // Where the click itself says that the key is down (X11), it is one with that key there too.
+    assert.ok(['', '+Mod'].includes((await there()).join()), `the click: ${await there()}`);
+    await input.chord('KeyA');
+    await input.up(hold);
+    await until('used there', async () => { const l = await there(); if (l.length < 4) throw new Error(JSON.stringify(await log())); return true; });
+    assert.deepEqual(await there(), ['+Mod', '+KeyA', '-KeyA', '-Mod']);
+    console.log(`ok - ${hold} kept down over a click on another screen works there too`);
+    await tile();
+    await until('back at the first', inFront);
+    await wait(500);
+
+    // From the screen to the top bar, along it, and back, with nothing but the keyboard.
+    await forget();
+    await input.chord('ControlLeft', 'AltLeft', 'ShiftLeft', 'KeyM');
+    const at = (sel) => ui(`document.hasFocus() && document.activeElement.matches(${JSON.stringify(sel)})`);
+    await until('the tab has the keyboard', () => at('.tabs .tab.on'));
+    await input.chord('Tab');
+    await until('the next button', () => at('.tabs .x'));
+    await input.chord('Escape');
+    await until('back at the screen', inFront);
+    await wait(500);
+    assert.deepEqual((await log()).map((k) => k[3]).filter((k) => /KeyM|Tab|Escape/.test(k)), [], 'nothing of it is typed there');
+    await check(chords[0]);
+    console.log('ok - Ctrl+Alt+Shift+M: to the top bar and back, with the keyboard alone');
+
     // Off, and pressed again with the modifiers still down: nothing may be typed there without them.
     const captured = (on) => ui(`document.querySelector(".keys").getAttribute("aria-pressed") === "${on}"`);
     const [modifiers, tap] = [['ControlLeft', 'AltLeft', 'ShiftLeft'], async (code) => { await input.down(code); await wait(60); await input.up(code); }];

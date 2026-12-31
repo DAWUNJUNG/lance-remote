@@ -110,8 +110,9 @@ test('a damaged workspace file never comes back as a tree', () => {
 });
 
 const feed = (r, s) => s.split(' ').flatMap((k) => {
-  const o = r.route({ down: k[0] === '+', code: k.slice(1) });
-  return o.act ? [`!${o.act.do}${o.act.to ? ':' + o.act.to : ''}`] : o.send ? [(o.send.type === 'keydown' ? '+' : '-') + o.send.code + (o.send.repeat ? '*' : '')] : [];
+  const { first = [], ...o } = r.route({ down: k[0] === '+', code: k.slice(1) });
+  const early = first.map((e) => { assert.equal(e.type, 'keydown'); return `+${e.code}`; });
+  return o.act ? [`!${o.act.do}${o.act.to ? ':' + o.act.to : ''}`] : o.send ? [...early, (o.send.type === 'keydown' ? '+' : '-') + o.send.code + (o.send.repeat ? '*' : '')] : [];
 }).join(' ');
 
 test('keys pass through in order, with modifiers and repeats', () => {
@@ -128,6 +129,7 @@ test('a chord acts here and its keys stay silent until let go', () => {
     '+ControlLeft +AltLeft +ShiftLeft !focus:right +KeyA -KeyA');
   assert.equal(chord('Escape', { ctrlKey: true, altKey: true, shiftKey: true, metaKey: true }).do, 'toggleCapture');
   assert.equal(chord('F12', { ctrlKey: true, altKey: true, shiftKey: false }), null);
+  assert.equal(chord('KeyM', { ctrlKey: true, altKey: true, shiftKey: true }).do, 'bar');
 });
 
 test('a chord works again and again while its modifiers stay down, and nothing of it is typed', () => {
@@ -137,7 +139,7 @@ test('a chord works again and again while its modifiers stay down, and nothing o
     const next = keys[(i + 1) % keys.length];
     const did = (k) => { const c = chord(k, { ctrlKey: true, altKey: true, shiftKey: true }); return `!${c.do}${c.to ? ':' + c.to : ''}`; };
     const r = new KeyRouter();
-    assert.equal(feed(r, `${mods} +${key} -${key} +${key} +${key} -${key} +${next} -${next} +KeyA -KeyA -ShiftLeft +Enter -Enter -AltLeft -ControlLeft +Enter -Enter`),
+    assert.equal(feed(r, `${mods} +${key} -${key} +${key} +${key} -${key} +${next} -${next} -ShiftLeft -AltLeft -ControlLeft +Enter -Enter`),
       `${mods} ${did(key)} ${did(key)} ${did(next)} +Enter -Enter`, key);
   }
 });
@@ -163,37 +165,54 @@ test('a modifier whose release is never seen does not silence the keyboard for l
   r.hold('ControlLeft');
   now += 2500;
   assert.equal(feed(r, '+ControlLeft +KeyC -KeyC -ControlLeft'), '+ControlLeft +KeyC -KeyC -ControlLeft');
-  // As long as there are signs that it is down, nothing is typed without it.
+  // As long as there are signs that it is down, nothing is typed without it. Nor is it pressed there: it may be the
+  // left Ctrl that Windows makes up for AltGr. With one that is certain neither.
   r.hold('ControlLeft');
   for (let n = 0; n < 20; n++) { now += 500; r.hold('ControlLeft'); assert.equal(feed(r, '+KeyA -KeyA'), ''); }
+  feed(r, '+ShiftLeft');
+  now += 60000;
+  assert.equal(feed(r, '+ShiftLeft +KeyA -KeyA -ShiftLeft'), '');
   assert.equal(feed(r, '-ControlLeft +KeyA -KeyA'), '+KeyA -KeyA');
   // And a chord still acts here, however long its modifiers have been down.
   feed(r, '+ControlLeft +AltLeft +ShiftLeft +Enter -Enter');
   now += 60000;
-  assert.equal(feed(r, '+Enter -Enter +KeyA -KeyA'), '!maximize');
+  assert.equal(feed(r, '+Enter -Enter'), '!maximize');
+  // One that may be gone is not made certain by it.
+  r.reset();
+  r.hold('ControlLeft');
+  assert.equal(feed(r, '+AltLeft +ShiftLeft +Enter -Enter -ShiftLeft -AltLeft +KeyA -KeyA'), '!maximize');
 });
 
-test('a modifier kept down while another screen is chosen stays silent until it is let go', () => {
+test('a modifier kept down while another screen is chosen goes there with the next key, not before', () => {
   let now = 0;
   const r = new KeyRouter(() => now);
-  // Ctrl+C here, a click there, and V after a long look: not a plain V.
+  // Ctrl+C here, a click there, and V after a long look: Ctrl+V, as with two windows of one computer.
   for (const [before, choose] of [['+ControlLeft +KeyC -KeyC', () => r.drop()], ['+ControlLeft +AltLeft +ShiftLeft +ArrowRight -ArrowRight -ShiftLeft -AltLeft', () => {}]]) {
     r.reset();
     feed(r, before);
     choose();
     now += 60000;
-    assert.equal(feed(r, '+KeyV -KeyV'), '', before);
+    assert.equal(feed(r, '+ControlLeft +ShiftLeft -ShiftLeft'), '', 'alone it stays silent: Alt or Win would open a menu');
     r.hold('ControlLeft'); // said by some systems with every key: nothing new
-    now += 60000;
-    assert.equal(feed(r, '+KeyV -KeyV -ControlLeft +KeyV -KeyV +ControlLeft +KeyV -KeyV -ControlLeft'), '+KeyV -KeyV +ControlLeft +KeyV -KeyV -ControlLeft');
+    assert.equal(feed(r, '+KeyV -KeyV +KeyV -KeyV -ControlLeft +KeyV -KeyV'), '+ControlLeft +KeyV -KeyV +KeyV -KeyV -ControlLeft +KeyV -KeyV', before);
   }
+  // Two of them, and a letter that was down as well: that one stays where it was typed.
+  r.reset();
+  feed(r, '+ControlLeft +ShiftLeft +KeyC');
+  r.drop();
+  assert.equal(feed(r, '+KeyC -KeyC'), '');
+  const { first, send } = r.route({ down: true, code: 'KeyV' });
+  assert.deepEqual([...first, send].map((e) => [e.code, e.ctrlKey, e.shiftKey, e.repeat]), [['ControlLeft', true, false, false], ['ShiftLeft', true, true, false], ['KeyV', true, true, false]]);
+  // Let go before the next key: nothing of it.
+  r.drop();
+  assert.equal(feed(r, '-KeyV -ControlLeft -ShiftLeft +KeyV -KeyV'), '+KeyV -KeyV');
   // One that was down as capture began is as sure once it repeats.
   r.reset();
   r.hold('ControlLeft');
   now += 1000;
   assert.equal(feed(r, '+ControlLeft'), '');
   now += 60000;
-  assert.equal(feed(r, '+KeyV -KeyV'), '');
+  assert.equal(feed(r, '+KeyV -KeyV'), '+ControlLeft +KeyV -KeyV');
 });
 
 test('random key storms: every press the remote gets is released or dropped, never doubled', () => {
@@ -202,10 +221,14 @@ test('random key storms: every press the remote gets is released or dropped, nev
   const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
   const r = new KeyRouter();
   let remote = new Set();
+  const down = new Set();
   for (let i = 0; i < 20000; i++) {
     if (rnd(50) === 0) { r.drop(); remote = new Set(); continue; }
-    const { send, act } = r.route({ down: rnd(2) === 0, code: codes[rnd(codes.length)] });
+    const key = { down: rnd(2) === 0, code: codes[rnd(codes.length)] };
+    down[key.down ? 'add' : 'delete'](key.code);
+    const { first = [], send, act } = r.route(key);
     if (act) remote = new Set();
+    for (const e of first) { assert.ok(!remote.has(e.code) && down.has(e.code)); remote.add(e.code); }
     if (send?.type === 'keydown') { assert.equal(send.repeat, remote.has(send.code)); remote.add(send.code); }
     if (send?.type === 'keyup') assert.ok(remote.delete(send.code));
     if (send) assert.equal(send.shiftKey, remote.has('ShiftLeft'));
@@ -256,6 +279,7 @@ test('both languages have the same sentences', async () => {
     const holes = (s) => (s.match(/\{\w+\}/g) ?? []).sort().join();
     assert.equal(holes(dicts.ko[k]), holes(dicts.en[k]), k);
   }
+  for (const [k, v] of Object.entries(dicts.ko)) assert.doesNotMatch(v, /호스트|데스크톱|상대|\{v\}[이을]/, k);
   assert.deepEqual([pickLang('auto', 'ko-KR'), pickLang('auto', 'de'), pickLang('en', 'ko')], ['ko', 'en', 'en']);
   assert.equal(translator('en')('openMonitors', { n: 2 }), 'Show all 2 monitors');
 });

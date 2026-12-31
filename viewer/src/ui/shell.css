@@ -7,7 +7,7 @@
   --text: light-dark(#1b1d22, #eceef2);
   --dim: light-dark(#666c78, #9ba1ad);
   --hover: light-dark(#0000000d, #ffffff12);
-  --accent: light-dark(#2f63e6, #7ea2ff);
+  --accent: light-dark(#2759d6, #7ea2ff);
   --on-accent: light-dark(#fff, #10131c);
   --soft: light-dark(#e8eefd, #28324d);
   --ok: light-dark(#17915a, #4bc98a);
@@ -34,7 +34,7 @@ h2 { font-size: 16px; line-height: 1.4; font-weight: 650; }
 .primary { background: var(--accent); color: var(--on-accent); }
 .primary:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
 .soft { background: var(--soft); color: var(--accent); }
-.soft:hover { background: color-mix(in srgb, var(--soft) 85%, var(--accent)); }
+.soft:hover { background: color-mix(in srgb, var(--soft) 93%, var(--accent)); }
 .quiet { color: var(--dim); }
 
 /* top bar */
@@ -46,8 +46,11 @@ h2 { font-size: 16px; line-height: 1.4; font-weight: 650; }
 .win:not(.full) #top { padding-right: 146px; }
 .tab { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; color: var(--dim); font-weight: 550; max-width: 230px; min-width: 0; }
 .tab.on { background: var(--raised); color: var(--text); box-shadow: 0 1px 2px #0002, 0 0 0 1px var(--line); }
-.tabs { display: flex; gap: 4px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
-.tabs .tab { padding-right: 5px; flex: 0 1 auto; }
+.home { flex: none; }
+.tabs { display: flex; gap: 4px; min-width: 0; flex: 0 1 auto; overflow: auto hidden; scrollbar-width: none; }
+.tabs .tab { padding-right: 5px; flex: 0 1 auto; min-width: 84px; }
+.wide { display: flex; gap: 4px; }
+#top .fold { display: none; }
 .tab .x { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; }
 .tab .x svg { width: 12px; height: 12px; }
 .icon { width: 32px; height: 32px; display: grid; place-items: center; color: var(--dim); flex: none; }
@@ -56,6 +59,8 @@ h2 { font-size: 16px; line-height: 1.4; font-weight: 650; }
 .keys { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; font-size: 12.5px; font-weight: 550; color: var(--dim); white-space: nowrap; flex: none; }
 .keys.on { color: var(--accent); background: var(--soft); }
 @media (max-width: 1080px) { #top .keys span { display: none; } }
+@media (max-width: 900px) { .wide, .home span { display: none; } #top .fold { display: grid; } }
+.keyed #top :focus { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* pages */
 #page { position: absolute; inset: 46px 0 0; overflow: auto; padding: 26px 32px 48px; }
@@ -71,7 +76,7 @@ h2 { font-size: 16px; line-height: 1.4; font-weight: 650; }
 .dot.ok, .dot.connected { background: var(--ok); }
 .dot.connecting, .dot.auth, .dot.locked { background: var(--warn); }
 .dot.failed { background: var(--bad); }
-.screens { padding: 0 12px 6px; display: grid; gap: 2px; }
+.screens { padding: 0 12px 6px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .screen { display: flex; align-items: center; gap: 9px; padding: 7px 8px; width: 100%; text-align: left; color: var(--dim); font-size: 13px; }
 .screen svg { width: 16px; height: 16px; }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px 14px; margin-top: auto; }
@@ -92,7 +97,7 @@ ul { list-style: none; padding: 0; }
 select, input:not([type=checkbox]) { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; height: 38px; padding: 0 10px; }
 input[type=checkbox] { appearance: none; width: 44px; height: 26px; border-radius: 13px; background: light-dark(#c4c9d2, #4a4e57); position: relative; flex: none; transition: background .15s; }
 input[type=checkbox]::after { content: ""; position: absolute; width: 20px; height: 20px; left: 3px; top: 3px; border-radius: 50%; background: #fff; transition: translate .15s; box-shadow: 0 1px 2px #0004; }
-input[type=checkbox]:checked { background: light-dark(#2f63e6, #5a83f0); }
+input[type=checkbox]:checked { background: light-dark(#2759d6, #5a83f0); }
 input[type=checkbox]:checked::after { translate: 18px; }
 kbd { font: inherit; font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; color: var(--dim); white-space: nowrap; }
 
@@ -119,10 +124,11 @@ kbd { font: inherit; font-size: 12px; background: var(--bg); border: 1px solid v
 .div.row { cursor: col-resize; display: block; }
 .div.col { cursor: row-resize; }
 #notice { position: fixed; left: 6px; right: 6px; height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 14px; border-radius: 10px; background: var(--soft); font-size: 13px; z-index: 2; }
+@media (max-width: 900px) { #notice { height: 60px; line-height: 1.4; } #notice .cut { white-space: normal; } }
 #notice button { min-height: 28px; font-size: 13px; }
 #toast { position: fixed; left: 50%; translate: -50%; bottom: 22px; max-width: 80vw; padding: 11px 18px; border-radius: 12px; background: light-dark(#23262d, #f0f2f6); color: light-dark(#fff, #17181b); z-index: 9; box-shadow: 0 6px 24px #0004; }
-/* Over remote screens a page element would be hidden, so the message takes the top bar there. */
-.tiled #toast { bottom: auto; top: 5px; padding: 7px 16px; font-size: 13px; }
+/* Over remote screens this one is hidden: main.js puts toast.html exactly on top of it. */
+body.note { padding: 11px 18px; background: light-dark(#23262d, #f0f2f6); color: light-dark(#fff, #17181b); }
 dialog { margin: auto; border: 1px solid var(--line); border-radius: 18px; padding: 24px; width: min(440px, 90vw); background: var(--panel); color: inherit; }
 dialog::backdrop { background: #0006; }
 dialog p { color: var(--dim); margin: 4px 0 14px; }

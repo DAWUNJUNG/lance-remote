@@ -15,6 +15,7 @@ export class Tile {
   htmlFull = false;
   muted = false; // by the person
   popout = null;
+  connection = null; // its id at the computer, as last seen in what the page asks
   #crashed = 0;
   #active = true;
   #timer;
@@ -134,22 +135,29 @@ export class Tile {
   }
 
   /** Just closed, a page neither lets go of its keys nor ends its session. So it is told that it goes, and
-   *  closed when the computer has answered. One that does not answer is closed all the same. */
+   *  closed when the computer has answered. For one that is stuck or gone the app ends the session itself. */
   async destroy() {
     clearTimeout(this.#timer);
     const { wc } = this;
     if (wc.isDestroyed()) return;
     wc.setAudioMuted(true);
-    await Promise.race([
+    const { session } = wc;
+    const told = await Promise.race([
       wc.mainFrame.executeJavaScript(`(async () => {
         const { fetch } = window, sent = [];
         window.fetch = (...a) => { const r = fetch(...a); sent.push(r); return r; };
         window.trViewer?.releaseAll?.();
         dispatchEvent(new PageTransitionEvent('pagehide'));
         await Promise.allSettled(sent);
+        return true;
       })()`).catch(() => {}),
       new Promise((r) => setTimeout(r, 2000)),
     ]);
+    if (!told && this.connection) {
+      await session.fetch(`${this.origin}/api/sessions/${this.connection}`, {
+        method: 'DELETE', headers: { origin: this.origin }, signal: AbortSignal.timeout(1500),
+      }).catch(() => {});
+    }
     if (!wc.isDestroyed()) wc.close();
   }
 }
