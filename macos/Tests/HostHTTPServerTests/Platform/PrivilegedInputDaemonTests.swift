@@ -5,6 +5,46 @@ import XCTest
 @testable import TailRemote
 
 final class PrivilegedInputDaemonTests: XCTestCase {
+    @MainActor
+    func testRemoteUnlockIsRegisteredAgainAfterTheProgramWasReplaced() async throws {
+        XCTAssertEqual(PrivilegedDaemonService.codeIdentity?.count, 40)
+        let suite = "RemoteUnlockRenewal-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var enabled = true
+        var failures = 0
+        var calls: [String] = []
+        func start(_ build: String) async {
+            calls = []
+            await PrivilegedDaemonService.renewAfterReplacement(
+                current: build, defaults: defaults, isEnabled: { enabled },
+                unregister: { calls.append("off"); enabled = false },
+                register: {
+                    calls.append("on")
+                    if failures > 0 { failures -= 1; throw CocoaError(.featureUnsupported) }
+                    enabled = true
+                },
+                retryDelay: .zero
+            )
+        }
+        await start("a")
+        XCTAssertEqual(calls, ["off", "on"], "registered by a build that did not note it")
+        await start("a")
+        XCTAssertEqual(calls, [], "same build")
+        failures = 1
+        await start("b")
+        XCTAssertEqual(calls, ["off", "on", "on"])
+        failures = 5
+        await start("c")
+        XCTAssertFalse(enabled)
+        await start("c")
+        XCTAssertEqual(calls, ["off", "on"], "cut off half-way: the next start brings it back")
+        XCTAssertTrue(enabled)
+        enabled = false
+        await start("d")
+        XCTAssertEqual(calls, [], "never switches on what is off")
+    }
+
     func testIsAuthorizedPeerUID() {
         XCTAssertTrue(PrivilegedInputDaemon.isAuthorizedPeerUID(501, consoleUID: 501, hasConsoleUser: true))
         XCTAssertFalse(PrivilegedInputDaemon.isAuthorizedPeerUID(502, consoleUID: 501, hasConsoleUser: true))

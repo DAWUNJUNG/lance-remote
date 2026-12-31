@@ -143,6 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             startupError = nil
             host.networkError = nil
+            if localKeyURL != nil { Task { await PrivilegedDaemonService.renewAfterReplacement() } }
             do { try await server.run() }
             catch {
                 reportStartupFailure(error)

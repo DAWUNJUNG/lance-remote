@@ -22,6 +22,48 @@ enum PrivilegedDaemonService {
         } else {
             try service.unregister()
         }
+        UserDefaults.standard.set(enabled ? codeIdentity : nil, forKey: registeredCodeKey)
+    }
+
+    private static let registeredCodeKey = "RemoteUnlockRegisteredCode"
+
+    /// Hash of the running program, which every build changes.
+    static let codeIdentity: String? = {
+        var code: SecCode?
+        var staticCode: SecStaticCode?
+        var info: CFDictionary?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
+              SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
+              SecCodeCopySigningInformation(staticCode, [], &info) == errSecSuccess,
+              let hash = (info as? [CFString: Any])?[kSecCodeInfoUnique] as? Data else { return nil }
+        return hash.map { String(format: "%02x", $0) }.joined()
+    }()
+
+    /// launchd ties a helper of an app without a team ID to the very build that registered it: after an update it
+    /// refuses to start the new one ("needs LWCR update"), while the status stays `enabled`. Registering again helps
+    /// and needs no new approval. The empty mark brings a registration back that was cut off half-way.
+    static func renewAfterReplacement(
+        current: String? = codeIdentity,
+        defaults: UserDefaults = .standard,
+        isEnabled: () -> Bool = { service.status == .enabled },
+        unregister: () async throws -> Void = { try await service.unregister() },
+        register: () throws -> Void = { try service.register() },
+        retryDelay: Duration = .seconds(1)
+    ) async {
+        let registered = defaults.string(forKey: registeredCodeKey)
+        guard let current, registered == "" || (registered != current && isEnabled()) else { return }
+        defaults.set("", forKey: registeredCodeKey)
+        try? await unregister()
+        for attempt in 1...5 {
+            do {
+                try register()
+                defaults.set(current, forKey: registeredCodeKey)
+                return
+            } catch {
+                NSLog("Lance Version: registering Remote Unlock again failed (%d): %@", attempt, error.localizedDescription)
+                try? await Task.sleep(for: retryDelay)
+            }
+        }
     }
 }
 
