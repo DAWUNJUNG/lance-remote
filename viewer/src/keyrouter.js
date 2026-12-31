@@ -22,9 +22,9 @@ export class KeyRouter {
   #held = new Set(); // pressed, and the remote side knows
   #muted = new Set(); // pressed, but the remote side must not hear about it any more
 
-  #mods() {
+  #mods(keys = this.#held) {
     const m = { shiftKey: false, ctrlKey: false, altKey: false, metaKey: false };
-    for (const c of this.#held) if (MODS[c]) m[MODS[c]] = true;
+    for (const c of keys) if (MODS[c]) m[MODS[c]] = true;
     return m;
   }
 
@@ -40,6 +40,11 @@ export class KeyRouter {
     this.#muted.clear();
   }
 
+  /** A modifier that was already down when capture began. */
+  hold(code) {
+    if (!this.#held.has(code)) this.#muted.add(code);
+  }
+
   /** One key event in; `{send}` for the remote viewer, `{act}` for this app, or `{}`. */
   route({ down, code, capsLock }) {
     if (!down) {
@@ -48,11 +53,16 @@ export class KeyRouter {
     }
     const repeat = this.#held.has(code);
     if (this.#muted.has(code)) return {};
-    const act = repeat ? null : chord(code, this.#mods());
+    const act = repeat ? null : chord(code, this.#mods([...this.#held, ...this.#muted]));
     if (act) {
-      this.#held.add(code);
+      this.#muted.add(code);
       this.drop();
       return { act };
+    }
+    // The remote side does not know of a modifier that is down: it would take Ctrl+Enter for a plain Enter.
+    if (!repeat && [...this.#muted].some((c) => MODS[c])) {
+      this.#muted.add(code);
+      return {};
     }
     this.#held.add(code);
     return { send: { type: 'keydown', code, repeat, ...this.#mods(), capsLock } };

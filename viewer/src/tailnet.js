@@ -6,8 +6,8 @@ import { parseHost, parseStatus, originOf, text } from './guard.js';
 const MOBILE = new Set(['ios', 'android', 'tvos']);
 
 function candidates() {
-  const own = process.env.TAILREMOTE_VIEWER_TAILSCALE;
-  if (own) return [own];
+  const saved = process.env.TAILREMOTE_VIEWER_TAILSCALE; // tests: a saved answer, never a program
+  if (saved?.endsWith('.json')) return [saved];
   if (process.platform === 'darwin') {
     return ['/Applications/Tailscale.app/Contents/MacOS/Tailscale', '/usr/local/bin/tailscale', '/opt/homebrew/bin/tailscale'];
   }
@@ -40,7 +40,7 @@ export function parseTailscale(json) {
 export async function readTailscale() {
   const bin = candidates().find(existsSync);
   if (!bin) return { state: 'missing', suffix: '', self: null, peers: [] };
-  if (bin.endsWith('.json')) return parseTailscale(readFileSync(bin, 'utf8')); // tests: a saved answer
+  if (bin.endsWith('.json')) return parseTailscale(readFileSync(bin, 'utf8'));
   return new Promise((resolve) => {
     // TAILSCALE_BE_CLI: the Mac app's own binary acts as the command line tool with it.
     execFile(bin, ['status', '--json'], {

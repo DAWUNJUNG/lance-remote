@@ -32,6 +32,7 @@ static DWORD WINAPI writeLoop(LPVOID ready) {
         if (m.message != LINE) continue;
         const char *code = (const char *)m.lParam;
         if (m.wParam & 4) printf("%s\n", code);
+        else if (m.wParam & 8) printf("h %s\n", code);
         else printf("k %c %s %d\n", m.wParam & 1 ? 'd' : 'u', code, m.wParam & 2 ? 1 : 0);
         if (fflush(stdout)) ExitProcess(0);
     }
@@ -68,6 +69,28 @@ static BOOL isTaken(const char *code, BOOL remove) {
 static void take(const char *code) {
     if (!isTaken(code, FALSE) && takenCount < 256) taken[takenCount++] = code;
 }
+static const struct { int vk; const char *code; } kModifiers[] = {
+    {VK_LSHIFT, "ShiftLeft"}, {VK_RSHIFT, "ShiftRight"}, {VK_LCONTROL, "ControlLeft"}, {VK_RCONTROL, "ControlRight"},
+    {VK_LMENU, "AltLeft"}, {VK_RMENU, "AltRight"}, {VK_LWIN, "MetaLeft"}, {VK_RWIN, "MetaRight"},
+};
+static const char *before[8]; /* modifiers Windows already knew to be down when we began: it sees their release too */
+
+static void begin(void) {
+    armed = TRUE;
+    for (int i = 0; i < 8; i++) {
+        BOOL mine = isTaken(kModifiers[i].code, FALSE);
+        before[i] = !mine && GetAsyncKeyState(kModifiers[i].vk) < 0 ? kModifiers[i].code : NULL;
+        if (mine || before[i]) PostThreadMessageW(writer, LINE, 8, (LPARAM)kModifiers[i].code);
+    }
+}
+
+/* Another desktop was shown (Ctrl+Alt+Del, the lock screen): what was let go there is not known. */
+static void CALLBACK desktopSwitched(HWINEVENTHOOK h, DWORD e, HWND w, LONG o, LONG c, DWORD t, DWORD ms) {
+    (void)h; (void)e; (void)w; (void)o; (void)c; (void)t; (void)ms;
+    takenCount = 0;
+    if (armed) { armed = FALSE; say("lost"); }
+}
+
 static BOOL either(const char *a, const char *b) { return isTaken(a, FALSE) || isTaken(b, FALSE); }
 
 /* TRUE when the event is ours and Windows must not see it. */
@@ -78,11 +101,21 @@ static BOOL handle(const KBDLLHOOKSTRUCT *k) {
     BOOL down = !(k->flags & LLKHF_UP);
     BOOL caps = GetKeyState(VK_CAPITAL) & 1;
     if (!down) {
+        for (int i = 0; i < 8; i++) {
+            if (!before[i] || strcmp(before[i], code)) continue;
+            before[i] = NULL;
+            if (armed) sayKey(code, FALSE, caps);
+            return FALSE;
+        }
         if (!isTaken(code, TRUE)) return FALSE;
         if (armed) sayKey(code, FALSE, caps);
         return TRUE;
     }
-    if (!armed) return isTaken(code, FALSE);
+    if (!armed) {
+        /* Windows does not know that a taken modifier is still down: it would see a key without it. */
+        for (int i = 0; i < 8; i++) if (isTaken(kModifiers[i].code, FALSE)) take(code);
+        return isTaken(code, FALSE);
+    }
     BOOL chord = either("ControlLeft", "ControlRight") && either("AltLeft", "AltRight") && either("ShiftLeft", "ShiftRight");
     if (chord && !strcmp(code, "F12")) {
         take(code);
@@ -129,14 +162,15 @@ int main(int argc, char **argv) {
     WaitForSingleObject(ready, INFINITE);
     CreateThread(NULL, 0, readLoop, NULL, 0, NULL);
     say("trusted 1");
+    SetWinEventHook(EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_DESKTOPSWITCH, NULL, desktopSwitched, 0, 0, WINEVENT_OUTOFCONTEXT);
     HHOOK hook = NULL;
     while (GetMessageW(&m, NULL, 0, 0) > 0) {
         if (m.message == ARM) {
             /* A fresh hook goes first in the chain, and Windows silently drops slow old ones. */
             if (hook) UnhookWindowsHookEx(hook);
             hook = SetWindowsHookExW(WH_KEYBOARD_LL, hookProc, GetModuleHandleW(NULL), 0);
-            armed = hook != NULL;
-            if (!hook) say("lost");
+            if (!hook) { armed = FALSE; say("lost"); }
+            else if (!armed) begin();
         } else if (m.message == DISARM) {
             armed = FALSE;
         }

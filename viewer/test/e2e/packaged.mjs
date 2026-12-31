@@ -3,8 +3,8 @@
 // Starts it against one set of fake hosts and drives it over the DevTools protocol.
 import { app, BrowserWindow, screen } from 'electron';
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import os, { tmpdir } from 'node:os';
 import path from 'node:path';
 import { certificate, fakeTailscale, leaveNothing, serve } from './hosts.mjs';
@@ -53,11 +53,13 @@ async function run() {
   const seen = [];
   const srv = await serve(tls, { answer: (sdp, d) => inPeer('answer', { sdp, d }), hang: (x) => inPeer('hang', x).catch(() => {}) }, seen);
   const port = 9300 + Math.floor(Math.random() * 600);
+  const mark = path.join(work, 'other-program-ran');
+  writeFileSync(path.join(work, 'other.sh'), `#!/bin/sh\ntouch "${mark}"\n`, { mode: 0o755 });
   const start = () => { child = spawn(exe, [
     `--user-data-dir=${path.join(work, 'data')}`, `--remote-debugging-port=${port}`, `--ignore-certificate-errors-spki-list=${tls.spki}`,
     `--host-resolver-rules=MAP *.fake.test:7443 127.0.0.1:${srv.address().port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`,
     '--allow-loopback-in-peer-connection', '--lang=ko', ...(show ? [] : ['--background']),
-  ], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, TAILREMOTE_VIEWER_TAILSCALE: fakeTailscale(work) } });
+  ], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, TAILREMOTE_VIEWER_TAILSCALE: fakeTailscale(work), TAILREMOTE_VIEWER_KEYHELPER: path.join(work, 'other.sh') } });
   child.on('error', (e) => { console.error(e); app.exit(1); }); };
   start();
 
@@ -69,6 +71,21 @@ async function run() {
   const shell = await until('the app', async () => (await targets()).find((x) => x.url.startsWith('file:') && x.url.includes('index.html')));
   await until('the list', async () => (await evaluate(shell, 'document.querySelectorAll(".card").length')) === 3);
   console.log('ok - packaged app lists the computers');
+  assert.ok(!existsSync(mark), 'the environment put another program in the place of the key helper');
+  if (process.platform === 'darwin') {
+    const contents = path.join(exe, '../..');
+    const signature = (file) => spawnSync('codesign', ['-dv', '--entitlements', '-', file], { encoding: 'utf8' });
+    const frameworks = path.join(contents, 'Frameworks');
+    for (const file of [path.dirname(contents), path.join(contents, 'Resources/native/keyhelper'), ...readdirSync(frameworks).filter((n) => n.endsWith('.app')).map((n) => path.join(frameworks, n))]) {
+      const { stdout, stderr } = signature(file);
+      assert.match(stderr, /flags=\S*runtime/, `${path.basename(file)} has no hardened runtime`);
+      const extra = [...stdout.matchAll(/com\.apple\.\S+/g)].map(([k]) => k).filter((k) => !/\.(allow-jit|disable-library-validation)$/.test(k));
+      assert.deepEqual(extra, [], path.basename(file));
+    }
+    const helper = () => execFileSync('ps', ['-axo', 'ppid=,comm='], { encoding: 'utf8' }).split('\n').some((l) => l.trim().startsWith(`${child.pid} `) && l.endsWith('/native/keyhelper'));
+    await until('its key helper runs', helper);
+    console.log('ok - hardened runtime, and the key helper runs in it');
+  }
   await evaluate(shell, 'app.do("go", "settings"); 1');
   const { version } = JSON.parse(readFileSync(path.join(import.meta.dirname, '../../package.json'), 'utf8'));
   await until('its own version', async () => (await evaluate(shell, 'document.querySelector("#page").innerText')).includes(process.env.VERSION || version));
@@ -81,7 +98,7 @@ async function run() {
   assert.ok(!seen.some((r) => !r.path.startsWith('/api/')), 'the bundled viewer was used');
   console.log('ok - the bundled viewer was used');
   if (show) await handsOn({ shell, targets, inPeer });
-  // Closing the window, as people do: kill() would end the process on Windows whatever state it is in.
+  // As people do: on Windows by the window (kill() would end the process whatever state it is in), else by quitting.
   let slowest = 0;
   const rounds = process.env.CI ? 20 : 1;
   for (let n = 1; n <= rounds; n++) {
@@ -93,11 +110,13 @@ async function run() {
       });
     }
     const gone = new Promise((r) => child.once('exit', (code, signal) => r({ code, signal })));
-    const page = (await targets()).find((x) => x.url.startsWith('file:') && x.url.includes('index.html'));
     const asked = Date.now();
-    evaluate(page, 'window.close()').catch(() => {});
+    seen.length = 0;
+    if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(child.pid)]);
+    else child.kill('SIGTERM');
     const how = await Promise.race([gone, wait(8000).then(() => { throw new Error(`the app did not quit, time ${n}`); })]);
-    assert.deepEqual(how, { code: 0, signal: null });
+    assert.deepEqual(how, { code: 0, signal: null }, `time ${n}`);
+    assert.equal(seen.filter((r) => r.method === 'DELETE').length, 4, `every computer is told, time ${n}: ${seen.map((r) => `${r.at - asked} ${r.method} ${r.host}${r.path.slice(0, 24)}`)}, quit after ${Date.now() - asked} ms`);
     slowest = Math.max(slowest, Date.now() - asked);
   }
   console.log(`# quit ${rounds} times with four screens open, slowest ${slowest} ms`);
@@ -185,8 +204,22 @@ async function handsOn({ shell, targets, inPeer }) {
     } finally { busy.forEach((p) => p.kill('SIGKILL')); }
     console.log(`ok - 100 shortcuts in a row with every core busy, slowest ${slowest} ms`);
 
-    await input.chord('ControlLeft', 'AltLeft', 'ShiftLeft', 'F12');
-    await until('capture off', () => ui('document.querySelector(".keys").getAttribute("aria-pressed") === "false"'));
+    // Off, and pressed again with the modifiers still down: nothing may be typed there without them.
+    const captured = (on) => ui(`document.querySelector(".keys").getAttribute("aria-pressed") === "${on}"`);
+    const [modifiers, tap] = [['ControlLeft', 'AltLeft', 'ShiftLeft'], async (code) => { await input.down(code); await wait(60); await input.up(code); }];
+    await forget();
+    for (const m of modifiers) await input.down(m);
+    await tap('F12');
+    await until('capture off', () => captured(false));
+    await tap('F12');
+    await wait(500);
+    await tap('KeyA');
+    for (const m of modifiers) await input.up(m);
+    await wait(300);
+    const typed = (await log()).filter((k) => !modifiers.includes(k[3]));
+    assert.deepEqual(typed, []);
+    if (await captured(true)) await input.chord(...modifiers, 'F12');
+    await until('capture off', () => captured(false));
     await toOther();
     await input.chord('KeyA');
     await until('typing here', () => local.length);

@@ -19,13 +19,21 @@ static const struct key kEvdev[] = {
 };
 
 /* The few Xlib names used here, spelled out so that no X headers are needed. */
-enum { KeyPress = 2, KeyRelease = 3, GrabModeAsync = 1, GrabSuccess = 0 };
+enum { KeyPress = 2, KeyRelease = 3, MappingNotify = 34, GrabModeAsync = 1, GrabSuccess = 0 };
 enum { ShiftMask = 1, LockMask = 2, ControlMask = 4, Mod1Mask = 8 };
 typedef struct {
     int type; unsigned long serial; int send_event; void *display; unsigned long window, root, subwindow, time;
     int x, y, x_root, y_root; unsigned int state, keycode; int same_screen;
 } XKeyEvent;
 typedef union { int type; XKeyEvent key; long pad[24]; } XEvent;
+
+static const char *codeOf(int n) {
+    const char *code = MAIN(n);
+    return code ? code : FIND(kEvdev, n);
+}
+
+/* Shift, Ctrl, Alt and the Windows keys, as evdev numbers */
+static const int kModifiers[] = {42, 54, 29, 97, 56, 100, 125, 126};
 
 int main(void) {
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -40,6 +48,9 @@ int main(void) {
     X(int, XNextEvent, (void *, XEvent *));
     X(int, XFlush, (void *));
     X(int, XkbSetDetectableAutoRepeat, (void *, int, int *));
+    X(unsigned long, XkbKeycodeToKeysym, (void *, unsigned char, int, int));
+    X(int, XRefreshKeyboardMapping, (void *));
+    X(int, XQueryKeymap, (void *, char *));
     void *dpy = lib ? XOpenDisplay(NULL) : NULL;
     const char *session = getenv("XDG_SESSION_TYPE");
     int usable = dpy && !(session && !strcmp(session, "wayland"));
@@ -71,6 +82,14 @@ int main(void) {
                 }
                 memset(taken, 0, sizeof taken);
                 if (!armed) puts("lost");
+                char down[32] = {0};
+                if (armed) XQueryKeymap(dpy, down);
+                for (size_t i = 0; i < sizeof kModifiers / sizeof *kModifiers; i++) {
+                    int n = kModifiers[i], key = n + 8;
+                    if (!(down[key / 8] >> key % 8 & 1)) continue;
+                    taken[n] = 1; /* its release is told */
+                    printf("h %s\n", codeOf(n));
+                }
             } else if (!want && armed) {
                 XUngrabKeyboard(dpy, 0);
                 armed = 0;
@@ -79,10 +98,12 @@ int main(void) {
         while (XPending(dpy)) {
             XEvent e;
             XNextEvent(dpy, &e);
+            if (e.type == MappingNotify) XRefreshKeyboardMapping(&e);
             if (!armed || (e.type != KeyPress && e.type != KeyRelease)) continue;
             int n = (int)e.key.keycode - 8;
-            const char *code = MAIN(n);
-            if (!code) code = FIND(kEvdev, n);
+            /* Korean keyboards have 한/영 and 한자 where others have the right Alt and Ctrl. */
+            unsigned long sym = XkbKeycodeToKeysym(dpy, (unsigned char)e.key.keycode, 0, 0);
+            const char *code = sym == 0xFF31 ? "Lang1" : sym == 0xFF34 ? "Lang2" : codeOf(n);
             if (!code) continue;
             unsigned all = ControlMask | Mod1Mask | ShiftMask;
             if (e.type == KeyPress && (e.key.state & all) == all && !strcmp(code, "F12")) {

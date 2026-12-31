@@ -8,7 +8,8 @@ export default function sign({ electronPlatformName, appOutDir, packager }) {
   if (electronPlatformName !== 'darwin' || !identity || identity === '-') return;
   const app = path.join(appOutDir, `${packager.appInfo.productFilename}.app`);
   // --deep leaves out programs among the resources.
-  for (const args of [[path.join(app, 'Contents/Resources/native/keyhelper')], ['--deep', app]]) {
-    execFileSync('codesign', ['--force', '--timestamp=none', '--sign', identity, ...args], { stdio: 'inherit' });
+  const entitlements = path.join(import.meta.dirname, 'entitlements.mac.plist');
+  for (const args of [[path.join(app, 'Contents/Resources/native/keyhelper')], ['--deep', '--entitlements', entitlements, app]]) {
+    execFileSync('codesign', ['--force', '--timestamp=none', '--options', 'runtime', '--sign', identity, ...args], { stdio: 'inherit' });
   }
 }

@@ -26,7 +26,9 @@ mac:
   target: [dmg]
   # Ad-hoc: there is no Apple developer certificate for this fork. build/sign.mjs then uses our own one.
   identity: '-'
-  hardenedRuntime: false
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
     LSHasLocalizedDisplayName: true
     NSLocalNetworkUsageDescription: To connect to your own computers.

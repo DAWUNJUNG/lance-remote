@@ -8,15 +8,14 @@ const PRELOAD = path.join(import.meta.dirname, 'preload-tile.cjs');
 /** One remote screen: a web view on the host's own origin, plus what the page reports. */
 export class Tile {
   phase = 'connecting';
-  message = '';
   displays = [];
-  bridge = false; // our own viewer runs in it and understands window.trViewer
+  bridge = false; // the page is there and understands window.trViewer
+  silent = false; // it did not come, or crashed twice in a row: the person is told instead
   editing = false;
   htmlFull = false;
   muted = false; // by the person
   popout = null;
-  #hostViewer = false;
-  #crashes = 0;
+  #crashed = 0;
   #active = true;
   #timer;
 
@@ -46,7 +45,10 @@ export class Tile {
     wc.on('did-navigate', () => this.#reset());
     wc.on('render-process-gone', () => {
       this.#reset();
-      if (this.#crashes++ < 3) setTimeout(() => !wc.isDestroyed() && this.reload(), 1000);
+      const again = Date.now() - this.#crashed < 30000;
+      this.#crashed = Date.now();
+      if (again) this.#fail();
+      else setTimeout(() => !wc.isDestroyed() && this.#load(), 1000);
     });
     for (const [event, full] of [['enter-html-full-screen', true], ['leave-html-full-screen', false]]) {
       wc.on(event, () => { this.htmlFull = full; on.full(this, full); });
@@ -54,29 +56,36 @@ export class Tile {
     wc.on('focus', () => on.focus(this));
     wc.on('blur', () => this.releaseAll());
     wc.on('before-input-event', (e, input) => on.input(this, e, input));
-    this.#open();
+    // A page that has loaded and says no word is broken. Loading itself may take long, and a screen behind
+    // gets hardly any time on a busy computer.
+    const watch = () => {
+      clearTimeout(this.#timer);
+      this.#timer = setTimeout(() => {
+        if (this.bridge || wc.isDestroyed()) return;
+        if (this.view.getVisible()) this.#fail(); else watch();
+      }, 12000);
+    };
+    wc.on('did-stop-loading', watch);
+    this.#load();
   }
 
-  async #open() {
+  async #load() {
     const { wc, info } = this;
-    if (this.bundle && !this.#hostViewer) {
-      try { await serveBundle(wc, info.host, this.bundle); } catch { this.#hostViewer = true; }
-      // A bundled viewer that has loaded and says no word is broken: show the host's own instead.
-      // Loading itself may take long: on a busy computer a screen behind gets hardly any time.
-      wc.once('did-stop-loading', () => {
-        this.#timer = setTimeout(() => {
-          if (this.bridge || wc.isDestroyed()) return;
-          this.#hostViewer = true;
-          wc.debugger.detach();
-          wc.reloadIgnoringCache();
-        }, 5000);
-      });
-    }
-    if (!wc.isDestroyed()) wc.loadURL(displayUrl(info.host, info.display)).catch(() => {});
+    try {
+      if (!wc.debugger.isAttached()) await serveBundle(wc, info.host, () => this.bundle);
+      if (!wc.isDestroyed()) wc.loadURL(displayUrl(info.host, info.display)).catch(() => {});
+    } catch { this.#fail(); }
+  }
+
+  #fail() {
+    this.silent = true;
+    this.phase = 'failed';
+    this.on.change(this);
   }
 
   #reset() {
-    this.bridge = false;
+    clearTimeout(this.#timer);
+    this.bridge = this.silent = false;
     this.#active = true;
     this.editing = false;
     this.phase = 'connecting';
@@ -85,8 +94,8 @@ export class Tile {
 
   report(state) {
     this.bridge = true;
+    this.silent = false;
     this.phase = state.phase;
-    this.message = state.message;
     if (state.displays.length) this.displays = state.displays;
     if (state.hostName) this.info.name = state.hostName;
     if (state.displayId && state.displayId !== this.info.display) {
@@ -114,8 +123,8 @@ export class Tile {
   releaseAll() { this.call('releaseAll'); }
 
   reload() {
-    this.#crashes = 0;
-    this.wc.loadURL(displayUrl(this.info.host, this.info.display)).catch(() => {});
+    this.#crashed = 0;
+    this.#load();
   }
 
   showDisplay(id) {
@@ -124,9 +133,23 @@ export class Tile {
     this.reload();
   }
 
-  destroy() {
+  /** Just closed, a page neither lets go of its keys nor ends its session. So it is told that it goes, and
+   *  closed when the computer has answered. One that does not answer is closed all the same. */
+  async destroy() {
     clearTimeout(this.#timer);
-    this.releaseAll();
-    if (!this.wc.isDestroyed()) this.wc.close();
+    const { wc } = this;
+    if (wc.isDestroyed()) return;
+    wc.setAudioMuted(true);
+    await Promise.race([
+      wc.mainFrame.executeJavaScript(`(async () => {
+        const { fetch } = window, sent = [];
+        window.fetch = (...a) => { const r = fetch(...a); sent.push(r); return r; };
+        window.trViewer?.releaseAll?.();
+        dispatchEvent(new PageTransitionEvent('pagehide'));
+        await Promise.allSettled(sent);
+      })()`).catch(() => {}),
+      new Promise((r) => setTimeout(r, 2000)),
+    ]);
+    if (!wc.isDestroyed()) wc.close();
   }
 }

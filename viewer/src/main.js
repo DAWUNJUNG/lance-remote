@@ -6,7 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { rmSync } from 'original-fs'; // Electron's own fs takes the app.asar inside a bundle for a folder
-import { loadBundle } from './assets.js';
+import { loadBundle, onlyInterface } from './assets.js';
 import { Capture } from './capture.js';
 import * as G from './guard.js';
 import { KeyRouter, chord } from './keyrouter.js';
@@ -24,7 +24,8 @@ const resource = (packed, dev) => (app.isPackaged ? path.join(process.resourcesP
 const PACKAGE = JSON.parse(readFileSync(path.join(HERE, '../package.json'), 'utf8'));
 const helperName = win32 ? 'keyhelper.exe' : 'keyhelper';
 const helperDir = `${{ darwin: 'mac', win32: 'win' }[process.platform] ?? 'linux'}-${process.arch}`;
-const HELPER = process.env.TAILREMOTE_VIEWER_KEYHELPER || resource(path.join('native', helperName), path.join('native/out', helperDir, helperName));
+// It works with the Accessibility permission of this app: a packaged one starts no other program in its place.
+const HELPER = (!app.isPackaged && process.env.TAILREMOTE_VIEWER_KEYHELPER) || resource(path.join('native', helperName), path.join('native/out', helperDir, helperName));
 const BUNDLE = loadBundle((!app.isPackaged && process.env.TAILREMOTE_VIEWER_WEB) || resource('web', '../web'));
 const SHELL_PAGE = pathToFileURL(path.join(HERE, 'ui/index.html'));
 const TOP = 46;
@@ -85,12 +86,13 @@ function reviveTile(v) {
   return { host: v.host, name: G.text(v.name) || v.host.split('.')[0], display: v.display, displayName: G.text(v.displayName) };
 }
 
+const filled = (root) => L.leaves(root).some((l) => l.tile);
 function restore() {
   for (const [k, v] of Object.entries(readJson('settings.json'))) if (validSetting(k, v)) settings[k] = v;
   const saved = readJson('workspace.json');
   for (const s of Array.isArray(saved.tabs) ? saved.tabs.slice(0, 30) : []) {
     const root = L.revive(s?.root, reviveTile);
-    if (root && L.leaves(root).some((l) => l.tile)) tabs.push({ id: L.leaf().id, name: '', root, max: null, active: L.leaves(root)[0].id });
+    if (root && filled(root)) tabs.push({ id: L.leaf().id, name: '', root, max: null, active: L.leaves(root)[0].id });
   }
   page = tabs[saved.current]?.id ?? 'home';
   return saved.bounds;
@@ -103,8 +105,9 @@ function save() {
 }
 function saveNow() {
   clearTimeout(saveTimer);
+  const kept = tabs.filter((x) => filled(x.root));
   writeJson('workspace.json', {
-    tabs: tabs.map(({ root }) => ({ root })), current: tabs.findIndex((x) => x.id === page),
+    tabs: kept.map(({ root }) => ({ root })), current: kept.findIndex((x) => x.id === page),
     bounds: win && !win.isDestroyed() ? { ...win.getNormalBounds(), max: win.isMaximized() } : undefined,
   });
 }
@@ -123,7 +126,7 @@ const menuBar = () => (mac ? MENU_BAR : 0);
 /** Accessibility was allowed to an older version: without an Apple certificate macOS takes the new one for another app. */
 let access = '';
 const accessLost = () => Boolean(access && access !== app.getVersion());
-const noticeOn = () => Boolean(tab() && mac && capture && !capture.trusted && settings.capture && !settings.hideAccess && !full());
+const noticeOn = () => Boolean(tab() && mac && capture?.refused && settings.capture && !settings.hideAccess && !full());
 
 function geometry() {
   const x = tab();
@@ -139,7 +142,7 @@ function geometry() {
 
 /** Put every view where it belongs and tell the shell page what to draw. */
 function render() {
-  if (!win || win.isDestroyed()) return;
+  if (quitting || !win || win.isDestroyed()) return;
   const { slots, dividers } = geometry();
   const bare = full() && slots.length === 1 && !hover;
   const head = bare ? 0 : HEAD;
@@ -152,7 +155,7 @@ function render() {
     const s = slots.find((r) => r.id === id);
     if (s) tile.view.setBounds({ x: s.x + 1, y: s.y + head, width: Math.max(0, s.w - 2), height: Math.max(0, s.h - head - 1) });
     tile.view.setBorderRadius(bare ? 0 : 8);
-    tile.view.setVisible(Boolean(s));
+    tile.view.setVisible(Boolean(s) && !tile.silent);
     tile.setActive(id === tab()?.active);
   }
   mixSound(slots);
@@ -160,7 +163,7 @@ function render() {
   win.webContents.send('shell:state', {
     lang: lang(), platform: process.platform, mac, full: full(), page, settings,
     login: opensAtLogin(), version: app.getVersion(), wayland, notice: noticeOn(), accessLost: accessLost(), bare, top: topInset(),
-    keys: { capture: settings.capture, able: capture?.trusted ?? false, armed: capture?.armed ?? false },
+    keys: { capture: settings.capture, able: capture?.trusted ?? false, refused: capture?.refused ?? false },
     net: net_, hostHere, update, toast,
     tabs: tabs.map((x) => ({ id: x.id, name: tabName(x), n: L.leaves(x.root).filter((l) => l.tile).length })),
     slots: slots.map((s) => ({ ...s, ...describe(s.id), active: s.id === active, max: tab().max === s.id })), dividers,
@@ -174,7 +177,7 @@ const describe = (id) => {
   const tile = tiles.get(id);
   if (!place?.tile) return { empty: true };
   const { host, name, display, displayName } = tile?.info ?? place.tile;
-  return { host, name, display, displayName, phase: tile?.phase ?? 'connecting', out: Boolean(tile?.popout), muted: tile?.muted ?? false, displays: tile?.displays.length ?? 0 };
+  return { host, name, display, displayName, phase: tile?.phase ?? 'connecting', silent: tile?.silent ?? false, out: Boolean(tile?.popout), muted: tile?.muted ?? false, displays: tile?.displays.length ?? 0 };
 };
 const tabName = (x) => [...new Set(L.leaves(x.root).filter((l) => l.tile).map((l) => l.tile.name))].join(' · ') || t('newTab');
 const layoutName = (root) => Object.keys(L.PRESETS).find((k) => {
@@ -215,7 +218,7 @@ function closeTile(id) {
   for (const k of keyboards.values()) if (k.view === tile) k.view = null;
   if (tile.popout) { const w = tile.popout; tile.popout = null; w.contentView.removeChildView(tile.view); w.destroy(); }
   else if (!win.isDestroyed()) win.contentView.removeChildView(tile.view);
-  tile.destroy();
+  return tile.destroy();
 }
 
 function setActive(id, focus = true) {
@@ -395,12 +398,12 @@ function layoutPopout(tile) {
   const [width, height] = w.getContentSize();
   const top = !w.isFullScreen() ? 34 : !w.hover ? 2 : 34 + menuBar();
   tile.view.setBorderRadius(0);
-  tile.view.setVisible(true);
+  tile.view.setVisible(!tile.silent);
   tile.view.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
   w.setTitle([tile.info.name, tile.info.displayName, t('app')].filter(Boolean).join(' · '));
   w.webContents.send('shell:state', {
     popout: tile.id, lang: lang(), full: w.isFullScreen(), mac, top,
-    keys: { capture: settings.capture, able: capture?.trusted ?? false, armed: capture?.armed ?? false }, tile: describe(tile.id),
+    keys: { capture: settings.capture, able: capture?.trusted ?? false, refused: capture?.refused ?? false }, tile: describe(tile.id),
   });
 }
 
@@ -460,11 +463,16 @@ function doAct({ do: what, to }) {
 // --- Finding computers -------------------------------------------------------------------
 
 let refreshing = null;
+let round = 0;
 const fetcher = (url, o) => net.fetch(url, { ...o, bypassCustomProtocolHandlers: true });
 
-function refresh() {
-  return (refreshing ??= (async () => {
+/** Search again; a search that is running goes on, unless the list itself has `changed`. */
+function refresh(changed) {
+  if (refreshing && changed !== true) return refreshing;
+  const mine = ++round;
+  return (refreshing = (async () => {
     const ts = await readTailscale();
+    if (mine !== round) return;
     const known = new Map(net_.computers.map((c) => [c.host, c]));
     const seen = new Map(ts.peers.map((p) => [p.host, { ...p, manual: false }]));
     for (const host of settings.manual) if (!seen.has(host)) seen.set(host, { host, name: host.split('.')[0], os: '', online: true, manual: true });
@@ -477,10 +485,11 @@ function refresh() {
       Object.assign(c, s
         ? { up: true, name: s.name || c.name, os: s.platform || c.os, displays: s.displays, auth: s.auth, locked: s.locked, same: s.sameDevice }
         : { up: false });
+      if (mine !== round) return;
       net_ = { ...net_, computers: sort(list.filter((x) => !x.same)) };
       render();
     }));
-  })().catch((e) => console.error('refresh', e.message)).finally(() => { refreshing = null; }));
+  })().catch((e) => console.error('refresh', e.message)).finally(() => { if (mine === round) refreshing = null; }));
 }
 const rank = (c) => (c.up ? 0 : c.up === null ? 1 : c.online ? 2 : 3);
 const sort = (list) => [...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
@@ -744,14 +753,15 @@ const COMMANDS = {
   popout: [['tile'], (id) => (tiles.get(id).popout ? bringBack(tiles.get(id)) : popOut(tiles.get(id)))],
   menu: [['tile'], tileMenu],
   mute: [['tile'], (id) => { tiles.get(id).muted = !tiles.get(id).muted; tiles.get(id).used = Date.now(); render(); }],
-  refresh: [[], refresh],
+  refresh: [[], () => refresh()],
+  reload: [['tile'], (id) => tiles.get(id).reload()],
   add: [['str'], (s) => {
     const host = G.parseHost(s, net_.suffix);
     if (!host) return say(t('addBad'));
     if (!settings.manual.includes(host)) change('manual', [...settings.manual, host]);
-    refresh();
+    refresh(true);
   }],
-  forget: [['str'], (host) => { change('manual', settings.manual.filter((h) => h !== host)); refresh(); }],
+  forget: [['str'], (host) => { change('manual', settings.manual.filter((h) => h !== host)); refresh(true); }],
   set: [['str', 'any'], (k, v) => k !== 'manual' && change(k, v)],
   login: [['bool'], (on) => { setLogin(on); render(); }],
   capture: [[], () => change('capture', !settings.capture)],
@@ -844,6 +854,7 @@ function secureSession() {
     return Boolean(x) && URL.parse(wc.getURL())?.origin === x.origin && (FREE.has(permission) || (FOCUSED.has(permission) && x === target));
   };
   const remote = session.fromPartition('persist:remote');
+  onlyInterface(remote, BUNDLE);
   remote.setPermissionRequestHandler((wc, permission, done) => done(allowed(wc, permission)));
   remote.setPermissionCheckHandler((wc, permission) => allowed(wc, permission));
   session.defaultSession.setPermissionRequestHandler((_wc, _p, done) => done(false));
@@ -880,6 +891,7 @@ function start() {
   appMenu();
   capture = new Capture(HELPER);
   capture.on('key', onKey);
+  capture.on('held', (code) => router.hold(code));
   access = String(readJson('state.json').access ?? '');
   capture.on('trusted', (on) => {
     if (on && access !== app.getVersion()) writeJson('state.json', { access: (access = app.getVersion()) });
@@ -899,7 +911,7 @@ function start() {
   if (fits && bounds.max) win.maximize();
   for (const e of ['resize', 'enter-full-screen', 'leave-full-screen']) win.on(e, render);
   win.on('move', save);
-  win.on('close', () => { quitting = true; saveNow(); for (const x of tiles.values()) x.popout?.destroy(); });
+  win.on('close', (e) => { if (tiles.size) { e.preventDefault(); app.quit(); } });
   win.on('closed', () => app.quit());
   win.once('ready-to-show', () => { reveal(win); go(page); });
   nativeTheme.on('updated', render);
@@ -909,6 +921,8 @@ function start() {
   const nudge = (why) => { refresh(); for (const x of tiles.values()) x.call('nudge', why); };
   for (const e of ['resume', 'unlock-screen']) powerMonitor.on(e, () => nudge('resume'));
   const network = () => JSON.stringify(Object.values(os.networkInterfaces()).flat().filter((a) => !a.internal && !a.address.startsWith('fe80')).map((a) => a.address).sort());
+  // Holding up the end of the app would cancel a shutdown on a Mac: then the computers are only told.
+  powerMonitor.on('shutdown', leave);
   let was = network();
   // The window goes a moment before the app does; an error in between would show a message and keep the app open.
   const every = (ms, fn) => setInterval(() => win.isDestroyed() || fn(), ms).unref();
@@ -922,7 +936,18 @@ function start() {
 const comeForward = () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } };
 app.on('second-instance', comeForward);
 app.on('activate', comeForward);
-app.on('before-quit', () => { quitting = true; });
+/** The app ends: the remote computers are told first, which takes a moment. */
+function leave() {
+  if (!quitting && win && !win.isDestroyed()) saveNow();
+  quitting = true;
+  return Promise.all([...tiles.keys()].map(closeTile));
+}
+app.on('before-quit', (e) => {
+  if (!win || win.isDestroyed()) return; // its screens went with it
+  if (!tiles.size) return void leave();
+  e.preventDefault();
+  leave().then(() => app.quit());
+});
 app.on('will-quit', () => capture?.stop());
 app.on('window-all-closed', () => app.quit());
 app.on('web-contents-created', (_e, wc) => wc.on('will-attach-webview', (e) => e.preventDefault()));
