@@ -356,6 +356,11 @@ extension AppUpdater {
         [ -f "$app/Contents/MacOS/$exec_name" ] && [ ! -L "$app/Contents/MacOS/$exec_name" ] || return 1
         return 0
         }
+        # LaunchServices can refuse an app that has just ended or been replaced (error -600).
+        relaunch(){
+        for _ in 1 2 3 4 5; do "$RELAUNCH_BIN" "$TARGET_APP" 2>/dev/null && return 0; /bin/sleep 1; done
+        return 1
+        }
         host_pids(){ /bin/ps -axo pid=,comm= | while read -r pid comm; do case "$comm" in "$TARGET_APP"/*)echo "$pid";;esac; done; }
         answers(){
         for pid in $(/usr/sbin/lsof -nP -t -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null); do
@@ -394,7 +399,7 @@ extension AppUpdater {
         }
         if /bin/mkdir -- "$UPDATES$$" 2>/dev/null; then
         if /usr/bin/ditto "$NEW_APP" "$OTHER_APP" 2>/dev/null && validate_app "$OTHER_APP" && /bin/sync && exchange; then
-        if "$RELAUNCH_BIN" "$TARGET_APP" && stays_up; then /bin/rm -rf -- "$UPDATES$$";cleanup_stage;exit 0; fi
+        if relaunch && stays_up; then /bin/rm -rf -- "$UPDATES$$";cleanup_stage;exit 0; fi
         /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$TARGET_APP/Contents/Info.plist" 2>/dev/null | /usr/bin/tr -d '\\n' >"$FAILED_FILE"
         for signal in TERM KILL; do
         [ -n "$(host_pids)" ] && { /bin/kill -"$signal" $(host_pids) 2>/dev/null; /bin/sleep 2; }
@@ -403,7 +408,7 @@ extension AppUpdater {
         fi
         [ -n "$OTHER_APP" ] && /bin/rm -rf -- "$UPDATES$$" 2>/dev/null
         fi
-        "$RELAUNCH_BIN" "$TARGET_APP" 2>/dev/null || true
+        relaunch
         cleanup_stage
         exit 1
         """

@@ -437,6 +437,23 @@ extension UpdaterMenuTests {
         return script.path
     }
 
+    func testSwapHelperOpensTheNewVersionAgainWhenMacOSRefusesOnce() throws {
+        let apps = fixtureRoot.appendingPathComponent("swap-refused/Applications", isDirectory: true)
+        let target = try createAppBundle(at: apps.appendingPathComponent("Lance Version.app", isDirectory: true), version: "2.0.0")
+        let stage = fixtureRoot.appendingPathComponent("LanceVersion-Update-\(UUID().uuidString)", isDirectory: true)
+        let next = try createAppBundle(at: stage.appendingPathComponent("Lance Version.app", isDirectory: true), version: "2.1.0")
+        let refusing = fixtureRoot.appendingPathComponent("refusing.sh")
+        try Data("#!/bin/sh\n/bin/mkdir \"$0.once\" 2>/dev/null && exit 1\nexec \"\(try answeringRelauncher())\" \"$1\"\n".utf8).write(to: refusing)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: refusing.path)
+
+        let swap = try AppUpdater.launchSwapHelper(
+            newAppURL: next, targetAppURL: target, stageDir: stage, pid: try exitedPID(),
+            relaunchExecutable: refusing.path, port: relaunchPort, failedUpdateFile: failedUpdateFile)
+        swap.waitUntilExit()
+        XCTAssertEqual(swap.terminationStatus, 0)
+        XCTAssertEqual(InstalledAppBundle.validate(appBundleURL: target)?.version, "2.1.0")
+    }
+
     func testSwapHelperPutsTheOldVersionBackWhenTheNewOneDoesNotAnswer() throws {
         let fm = FileManager.default
         let deadPID = try exitedPID()
