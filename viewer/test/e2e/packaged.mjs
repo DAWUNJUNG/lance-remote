@@ -297,6 +297,8 @@ async function handsOn({ shell, targets, inPeer }) {
     await until('typing here', () => local.length);
     assert.deepEqual(local.splice(0), ['KeyA'], 'no key is stuck');
     console.log('ok - Ctrl+Alt+Shift+F12 frees the keyboard');
+    await ui('document.querySelector(".keys").click()');
+    await until('capture on again', () => captured(true));
   }
   other.destroy();
 
