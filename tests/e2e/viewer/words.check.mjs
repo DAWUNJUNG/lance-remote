@@ -121,7 +121,8 @@ export default function ({ check, open, wire, shot, assert }) {
         'Another device is already controlling this host.', 'Session access denied.', 'Direct access has expired.', 'Tailscale is reconnecting...',
         'Too many failed attempts. Try again in a minute.', 'Display not found.', 'Could not create virtual display.', 'Cannot remove the only active display.',
         'Unsupported display mode', 'File is no longer available.', 'Clipboard content exceeds 2 MB limit.', 'Destination folder is not writable.',
-        'No update available.', 'Could not verify the update signature.', 'Download failed with HTTP status 404', 'Something nobody has thought of (0x80004005).'];
+        'No update available.', 'Could not verify the update signature.', 'Download failed with HTTP status 404', 'File upload failed', 'No valid files found.',
+        'You can’t save the file “a.txt” because the volume “Data” is out of space.', 'Virtual Display Driver is not installed.', 'Something nobody has thought of (0x80004005).'];
       const all = {};
       for (const lang of ['de', 'es', 'fr', 'ja', 'ko', 'pt', 'zh-Hans', 'zh-Hant']) {
         await setLocale(lang);
