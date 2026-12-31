@@ -562,8 +562,8 @@ class SessionTest {
         watching.join()
         assertEquals("the keyboard was gone", emptyList<Long>(), gone.toList())
 
-        js(session, "location.reload()")
-        until("picture again", 40) { js(session, "performance.now()").toDouble() < 30_000 && playing(session) }
+        js(session, "window.old = true; location.reload()") // the old page still answers for a while
+        until("picture again", 40) { js(session, "window.old") == "null" && playing(session) }
         until("keyboard again") { keyboardShown && js(session, "document.activeElement.id + document.activeElement.inputMode") == "\"softKeyboardtext\"" }
         SystemClock.sleep(600) // as in openKeyboard
         type("three")
