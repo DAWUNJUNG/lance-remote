@@ -1254,6 +1254,8 @@ body.view-mode {
   opacity: 0;
   pointer-events: none;
 }
+/* The press of every other button would take --x away, and with it the button from under the finger. */
+.dockButton:active:not(:disabled) { transform: translate3d(var(--x), 1px, 0); }
 .dockButton:active,
 .dockButton[aria-expanded='true']:not(#padToggle) {
   background: rgba(59, 130, 246, 0.36);
