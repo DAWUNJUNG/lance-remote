@@ -142,11 +142,32 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     }
     var currentDisplayID: CGDirectDisplayID { Self.perform { display } }
 
+    /// macOS misses a system shortcut such as ⌃Space when its keys go down and up at the same moment, as they do
+    /// after a hiccup of the network. 15 ms between them were enough for every one of them. Used on `queue`.
+    static let shortcutGap: UInt64 = 15_000_000
+    nonisolated(unsafe) private static var lastKeyPosted: UInt64 = 0
+    private static func isKey(_ event: CGEvent) -> Bool {
+        [.keyDown, .keyUp, .flagsChanged].contains(event.type)
+    }
+    /// Microseconds to wait. Plain typing does not wait.
+    static func shortcutPause(before event: CGEvent, sinceLastKey elapsed: UInt64) -> UInt32 {
+        guard isKey(event), elapsed < shortcutGap,
+              event.type == .flagsChanged || !event.flags.isDisjoint(with: [.maskControl, .maskAlternate, .maskCommand])
+        else { return 0 }
+        return UInt32((shortcutGap - elapsed) / 1000)
+    }
+
     init(display: CGDirectDisplayID) {
         self.display = display
         bounds = CGDisplayBounds(display)
         stylus = PlatformStylusState(queue: Self.queue)
-        postEvent = { $0.post(tap: .cghidEventTap) }
+        postEvent = {
+            let now = DispatchTime.now().uptimeNanoseconds
+            let pause = Self.shortcutPause(before: $0, sinceLastKey: now &- Self.lastKeyPosted)
+            if pause > 0 { usleep(pause) }
+            $0.post(tap: .cghidEventTap)
+            if Self.isKey($0) { Self.lastKeyPosted = DispatchTime.now().uptimeNanoseconds }
+        }
         super.init()
         stylus.modifierFlagsProvider = { [weak self] in self?.activeModifierFlags() ?? [] }
         Self.primeKeyboardLayoutSnapshot()

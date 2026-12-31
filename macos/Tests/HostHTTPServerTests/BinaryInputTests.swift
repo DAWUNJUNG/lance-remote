@@ -795,6 +795,25 @@ final class BinaryInputTests: XCTestCase {
         XCTAssertEqual(posted.count, 4)
     }
 
+    func testShortcutKeysThatArriveTogetherAreSpacedOut() throws {
+        func key(_ code: CGKeyCode, _ down: Bool, _ flags: CGEventFlags, modifier: Bool = false) throws -> CGEvent {
+            let event = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down))
+            if modifier { event.type = .flagsChanged }
+            event.flags = flags
+            return event
+        }
+        let pause = PlatformInputSession.shortcutPause
+        XCTAssertEqual(pause(try key(0x31, true, .maskControl), 0), 15_000)
+        XCTAssertEqual(pause(try key(0x31, false, .maskControl), 5_000_000), 10_000)
+        XCTAssertEqual(pause(try key(0x3B, false, [], modifier: true), 0), 15_000)
+        XCTAssertEqual(pause(try key(0x31, true, .maskControl), 15_000_000), 0)
+        XCTAssertEqual(pause(try key(0x00, true, []), 0), 0)
+        XCTAssertEqual(pause(try key(0x00, true, .maskShift), 0), 0)
+        let move = try XCTUnwrap(CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: .zero, mouseButton: .left))
+        move.flags = .maskCommand
+        XCTAssertEqual(pause(move, 0), 0)
+    }
+
     @MainActor
     func testKoreanHangulModeShortcutParsingAndKeyHandling() {
         XCTAssertEqual(
