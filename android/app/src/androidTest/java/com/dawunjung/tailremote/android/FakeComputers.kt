@@ -22,7 +22,7 @@ class FakeComputers {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         Settings.init(instrumentation.targetContext)
         Settings.hosts = emptyList()
-        FakeHost("사무실 PC", "windows", monitors = 2, sound = true).save()
+        FakeHost("사무실 PC", "windows", monitors = 2).save()
         FakeHost("매장 Mac", "macos", color = Color.rgb(112, 58, 78)).save()
         instrumentation.targetContext.startActivity(Intent(instrumentation.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         SystemClock.sleep(minutes!!.toLong() * 60_000)
