@@ -293,6 +293,14 @@ export default function ({ check, open, wire, shot, connected, assert }) {
       if (i) assert.ok(left >= line[i - 1][1] - 1, `${row[i]} lies on ${row[i - 1]}`);
     });
     await shot(page, 'one-hand');
+    for (const width of [360, 412, 430, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.waitForTimeout(400);
+      await shot(page, `one-hand-${width}`);
+      const now = await boxes();
+      const [left, right] = [now[0][0], width - now.at(-1)[1]];
+      assert.ok(left >= 8 && Math.abs(left - right) <= 2, `${width} wide: ${left} px free on the left, ${right} on the right`);
+    }
     await page.locator('#dockKeyboard').tap();
     await page.waitForTimeout(500);
     assert.deepEqual(await seen(page, ...row), ['mouseButton', 'mouseDock']);
