@@ -725,14 +725,14 @@ async function test() {
     const open = async () => {
       await ui(`app.do('go', 'home')`);
       await ui(`app.do('open', '${only.host}', '${only.display}')`);
-      return until('open', () => { const x = byDisplay('x1'); return x?.phase === 'connected' && S().target === x && x; });
+      return until('open', () => { const x = byDisplay('x1'); if (x?.phase === 'connected' && S().target === x) return x; throw new Error(`${x?.phase}, silent ${x?.silent}, the target ${S().target?.info.display}`); });
     };
     for (const how of ['closePlace', 'closeTab', 'own window', 'stuck']) {
       const x = await open();
       if (how === 'own window') { await ui(`app.do('popout', '${x.id}')`); await until('own window', () => x.popout && S().target === x); }
       await forget();
       x.wc.sendInputEvent({ type: 'keyDown', keyCode: 'a' });
-      await until('held', async () => (await received()).length === 1);
+      await until(`held, ${how}`, async () => { const got = await received(); if (got.length === 1) return true; throw new Error(`${wire(got)}, ${x.phase}, the target ${S().target === x}, in front ${x.wc.isFocused()}`); });
       const before = ended();
       const from = Date.now();
       if (how === 'stuck') x.wc.executeJavaScript('for (;;);').catch(() => {});
