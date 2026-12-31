@@ -127,7 +127,7 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     await page.locator('#dockKeyboard').tap();
     assert.equal(await page.evaluate(() => document.activeElement.id), 'softKeyboard');
     assert.equal(await page.locator('#keyBar').isVisible(), false);
-    assert.deepEqual(await page.locator('#mouseDock, #keysButton, #dockKeyboard').evaluateAll((all) => all.filter((n) => !n.classList.contains('dock-hidden')).map((n) => n.id)), ['mouseDock']);
+    assert.equal(await page.locator('#mouseDock').evaluate((n) => n.classList.contains('dock-hidden')), true);
     await close();
   });
 

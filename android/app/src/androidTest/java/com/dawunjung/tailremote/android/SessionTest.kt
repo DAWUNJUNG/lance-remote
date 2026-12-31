@@ -36,7 +36,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -80,7 +79,6 @@ class SessionTest {
         Settings.shortcuts = emptyList()
         Settings.layout = emptyList()
         Settings.padShown = false
-        Settings.noticeOffers = 2
         Settings.padPlace = 0.5f to 0.8f
         Thumbnails(instrumentation.targetContext).clear()
         office = FakeHost("사무실 PC", "windows", monitors = 2).apply { save() }
@@ -253,8 +251,7 @@ class SessionTest {
             ui { it.split(4) }
             open(shop)
             until("three pictures") { ui { it.sessions.toList() }.all(::playing) }
-            tap(ui { it.current!! }, "keysButton")
-            until("key row") { ui { it.findViewById<View>(R.id.keyRow).isShown } }
+            device.findObject(By.desc("특수 키")).click()
             shot("four-panes")
             device.findObject(By.desc("전체 화면")).click()
             until("bars gone") { ui { !ViewCompat.getRootWindowInsets(it.window.decorView)!!.isVisible(WindowInsetsCompat.Type.statusBars()) } }
@@ -280,20 +277,6 @@ class SessionTest {
         until({ "keys at the computer: ${office.keys}" }) { office.keys.size >= 6 }
         assertEquals(listOf("+MetaLeft", "+KeyE", "-KeyE", "-MetaLeft", "+Lang1", "-Lang1"), office.keys)
         assertEquals(emptyList<String>(), shop.keys)
-
-        // The way to the bars and back: the app's, then the viewer's own.
-        office.keys.clear()
-        val held = KeyEvent.META_CTRL_ON or KeyEvent.META_ALT_ON or KeyEvent.META_SHIFT_ON
-        hardware(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_M, 50, held)
-        until("app's bar") { ui { it.findViewById<View>(R.id.listButton).isFocused } }
-        hardware(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 106)
-        hardware(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT, 106)
-        hardware(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_M, 50, held)
-        until("viewer's bar") { js(session, "!!document.activeElement.closest('#toolbar')") == "true" && ui { !session.takesKeys } }
-        hardware(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE, 1)
-        hardware(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE, 1)
-        until("back") { ui { session.takesKeys } }
-        assertEquals("the bars' keys are not the computer's", emptyList<String>(), office.keys)
 
         office.keys.clear()
         ui { it.findViewById<KeyRow>(R.id.keyRow).press("ControlLeft+ShiftLeft+F5") }
@@ -431,109 +414,6 @@ class SessionTest {
     }
 
     /** The keyboard closes when the person closes it, and never by itself. */
-    @Test fun oneHandUprightAndSideways() {
-        val session = open(office)
-        shot("one-hand")
-        tap(session, "keysButton")
-        until("key row") { ui { it.findViewById<View>(R.id.keyRow).isShown } }
-        ui { activity -> activity.findViewById<View>(R.id.keyRow).let { assertEquals("a finger high", activity.window.decorView.dp(48), it.height) } }
-        tap(session, "keysButton")
-        until("no key row") { ui { !it.findViewById<View>(R.id.keyRow).isShown } }
-        openKeyboard(session)
-        assertEquals("mouse buttons while typing", "\"false,false\"", js(session, "['mouseDock', 'mouseButton'].map(id => document.getElementById(id).classList.contains('dock-hidden')).join()"))
-        shot("one-hand-typing")
-        press(By.desc("키 더 보기"))
-        press(By.text("작업 관리자"))
-        until({ "task manager: ${office.keys}" }) { office.keys.size >= 6 }
-        assertEquals(listOf("+ControlLeft", "+ShiftLeft", "+Escape", "-Escape", "-ShiftLeft", "-ControlLeft"), office.keys)
-        shot("one-hand-keys")
-        device.pressBack()
-        SystemClock.sleep(500)
-        ui { WindowCompat.getInsetsController(it.window, it.window.decorView).hide(WindowInsetsCompat.Type.ime()) }
-        until("keyboard gone") { !keyboardShown }
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            val (left, middle) = ui { activity ->
-                val panes = activity.findViewById<View>(R.id.panes)
-                val own = panes.systemGestureExclusionRects.single()
-                assertEquals("as much of the edge as Android lets an app keep", activity.window.decorView.dp(200).toFloat(), own.height().toFloat(), 1f)
-                val at = IntArray(2).also(panes::getLocationOnScreen)
-                at[0] to at[1] + own.centerY()
-            }
-            device.swipe(left + 2, middle, left + 600, middle, 12)
-            SystemClock.sleep(1_500)
-            assertTrue("a swipe from the edge moves the pointer", ui { it.findViewById<View>(R.id.sessionScreen).isVisible })
-        }
-        try {
-            device.setOrientationLeft()
-            until("sideways") { ui { it.resources.configuration.screenHeightDp < 480 } }
-            until("the page knows") { js(session, "document.getElementById('dockKeyboard').getAttribute('aria-pressed')") == "\"false\"" }
-            SystemClock.sleep(600)
-            fun picture() = js(session, "document.querySelector('video').getBoundingClientRect().width").toDouble().toInt()
-            val whole = picture()
-            js(session, "window.__sizes = [innerHeight]; addEventListener('resize', () => __sizes.push(innerHeight))")
-            openKeyboard(session)
-            until("bars gone") { ui { !it.findViewById<View>(R.id.sessionBar).isVisible } }
-            until({ "as large as before: ${picture()} of $whole" }) { kotlin.math.abs(picture() - whole) < 4 }
-            shot("sideways-typing")
-            ui { WindowCompat.getInsetsController(it.window, it.window.decorView).hide(WindowInsetsCompat.Type.ime()) }
-            until("bars back") { ui { it.findViewById<View>(R.id.sessionBar).isVisible } }
-            until({ "the whole picture: ${picture()} of $whole, " + js(session, "[innerHeight, visualViewport.height, document.getElementById('keyBar').hidden, document.getElementById('dockKeyboard').className, document.getElementById('viewer').className, __sizes.join()].join(' ')") }) { js(session, "document.getElementById('dockKeyboard').classList.contains('dock-hidden')") == "false" && kotlin.math.abs(picture() - whole) < 4 }
-            shot("sideways")
-        } finally {
-            device.setOrientationNatural()
-        }
-    }
-
-    @Test fun theListFollowsTheThemeWhileAScreenIsOpen() {
-        val session = open(office)
-        try {
-            device.executeShellCommand("cmd uimode night yes")
-            until("dark") { ui { it.resources.configuration.isNightModeActive } }
-            ui { it.onBackPressedDispatcher.onBackPressed() }
-            assertTrue(device.wait(Until.hasObject(By.textContains("열어 둔 화면이 1개")), 8_000))
-            shot("list-dark-open")
-            ui { activity ->
-                val title = activity.findViewById<ViewGroup>(R.id.toolbar).children.filterIsInstance<TextView>().first()
-                assertTrue("title", androidx.core.graphics.ColorUtils.calculateContrast(title.currentTextColor, activity.getColor(R.color.surface)) > 7)
-                assertEquals("background", activity.getColor(R.color.surface), (activity.window.decorView.background as android.graphics.drawable.ColorDrawable).color)
-            }
-            press(By.desc("설정"))
-            assertTrue("settings", device.wait(Until.hasObject(By.text("자동으로 맞추기")), 8_000))
-            device.pressBack()
-            assertEquals("still the same connection", 1, office.offers.size)
-            assertTrue(ui { !session.parked })
-        } finally {
-            device.executeShellCommand("cmd uimode night no")
-        }
-    }
-
-    @Test fun theTickOfTheKeyboardSavesAName() {
-        press(By.desc("더 보기"))
-        press(By.text("이름 바꾸기"))
-        val field = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 8_000)
-        field.text = "계산대"
-        device.pressEnter()
-        assertTrue(device.wait(Until.hasObject(By.text("계산대")), 8_000))
-    }
-
-    @Test fun theNoticeIsOfferedToWhoeverComesBack() {
-        assumeTrue(android.os.Build.VERSION.SDK_INT >= 33 && ui { it.checkSelfPermission("android.permission.POST_NOTIFICATIONS") } != 0)
-        Settings.noticeOffers = 0
-        open(office)
-        assertFalse(device.hasObject(By.text("알림 켜기")))
-        device.pressHome()
-        SystemClock.sleep(1_000)
-        comeBack()
-        assertTrue(device.wait(Until.hasObject(By.text("알림 켜기")), 8_000))
-        shot("notice")
-        val dock = js(ui { it.current!! }, "document.getElementById('mouseDock').getBoundingClientRect().top * devicePixelRatio").toDouble()
-        val page = IntArray(2).also { ui { activity -> activity.current!!.webView!!.getLocationOnScreen(it) } }
-        assertTrue("above the mouse", device.findObject(By.text("알림 켜기")).visibleBounds.bottom <= page[1] + dock)
-        device.findObject(By.text("알림 켜기")).click()
-        assertTrue("Android asks", device.wait(Until.hasObject(By.pkg("com.google.android.permissioncontroller")), 8_000) || device.hasObject(By.pkg("com.android.permissioncontroller")))
-        device.pressBack()
-    }
-
     @Test fun typingGoesOnThroughADropAndAReload() {
         val session = open(office)
         openKeyboard(session)
@@ -565,7 +445,8 @@ class SessionTest {
 
     @Test fun ownShortcutsOrderAndArrowPad() {
         val session = open(shop)
-        tap(session, "keysButton")
+        press(By.desc("더 보기"))
+        press(By.text("특수 키 켜기"))
         press(By.desc("키 더 보기"))
         press(By.text("단축키 만들기"))
         press(By.text("Shift"))
@@ -762,15 +643,15 @@ class SessionTest {
         val dead = HostAddress("gone.tail0000.ts.net", 7443)
         runBlocking { HostClient.status(dead) }
         ui { it.showHelp() }
-        assertTrue(device.wait(Until.hasObject(By.text("원격 컴퓨터가 응답하지 않아요")), 8_000))
+        assertTrue(device.wait(Until.hasObject(By.text("컴퓨터가 응답하지 않아요")), 8_000))
         SystemClock.sleep(500)
         shot("help")
-        press(By.text("원격 컴퓨터가 응답하지 않아요"))
+        press(By.text("컴퓨터가 응답하지 않아요"))
         assertTrue(device.wait(Until.hasObject(By.textStartsWith("1. ")), 8_000))
         shot("help-steps")
         press(By.text("뒤로"))
         press(By.text("연결 기록"))
-        assertTrue(device.wait(Until.hasObject(By.textContains("컴퓨터 이름과 주소, 접속 코드는")), 8_000))
+        assertTrue(device.wait(Until.hasObject(By.textContains("컴퓨터 이름과 주소, 암호는")), 8_000))
         shot("log")
         val report = ui { Help.report(it) }
         android.util.Log.i("FakeHost", report)
@@ -1159,7 +1040,7 @@ class SessionTest {
                 }
             }
             press(By.desc("더 보기"))
-            for (row in listOf("화면 나눠 보기", "전체 화면")) assertTrue(row, device.wait(Until.hasObject(By.text(row)), 5_000))
+            for (row in listOf("특수 키 켜기", "화면 나누기", "전체 화면")) assertTrue(row, device.wait(Until.hasObject(By.text(row)), 5_000))
             shot("more-360")
             press(By.text("전체 화면"))
             until("full screen") { ui { !it.findViewById<android.view.View>(R.id.sessionBar).isVisible } }
@@ -1225,8 +1106,8 @@ class SessionTest {
     /** The help page of each problem has a button for it, and the log can be handed on. */
     @Test fun everyProblemHasItsButton() {
         ui { it.showHelp() }
-        for ((problem, button) in listOf("원격 컴퓨터가 응답하지 않아요" to "다시 연결해 보기", "Tailscale이 꺼지거나 연결되지 않아요" to "Tailscale 설치하기",
-            "원격 컴퓨터에 TailRemote를 아직 설치하지 않았어요" to "설치 주소 보내기", "화면이 자꾸 끊겨요" to "와이파이 설정 열기",
+        for ((problem, button) in listOf("컴퓨터가 응답하지 않아요" to "다시 연결해 보기", "Tailscale이 꺼지거나 연결되지 않아요" to "Tailscale 설치하기",
+            "컴퓨터에 TailRemote를 아직 설치하지 않았어요" to "설치 주소 보내기", "화면이 자꾸 끊겨요" to "와이파이 설정 열기",
             "다른 기기가 쓰고 있다고 나와요" to "다시 연결해 보기", "보안 인증서를 확인할 수 없다고 나와요" to "날짜와 시간 설정 열기")) {
             press(By.text(problem))
             assertTrue(button, device.wait(Until.hasObject(By.text(button)), 5_000))
@@ -1239,7 +1120,7 @@ class SessionTest {
         comeBack()
         val checks = office.statusChecks.get()
         ui { it.showHelp() }
-        press(By.text("원격 컴퓨터가 응답하지 않아요"))
+        press(By.text("컴퓨터가 응답하지 않아요"))
         press(By.text("다시 연결해 보기"))
         until("asked again") { office.statusChecks.get() > checks }
     }

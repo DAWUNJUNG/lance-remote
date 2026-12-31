@@ -27,7 +27,7 @@ fun Context.keyCap(label: String) = TextView(this).apply {
     gravity = Gravity.CENTER
     textSize = 14f
     maxLines = 1
-    minWidth = dp(42)
+    minWidth = dp(38)
     setPadding(dp(10), 0, dp(10), 0)
     setTextColor(getColorStateList(R.color.key_text))
     setBackgroundResource(R.drawable.key)
@@ -164,7 +164,6 @@ class KeyRow(context: Context, attrs: AttributeSet?) : LinearLayout(context, att
             press("$modifier+$key")
         }
         keys.addView(context.keyCap("✕").apply {
-            slim(6)
             contentDescription = context.getString(R.string.cancel)
             setOnClickListener { build() }
         }, spaced())
@@ -172,23 +171,21 @@ class KeyRow(context: Context, attrs: AttributeSet?) : LinearLayout(context, att
     }
 
     private fun cap(key: String, action: (() -> Unit)? = null) = context.keyCap(context.keyLabel(key, platform)).also { view ->
-        view.slim(6)
         action?.let { run -> view.setOnClickListener { run() } }
         keys.addView(view, spaced())
     }
 
-    private fun spaced() = LayoutParams(WRAP_CONTENT, dp(48)).apply { setMargins(dp(3), 0, dp(3), 0) }
+    private fun spaced() = LayoutParams(WRAP_CONTENT, dp(36)).apply { setMargins(dp(3), 0, dp(3), 0) }
 
     /** One key split four ways, so all the arrows fit beside Esc and Tab. */
     private fun addArrows() {
-        val group = LinearLayout(context).apply { setBackgroundResource(R.drawable.key); slim(6) }
+        val group = LinearLayout(context).apply { setBackgroundResource(R.drawable.key) }
         for ((code, label) in RowKeys.ARROW_KEYS) group.addView(context.keyCap(label).apply {
             minWidth = 0
             setPadding(0, 0, 0, 0)
             setBackgroundResource(R.drawable.key_part)
-            slim(6)
             repeatWhileHeld { press(code) }
-        }, LayoutParams(dp(40), dp(48)))
+        }, LayoutParams(dp(34), dp(36)))
         keys.addView(group, spaced())
     }
 
@@ -198,7 +195,7 @@ class KeyRow(context: Context, attrs: AttributeSet?) : LinearLayout(context, att
         contentDescription = context.getString(name)
         tooltipText = contentDescription
         setOnClickListener { action() }
-        this@KeyRow.addView(this, LayoutParams(dp(48), LayoutParams.MATCH_PARENT))
+        this@KeyRow.addView(this, LayoutParams(dp(44), LayoutParams.MATCH_PARENT))
     }
 }
 

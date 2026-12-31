@@ -30,11 +30,6 @@ object Settings {
         get() = prefs.getInt("nightMode", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
         set(value) = prefs.edit { putInt("nightMode", value) }
 
-    /** How often the notice about a kept connection was offered. */
-    var noticeOffers: Int
-        get() = prefs.getInt("noticeOffers", 0)
-        set(value) = prefs.edit { putInt("noticeOffers", value) }
-
     var lastUpdateCheck: Long
         get() = prefs.getLong("lastUpdateCheck", 0)
         set(value) = prefs.edit { putLong("lastUpdateCheck", value) }

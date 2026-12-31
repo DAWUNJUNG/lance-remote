@@ -797,8 +797,6 @@ body:has(#screen.old) #transferToastText { white-space: normal; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-body.touch-mode #transferToast { border-radius: 18px; }
-body.touch-mode #transferToastText { white-space: normal; }
 #transferToastAction {
   border: 0;
   border-radius: 999px;
@@ -1161,10 +1159,11 @@ body.touch-mode #transferToastText { white-space: normal; }
   }
 }
 #mouseDock {
+  --dock-scale: 1;
   position: absolute;
   z-index: 2;
   left: 50%;
-  bottom: var(--dock-bottom, 0px);
+  bottom: 0;
   transform-origin: center bottom;
   transform: translate3d(-50%, 0, 0) scale(var(--dock-scale));
   opacity: 1;
@@ -1216,15 +1215,15 @@ body.touch-mode #transferToastText { white-space: normal; }
     box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
     background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
-/* One line under the thumb: how touching works, the mouse, the keyboard, special keys. */
-#viewer { --half: 79px; }
-.dockButton {
+#viewer { --kb-x: 101px; }
+#dockKeyboard,
+#padToggle {
   position: absolute;
   z-index: 2;
   left: 50%;
-  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 14px);
-  width: 48px;
-  height: 48px;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 16px);
+  width: 46px;
+  height: 46px;
   padding: 0;
   display: grid;
   place-items: center;
@@ -1241,64 +1240,63 @@ body.touch-mode #transferToastText { white-space: normal; }
   user-select: none;
   -webkit-user-select: none;
   opacity: 1;
-  transform: translate3d(var(--x), 0, 0) scale(1);
+  transform: translate3d(var(--kb-x), 0, 0) scale(1);
   will-change: transform, opacity;
   transition:
     opacity 0.18s ease,
     transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
-#dockKeyboard { --x: calc(var(--half) + 3px); }
-#keysButton.dockButton { --x: calc(var(--half) + 53px); }
-#mouseButton { --x: calc(-51px - var(--half)); }
-#padToggle { --x: calc(-101px - var(--half)); }
-.dockButton.dock-hidden {
+#dockKeyboard.dock-hidden {
   opacity: 0;
-  transform: translate3d(var(--x), 18px, 0) scale(0.86);
+  transform: translate3d(var(--kb-x), 18px, 0) scale(0.86);
   pointer-events: none;
 }
-#viewer:has(#mouseDock.dragging) .dockButton {
+#viewer:has(#mouseDock.dragging) #padToggle {
   opacity: 0;
   pointer-events: none;
 }
-.dockButton:active,
-.dockButton[aria-expanded='true']:not(#padToggle) {
+#viewer:has(#mouseDock.dragging) #dockKeyboard {
+  opacity: 0;
+  transform: translate3d(var(--kb-x), 0, 0) scale(0.86);
+  pointer-events: none;
+}
+#dockKeyboard:active {
+  transform: translate3d(var(--kb-x), 0, 0) scale(0.94);
   background: rgba(59, 130, 246, 0.36);
   border-color: rgba(96, 165, 250, 0.65);
 }
-.dockButton[hidden],
-.dockButton .btnLabel,
-#padToggle[aria-expanded='true'] .padShow,
-#padToggle[aria-expanded='false'] .padHide,
-#mouseButton[aria-pressed='true'] .touchDirect,
-#mouseButton[aria-pressed='false'] .touchMouse {
-  display: none;
-}
-.dockButton .icon {
-  width: 20px;
-  height: 20px;
-}
-#mouseDock { --dock-scale: 0.88; }
 @media (min-width: 390px) {
-  #viewer { --half: 89px; }
-  #mouseDock { --dock-scale: 1; }
+  #viewer { --kb-x: 112px; }
+  #mouseDock { --dock-scale: 1.12; }
 }
 @media (min-width: 430px) {
-  #viewer { --half: 104px; }
+  #viewer { --kb-x: 116px; }
   #mouseDock { --dock-scale: 1.16; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
-  #viewer { --half: 65px; }
-  #viewer.pad-hidden { --half: 0px; }
+  #viewer { --kb-x: 76px; }
+  #viewer.pad-hidden { --kb-x: 6px; }
   #mouseDock { --dock-scale: 0.72; }
 }
-/* While typing it moves up onto the keys and makes itself small. */
-#viewer.dock-typing { --half: 65px; --dock-bottom: calc(var(--kb-offset, 0px) + var(--keybar-height, 0px)); }
-.dock-typing #mouseDock { --dock-scale: 0.72; padding-bottom: 10px; height: 88px; }
-.dock-typing #mouseButton { bottom: calc(var(--dock-bottom) + 8px); }
-/* Touching the picture clicks where the finger is: only the wheel is left to need. */
-#mouseDock.wheel-only::before,
-#mouseDock.wheel-only .mouseKey {
-  visibility: hidden;
+#dockKeyboard.dock-solo { --kb-x: -23px; }
+#padToggle {
+  transform: translate3d(calc(-46px - var(--kb-x)), 0, 0);
+}
+#padToggle:active {
+  background: rgba(59, 130, 246, 0.36);
+}
+#padToggle[aria-expanded='true'] .padShow,
+#padToggle[aria-expanded='false'] .padHide {
+  display: none;
+}
+#padToggle[hidden],
+#dockKeyboard[hidden] {
+  display: none;
+}
+#dockKeyboard .icon,
+#padToggle .icon {
+  width: 20px;
+  height: 20px;
 }
 #mouseDock .mouseKey {
   min-width: 0;
@@ -1422,7 +1420,8 @@ body.touch-mode #transferToastText { white-space: normal; }
 .idlePane #toolbar,
 .idlePane #revealBar,
 .idlePane #mouseDock,
-.idlePane .dockButton {
+.idlePane #dockKeyboard,
+.idlePane #padToggle {
   display: none;
 }
 .idlePane[data-name]::after {
@@ -2000,7 +1999,7 @@ body:not(.touch-mode) .touch-only {
   position: fixed;
   z-index: 6;
   left: 50%;
-  bottom: calc(var(--kb-offset, 0px) + var(--keybar-height, 0px) + var(--dock-height, 0px) + 10px);
+  bottom: calc(var(--kb-offset, 0px) + var(--keybar-height, 0px) + 10px);
   transform: translateX(-50%);
   max-width: 80vw;
   padding: 5px 13px;
@@ -2088,8 +2087,7 @@ body.touch-mode #viewer:has(#mouseDock:not([hidden]):not(.dock-hidden)) #transfe
   right: auto;
   align-items: center;
   transform: translateX(-50%);
-  bottom: calc(var(--dock-bottom, max(12px, env(safe-area-inset-bottom))) + 90px);
-  width: max-content;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 90px);
 }
 #viewer:has(#connection:not([hidden]), dialog[open]) #touchCursor {
   display: none;
@@ -2139,8 +2137,6 @@ body.touch-mode #viewer:has(#mouseDock:not([hidden]):not(.dock-hidden)) #transfe
 
 /* Special keys */
 dialog[data-kind='keys'] { width: min(420px, calc(100% - 20px)); }
-/* On a phone it opens where its button is. */
-.touch-mode dialog[data-kind='keys'] { top: auto; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 74px); max-height: calc(100dvh - 100px); }
 .keyGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
@@ -2157,7 +2153,7 @@ dialog[data-kind='keys'] { width: min(420px, calc(100% - 20px)); }
   text-align: left;
 }
 .keyCombo span { min-width: 0; line-height: 1.25; }
-:lang(ko) :is(dialog, .connectionCard, #transferToast) { word-break: keep-all; }
+:lang(ko) :is(dialog, .connectionCard) { word-break: keep-all; }
 .keyCombo kbd {
   flex: none;
   font: 500 11.5px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

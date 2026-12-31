@@ -3,10 +3,10 @@
     <string name="app_name">TailRemote Viewer</string>
 
     <string name="add_computer">Add computer</string>
-    <string name="refresh">Refresh</string>
+    <string name="refresh">Check again</string>
     <string name="settings">Settings</string>
     <string name="empty_title">Connect your first computer</string>
-    <string name="empty_body">Open TailRemote on the remote computer to see a QR code and an address. Sign in to Tailscale with the same account on both. After the first one, we’ll look for the others.</string>
+    <string name="empty_body">Open TailRemote on your computer to see a QR code and an address. Sign in to Tailscale with the same account on both. After the first one, we’ll look for the others.</string>
     <string name="found_title">Found on the same Tailscale network</string>
     <string name="state_checking">Checking</string>
     <string name="state_ready">Ready</string>
@@ -37,9 +37,9 @@
     <string name="go_back_to_sessions">Back to screens</string>
 
     <string name="tailscale_off">Tailscale is off</string>
-    <string name="tailscale_off_body">Open the Tailscale app and connect to reach your remote computers.</string>
+    <string name="tailscale_off_body">Open the Tailscale app and connect to reach your computers.</string>
     <string name="tailscale_missing">You need the Tailscale app</string>
-    <string name="tailscale_missing_body">Sign in to Tailscale with the same account as your remote computers.</string>
+    <string name="tailscale_missing_body">Sign in to Tailscale with the same account as your computers.</string>
     <string name="open_tailscale">Open Tailscale</string>
     <string name="get_tailscale">Get Tailscale</string>
 
@@ -47,8 +47,9 @@
     <string name="address_help">Example: my-pc.tail1234.ts.net</string>
     <string name="scan_qr">Scan QR</string>
     <string name="paste">Paste</string>
-    <string name="scan_prompt">Point the camera at the QR code on the remote computer</string>
+    <string name="scan_prompt">Point the camera at the QR code on the computer</string>
     <string name="error_empty">Enter an address</string>
+    <string name="error_not_https">Only https addresses work</string>
     <string name="error_ip">A numeric address can’t be verified as secure. Enter the name that ends in .ts.net</string>
     <string name="error_invalid">Check the address. Example: my-pc.tail1234.ts.net</string>
     <string name="error_unreachable">No answer right now. Check the address and that the computer is on</string>
@@ -59,6 +60,7 @@
     <string name="split_one">One screen</string>
     <string name="split_two">Two screens</string>
     <string name="split_four">Four screens</string>
+    <string name="keys">Special keys</string>
     <string name="fullscreen">Full screen</string>
     <string name="exit_fullscreen">Show menu</string>
     <string name="close_session">Close %s</string>
@@ -70,12 +72,12 @@
     <string name="capture_mouse">Keep the mouse in this screen</string>
     <string name="capture_mouse_hint">Go back to release the mouse</string>
     <string name="pick_screen">Choose a screen for this spot</string>
-    <string name="keys_to_phone">The keyboard now works on this device. Press again to go back to the remote computer</string>
-    <string name="keys_to_computer">The keyboard now works on the remote computer</string>
+    <string name="keys_to_phone">The keyboard now works on this phone. Press again to go back to the computer</string>
+    <string name="keys_to_computer">The keyboard now works on the computer</string>
     <string name="status_connected">Connected</string>
     <string name="status_connecting">Connecting</string>
     <string name="status_attention">Needs attention</string>
-    <string name="problem_certificate">We stopped because the security certificate couldn’t be verified. Check the address and the date on this device.</string>
+    <string name="problem_certificate">We stopped because the security certificate couldn’t be verified. Check the address and the date on this phone.</string>
     <string name="problem_stopped">The screen stopped. Reconnect to continue.</string>
     <string name="problem_silent">The screen didn’t open. Reconnect to try again.</string>
     <string name="problem_webview">Update Android System WebView to open screens.</string>
@@ -84,8 +86,8 @@
 
     <string name="sending_files">Sending files</string>
     <plurals name="sent_files">
-        <item quantity="one">Sent %d file to the remote computer’s Downloads folder</item>
-        <item quantity="other">Sent %d files to the remote computer’s Downloads folder</item>
+        <item quantity="one">Sent %d file to the computer’s Downloads folder</item>
+        <item quantity="other">Sent %d files to the computer’s Downloads folder</item>
     </plurals>
     <string name="send_failed">Couldn’t send %s</string>
     <string name="downloading">Downloading %s</string>
@@ -97,21 +99,18 @@
     <string name="keep_alive_title">Keeping your remote screen ready</string>
     <string name="keep_alive_body">Come back within 3 minutes to carry on</string>
 
-    <string name="notice_offer">Screens stay connected for 3 minutes. Show a notification meanwhile?</string>
-    <string name="notice_on">Turn on</string>
-
     <string name="keyboard">Keyboard</string>
-    <string name="keymap_smart">Translate</string>
+    <string name="keymap_smart">Adjust automatically</string>
     <string name="keymap_smart_body">On a Mac, Ctrl+C works as ⌘C</string>
-    <string name="keymap_swap">Swap Ctrl/⌘</string>
+    <string name="keymap_swap">Swap Ctrl and ⌘</string>
     <string name="keymap_swap_body">Always trade the two keys on a Mac</string>
-    <string name="keymap_raw">As pressed</string>
+    <string name="keymap_raw">Send keys as pressed</string>
     <string name="keymap_raw_body">No changes</string>
     <string name="caps_hangul">Use CapsLock as 한/영</string>
     <string name="caps_hangul_body">Handy when your keyboard has no 한/영 key</string>
-    <string name="keyboard_escape">Press Ctrl+Alt+Shift+F12 to switch the keyboard between this device and the remote computer. Ctrl+Alt+Shift+M leads to the menu at the top, and Esc back.</string>
+    <string name="keyboard_escape">Press Ctrl+Alt+Shift+F12 to switch the keyboard between this phone and the computer</string>
     <string name="language">Language</string>
-    <string name="follow_system">Use this device’s settings</string>
+    <string name="follow_system">Use phone settings</string>
     <string name="theme">Theme</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
@@ -136,56 +135,56 @@
     <string name="connect">Connect</string>
     <string name="help">Can’t connect?</string>
     <string name="help_body">Fixes to try, and the connection log</string>
-    <string name="help_no_answer">The remote computer doesn’t answer</string>
+    <string name="help_no_answer">The computer doesn’t answer</string>
     <string-array name="help_no_answer_steps">
-        <item>Check that the remote computer is on and not asleep.</item>
+        <item>Check that the computer is on and not asleep.</item>
         <item>Check that TailRemote is running on it.</item>
-        <item>Check that Tailscale is on there, with the same account as this device.</item>
+        <item>Check that Tailscale is on there, with the same account as this phone.</item>
         <item>If it still doesn’t work, quit TailRemote on the computer and open it again.</item>
     </string-array>
     <string name="help_tailscale">Tailscale turns off or won’t connect</string>
     <string-array name="help_tailscale_steps">
         <item>Open the Tailscale app and turn on the switch at the top. If it’s on, turn it off and on again.</item>
         <item>Turn off any other VPN app. Android runs only one at a time.</item>
-        <item>If it keeps turning off, exclude Tailscale from battery saving in this device’s settings.</item>
+        <item>If it keeps turning off, exclude Tailscale from battery saving in the phone’s settings.</item>
     </string-array>
     <string name="help_unstable">The screen keeps dropping</string>
     <string-array name="help_unstable_steps">
         <item>Move closer to the router, or switch from Wi-Fi to mobile data.</item>
         <item>Close screens you aren’t using.</item>
-        <item>Check that the remote computer’s own internet connection is steady.</item>
+        <item>Check that the computer’s own internet connection is steady.</item>
     </string-array>
     <string name="help_busy">It says other devices are connected</string>
     <string-array name="help_busy_steps">
-        <item>Close the remote screen on your other devices.</item>
+        <item>Close the remote screen on your other phones and computers.</item>
         <item>If you can’t, use the button on the connection screen to disconnect them and connect.</item>
     </string-array>
     <string name="help_certificate">The security certificate can’t be verified</string>
     <string-array name="help_certificate_steps">
-        <item>Let this device set its date and time automatically.</item>
+        <item>Let the phone set its date and time automatically.</item>
         <item>Check that the address is the full name ending in .ts.net.</item>
-        <item>Restart TailRemote on the remote computer to get a new certificate.</item>
+        <item>Restart TailRemote on the computer to get a new certificate.</item>
     </string-array>
-    <string name="diagnosis_offline">This device has no internet connection right now.</string>
-    <string name="diagnosis_missing">This device doesn’t have the Tailscale app. Install it first.</string>
-    <string name="diagnosis_off">Tailscale is off on this device. Turn it on first.</string>
-    <string name="diagnosis_unstable">The connection dropped several times in the last 10 minutes. The internet of this device or of the remote computer looks unsteady.</string>
+    <string name="diagnosis_offline">This phone has no internet connection right now.</string>
+    <string name="diagnosis_missing">This phone doesn’t have the Tailscale app. Install it first.</string>
+    <string name="diagnosis_off">Tailscale is off on this phone. Turn it on first.</string>
+    <string name="diagnosis_unstable">The connection dropped several times in the last 10 minutes. The phone’s or the computer’s internet looks unsteady.</string>
     <string name="diagnosis_fine">Internet and Tailscale are both on.</string>
     <string name="log">Connection log</string>
     <string name="log_body">Send it to someone who can help</string>
-    <string name="log_privacy">It holds no computer names, addresses or access codes.</string>
+    <string name="log_privacy">It holds no computer names, addresses or passcodes.</string>
     <string name="share">Share</string>
     <string name="copy">Copy</string>
     <string name="log_computer">Computer %d</string>
-    <string name="log_network">This device’s network changed</string>
-    <string name="log_answered">Remote computer answered</string>
+    <string name="log_network">The phone’s network changed</string>
+    <string name="log_answered">Computer answered</string>
     <string name="log_no_answer">No answer</string>
     <string name="log_connecting">Connecting</string>
     <string name="log_connected">Connected</string>
     <string name="log_dropped">Connection dropped</string>
     <string name="log_failed">Connection failed</string>
-    <string name="log_auth">Waiting for the access code</string>
-    <string name="log_locked">Remote computer is locked</string>
+    <string name="log_auth">Waiting for the passcode</string>
+    <string name="log_locked">Computer is locked</string>
     <string name="log_certificate">Stopped: certificate not verified</string>
     <string name="log_silent">The screen didn’t open</string>
     <string name="log_stopped">The viewer stopped</string>
@@ -206,7 +205,7 @@
     <string name="arrange_keys">Arrange keys</string>
     <string name="arrange_keys_body">Put the ones you use first</string>
     <string name="arrange_hint">Drag the handle on the right. Keys below the line only show under More keys.</string>
-    <string name="arrange_line">The row ends here</string>
+    <string name="arrange_line">── The row ends here ──</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
     <string name="restore_keys">Restore the original order</string>
@@ -215,7 +214,7 @@
     <string name="pad_body">Arrow keys that float over the screen</string>
 
     <string name="thumbnails">Show the last screen in the list</string>
-    <string name="thumbnails_body">Small pictures stay on this device. Turning this off deletes them</string>
+    <string name="thumbnails_body">Small pictures stay on this phone. Turning this off deletes them</string>
     <string name="licenses">Open-source licenses</string>
     <string name="licenses_body">Open source inside this app</string>
     <string name="update">Update</string>
@@ -225,15 +224,17 @@
     <string name="update_refused">This isn’t a genuine update of this app, so we deleted it. You can keep using this version</string>
 
     <!-- Second round -->
+    <string name="show_keys">Show special keys</string>
+    <string name="hide_keys">Hide special keys</string>
     <string name="together">You had these screens open together</string>
     <string name="open_again">Open again</string>
     <string name="try_again">Try again</string>
     <string name="send_link">Send the install link</string>
     <string name="open_wifi">Open Wi-Fi settings</string>
     <string name="open_date">Open date and time settings</string>
-    <string name="help_not_installed">TailRemote is not on the remote computer yet</string>
+    <string name="help_not_installed">TailRemote is not on the computer yet</string>
     <string-array name="help_not_installed_steps">
-        <item>Send the install link to the remote computer with the button below, for example by e-mail to yourself.</item>
+        <item>Send the install link to the computer with the button below, for example by e-mail to yourself.</item>
         <item>Open the link on the computer, then download and install TailRemote.</item>
         <item>When it is installed, scan the QR code on the computer’s screen.</item>
     </string-array>

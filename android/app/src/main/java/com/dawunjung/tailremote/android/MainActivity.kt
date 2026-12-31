@@ -27,7 +27,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.Insets
-import androidx.core.graphics.drawable.toDrawable
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -49,8 +48,6 @@ import kotlinx.coroutines.launch
  */
 class MainActivity : AppCompatActivity(), SessionHost {
     private lateinit var binding: ActivityMainBinding
-    /** The list's own views. Newer than [binding] once the theme, language or text size changed. */
-    private lateinit var start: ActivityMainBinding
     internal lateinit var computers: ComputerList
     private lateinit var mouse: MouseCapture
     private lateinit var keySheet: KeySheet
@@ -80,7 +77,6 @@ class MainActivity : AppCompatActivity(), SessionHost {
         sendTarget?.let { if (files.isNotEmpty()) send(it.address, files) }
         sendTarget = null
     }
-    private val notices = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
     private val storage = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     private val back = object : OnBackPressedCallback(false) {
@@ -103,13 +99,21 @@ class MainActivity : AppCompatActivity(), SessionHost {
         setContentView(binding.root)
         fillWindow()
         onBackPressedDispatcher.addCallback(this, back)
-        start = binding
         computers = ComputerList(this, binding.list) { updater }
         mouse = MouseCapture(binding.panes, binding.pointer) { current?.webView }
 
-        wireList()
+        binding.toolbar.setOnMenuItemClickListener {
+            when (it.itemId) {
+                R.id.refresh -> computers.refresh()
+                R.id.help -> showHelp()
+                R.id.settings -> startActivity(Intent(this, SettingsActivity::class.java))
+            }
+            true
+        }
+        binding.addButton.setOnClickListener { computers.showAdd() }
         binding.listButton.setOnClickListener { showList() }
         binding.splitButton.setOnClickListener { showSplit() }
+        binding.keysButton.setOnClickListener { keyRowWanted = !keyRowWanted; renderKeyRow() }
         binding.fullscreenButton.setOnClickListener { setFullscreen(true) }
         binding.revealButton.setOnClickListener { setFullscreen(false) }
         binding.moreButton.setOnClickListener { showMore() }
@@ -129,36 +133,6 @@ class MainActivity : AppCompatActivity(), SessionHost {
         updater.check()
     }
 
-    private fun wireList() {
-        start.toolbar.setOnMenuItemClickListener {
-            when (it.itemId) {
-                R.id.refresh -> computers.refresh()
-                R.id.help -> showHelp()
-                R.id.settings -> startActivity(Intent(this, SettingsActivity::class.java))
-            }
-            true
-        }
-        start.addButton.setOnClickListener { computers.showAdd() }
-    }
-
-    /** The list as it looks now, while the open screens go on. */
-    private fun renewList() {
-        theme.applyStyle(R.style.Theme_TailRemote, true)
-        window.setBackgroundDrawable(getColor(R.color.surface).toDrawable())
-        val old = start
-        start = ActivityMainBinding.inflate(layoutInflater)
-        listOf(old.listScreen to start.listScreen, old.addButton to start.addButton).forEachIndexed { index, (before, after) ->
-            binding.root.removeView(before)
-            start.root.removeView(after)
-            binding.root.addView(after, index)
-            after.isVisible = before.isVisible
-        }
-        wireList()
-        computers.list = start.list
-        computers.render()
-        ViewCompat.requestApplyInsets(binding.root)
-    }
-
     override fun onDestroy() {
         sessions.forEach(Session::park)
         KeepAliveService.onExpire = null
@@ -174,21 +148,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
         computers.start()
         renderSessions()
         sessions.forEach { it.applySettings(); it.nudge("resume") }
-        offerNotice()
     }
-
-    /** Whoever comes back to an open screen now knows what the notice would have been for. */
-    private fun offerNotice() {
-        if (!wasAway || Build.VERSION.SDK_INT < 33 || Settings.noticeOffers >= 2 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
-        wasAway = false
-        Settings.noticeOffers++
-        tell(getString(R.string.notice_offer), 10_000).setAction(R.string.notice_on) {
-            Settings.noticeOffers = 2
-            notices.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
-    private var wasAway = false
 
     /** Too long away: only screens in the middle of a file stay. */
     private fun closeIdle(done: (busy: Boolean) -> Unit) {
@@ -213,10 +173,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
         running = false
         computers.stop()
         sessions.forEach(Session::releaseKeys)
-        if (sessions.any { !it.parked } && !isFinishing) {
-            KeepAliveService.start(this)
-            wasAway = true
-        }
+        if (sessions.any { !it.parked } && !isFinishing) KeepAliveService.start(this)
         renderSessions()
     }
 
@@ -245,13 +202,10 @@ class MainActivity : AppCompatActivity(), SessionHost {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // Only a fresh activity has it all, but that would end the sessions, so it waits for them.
+        // Theme and language need a fresh activity, which would end the sessions, so that waits for them.
         val theme = newConfig.uiMode != lastConfig.uiMode || newConfig.locales != lastConfig.locales || newConfig.fontScale != lastConfig.fontScale
         lastConfig = Configuration(newConfig)
-        if (theme) if (sessions.isEmpty()) recreate() else {
-            recreateWhenIdle = true
-            renewList()
-        }
+        if (theme) if (sessions.isEmpty()) recreate() else recreateWhenIdle = true
         if (newConfig.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_YES) sessions.forEach { it.keys.releaseAll() }
         if (space.panes.size == 4 && !largeEnough()) space.split(2)
         // Posted: enableEdgeToEdge resets the bar icons to the theme after every change.
@@ -278,7 +232,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
 
     /** The first run has its own two buttons. */
     fun renderAdd() {
-        start.addButton.isVisible = !binding.sessionScreen.isVisible && Settings.hosts.isNotEmpty()
+        binding.addButton.isVisible = !binding.sessionScreen.isVisible && Settings.hosts.isNotEmpty()
     }
 
     /** The list shows each computer as it was left. */
@@ -312,7 +266,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
     fun showSessions() {
         if (!binding.sessionScreen.isVisible) TapGuard.arm()
         binding.sessionScreen.isVisible = true
-        start.listScreen.isVisible = false
+        binding.listScreen.isVisible = false
         renderAdd()
         renderSessions()
     }
@@ -324,7 +278,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
         setFullscreen(false)
         current?.releaseKeys()
         binding.sessionScreen.isVisible = false
-        start.listScreen.isVisible = true
+        binding.listScreen.isVisible = true
         renderAdd()
         renderSessions()
     }
@@ -346,7 +300,6 @@ class MainActivity : AppCompatActivity(), SessionHost {
             // DESIGN.md: a tile that loses the focus lets go of every key.
             shownPane?.releaseKeys()
             shownPane = active
-            inBar = false
             binding.keyRow.clear()
         }
         val visible = if (showing && running) space.panes.filterNotNull() else emptyList()
@@ -355,7 +308,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
         for (session in sessions) session.applyPane(audible = session in visible, active = session === active)
 
         binding.panes.show(space.panes.mapIndexed { index, session -> session?.view ?: placeholder(index) }, space.active)
-        if (showing && !binding.panes.isFocused && !keysInBar) active?.webView?.let { if (!it.isFocused) it.requestFocus() }
+        if (showing && !binding.panes.isFocused) active?.webView?.let { if (!it.isFocused) it.requestFocus() }
         renderTabs()
         binding.keyRow.platform = active?.platform
         renderPad()
@@ -395,11 +348,11 @@ class MainActivity : AppCompatActivity(), SessionHost {
 
     private fun renderTabs() {
         binding.tabs.removeAllViews()
-        for (button in listOf(binding.splitButton, binding.fullscreenButton)) button.isVisible = roomy
-        val size = binding.root.dp(48)
+        for (button in listOf(binding.keysButton, binding.splitButton, binding.fullscreenButton)) button.isVisible = roomy
+        val size = binding.root.dp(38)
         val closable = roomy || sessions.size == 1
-        val room = resources.configuration.screenWidthDp - if (roomy) 200 else 100
-        val nameWidth = (room / sessions.size.coerceAtLeast(1) - if (closable) 72 else 24).coerceIn(90, 220)
+        val room = resources.configuration.screenWidthDp - if (roomy) 240 else 96
+        val nameWidth = (room / sessions.size.coerceAtLeast(1) - if (closable) 62 else 24).coerceIn(90, 220)
         for (session in sessions) {
             val selected = session === current
             val status = getString(when {
@@ -411,7 +364,6 @@ class MainActivity : AppCompatActivity(), SessionHost {
             val tab = LinearLayout(this).apply {
                 gravity = android.view.Gravity.CENTER_VERTICAL
                 setBackgroundResource(R.drawable.tab)
-                slim(5)
                 isSelected = selected
                 contentDescription = "${session.title}, $status"
                 setOnClickListener { space.show(session); renderSessions() }
@@ -422,7 +374,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
                         getString(R.string.status_attention) -> R.color.stage_attention
                         else -> R.color.stage_waiting
                     }))
-                }, LinearLayout.LayoutParams(size / 6, size / 6).apply { marginStart = size / 4 })
+                }, LinearLayout.LayoutParams(size / 5, size / 5).apply { marginStart = size / 3 })
                 addView(TextView(context).apply {
                     text = session.title
                     setTextColor(getColor(R.color.on_stage))
@@ -436,12 +388,12 @@ class MainActivity : AppCompatActivity(), SessionHost {
                     setColorFilter(getColor(R.color.on_stage))
                     setBackgroundResource(android.R.color.transparent)
                     scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-                    setPadding(dp(16), dp(16), dp(16), dp(16))
+                    setPadding(dp(11), dp(11), dp(11), dp(11))
                     contentDescription = getString(R.string.close_session, session.title)
                     setOnClickListener { close(session) }
                 }, LinearLayout.LayoutParams(size, size))
             }
-            binding.tabs.addView(tab, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, size).apply { marginEnd = size / 12 })
+            binding.tabs.addView(tab, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, size).apply { marginEnd = size / 10 })
             if (selected) binding.tabScroll.post { binding.tabScroll.smoothScrollTo(tab.left - size, 0) }
         }
     }
@@ -458,6 +410,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
         val sheet = Sheet(this, session.title)
         fun item(title: Int, action: () -> Unit) = sheet.row(getString(title), action = action)
         if (!roomy) {
+            item(if (keyRowWanted) R.string.hide_keys else R.string.show_keys) { keyRowWanted = !keyRowWanted; renderKeyRow() }
             item(R.string.split) { showSplit() }
             item(R.string.fullscreen) { setFullscreen(true) }
         }
@@ -484,9 +437,9 @@ class MainActivity : AppCompatActivity(), SessionHost {
         if (binding.sessionScreen.isVisible) current?.restart() else computers.refresh()
     }
 
-    /** A line that comes and goes by itself and is in nobody's way, the viewer's buttons at the bottom included. */
+    /** A line that comes and goes by itself and is in nobody's way. */
     private fun tell(text: CharSequence, length: Int = Snackbar.LENGTH_LONG) =
-        Snackbar.make(binding.root, text, length).setAnchorView((if (strip) binding.keyRow else binding.dockRoom).takeIf { binding.sessionScreen.isVisible }).apply { show() }
+        Snackbar.make(binding.root, text, length).setAnchorView(binding.keyRow.takeIf { it.isShown }).apply { show() }
 
     private fun tell(text: Int) = tell(getString(text))
 
@@ -497,24 +450,13 @@ class MainActivity : AppCompatActivity(), SessionHost {
     private fun setFullscreen(on: Boolean) {
         if (fullscreen == on) return
         fullscreen = on
-        binding.panes.fullscreen = on
+        binding.sessionBar.isVisible = !on
         binding.revealButton.isVisible = on
-        renderBars()
-        ViewCompat.requestApplyInsets(binding.root)
-    }
-
-    /** Typing on a phone held sideways leaves a strip of the picture, which gets the room of the bars too. */
-    private var strip = false
-
-    private fun renderBars() {
-        binding.sessionBar.isVisible = !fullscreen && !strip
         WindowCompat.getInsetsController(window, binding.root).run {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            if (!fullscreen) show(WindowInsetsCompat.Type.navigationBars())
-            if (fullscreen) hide(WindowInsetsCompat.Type.systemBars())
-            else if (strip) hide(WindowInsetsCompat.Type.statusBars())
-            else show(WindowInsetsCompat.Type.statusBars())
+            if (on) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
         }
+        ViewCompat.requestApplyInsets(binding.root)
     }
 
     private var keyRowWanted = false
@@ -538,20 +480,12 @@ class MainActivity : AppCompatActivity(), SessionHost {
     private fun applyInsets(insets: WindowInsetsCompat): WindowInsetsCompat {
         val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
         val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
-        start.listScreen.updatePadding(left = bars.left, top = bars.top, right = bars.right, bottom = maxOf(bars.bottom, keyboard.bottom))
-        (start.addButton.layoutParams as android.view.ViewGroup.MarginLayoutParams).run {
+        binding.listScreen.updatePadding(left = bars.left, top = bars.top, right = bars.right, bottom = maxOf(bars.bottom, keyboard.bottom))
+        (binding.addButton.layoutParams as android.view.ViewGroup.MarginLayoutParams).run {
             bottomMargin = binding.root.dp(16) + bars.bottom
             marginEnd = binding.root.dp(16) + bars.right
         }
-        val typing = insets.isVisible(WindowInsetsCompat.Type.ime())
-        renderKeyRow(typing)
-        val flat = typing && binding.sessionScreen.isVisible && resources.configuration.screenHeightDp < 480
-        if (strip != flat) {
-            strip = flat
-            // Together with the keyboard: a page that is higher for a moment takes the bar for a keyboard.
-            binding.sessionBar.isVisible = !fullscreen && !strip
-            binding.root.post(::renderBars)
-        }
+        renderKeyRow(typing = insets.isVisible(WindowInsetsCompat.Type.ime()))
         // Full screen uses the area around the camera too; the viewer keeps its own buttons clear of it.
         val stage = if (fullscreen) Insets.NONE else bars
         binding.sessionScreen.updatePadding(stage.left, stage.top, stage.right, maxOf(stage.bottom, keyboard.bottom))
@@ -581,15 +515,6 @@ class MainActivity : AppCompatActivity(), SessionHost {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) toggleKeys()
             return true
         }
-        if (event.scanCode == SCAN_M && event.isCtrlPressed && event.isAltPressed && event.isShiftPressed && !event.isMetaPressed) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) leadToBars(session)
-            return true
-        }
-        if (keysInBar) {
-            if (event.keyCode != KeyEvent.KEYCODE_ESCAPE) return false
-            if (event.action == KeyEvent.ACTION_UP) session.webView?.requestFocus()
-            return true
-        }
         if (!keysToComputer || !session.takesKeys) return false
         return when (event.action) {
             KeyEvent.ACTION_DOWN -> session.keys.down(event.deviceId, event.keyCode, event.scanCode, event.metaState)
@@ -597,17 +522,6 @@ class MainActivity : AppCompatActivity(), SessionHost {
             else -> false
         }
     }
-
-    /** DESIGN.md: first to the app's bar, from there to the viewer's own. */
-    private fun leadToBars(session: Session) {
-        session.releaseKeys()
-        inBar = binding.sessionBar.isVisible && !keysInBar
-        if (inBar) binding.listButton.requestFocusFromTouch() else session.focusToolbar()
-    }
-
-    /** Asked for: Android also hands the focus to the bar when a screen that had it goes away. */
-    private var inBar = false
-    private val keysInBar get() = inBar && binding.sessionBar.hasFocus()
 
     /** Soft keyboards also send key events; those belong to the page's text field. */
     private fun isHardware(event: KeyEvent) =
@@ -693,12 +607,6 @@ class MainActivity : AppCompatActivity(), SessionHost {
         WindowCompat.getInsetsController(window, binding.root).show(WindowInsetsCompat.Type.ime())
     }
 
-    override fun toggleKeyRow(session: Session) {
-        if (session !== current) return
-        keyRowWanted = !keyRowWanted
-        renderKeyRow()
-    }
-
     override fun onKeySettings(session: Session, chosen: BridgeMessage.KeySettings) {
         if (session !== current || !hasWindowFocus()) return
         Settings.keymap = chosen.keymap
@@ -775,6 +683,5 @@ class MainActivity : AppCompatActivity(), SessionHost {
     private companion object {
         const val OPEN = "open"
         const val SCAN_F12 = 88
-        const val SCAN_M = 50
     }
 }

@@ -23,7 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** The first screen: saved computers, others their tailnet knows, and what to do when Tailscale is off. */
-class ComputerList(private val activity: MainActivity, var list: ViewGroup, private val updater: () -> Updater) {
+class ComputerList(private val activity: MainActivity, private val list: ViewGroup, private val updater: () -> Updater) {
     private sealed interface Answer {
         data object Checking : Answer
         data object None : Answer
@@ -236,16 +236,13 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
             setText(host.name)
             setSelection(text.length)
             isSingleLine = true
-            imeOptions = EditorInfo.IME_ACTION_DONE
             contentDescription = activity.getString(R.string.rename)
         }, side = 16)
-        val save = {
+        sheet.button(R.string.save) {
             HostInfo.cleanName(field.text.toString())?.let { name -> Settings.updateHost(host.address) { it.copy(name = name) } }
             sheet.dismiss()
             render()
         }
-        field.setOnEditorActionListener { _, action, _ -> (action == EditorInfo.IME_ACTION_DONE).also { if (it) save() } }
-        sheet.button(R.string.save) { save() }
         sheet.show()
         field.requestFocus()
     }
@@ -262,11 +259,12 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
             Buzz.FAILED.on(views.root)
         }
         val submit = submit@{
-            val tailnet = Tailscale.tailnet(activity) ?: Settings.hosts.firstNotNullOfOrNull { it.address.tailnet }
+            val tailnet = Settings.hosts.firstNotNullOfOrNull { it.address.tailnet }
             val address = when (val parsed = HostAddress.parse(views.address.text.toString(), tailnet)) {
                 is HostAddress.Parsed.Ok -> parsed.address
                 is HostAddress.Parsed.Failed -> return@submit refuse(when (parsed.problem) {
                     HostAddress.Problem.EMPTY -> R.string.error_empty
+                    HostAddress.Problem.NOT_HTTPS -> R.string.error_not_https
                     HostAddress.Problem.IP_ADDRESS -> R.string.error_ip
                     HostAddress.Problem.INVALID -> R.string.error_invalid
                 })

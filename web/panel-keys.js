@@ -26,15 +26,15 @@ export function comboHint(id, hostOS) {
 
 const labelKey = (id, hostOS) => 'combo.' + (id === 'task-manager' && hostOS === 'macos' ? 'force-quit' : id);
 
-export const keyCombos = (hostOS) => comboIds(hostOS).map((id) => ({ id, label: t(labelKey(id, hostOS)), hint: comboHint(id, hostOS) }));
-
 export function renderKeysPanel({ content, hostOS, keySettings, input, closePanel }) {
   const grid = el('div', null, 'keyGrid');
   let closing = 0;
-  for (const { id, label, hint } of keyCombos(hostOS)) {
+  for (const id of comboIds(hostOS)) {
     const button = el('button', null, 'keyCombo');
     button.type = 'button';
     button.dataset.combo = id;
+    const label = t(labelKey(id, hostOS));
+    const hint = comboHint(id, hostOS);
     button.append(el('span', label));
     if (hint && hint !== label) button.append(el('kbd', hint));
     button.onclick = (event) => {

@@ -72,17 +72,6 @@ object RowKeys {
         return (MODIFIERS.filter { it in modifiers }.sortedBy { it != own }.map { if (it == own) PRIMARY else it } + code).joinToString("+")
     }
 
-    /** The page's answer, checked like all it says. The first four are on the row already. */
-    fun combos(answer: String?): List<Pair<String, String>> = runCatching {
-        val list = org.json.JSONArray(answer)
-        (0 until minOf(list.length(), 40)).mapNotNull { index ->
-            val entry = list.getJSONArray(index)
-            val name = HostInfo.cleanName(entry.opt(1)) ?: return@mapNotNull null
-            entry.getString(0).takeIf { COMBO.matches(it) && it !in listOf("hangul", "hanja", "esc", "win") }?.let { it to name }
-        }
-    }.getOrDefault(emptyList())
-
-    private val COMBO = Regex("[a-z-]{2,30}")
     private val CODE = Regex("[A-Za-z0-9]{2,20}")
 
     /** A saved row, without anything this version does not know how to press. */

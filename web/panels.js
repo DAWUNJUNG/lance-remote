@@ -2,7 +2,6 @@ import { ANSWER_MS, api } from './api.js';
 import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
 import { localizeError, onLanguageChange, t } from './i18n.js';
 import { LICENSES } from './licenses.js';
-import { nativeShell } from './native-bridge.js';
 import { renderKeysPanel } from './panel-keys.js';
 import { el, formatNetworkPath, renderStreamPanel, segmentedField } from './panel-stream.js';
 import { MAX_PANES, chooseDisplays, isPane, splitUrl } from './split.js';
@@ -152,10 +151,10 @@ export function installPanels({
     disposeStream?.();
     disposeStream = null;
     activeTrigger?.setAttribute('aria-expanded', 'false');
+    activeTrigger = null;
     // close() gives the focus back to the button that opened the panel, and its event comes a moment
     // later. A key typed until then would press that button instead of reaching the remote.
-    restoreStageFocus?.(toolbar.contains(activeTrigger) ? toolbar : activeTrigger);
-    activeTrigger = null;
+    restoreStageFocus?.(toolbar);
     scheduleHide();
   }
 
@@ -222,7 +221,7 @@ export function installPanels({
 
   document.addEventListener('pointerdown', (e) => {
     if (!panel.open) return;
-    if (panel.contains(e.target) || toolbar.contains(e.target) || activeTrigger?.contains(e.target)) return;
+    if (panel.contains(e.target) || toolbar.contains(e.target)) return;
     if (panel.querySelector('details[open]:not(.licenses)')) return;
     closePanel();
     closingTap = e.pointerType === 'touch' && $('stage').contains(e.target);
@@ -503,9 +502,6 @@ export function installPanels({
   }
 
   $('keysButton').onclick = () => {
-    // An app that draws the key row has its own place for all of them.
-    const shell = nativeShell();
-    if (shell?.ownsKeyRow && shell.toggleKeys) return shell.toggleKeys();
     if (!openPanel(t('keys.special'), $('keysButton'), 'keys')) return;
     renderKeysPanel({ content, hostOS: getHost()?.platform, keySettings, input, closePanel });
   };

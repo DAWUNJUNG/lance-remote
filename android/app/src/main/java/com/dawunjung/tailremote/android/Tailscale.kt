@@ -27,15 +27,6 @@ object Tailscale {
         }
     }
 
-    /** `tail1234.ts.net`, which Tailscale's VPN adds to the names the phone looks up. */
-    fun tailnet(context: Context): String? {
-        val connectivity = context.getSystemService(ConnectivityManager::class.java)
-        @Suppress("DEPRECATION")
-        return connectivity.allNetworks.firstNotNullOfOrNull { tailnetOf(connectivity.getLinkProperties(it)?.domains) }
-    }
-
-    fun tailnetOf(domains: String?): String? = domains?.lowercase()?.split(',', ' ')?.map { it.trim('.') }?.firstOrNull { it.endsWith(".ts.net") }
-
     /** 100.64.0.0/10 and fd7a:115c:a1e0::/48. */
     fun isTailscale(address: InetAddress): Boolean {
         val bytes = address.address.map { it.toInt() and 0xff }

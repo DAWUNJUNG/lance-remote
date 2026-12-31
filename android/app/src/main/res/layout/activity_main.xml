@@ -71,6 +71,7 @@
                 <LinearLayout android:id="@+id/tabs" android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" />
             </HorizontalScrollView>
 
+            <ImageButton android:id="@+id/keysButton" style="@style/StageButton" android:contentDescription="@string/keys" android:src="@drawable/ic_keys" android:tooltipText="@string/keys" />
             <ImageButton android:id="@+id/splitButton" style="@style/StageButton" android:contentDescription="@string/split" android:src="@drawable/ic_split" android:tooltipText="@string/split" />
             <ImageButton android:id="@+id/fullscreenButton" style="@style/StageButton" android:contentDescription="@string/fullscreen" android:src="@drawable/ic_fullscreen" android:tooltipText="@string/fullscreen" />
             <ImageButton android:id="@+id/moreButton" style="@style/StageButton" android:contentDescription="@string/more" android:src="@drawable/ic_more" android:tooltipText="@string/more" />
@@ -78,7 +79,6 @@
 
         <FrameLayout android:id="@+id/stage" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
             <com.dawunjung.tailremote.android.PaneLayout android:id="@+id/panes" android:layout_width="match_parent" android:layout_height="match_parent" />
-            <Space android:id="@+id/dockRoom" android:layout_width="match_parent" android:layout_height="96dp" android:layout_gravity="bottom" />
             <com.dawunjung.tailremote.android.KeyPad android:id="@+id/keyPad" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone" />
         </FrameLayout>
 

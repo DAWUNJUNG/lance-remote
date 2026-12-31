@@ -22,18 +22,10 @@ class HostAddressTest {
         assertEquals(desk, ok("desk", "tail0000.ts.net"))
     }
 
-    @Test fun httpAndShortNamesAreCompleted() {
-        assertEquals("https://desk.tail0000.ts.net:7443", HostAddress.parseOrNull("http://desk.tail0000.ts.net:7443")!!.origin)
-        val tailnet = Tailscale.tailnetOf("example.com,Tail0000.ts.net.")
-        assertEquals("https://office-pc.tail0000.ts.net:7443", (HostAddress.parse("HTTP://office-pc", tailnet) as HostAddress.Parsed.Ok).address.origin)
-        assertNull(Tailscale.tailnetOf("example.com"))
-        assertNull(Tailscale.tailnetOf(null))
-    }
-
     @Test fun refusesWhatCannotBeOpenedSafely() {
         assertEquals(Problem.EMPTY, problem("  "))
-        assertEquals(Problem.INVALID, problem("javascript://alert"))
-        assertEquals(Problem.INVALID, problem("ftp://desk.tail0000.ts.net"))
+        assertEquals(Problem.NOT_HTTPS, problem("http://desk.tail0000.ts.net:7443"))
+        assertEquals(Problem.NOT_HTTPS, problem("javascript://alert"))
         assertEquals(Problem.IP_ADDRESS, problem("192.0.2.4:7443"))
         assertEquals(Problem.IP_ADDRESS, problem("https://[2001:db8::1]:7443"))
         for (text in listOf("https://user@desk.ts.net", "desk ts net", "desk_1.ts.net", "-desk.ts.net", "desk..ts.net", "desk.ts.net:0", "desk.ts.net:99999", "a".repeat(64) + ".ts.net"))
