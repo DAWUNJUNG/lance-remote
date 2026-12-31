@@ -518,7 +518,9 @@ function toScreen(w) {
 /** The escape chord: what a person needs to know who has no other way to the buttons than the keyboard. */
 function toggleCapture(on = !settings.capture) {
   change('capture', on);
-  if (!on) say(t('freed', { k: mac ? '⌃⌥⇧M' : 'Ctrl+Alt+Shift+M' }));
+  // What closes a window goes on to the page, which sends it away. Only on Linux the window manager is first with Alt+F4.
+  const [here, there] = mac ? ['⌘Tab, ⌘Space', '⌘Q, ⌘W, ⌘M'] : win32 ? ['Alt+Tab, Win', 'Alt+F4, Ctrl+W'] : ['Alt+Tab, Alt+F4, Win', 'Ctrl+W, Ctrl+Q'];
+  if (!on) say(t('freed', { here, there, k: mac ? '⌃⌥⇧M' : 'Ctrl+Alt+Shift+M' }));
 }
 
 function doAct({ do: what, to }, w = target ? windowOf(target) : win) {
