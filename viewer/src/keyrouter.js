@@ -5,7 +5,7 @@ const MODS = {
   AltLeft: 'altKey', AltRight: 'altKey', MetaLeft: 'metaKey', MetaRight: 'metaKey',
 };
 const CHORDS = {
-  F12: { do: 'toggleCapture' }, Enter: { do: 'maximize' }, Tab: { do: 'nextTab' }, KeyF: { do: 'fullscreen' },
+  F12: { do: 'toggleCapture' }, Enter: { do: 'maximize' }, Tab: { do: 'nextTab' }, KeyF: { do: 'fullscreen' }, KeyM: { do: 'bar' },
   ArrowLeft: { do: 'focus', to: 'left' }, ArrowRight: { do: 'focus', to: 'right' },
   ArrowUp: { do: 'focus', to: 'up' }, ArrowDown: { do: 'focus', to: 'down' },
 };
@@ -18,8 +18,8 @@ export function chord(code, m) {
   return CHORDS[code] ?? null;
 }
 
-/** The release of a modifier is always seen while capture lasts: until then it is down. Of one from before
- *  capture began that is not sure, and other keys repeat: those count as down this long after the last sign. */
+/** The release of a modifier is always seen while capture lasts: until then it is certainly down (Infinity). Of one
+ *  from before capture began that is not sure, and other keys repeat: those count as down this long after a sign. */
 const SILENT_MS = 2000;
 
 export class KeyRouter {
@@ -51,12 +51,14 @@ export class KeyRouter {
     this.#muted.clear();
   }
 
-  /** The helper sees that a modifier is down: since before capture began, or still. */
+  /** The helper says that a modifier is down whose press it did not see. Never certain: its release may have been
+   *  missed, and the left Ctrl may be one that Windows makes up for AltGr. */
   hold(code) {
     if (!this.#held.has(code)) this.#muted.set(code, Math.max(this.#muted.get(code) ?? 0, this.#now() + SILENT_MS));
   }
 
-  /** One key event in; `{send}` for the remote viewer, `{act}` for this app, or `{}`. */
+  /** One key event in; `{send}` for the remote viewer, `{act}` for this app, or `{}`. `first` goes there before
+   *  `send`: modifiers that are down and that this computer has not heard of. */
   route({ down, code, capsLock }) {
     if (!down) {
       this.#muted.delete(code);
@@ -76,11 +78,19 @@ export class KeyRouter {
       return { act };
     }
     // The remote side does not know of a modifier that is down: it would take Ctrl+Enter for a plain Enter.
-    if (!repeat && [...this.#muted.keys()].some((c) => MODS[c] && this.#silent(c))) {
+    const unheard = repeat ? [] : [...this.#muted.keys()].filter((c) => MODS[c]);
+    const certain = unheard.every((c) => this.#muted.get(c) === Infinity);
+    // Another modifier waits with them: alone, Alt or Win would open a menu there.
+    if (unheard.some((c) => this.#silent(c)) && (MODS[code] || !certain)) {
       this.#mute(code);
       return {};
     }
+    const first = !certain ? [] : unheard.map((c) => {
+      this.#muted.delete(c);
+      this.#held.add(c);
+      return { type: 'keydown', code: c, repeat: false, ...this.#mods(), capsLock };
+    });
     this.#held.add(code);
-    return { send: { type: 'keydown', code, repeat, ...this.#mods(), capsLock } };
+    return { first, send: { type: 'keydown', code, repeat, ...this.#mods(), capsLock } };
   }
 }

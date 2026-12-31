@@ -13,11 +13,11 @@
 <main id="page"></main>
 <div id="stage"></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
-<dialog id="add">
+<dialog id="add" aria-labelledby="addTitle">
   <form method="dialog">
-    <h2 data-t="addTitle"></h2>
+    <h2 data-t="addTitle" id="addTitle"></h2>
     <p data-t="addHelp" id="addHelp"></p>
-    <input id="addInput" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="addHelp">
+    <input id="addInput" autocomplete="off" autocapitalize="off" spellcheck="false" aria-labelledby="addTitle" aria-describedby="addHelp">
     <div class="row end"><button value="" class="quiet" data-t="cancel" formnovalidate></button><button value="ok" class="primary" data-t="addButton"></button></div>
   </form>
 </dialog>

@@ -23,9 +23,10 @@ const fileFor = (bundle, method, path) => (method === 'GET' ? bundle.get(path ==
 
 /** A computer is only ever asked for its interface, never for a page, a script or a worker: those would get
  *  the bridge to this app. A download is `other`. What the bundle has is let through here and answered below. */
-export const onlyInterface = (session, bundle) => session.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, ({ url, method, resourceType }, done) => {
+export const onlyInterface = (session, bundle, asked) => session.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, ({ url, method, resourceType, webContentsId }, done) => {
   const u = URL.parse(url);
   const wanted = !u || !/^(https?|wss?):$/.test(u.protocol) || (u.pathname.startsWith('/api/') ? /^(xhr|other)$/.test(resourceType) : fileFor(bundle, method, u.pathname));
+  if (u && wanted) asked?.(webContentsId, u.pathname);
   done({ cancel: !wanted });
 });
 
