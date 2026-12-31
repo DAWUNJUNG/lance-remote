@@ -254,9 +254,9 @@ static void on_rtc_disconnected(void *userdata) {
 /* The link is gone, perhaps for good: a key that stays down would repeat, or change what the person types next. */
 static void on_rtc_silent(void *userdata) {
     tr_session_t *s = (tr_session_t *)userdata;
-    tr_stylus_uinput_release(&s->stylus, s->input ? s->input : s->host->input);
-    /* Sessions without an input of their own share the host's: that waits for the end of the session. */
-    if (s->input) tr_input_release_all(s->input);
+    tr_input_t *in = s->input ? s->input : s->host->input;
+    tr_stylus_uinput_release(&s->stylus, in);
+    if (in) tr_input_release_all(in);
 }
 
 static void on_rtc_request_keyframe(void *userdata) {
