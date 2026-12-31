@@ -616,10 +616,9 @@ export function installTouchInput({
             clearPendingTap();
             const f = zoom.frame;
             g.kind = 'oneHandZoom';
-            // Towards the finger, or towards the pointer it moves.
-            g.zoomAnchor = g.direct
-              ? g.start
-              : { x: f.left + state.pos.x * f.width, y: f.top + state.pos.y * f.height };
+            // Towards the finger, or the middle when it is beside the picture, or the pointer it moves.
+            const at = g.direct ? { x: 0.5, y: 0.5 } : state.pos;
+            g.zoomAnchor = g.target ? g.start : { x: f.left + at.x * f.width, y: f.top + at.y * f.height };
             g.zoomStartScale = zoom.scale;
             g.zoomStartY = p.y;
           } else {
