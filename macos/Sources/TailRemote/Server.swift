@@ -161,8 +161,7 @@ actor HostHTTPServer {
         localKeyURL: URL? = nil
     ) {
         self.pacer = pacer
-        // Closed connections of the host before must not hold the port; a live listener is still refused.
-        self.listener = TailHTTPServer(host: "127.0.0.1", port: port, reuse: true, pacer: pacer)
+        self.listener = TailHTTPServer(host: "127.0.0.1", port: port, pacer: pacer)
         self.webRoot = webRoot
         self.handler = handler
         self.createUpload = createUpload

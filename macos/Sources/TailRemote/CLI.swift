@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Network
 
 enum TailRemoteCLI {
     private static let notRunningMsg = "Lance Version is not running. Run `lance-version start` first."
@@ -700,30 +701,35 @@ enum TailRemoteCLI {
         }
     }
 
-    /// Asks by binding. SO_REUSEADDR passes over connections that macOS keeps for 30 s after their host has quit, as
-    /// the listener does; a port with a live listener stays refused.
+    /// Asks with a listener like the one of the host: closed connections of a host before us do not refuse it,
+    /// those of a program with plain sockets do for 30 s, and a plain bind() answers differently in both cases.
     @MainActor
     static func waitForPort(_ port: UInt16, every interval: Duration = .seconds(2), onBusy: () -> Void) async {
-        while portIsBusy(port) {
+        while await portIsBusy(port) {
             onBusy()
             try? await Task.sleep(for: interval)
         }
     }
 
-    private static func portIsBusy(_ port: UInt16) -> Bool {
-        let fd = socket(AF_INET, SOCK_STREAM, 0)
-        guard fd >= 0 else { return false }
-        defer { close(fd) }
-        var reuse: Int32 = 1
-        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
-        var address = sockaddr_in()
-        address.sin_family = sa_family_t(AF_INET)
-        address.sin_port = port.bigEndian
-        address.sin_addr.s_addr = inet_addr("127.0.0.1")
-        return withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) != 0 && errno == EADDRINUSE
+    private static func portIsBusy(_ port: UInt16) async -> Bool {
+        guard port != 0 else { return false }
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!)
+        guard let listener = try? NWListener(using: parameters) else { return false }
+        return await withCheckedContinuation { continuation in
+            var busy = false // only touched on the queue of the listener
+            listener.newConnectionHandler = { $0.cancel() }
+            listener.stateUpdateHandler = { state in
+                switch state {
+                case .failed(let error), .waiting(let error):
+                    if case .posix(.EADDRINUSE) = error { busy = true }
+                    listener.cancel()
+                case .ready: listener.cancel()
+                case .cancelled: continuation.resume(returning: busy)
+                default: break
+                }
             }
+            listener.start(queue: DispatchQueue(label: "TailRemote.PortCheck"))
         }
     }
 
