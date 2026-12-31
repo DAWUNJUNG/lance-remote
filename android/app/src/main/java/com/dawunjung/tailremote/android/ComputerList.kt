@@ -111,6 +111,8 @@ class ComputerList(private val activity: MainActivity, private val list: ViewGro
     /** Nothing here yet: two ways to add the first computer, and the way there. */
     private fun welcome() {
         val row = RowWelcomeBinding.inflate(activity.layoutInflater, list, true)
+        // On a small phone the room goes to the two buttons.
+        row.picture.isVisible = activity.resources.configuration.screenHeightDp >= 700
         row.scan.setOnClickListener { scan() }
         row.type.setOnClickListener { showAdd() }
     }
