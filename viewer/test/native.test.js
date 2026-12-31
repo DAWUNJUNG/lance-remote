@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { test } from 'node:test';
+import { afterEach, test } from 'node:test';
 
 const dir = { darwin: 'mac', win32: 'win' }[process.platform] ?? 'linux';
 const helper = process.env.KEYHELPER || path.join(import.meta.dirname, `../native/out/${dir}-${process.arch}/keyhelper${process.platform === 'win32' ? '.exe' : ''}`);
@@ -13,8 +13,12 @@ const source = path.join(import.meta.dirname, '../native', { mac: 'macos.swift',
 if (!process.env.CI && statSync(source).mtimeMs > statSync(helper).mtimeMs) throw new Error('the key helper is older than its source: npm run native');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const running = new Set(); // a helper that outlives a failed test would keep the test run from ending
+afterEach(() => { for (const p of running) p.kill(); running.clear(); });
+
 function start(...args) {
   const p = spawn(helper, args);
+  running.add(p);
   const said = [];
   let [rest, times] = ['', 0];
   p.stdout.on('data', (d) => { const lines = (rest + d).split(/\r?\n/); rest = lines.pop(); said.push(...lines); });
@@ -208,7 +212,12 @@ async function windows(use) {
       typed: () => { tell('typed'); return answer(/typed ([^\r\n]*)\r?\n/); },
       isDown: (vk) => { tell(`down ${vk}`); return answer(/typed (True|False)\s/).then((x) => x === 'True'); },
     });
-  } finally { ps.kill(); }
+  } finally {
+    for (const c of Object.keys(keys)) one(c, 2); // a failed test may leave some down
+    ps.stdin.end();
+    await Promise.race([new Promise((r) => ps.once('exit', r)), wait(5000)]);
+    ps.kill();
+  }
 }
 const onWindows = { skip: process.platform !== 'win32' };
 const armed = async (k) => { const h = start(k.front); await h.heard('trusted 1'); return h; };
