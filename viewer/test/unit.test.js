@@ -150,6 +150,32 @@ test('after focus moves, keys still held never reach the next computer', () => {
   assert.equal(feed(r, '-KeyZ'), '', 'a release whose press we never saw');
 });
 
+test('a modifier whose release is never seen does not silence the keyboard for long', () => {
+  let now = 0;
+  const r = new KeyRouter(() => now);
+  // Held as capture begins, or left over from a chord: silent at first, as it may well still be down.
+  for (const begin of [() => r.hold('ControlLeft'), () => { feed(r, '+ControlLeft +AltLeft +ShiftLeft +Enter -Enter'); }]) {
+    r.reset();
+    begin();
+    now += 1000;
+    assert.equal(feed(r, '+KeyA -KeyA'), '');
+    now += 2000;
+    assert.equal(feed(r, '+KeyA -KeyA +ControlLeft +KeyC -KeyC -ControlLeft'), '+KeyA -KeyA +ControlLeft +KeyC -KeyC -ControlLeft');
+  }
+  // Its next press counts at once.
+  r.hold('ControlLeft');
+  now += 2500;
+  assert.equal(feed(r, '+ControlLeft +KeyC -KeyC -ControlLeft'), '+ControlLeft +KeyC -KeyC -ControlLeft');
+  // As long as there are signs that it is down, nothing is typed without it.
+  r.hold('ControlLeft');
+  for (let n = 0; n < 20; n++) { now += 500; r.hold('ControlLeft'); assert.equal(feed(r, '+KeyA -KeyA'), ''); }
+  assert.equal(feed(r, '-ControlLeft +KeyA -KeyA'), '+KeyA -KeyA');
+  // And a chord still acts here, however long its modifiers have been down.
+  feed(r, '+ControlLeft +AltLeft +ShiftLeft +Enter -Enter');
+  now += 60000;
+  assert.equal(feed(r, '+Enter -Enter +KeyA -KeyA'), '!maximize');
+});
+
 test('random key storms: every press the remote gets is released or dropped, never doubled', () => {
   const codes = ['ShiftLeft', 'ControlLeft', 'AltLeft', 'MetaLeft', 'KeyA', 'F12', 'ArrowUp', 'Escape'];
   let seed = 7;
