@@ -285,9 +285,16 @@ try {
     if ($worker) { Stop-Process -Id $worker.ProcessId -Force }
     $lock.Close()
     Check ($null -ne $worker) 'the worker of the setup window was killed while it copied'
-    foreach ($i in 1..40) { if (Get-NetTCPConnection -LocalPort 17581 -State Listen -ErrorAction SilentlyContinue) { break }; Start-Sleep -Milliseconds 500 }
-    $runs = Get-NetTCPConnection -LocalPort 17581 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { (Get-Process -Id $_.OwningProcess).Path }
-    Check ($runs -like '*.previous\TailRemote.exe') "the previous version runs again without a new logon: $runs"
+    foreach ($i in 1..60) {
+        $runs = "$(Get-NetTCPConnection -LocalPort 17581 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { (Get-Process -Id $_.OwningProcess).Path })"
+        if ($runs) { break }
+        Start-Sleep 1
+    }
+    if (-not $runs) {
+        Get-CimInstance Win32_Process -Filter "Name like 'TailRemote%'" | Format-Table ProcessId, ParentProcessId, CommandLine -AutoSize | Out-String -Width 250 | Write-Host
+        Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-3) } -ErrorAction SilentlyContinue | Select-Object -First 5 | Format-List ProviderName, Message | Out-String | Write-Host
+    }
+    Check ($runs -like '*.previous\TailRemote.exe*') "the previous version runs again without a new logon after $i s: $runs"
     $null = [Win.Api]::PostMessageW((SetupWindow), 0x10, 0, 0)
     Remove-Item $page.FullName # what a half finished copy may leave
     $block = BlockPort

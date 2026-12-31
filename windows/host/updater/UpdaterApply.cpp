@@ -663,8 +663,10 @@ int finishInterruptedUpdate() {
     if (!copy.ends_with(fs::kPreviousSuffix)) return 1;
     const auto dir = copy.substr(0, copy.size() - std::wstring_view(fs::kPreviousSuffix).size());
     stopProgramsIn(dir, 5000);
-    const bool ok = fs::copyTreePatiently(copy, dir, fs::isCurrentProcessElevated() && fs::isTrustedServiceDirectory(dir));
-    const auto& from = ok ? dir : copy; // without the right to repair it the old version still runs
+    // Without the right to repair it the old version runs from its copy, at once.
+    const bool elevated = fs::isCurrentProcessElevated(), harden = fs::isTrustedServiceDirectory(dir);
+    const bool ok = (elevated || !harden) && fs::copyTreePatiently(copy, dir, harden && elevated);
+    const auto& from = ok ? dir : copy;
     ShellExecuteW(nullptr, L"open", fs::join(from, L"TailRemote.exe").c_str(), L"--tray", from.c_str(), SW_SHOWNORMAL);
     return ok ? 0 : 1;
 }
