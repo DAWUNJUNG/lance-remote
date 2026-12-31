@@ -702,10 +702,6 @@ body.view-mode {
   background: rgba(59, 130, 246, 0.28);
   color: var(--blue-ink);
 }
-#toolbar #sound[aria-pressed='false'] {
-  background: rgba(239, 68, 68, 0.18);
-  color: var(--red-ink);
-}
 #statsHud {
   position: absolute;
   z-index: 2;
@@ -2126,6 +2122,12 @@ body.touch-mode #viewer:has(#mouseDock:not([hidden]):not(.dock-hidden)) #transfe
   #transferToast { flex-wrap: wrap; justify-content: flex-end; }
   #transferToastText { flex: 1 0 100%; }
 }
+/* In a low pane the note keeps to the edge, not to the middle of the picture; past its buttons the picture is touched. */
+@media (max-height: 300px) and (orientation: landscape) {
+  body.touch-mode #transferStack { justify-content: flex-start; }
+}
+body.touch-mode #transferToast:not(.clipboard-surface) { pointer-events: none; }
+body.touch-mode #transferToast.visible button { pointer-events: auto; }
 #viewer:has(#connection:not([hidden]), dialog[open]) #touchCursor {
   display: none;
 }

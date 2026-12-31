@@ -11,6 +11,24 @@ export default function ({ check, open, arrived, connected, shot, assert }) {
   };
   const RICH = [0x15];
 
+  check('what is on the clipboard as a screen opens comes over without a word, what is copied later with one', async () => {
+    const { page, context, close } = await open({ locale: 'ko-KR', wait: false });
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.waitForFunction(() => window.__hostChannel?.readyState === 'open' && document.getElementById('connection').hidden, null, { polling: 50 });
+    await page.evaluate(() => { navigator.clipboard.writeText = async (text) => { window.__copied = text; }; });
+    const send = (text) => page.evaluate((bytes) => window.__hostChannel.send(new Uint8Array(bytes)), textFrame(text));
+    const note = () => page.evaluate(() => { const toast = document.getElementById('transferToast'); return toast.classList.contains('visible') ? toast.textContent : ''; });
+    await send('old');
+    await page.waitForFunction(() => window.__copied === 'old');
+    assert.equal(await note(), '');
+    await page.waitForTimeout(3200);
+    await send('new');
+    await page.waitForFunction(() => window.__copied === 'new');
+    await page.waitForTimeout(100);
+    assert.match(await note(), /Studio PC에서 복사했어요/);
+    await close();
+  });
+
   async function desk() {
     const local = {};
     const pages = [];
@@ -184,6 +202,8 @@ export default function ({ check, open, arrived, connected, shot, assert }) {
     const both = [one.page, two];
     const seen = async () => Promise.all(both.map(toast));
     await d.use(two);
+    // What comes sooner was copied before the screen was opened, and is not told.
+    await two.waitForTimeout(3200);
     await d.copiedThere(both, textFrame('Z'));
     assert.deepEqual(await seen(), ['', 'Copied on Studio PC']);
     await two.waitForTimeout(1200);

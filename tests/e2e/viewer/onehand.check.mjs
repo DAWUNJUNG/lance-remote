@@ -1,5 +1,5 @@
 // A phone in one hand: everything needed all the time is one finger away, in both ways of touching.
-export default function ({ check, open, wire, shot, assert }) {
+export default function ({ check, open, wire, shot, connected, assert }) {
   const seen = (page, ...ids) => page.evaluate((list) => list.filter((id) => {
     const node = document.getElementById(id);
     return node.checkVisibility() && !node.classList.contains('dock-hidden');
@@ -165,6 +165,25 @@ export default function ({ check, open, wire, shot, assert }) {
     await close();
   });
 
+  check('how a finger works holds for every monitor of a computer, and for the other panes', async () => {
+    const { page, close } = await open({ size: { width: 390, height: 844 }, touch: true });
+    const mode = (frame) => frame.evaluate(() => document.getElementById('mouseButton').getAttribute('aria-pressed'));
+    await page.locator('#mouseButton').tap();
+    assert.equal(await mode(page), 'false');
+    await page.evaluate(() => window.trViewer.selectDisplay('d2'));
+    await page.waitForFunction(() => location.pathname === '/display/d2');
+    await connected(page);
+    assert.equal(await mode(page), 'false', 'on the other monitor');
+    await page.goto(new URL('/?split=2', page.url()).href);
+    await page.locator('#split iframe').nth(1).waitFor();
+    const panes = page.frames().slice(1);
+    for (const pane of panes) await connected(pane);
+    await panes[0].evaluate(() => document.getElementById('mouseButton').click());
+    await page.waitForTimeout(200);
+    assert.deepEqual([await mode(panes[0]), await mode(panes[1])], ['true', 'true']);
+    await close();
+  });
+
   // Taking the focus from the text would close the keyboard, the note would move, and the click would go past its button.
   for (const [name, at, typing] of [
     ['one screen', '/', { width: 390, height: 544 }],
@@ -179,7 +198,8 @@ export default function ({ check, open, wire, shot, assert }) {
       const frame = at === '/' ? page.mainFrame() : await (await page.locator('#split iframe').first().elementHandle()).contentFrame();
       const pane = at === '/' ? { x: 0, y: 0 } : await page.locator('#split iframe').first().boundingBox();
       await frame.waitForFunction(() => window.__hostChannel?.readyState === 'open' && document.getElementById('connection').hidden);
-      await page.waitForTimeout(800);
+      // What comes sooner was copied before the screen was opened, and is not told.
+      await page.waitForTimeout(3200);
       const note = (name) => frame.evaluate((name) => {
         const file = new TextEncoder().encode(name);
         window.__hostChannel.send(new Uint8Array([0x13, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 3, 0, 116, 111, 107, file.length, 0, ...file]));
@@ -210,7 +230,10 @@ export default function ({ check, open, wire, shot, assert }) {
       await note('보고서.pdf');
       await page.waitForTimeout(500);
       await shot(page, `note-${name}`);
-      whole(await look(), 'before typing');
+      const seen = await look();
+      whole(seen, 'before typing');
+      if (typing.width > typing.height) assert.ok(seen.toast.top < 20, `it lies over the picture, at ${seen.toast.top}`);
+      assert.ok(await frame.evaluate(({ x, y, height }) => document.getElementById('stage').contains(document.elementFromPoint(x + 20, y + height / 2)) && !document.elementFromPoint(x + 20, y + height / 2).closest('#transferToast'), seen.text), 'its words take the touches');
       await frame.locator('#dockKeyboard').tap();
       await page.setViewportSize(typing);
       await page.waitForTimeout(700);

@@ -6,7 +6,7 @@ import { initLanguage, onLanguageChange, setLocale, t } from './i18n.js';
 import { createZoom, createDesktopView } from './zoom.js';
 import { installInput } from './input.js';
 import { installTransfer } from './transfer.js';
-import { installMobileUI } from './mobile-ui.js';
+import { TOUCH_KEY, installMobileUI } from './mobile-ui.js';
 import { createKeySettings, installBridge, nativeShell } from './native-bridge.js';
 import { installPanels } from './panels.js';
 import { $, initOverlay } from './overlay.js';
@@ -445,6 +445,7 @@ function startViewer() {
       if (parsed && typeof parsed === 'object') saved = parsed;
     } catch {}
     prefs = Object.fromEntries(Object.entries(DEFAULTS).map(([key, value]) => [key, saved[key] ?? value]));
+    prefs.touch = readStorage('localStorage', TOUCH_KEY) ?? prefs.touch;
     if (saved.dataSaver === undefined) {
       const oldBitrate = String(saved.maxBitrate ?? '');
       prefs.dataSaver = oldBitrate === '1' || oldBitrate === '6' || (typeof saved.fps === 'number' && saved.fps <= 30);

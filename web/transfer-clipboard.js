@@ -8,6 +8,7 @@ export { extractClipboardData };
 const CLIPBOARD_POST_TIMEOUT_MS = 5000;
 const CLIPBOARD_GET_TIMEOUT_MS = 10000;
 const PASTE_UPLOAD_STALL_TIMEOUT_MS = 10000;
+const HANDOVER_MS = 3000;
 
 function linkAbort(parentSignal, timeoutMs = 0) {
   const controller = new AbortController();
@@ -98,9 +99,13 @@ export function installClipboard({
     if (data.sig !== undefined) setKnown(data.sig);
   };
 
+  /** What a host hands over as the screen opens was copied some time before: nothing to tell. */
+  const handedOver = () => performance.now() - (getCurrent()?.openedAt ?? -Infinity) < HANDOVER_MS;
+
   /** One message for a copy, not one per screen: on the one in use, or on any when none is. */
   function showOnce(show) {
     clearTimeout(toastWait);
+    if (handedOver()) return;
     if (hasFocus()) {
       tellOthers();
       show();
@@ -660,7 +665,7 @@ export function installClipboard({
           clipboardToastActive = false;
           hideTransferToast();
           restoreStageFocus?.();
-        } else if (text) {
+        } else if (text && !handedOver()) {
           showTransferToast(label, { autoHideMs: 2000 });
         }
       }
@@ -787,6 +792,7 @@ export function installClipboard({
 
   function noteRemoteClipboardAction() {
     if (!activeSessionKey()) return;
+    getCurrent().openedAt = -Infinity;
     claimRemoteOwnership();
   }
 
