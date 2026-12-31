@@ -965,7 +965,7 @@ class SessionTest {
         }
     }
 
-    /** On a small old phone both ways to add the first computer are there without scrolling, below the notice about Tailscale. */
+    /** On a small old phone both ways to add the first computer are there without scrolling, whatever else there is to say. */
     @Test fun firstStepsFitASmallPhone() {
         try {
             device.executeShellCommand("wm size 720x1280")
@@ -974,10 +974,13 @@ class SessionTest {
             Settings.hosts = emptyList()
             ui { it.recreate() }
             until("first step") { ui { it.findViewById<View>(R.id.type)?.isShown == true } }
+            ui { it.updater.found = Release("9.9.9", "", "", ""); it.computers.render() }
+            SystemClock.sleep(3_000) // Size and density are two changes, each with its own animation.
             shot("first-start-small")
             ui {
                 val seen = android.graphics.Rect()
-                for (id in listOf(R.id.scan, R.id.type)) it.findViewById<View>(id).run { assertTrue("whole button", getGlobalVisibleRect(seen) && seen.height() == height) }
+                val end = it.window.decorView.height - ViewCompat.getRootWindowInsets(it.window.decorView)!!.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
+                for (id in listOf(R.id.scan, R.id.type)) it.findViewById<View>(id).run { assertTrue("whole button", getGlobalVisibleRect(seen) && seen.height() == height && seen.bottom <= end) }
             }
         } finally {
             device.executeShellCommand("wm density reset")

@@ -48,10 +48,10 @@ import kotlinx.coroutines.launch
  */
 class MainActivity : AppCompatActivity(), SessionHost {
     private lateinit var binding: ActivityMainBinding
-    private lateinit var computers: ComputerList
+    internal lateinit var computers: ComputerList
     private lateinit var mouse: MouseCapture
     private lateinit var keySheet: KeySheet
-    private val updater = Updater(this) { computers.render() }
+    internal val updater = Updater(this) { computers.render() }
     private val systemKeys = SystemKeys(this)
     private val space = Workspace<Session>()
     private var running = false

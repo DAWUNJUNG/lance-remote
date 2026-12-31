@@ -88,7 +88,9 @@ class ComputerList(private val activity: MainActivity, private val list: ViewGro
 
     fun render() {
         list.removeAllViews()
-        updater().found?.let { notice(activity.getString(R.string.update_title, it.version), null, R.string.update_see, false) { updater().offer() } }
+        val hosts = Settings.hosts
+        // At the first start the way to the first computer comes before an update.
+        if (hosts.isNotEmpty()) update()
         if (openCount > 0) notice(activity.resources.getQuantityString(R.plurals.open_sessions, openCount, openCount), null, R.string.go_back_to_sessions, false) { activity.showSessions() }
         val together = if (openCount == 0) activity.known(Settings.layout) else emptyList()
         if (together.size > 1) notice(activity.getString(R.string.together), together.map { it.first.name }.distinct().joinToString(" · "), R.string.open_again, false) { activity.restore(Settings.layout) }
@@ -97,9 +99,8 @@ class ComputerList(private val activity: MainActivity, private val list: ViewGro
             Tailscale.State.OFF -> notice(R.string.tailscale_off, R.string.tailscale_off_body, R.string.open_tailscale)
             Tailscale.State.MISSING -> notice(R.string.tailscale_missing, R.string.tailscale_missing_body, R.string.get_tailscale)
         }
-        val hosts = Settings.hosts
         activity.renderAdd()
-        if (hosts.isEmpty()) welcome()
+        if (hosts.isEmpty()) { welcome(); update() }
         hosts.forEach(::row)
         val found = peers.filter { peer -> hosts.none { it.address == peer.address } }
         if (found.isNotEmpty()) {
@@ -107,6 +108,8 @@ class ComputerList(private val activity: MainActivity, private val list: ViewGro
             found.forEach(::peerRow)
         }
     }
+
+    private fun update() = updater().found?.let { notice(activity.getString(R.string.update_title, it.version), null, R.string.update_see, false) { updater().offer() } }
 
     /** Nothing here yet: two ways to add the first computer, and the way there. */
     private fun welcome() {
