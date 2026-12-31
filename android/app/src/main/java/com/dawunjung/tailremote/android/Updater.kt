@@ -50,7 +50,7 @@ class Updater(private val activity: AppCompatActivity, private val onFound: () -
             val manifest = runCatching { HostClient.manifest() }.getOrNull()
             if (manifest == null || !Updates.isSigned(manifest)) return@launch done(false)
             Settings.lastUpdateCheck = System.currentTimeMillis()
-            found = Updates.newer(manifest, BuildConfig.VERSION_NAME, activity.resources.configuration.locales[0].language)
+            found = Updates.newer(manifest, BuildConfig.VERSION_NAME, activity.getString(R.string.language_code))
             onFound()
             done(true)
         }

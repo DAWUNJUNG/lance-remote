@@ -3,6 +3,7 @@ package com.dawunjung.tailremote.android
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color
+import android.os.LocaleList
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -12,6 +13,8 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inspector.WindowInspector
 import android.widget.TextView
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -91,7 +94,7 @@ class SessionTest {
         // is set while an app starts, so this waits for the screen.
         fun korean() = ui { it.resources.configuration.locales[0].language == "ko" }
         if (!korean()) {
-            device.executeShellCommand("cmd locale set-app-locales ${instrumentation.targetContext.packageName} --locales ko-KR")
+            ui { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("ko")) }
             until("in Korean") { korean() }
         }
         normal = ui { Configuration(it.resources.configuration) }
@@ -559,8 +562,8 @@ class SessionTest {
         watching.join()
         assertEquals("the keyboard was gone", emptyList<Long>(), gone.toList())
 
-        js(session, "location.reload()")
-        until("picture again", 40) { js(session, "performance.now()").toDouble() < 30_000 && playing(session) }
+        js(session, "window.old = true; location.reload()") // the old page still answers for a while
+        until("picture again", 40) { js(session, "window.old") == "null" && playing(session) }
         until("keyboard again") { keyboardShown && js(session, "document.activeElement.id + document.activeElement.inputMode") == "\"softKeyboardtext\"" }
         SystemClock.sleep(600) // as in openKeyboard
         type("three")
@@ -1103,12 +1106,6 @@ class SessionTest {
         assertEquals(emptyList<String>(), FakeHost.diary.filter { "ran=" in it }.map { it.substringAfter("ran=") })
     }
 
-    @Test fun traditionalChineseStaysTraditional() {
-        val session = open(office)
-        js(session, "trViewer.setSettings(${Settings.forViewer(java.util.Locale.TAIWAN.toLanguageTag())})")
-        until("traditional") { js(session, "document.documentElement.lang") == "\"zh-Hant\"" }
-    }
-
     /** Leaving and coming straight back: Android ends an app whose service was promised and never shown. */
     @Test fun comingStraightBackDoesNotEndTheApp() {
         repeat(5) {
@@ -1156,6 +1153,32 @@ class SessionTest {
         val text = prompt.visibleBounds
         device.pressBack()
         assertTrue("$text ends above the bar, $bar high", text.bottom <= device.displayHeight - bar)
+    }
+
+    @Test fun theScreenFollowsThePhonesLanguageAndIsEnglishElsewhere() {
+        fun on(vararg tags: String) = instrumentation.targetContext.createConfigurationContext(
+            Configuration().apply { setLocales(LocaleList.forLanguageTags(tags.joinToString(","))) }).getString(R.string.language_code)
+        assertEquals("ko", on("ko-KR"))
+        assertEquals("ja", on("ja-JP"))
+        for (tag in listOf("zh-CN", "zh-SG", "zh-Hans-CN", "zh-Hans-HK")) assertEquals(tag, "zh-Hans", on(tag))
+        for (tag in listOf("zh-TW", "zh-HK", "zh-MO", "zh-Hant-TW", "zh-Hant-HK")) assertEquals(tag, "zh-Hant", on(tag))
+        for (tag in listOf("en-US", "de-DE", "fr-FR", "th-TH")) assertEquals(tag, "en", on(tag))
+        assertEquals("the first language counts", "en", on("en-US", "ko-KR"))
+    }
+
+    @Test fun aLanguageChosenInTheAppIsOnThePageToo() {
+        val session = open(shop)
+        try {
+            for ((code, back) in mapOf("ja" to "戻る", "zh-Hans" to "返回", "zh-Hant" to "返回", "en" to "Back", "ko" to "뒤로")) {
+                ui { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(code)) }
+                until("the app in $code") { ui { it.getString(R.string.language_code) } == code }
+                assertEquals(back, ui { it.getString(R.string.back) })
+                until("the page in $code") { js(session, "document.documentElement.lang") == "\"$code\"" }
+            }
+            assertTrue("the session went on", ui { it.current } === session && playing(session))
+        } finally {
+            ui { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("ko")) }
+        }
     }
 
     @Test fun computerNamesAreWholeWithLargerText() {
