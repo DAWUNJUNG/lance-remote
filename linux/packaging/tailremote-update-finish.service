@@ -1,0 +1,12 @@
+# `tailremote update` enables this before it changes anything, and disables it when the new version answers.
+[Unit]
+Description=Finish or undo a TailRemote update that was cut short or not checked yet
+Documentation=https://github.com/DAWUNJUNG/tailremote
+ConditionPathExists=/var/lib/tailremote/update/pending
+
+[Service]
+# The version from before the update. Through the shell, because SELinux keeps systemd itself from files in /var.
+ExecStart=/bin/sh -c 'exec /var/lib/tailremote/update/tailremote update --finish'
+
+[Install]
+WantedBy=multi-user.target

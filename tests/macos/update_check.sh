@@ -62,7 +62,7 @@ new_requirement=$(codesign -d -r- "$app" 2>/dev/null | sed -n 's/^.*designated =
 [[ "$requirement" == *"certificate leaf"* && "$new_requirement" == "$requirement" ]] || { echo "FAIL: $requirement became $new_requirement"; exit 1; }
 codesign --verify -R="$requirement" "$app"
 echo "PASS: the identity that permissions are tied to stays the same: $requirement"
-swap_done() { ! ls -d "$app".backup-* >/dev/null 2>&1; } # the older app goes once the new one has answered
+swap_done() { ! ls -d "$(dirname "$app")"/.TailRemote-update-* >/dev/null 2>&1; } # the older app goes once the new one has answered
 wait_for swap_done
 answers || { echo "FAIL: no answer"; exit 1; }
 running() { pgrep -f "$bin" >/dev/null; }

@@ -64,6 +64,7 @@ jobs:
   publish:
     needs: [meta, linux, macos, windows, viewer, android]
     runs-on: ubuntu-latest
+    environment: release # holds UPDATE_SIGNING_KEY; only main and v* tags get it
     permissions:
       contents: write
       id-token: write

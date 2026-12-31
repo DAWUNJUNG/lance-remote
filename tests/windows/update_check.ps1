@@ -240,6 +240,71 @@ try {
     $p = Start-Process $windowSetup -ArgumentList '--setup', '--run-install', "`"$dir`"", '0', '0' -PassThru
     $null = $p.Handle
     Check ($p.WaitForExit(240000) -and $p.ExitCode -eq 0 -and (Version) -eq $env:VERSION -and (Answers)) 'and installs one that does'
+
+    # The window itself, without the service.
+    Add-Type -Namespace Win -Name Api -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string name, string title);
+[DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint message, IntPtr w, IntPtr l);
+'@
+    function SetupWindow { [Win.Api]::FindWindowW('TailRemote.SetupWindow', [NullString]::Value) }
+    function Click([int]$id) { $null = [Win.Api]::PostMessageW((SetupWindow), 0x111, $id, 0) }
+    function OldWithoutService {
+        $p = Start-Process $OldSetup -ArgumentList '/S', '--no-remote-unlock' -PassThru
+        $null = $p.Handle
+        $p.WaitForExit(180000) -and $p.ExitCode -eq 0 -and (Version) -eq $before -and (Answers)
+    }
+    Check (OldWithoutService) 'the older version is back for the setup window'
+    $p = Start-Process $windowSetup -ArgumentList '--setup' -PassThru
+    foreach ($i in 1..60) { if ((SetupWindow) -ne 0) { break }; Start-Sleep -Milliseconds 250 }
+    Click 11 # without the service
+    Click 15
+    $null = [Win.Api]::PostMessageW((SetupWindow), 0x10, 0, 0) # Alt+F4
+    Check ((WaitVersion 60) -and -not $p.HasExited) 'closing the setup window while it installs is ignored'
+    foreach ($i in 1..90) { if ($p.HasExited) { break }; $null = [Win.Api]::PostMessageW((SetupWindow), 0x10, 0, 0); Start-Sleep 1 }
+    Check ($p.HasExited -and (Answers) -and -not (Test-Path "$dir.previous")) 'it closes at the end, and the new version answers'
+
+    Check (OldWithoutService) 'the older version is back once more'
+    # As when a person uses it: neither the host nor the window is elevated, so the window starts a worker that is.
+    # UAC does not apply to the account that the runner uses, and the settings belong to who started the host first.
+    $password = ConvertTo-SecureString "Tr-$(New-Guid)" -AsPlainText -Force
+    $null = New-LocalUser tr-test -Password $password
+    Add-LocalGroupMember Administrators tr-test
+    $person = @{ WorkingDirectory = 'C:\'; LoadUserProfile = $true; Credential = [PSCredential]::new("$env:COMPUTERNAME\tr-test", $password) }
+    function Listener { "$(Get-NetTCPConnection -LocalPort 17581 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { (Get-Process -Id $_.OwningProcess).Path })" }
+    function WaitListener { foreach ($i in 1..60) { if (Listener) { break }; Start-Sleep 1 }; Listener }
+    Stop-Process -Name TailRemote -Force
+    Start-Sleep 2
+    Remove-Item "$env:ProgramData\TailRemote" -Recurse -Force
+    Start-Process (Join-Path $dir 'TailRemote.exe') -ArgumentList '--tray' @person
+    Check ((WaitListener) -eq (Join-Path $dir 'TailRemote.exe')) 'the older version runs without elevation'
+    $lock = [IO.File]::Open($page.FullName, 'Open', 'Read', 'Read')
+    Start-Process $windowSetup -ArgumentList '--setup' @person
+    foreach ($i in 1..60) { if ((SetupWindow) -ne 0) { break }; Start-Sleep -Milliseconds 250 }
+    Click 11
+    Click 15
+    foreach ($i in 1..600) {
+        $worker = Get-CimInstance Win32_Process -Filter "Name='TailRemote.exe'" | Where-Object CommandLine -match '--run-install'
+        if ($worker -and (Test-Path "$dir.previous") -and -not (Get-Process TailRemote | Where-Object Path -like "$dir\*")) { break }
+        Start-Sleep -Milliseconds 50
+    }
+    Start-Sleep 1
+    if ($worker) { Stop-Process -Id $worker.ProcessId -Force }
+    $lock.Close()
+    Check ($null -ne $worker) 'the worker of the setup window was killed while it copied'
+    $runs = WaitListener
+    Check ($runs -like '*.previous\TailRemote.exe') "the previous version runs again without a new logon: $runs"
+    $null = [Win.Api]::PostMessageW((SetupWindow), 0x10, 0, 0)
+    Remove-Item $page.FullName # what a half finished copy may leave
+    $block = BlockPort
+    $p = Start-Process $windowSetup -ArgumentList '--setup', '--run-install', "`"$dir`"", '0', '0' -PassThru
+    $null = $p.Handle
+    $ended = $p.WaitForExit(240000)
+    Stop-Process $block
+    Check ($ended -and $p.ExitCode -ne 0 -and (Version) -eq $before -and (Get-FileHash $page.FullName).Hash -eq $whole) `
+        'the next setup fails too and puts the whole old version back'
+    Start-Process (Join-Path $dir 'TailRemote.exe') -ArgumentList '--tray'
+    Check (Answers) 'which answers'
+
     Start-Process (Join-Path $dir 'TailRemote.exe') -ArgumentList '--setup', '--uninstall', '/VERYSILENT'
     foreach ($i in 1..60) { if (-not (Test-Path "HKLM:\Software\TailRemote DAWUNJUNG")) { break }; Start-Sleep 1 }
     Check (-not (Test-Path 'HKLM:\Software\TailRemote DAWUNJUNG')) 'uninstalled'

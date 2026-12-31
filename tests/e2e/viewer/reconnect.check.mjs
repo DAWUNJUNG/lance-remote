@@ -499,7 +499,8 @@ export default function ({ check, open, shot, connected, assert }) {
       await decoded(before);
       await until(page, () => !document.getElementById('screen').classList.contains('old') && document.getElementById('transferToast').hidden);
       assert.equal(offers(), 0);
-      assert.equal(await page.evaluate(() => document.getElementById('screen').hasAttribute('poster') || !document.getElementById('lastPicture').hidden), false, 'an old picture could come back');
+      // The note goes when the picture is decoded, the old picture when the new one is there.
+      await until(page, () => !document.getElementById('screen').hasAttribute('poster') && document.getElementById('lastPicture').hidden);
     }],
     'nothing arrives: replaced as fast as ever': [{ down: true }, async ({ replaced }) => replaced(1100)],
     'arriving without end: replaced in the end': [CRAWL, async ({ page, after, offers, replaced }) => {

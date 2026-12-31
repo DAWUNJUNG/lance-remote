@@ -16,7 +16,7 @@ If it fails after creating the draft, delete the draft before the next attempt: 
 
 ## Keys
 
-All three are repository secrets for the workflow. The originals are kept outside this repository, readable only by the owner, and need an offline copy.
+`UPDATE_SIGNING_KEY` is a secret of the environment `release`, which only `main` and `v*` tags may use; on other branches the update tests skip themselves. The other two are repository secrets. The originals are kept outside this repository, readable only by the owner, and need an offline copy.
 
 | Secret | Purpose | If it is lost | If somebody else has it |
 | --- | --- | --- | --- |

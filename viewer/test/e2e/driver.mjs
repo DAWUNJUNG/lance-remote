@@ -937,8 +937,7 @@ async function test() {
     own.close();
     await wait(700);
     assert.equal(x.popout, own, 'with Alt down');
-    x.wc.sendInputEvent({ type: 'mouseMove', x: 50, y: 50 }); // the release of Alt went to the window manager
-    await wait(700);
+    await wait(2500); // nothing tells that Alt was let go
     own.close();
     await until('back in the window', () => !x.popout);
     counter.off = false;

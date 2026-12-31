@@ -650,13 +650,23 @@ void clearLogonRecovery(bool machine) {
     RegDeleteKeyValueW(machine ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER, kRunOnce, kRecoveryName);
 }
 
+bool logonRecoveryPending(const std::wstring& previousExe, bool machine) {
+    wchar_t command[1024]{};
+    DWORD size = sizeof(command);
+    return RegGetValueW(machine ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER, kRunOnce, kRecoveryName, RRF_RT_REG_SZ, nullptr,
+                        command, &size) == ERROR_SUCCESS &&
+           std::wstring_view(command).find(previousExe) != std::wstring_view::npos;
+}
+
 int finishInterruptedUpdate() {
     const auto copy = detail::selfExecutableDir();
     if (!copy.ends_with(fs::kPreviousSuffix)) return 1;
     const auto dir = copy.substr(0, copy.size() - std::wstring_view(fs::kPreviousSuffix).size());
     stopProgramsIn(dir, 5000);
-    const bool ok = fs::copyTreePatiently(copy, dir, fs::isCurrentProcessElevated() && fs::isTrustedServiceDirectory(dir));
-    const auto& from = ok ? dir : copy; // without the right to repair it the old version still runs
+    // Without the right to repair it the old version runs from its copy, at once.
+    const bool elevated = fs::isCurrentProcessElevated(), harden = fs::isTrustedServiceDirectory(dir);
+    const bool ok = (elevated || !harden) && fs::copyTreePatiently(copy, dir, harden && elevated);
+    const auto& from = ok ? dir : copy;
     ShellExecuteW(nullptr, L"open", fs::join(from, L"TailRemote.exe").c_str(), L"--tray", from.c_str(), SW_SHOWNORMAL);
     return ok ? 0 : 1;
 }
@@ -697,7 +707,7 @@ int runApplyUpdate(const std::vector<std::wstring>& args) {
     if (ok) {
         // The old version runs until its copy is ready. Then the service runs from the copy, or the next
         // logon starts it, so that an update cut short here never leaves the computer without a host.
-        fs::InstallRollback previous(targetDir, harden);
+        fs::InstallRollback previous(targetDir, harden, logonRecoveryPending(fs::join(targetDir + fs::kPreviousSuffix, L"TailRemote.exe"), false));
         ok = previous.ready();
         if (ok) {
             auto stop = [&] {
