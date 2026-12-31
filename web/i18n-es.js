@@ -189,7 +189,7 @@ export default {
   "conn.takenOver": "Otro dispositivo se conectó y esta conexión terminó. Vuelve a conectar para seguir aquí.",
   "panel.licenses": "Licencias de código abierto",
   "panel.zoomHint": "Separa dos dedos para ampliar. Con el ratón desactivado, también puedes tocar dos veces y arrastrar.",
-  "stage.leave": "Pulsa Ctrl+Alt+Mayús+F12 para ir a la barra de herramientas.",
+  "stage.leave": "Pulsa Ctrl+Alt+Mayús+M para ir a la barra de herramientas.",
   "conn.remote": "equipo remoto",
   "conn.authWhere": "Son los 6 últimos caracteres del enlace de LAN / VPN en la ventana de TailRemote del equipo remoto. Si escaneas el código QR que hay allí, no hace falta escribirlo.",
   "conn.notChecked": "No se puede llegar al equipo remoto, así que no se ha comprobado. Inténtalo de nuevo en un momento.",

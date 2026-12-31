@@ -189,7 +189,7 @@ export default {
   "conn.takenOver": "別のデバイスが接続したため、ここでの接続は切れました。続けるには「再接続」を押してください。",
   "panel.licenses": "オープンソースライセンス",
   "panel.zoomHint": "2本指で広げると拡大します。マウスがオフのときは、ダブルタップしたままドラッグしても拡大できます。",
-  "stage.leave": "Ctrl+Alt+Shift+F12 を押すとツールバーに移動します。",
+  "stage.leave": "Ctrl+Alt+Shift+M を押すとツールバーに移動します。",
   "conn.remote": "リモートのパソコン",
   "conn.authWhere": "リモートのパソコンの TailRemote ウインドウ「LAN / VPN」にあるリンクの最後の 6 文字です。そこの QR コードを読み取れば、入力せずに接続できます。",
   "conn.notChecked": "リモートのパソコンに接続できず、確認できませんでした。少し待ってからもう一度入力してください。",

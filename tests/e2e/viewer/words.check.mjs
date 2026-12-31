@@ -69,20 +69,36 @@ export default function ({ check, open, wire, shot, assert }) {
     await page.locator('#stage').focus();
     await page.keyboard.press('Tab');
     assert.equal(await wire(page), '+Tab:0 -Tab:0');
-    await shows(page, 'transferToastText', /Ctrl\+Alt\+Shift\+F12/);
-    assert.equal(await page.locator('#stage').evaluate((el) => document.getElementById(el.getAttribute('aria-describedby')).textContent), 'Press Ctrl+Alt+Shift+F12 to go to the toolbar.');
-    await page.keyboard.press('Control+Alt+Shift+F12');
+    await shows(page, 'transferToastText', /Ctrl\+Alt\+Shift\+M/);
+    assert.equal(await page.locator('#stage').evaluate((el) => document.getElementById(el.getAttribute('aria-describedby')).textContent), 'Press Ctrl+Alt+Shift+M to go to the toolbar.');
+    await page.keyboard.press('Control+Alt+Shift+M');
     assert.equal(await focused(page), 'pinBarButton');
     const sent = await wire(page);
-    assert.doesNotMatch(sent, /F12/);
+    assert.doesNotMatch(sent, /KeyM/);
     // Whatever went down on the way is up again.
     const held = new Set();
     for (const [, op, code] of sent.matchAll(/([+-])(\w+):/g)) held[op === '+' ? 'add' : 'delete'](code);
     assert.deepEqual([...held], []);
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('#toolbar'))), true);
+    // A desktop app that captures the keys asks here whose they are now.
+    const here = () => page.evaluate(() => Boolean(document.activeElement.closest('[data-keys-here]')));
+    assert.equal(await here(), true);
     await page.keyboard.press('Escape');
     assert.equal(await focused(page), 'stage');
+    assert.equal(await page.locator('[data-keys-here]').count(), 0);
+    await page.evaluate(() => document.getElementById('revealBar').click());
+    await page.waitForTimeout(500);
+    await page.locator('#sound').click();
+    assert.equal(await page.locator('[data-keys-here]').count(), 0, 'a click does not stop the typing');
+    await page.evaluate(() => window.trViewer.focusToolbar());
+    assert.deepEqual([await focused(page), await here()], ['pinBarButton', true]);
+    // From a panel it is one Escape as well.
+    await page.locator('#keysButton').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('#panel'))), true);
+    await page.keyboard.press('Escape');
+    assert.deepEqual([await focused(page), await page.locator('[data-keys-here]').count()], ['stage', 0]);
 
     server.offerStatus = 403;
     server.offerError = 'Session access denied.';

@@ -189,7 +189,7 @@ export default {
   "conn.takenOver": "Outro dispositivo se conectou e esta conexão terminou. Conecte novamente para continuar aqui.",
   "panel.licenses": "Licenças de código aberto",
   "panel.zoomHint": "Afaste dois dedos para ampliar. Com o mouse desativado, também dá para tocar duas vezes e arrastar.",
-  "stage.leave": "Pressione Ctrl+Alt+Shift+F12 para ir à barra de ferramentas.",
+  "stage.leave": "Pressione Ctrl+Alt+Shift+M para ir à barra de ferramentas.",
   "conn.remote": "computador remoto",
   "conn.authWhere": "São os 6 últimos caracteres do link em LAN / VPN na janela do TailRemote no computador remoto. Ao escanear o QR code de lá, não é preciso digitar.",
   "conn.notChecked": "Não foi possível alcançar o computador remoto, então nada foi verificado. Tente de novo em instantes.",

@@ -66,6 +66,7 @@ interface TrViewer {
   chord(codes: string[]): void;  // host keys together, not remapped; 1-5 known codes; C/X/V with Ctrl/⌘ syncs the clipboard
   toggleModifier(code: string): void;  // hold or release a modifier for the next key or text
   releaseAll(): void;            // shell calls it when a tile loses focus
+  focusToolbar(): void;          // opens the toolbar and gives it the keyboard; Esc there gives it back
   selectDisplay(id: string): void;
   setSettings(s: Partial<TrNative['settings']>): void;
   nudge(reason: 'resume' | 'network'): void;  // check now, reconnect at once if dead
@@ -75,7 +76,7 @@ interface TrViewer {
 }
 ```
 
-Members marked `?`, `nudge`, `setActive`, `chord` and `toggleModifier` may be missing on older hosts' own pages: guard for that.
+Members marked `?`, `nudge`, `setActive`, `chord`, `toggleModifier` and `focusToolbar` may be missing on older hosts' own pages: guard for that.
 Absent `trNative` = plain browser; everything still works.
 
 Mobile UX benchmark: Orca Mobile (MIT). Short drops heal silently with the last frame kept;
@@ -141,9 +142,10 @@ menu, only those that mean something on the current host.
 desktop viewer captures them while a remote tile has focus and forwards them via `nativeKey`. Every press is an
 ordinary down and up, CapsLock too.
 Capture must stop the moment the window or tile loses focus, and there is always a local escape:
-**Ctrl+Alt+Shift+F12** (also ⌃⌥⇧⌘⎋ on macOS) toggles capture. In a plain browser the same F12 chord
-puts the focus on the toolbar, and Esc puts it back on the screen. While a card covers the screen
-no key goes to the remote.
+**Ctrl+Alt+Shift+F12** (also ⌃⌥⇧⌘⎋ on macOS) toggles capture.
+**Ctrl+Alt+Shift+M** leads to the bars: the app's, then the page's toolbar (`focusToolbar`; in a plain
+browser at once), and Esc back to the screen. The toolbar carries `data-keys-here` while the keyboard
+is in it. While a card covers the screen no key goes to the remote.
 
 ## Words
 

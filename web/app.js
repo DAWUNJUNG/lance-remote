@@ -291,8 +291,10 @@ function startViewer() {
     $('revealBar').classList.remove('visible');
     scheduleHide(delay);
   }
+  /** For the keyboard: marked, so that an app that captures the keys leaves them to the toolbar meanwhile. */
   function focusToolbar() {
     reveal();
+    toolbar.dataset.keysHere = '';
     [...toolbar.querySelectorAll('button')].find((button) => button.offsetWidth && !button.disabled)?.focus();
   }
   function collapse() {
@@ -595,6 +597,11 @@ function startViewer() {
       collapse();
     }
   });
+  const keysElsewhere = (event) => {
+    if (event.type === 'pointerdown' || !event.target.closest?.('#toolbar, #panel')) delete toolbar.dataset.keysHere;
+  };
+  document.addEventListener('focusin', keysElsewhere);
+  document.addEventListener('pointerdown', keysElsewhere, true);
   // Whoever presses Tab may be looking for the toolbar; said once per browser.
   stage.addEventListener('keydown', (event) => {
     if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey || nativeShell() || readStorage('localStorage', 'tailremote.leaveHint')) return;
@@ -700,6 +707,7 @@ function startViewer() {
     selectDisplay: (next) => selectDisplay(next, false),
     setSilenced: session.setSilenced,
     isHealing: () => session.healing,
+    focusToolbar,
     // One of several panes: only the one in use has controls on its picture.
     setActive(active) {
       if (document.body.classList.toggle('idlePane', !active)) {

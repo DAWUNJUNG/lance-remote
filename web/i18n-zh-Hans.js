@@ -189,7 +189,7 @@ export default {
   "conn.takenOver": "另一台设备已连接，因此这里的连接已断开。要继续使用，请重新连接。",
   "panel.licenses": "开源许可",
   "panel.zoomHint": "双指张开可放大。关闭“鼠标”后，也可双击并按住拖动来缩放。",
-  "stage.leave": "按 Ctrl+Alt+Shift+F12 可转到工具栏。",
+  "stage.leave": "按 Ctrl+Alt+Shift+M 可转到工具栏。",
   "conn.remote": "远程电脑",
   "conn.authWhere": "它是远程电脑 TailRemote 窗口「LAN / VPN」中链接的最后 6 个字符。扫描那里的二维码即可免输入连接。",
   "conn.notChecked": "无法连接到远程电脑，因此未能验证。请稍后重新输入。",

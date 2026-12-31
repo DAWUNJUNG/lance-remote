@@ -189,7 +189,7 @@ export default {
   "conn.takenOver": "Ein anderes Gerät hat sich verbunden, deshalb wurde diese Verbindung beendet. Verbinde dich erneut, um hier weiterzumachen.",
   "panel.licenses": "Open-Source-Lizenzen",
   "panel.zoomHint": "Zum Zoomen zwei Finger spreizen. Bei ausgeschalteter Maus geht auch doppelt tippen und ziehen.",
-  "stage.leave": "Mit Strg+Alt+Umschalt+F12 kommst du zur Symbolleiste.",
+  "stage.leave": "Mit Strg+Alt+Umschalt+M kommst du zur Symbolleiste.",
   "conn.remote": "Remote-Computer",
   "conn.authWhere": "Es sind die letzten 6 Zeichen des Links unter „LAN / VPN“ im TailRemote-Fenster am Remote-Computer. Mit dem QR-Code dort geht es ohne Eingabe.",
   "conn.notChecked": "Der Remote-Computer ist nicht erreichbar, deshalb wurde nichts geprüft. Versuche es gleich noch einmal.",
