@@ -509,7 +509,7 @@ export default function ({ check, open, shot, connected, assert }) {
       await replaced(7000);
     }],
   };
-  const PICTURE = 0.33; // on its lower edge, below the text
+  const PICTURE = 0.34; // in the bar at its lower edge: just above it, a letter may be there
   for (const [name, [slow, look]] of Object.entries(RETURNS)) check(`return, ${name}`, async () => {
     const link = {};
     const { page, server, context, close } = await open({ native, size: { width: 390, height: 844 }, touch: true, wait: false, host: { link }, expectErrors: true });
