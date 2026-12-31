@@ -111,7 +111,11 @@ static BOOL handle(const KBDLLHOOKSTRUCT *k) {
         if (armed) sayKey(code, FALSE, caps);
         return TRUE;
     }
-    if (!armed) return isTaken(code, FALSE);
+    if (!armed) {
+        /* Windows does not know that a taken modifier is still down: it would see a key without it. */
+        for (int i = 0; i < 8; i++) if (isTaken(kModifiers[i].code, FALSE)) take(code);
+        return isTaken(code, FALSE);
+    }
     BOOL chord = either("ControlLeft", "ControlRight") && either("AltLeft", "AltRight") && either("ShiftLeft", "ShiftRight");
     if (chord && !strcmp(code, "F12")) {
         take(code);
