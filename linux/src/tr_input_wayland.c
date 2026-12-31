@@ -482,6 +482,13 @@ void tr_input_destroy(tr_input_t *in) {
     free(in);
 }
 
+/* One more than the largest position: at the very edge the compositor would put the pointer on the next monitor. */
+static void motion_locked(struct tr_input *in, double norm_x, double norm_y) {
+    zwlr_virtual_pointer_v1_motion_absolute(in->vptr, tr_input_now_ms(), (uint32_t)(norm_x * 65535.0 + 0.5),
+                                            (uint32_t)(norm_y * 65535.0 + 0.5), 65536u, 65536u);
+    zwlr_virtual_pointer_v1_frame(in->vptr);
+}
+
 void tr_input_mouse_move(tr_input_t *in, double norm_x, double norm_y) {
     if (!in) {
         return;
@@ -498,14 +505,10 @@ void tr_input_mouse_move(tr_input_t *in, double norm_x, double norm_y) {
     if (norm_y < 0.0) norm_y = 0.0;
     if (norm_y > 1.0) norm_y = 1.0;
 
-    const uint32_t x = (uint32_t)(norm_x * 65535.0 + 0.5);
-    const uint32_t y = (uint32_t)(norm_y * 65535.0 + 0.5);
-
     pthread_mutex_lock(&in->lock);
     tr_input_sync_events_locked(in, false, false);
     if (in->vptr && in->display) {
-        zwlr_virtual_pointer_v1_motion_absolute(in->vptr, tr_input_now_ms(), x, y, 65535u, 65535u);
-        zwlr_virtual_pointer_v1_frame(in->vptr);
+        motion_locked(in, norm_x, norm_y);
         wl_display_flush(in->display);
     } else if (tr_input_portal_is_active(&in->portal)) {
         tr_input_portal_mouse_move(&in->portal, norm_x, norm_y);
@@ -549,6 +552,20 @@ void tr_input_mouse_button(tr_input_t *in, uint32_t button_index, bool down) {
     pthread_mutex_unlock(&in->lock);
 }
 
+static void wheel_axis_locked(struct tr_input *in, uint32_t axis, double px) {
+    if (px == 0.0) return;
+    const int notches = tr_wheel_notches(px);
+    wl_fixed_t units = wl_fixed_from_double(px * TR_WHEEL_UNITS_PER_PX);
+    if (units == 0) units = px > 0.0 ? 1 : -1;
+    if (notches)
+        zwlr_virtual_pointer_v1_axis_discrete(in->vptr, tr_input_now_ms(), axis, units, notches);
+    else
+        zwlr_virtual_pointer_v1_axis(in->vptr, tr_input_now_ms(), axis, units);
+    /* wlroots gives the source to the axis named last, and Hyprland forgets one that came before it. */
+    zwlr_virtual_pointer_v1_axis_source(in->vptr, notches ? WL_POINTER_AXIS_SOURCE_WHEEL
+                                                          : WL_POINTER_AXIS_SOURCE_CONTINUOUS);
+}
+
 void tr_input_mouse_wheel(tr_input_t *in, double dx, double dy) {
     if (!in) {
         return;
@@ -572,23 +589,8 @@ void tr_input_mouse_wheel(tr_input_t *in, double dx, double dy) {
     pthread_mutex_lock(&in->lock);
     tr_input_sync_events_locked(in, false, false);
     if (in->vptr && in->display) {
-        static const double k_wayland_wheel_scale = 0.30;
-        const uint32_t ts = tr_input_now_ms();
-        zwlr_virtual_pointer_v1_axis_source(in->vptr, WL_POINTER_AXIS_SOURCE_CONTINUOUS);
-        if (dy != 0.0) {
-            wl_fixed_t fy = wl_fixed_from_double(dy * k_wayland_wheel_scale);
-            if (fy == 0) fy = (dy > 0.0) ? 1 : -1;
-            zwlr_virtual_pointer_v1_axis(in->vptr, ts,
-                                         WL_POINTER_AXIS_VERTICAL_SCROLL,
-                                         fy);
-        }
-        if (dx != 0.0) {
-            wl_fixed_t fx = wl_fixed_from_double(dx * k_wayland_wheel_scale);
-            if (fx == 0) fx = (dx > 0.0) ? 1 : -1;
-            zwlr_virtual_pointer_v1_axis(in->vptr, ts,
-                                         WL_POINTER_AXIS_HORIZONTAL_SCROLL,
-                                         fx);
-        }
+        wheel_axis_locked(in, WL_POINTER_AXIS_VERTICAL_SCROLL, dy);
+        wheel_axis_locked(in, WL_POINTER_AXIS_HORIZONTAL_SCROLL, dx);
         zwlr_virtual_pointer_v1_frame(in->vptr);
         wl_display_flush(in->display);
     } else if (tr_input_portal_is_active(&in->portal)) {
@@ -627,11 +629,7 @@ void tr_input_magnify(tr_input_t *in, tr_magnify_phase_t phase,
             if (norm_x > 1.0) norm_x = 1.0;
             if (norm_y < 0.0) norm_y = 0.0;
             if (norm_y > 1.0) norm_y = 1.0;
-            const uint32_t x = (uint32_t)(norm_x * 65535.0 + 0.5);
-            const uint32_t y = (uint32_t)(norm_y * 65535.0 + 0.5);
-            zwlr_virtual_pointer_v1_motion_absolute(
-                in->vptr, tr_input_now_ms(), x, y, 65535u, 65535u);
-            zwlr_virtual_pointer_v1_frame(in->vptr);
+            motion_locked(in, norm_x, norm_y);
             need_flush = true;
         }
         in->magnify_active = true;

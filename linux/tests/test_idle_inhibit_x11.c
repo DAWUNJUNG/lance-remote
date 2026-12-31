@@ -43,7 +43,10 @@ static void reset_saver(Display *d) {
     assert(!saver_active(d));
 }
 
+int test_input_wayland(void); /* contracts/test_input_wayland.c */
+
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--wayland") == 0) return test_input_wayland();
     bool no_screensaver = argc == 3 && strcmp(argv[2], "--no-screensaver") == 0;
     if ((argc != 2 && !no_screensaver) || strcmp(argv[1], "--fixture") != 0) {
         fputs("Run with --fixture [--no-screensaver] only inside xvfb-run\n", stderr);
