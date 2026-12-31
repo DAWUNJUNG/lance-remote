@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Replaces the layout of zxing-android-embedded (Apache-2.0). Only the text differs: the original lies
+     behind the navigation bar, where Android 15 lets every app draw. -->
+<merge xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <com.journeyapps.barcodescanner.BarcodeView android:id="@+id/zxing_barcode_surface" android:layout_width="match_parent" android:layout_height="match_parent" />
+    <com.journeyapps.barcodescanner.ViewfinderView android:id="@+id/zxing_viewfinder_view" android:layout_width="match_parent" android:layout_height="match_parent" />
+    <TextView
+        android:id="@+id/zxing_status_view"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_marginHorizontal="24dp"
+        android:layout_marginBottom="32dp"
+        android:fitsSystemWindows="true"
+        android:gravity="center"
+        android:lineBreakWordStyle="phrase"
+        android:textColor="@color/zxing_status_text"
+        android:textSize="18sp"
+        tools:targetApi="33" />
+</merge>

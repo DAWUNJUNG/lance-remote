@@ -1146,6 +1146,18 @@ class SessionTest {
         assertEquals(shop.address, ui { it.current!!.address })
     }
 
+    @Test fun theScannerSaysWhatToDoAboveTheNavigationBar() {
+        device.executeShellCommand("pm grant ${instrumentation.targetContext.packageName} android.permission.CAMERA")
+        ui { Settings.hosts = emptyList(); it.recreate() }
+        press(By.text("QR 찍기"))
+        val prompt = device.wait(Until.findObject(By.text(instrumentation.targetContext.getString(R.string.scan_prompt))), 8_000)
+        shot("scan-prompt")
+        val bar = ui { ViewCompat.getRootWindowInsets(it.window.decorView)!!.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars()).bottom }
+        val text = prompt.visibleBounds
+        device.pressBack()
+        assertTrue("$text ends above the bar, $bar high", text.bottom <= device.displayHeight - bar)
+    }
+
     @Test fun computerNamesAreWholeWithLargerText() {
         try {
             device.executeShellCommand("wm density 480")
