@@ -592,7 +592,12 @@ int main(int argc, char** argv) {
         CHECK(CreateProcessW(psExe.c_str(), liveCleanup.commandLine.data(), nullptr, nullptr, FALSE,
                              CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
                              liveCleanup.environmentBlock.data(), stage.c_str(), &si, &pi) != 0);
-        DWORD waitRc = WaitForSingleObject(pi.hProcess, 15000);
+        const ULONGLONG started = GetTickCount64();
+        DWORD waitRc = WaitForSingleObject(pi.hProcess, 60000); // PowerShell can start slowly on a busy machine
+        std::printf("uninstall cleanup: %s after %llu ms; left: %s%s%s\n", waitRc == WAIT_OBJECT_0 ? "done" : "STILL RUNNING",
+                    GetTickCount64() - started, fs::exists(hostExe) ? "TailRemote.exe " : "",
+                    fs::exists(legacyExe) ? "Uninstall.exe " : "", fs::exists(targetDir) ? "folder" : "");
+        std::fflush(stdout);
         DWORD exitCode = 1;
         GetExitCodeProcess(pi.hProcess, &exitCode);
         CloseHandle(pi.hThread);
