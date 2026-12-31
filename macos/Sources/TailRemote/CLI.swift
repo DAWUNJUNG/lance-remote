@@ -700,7 +700,8 @@ enum TailRemoteCLI {
         }
     }
 
-    /// Asks by binding, as the listener will: a port also stays taken for a while after its host has quit.
+    /// Asks by binding. SO_REUSEADDR passes over connections that macOS keeps for 30 s after their host has quit, as
+    /// the listener does; a port with a live listener stays refused.
     @MainActor
     static func waitForPort(_ port: UInt16, every interval: Duration = .seconds(2), onBusy: () -> Void) async {
         while portIsBusy(port) {
@@ -713,6 +714,8 @@ enum TailRemoteCLI {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { return false }
         defer { close(fd) }
+        var reuse: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
         var address = sockaddr_in()
         address.sin_family = sa_family_t(AF_INET)
         address.sin_port = port.bigEndian
