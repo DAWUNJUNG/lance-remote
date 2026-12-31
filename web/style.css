@@ -26,7 +26,19 @@
   color: var(--ink);
   background: var(--bg);
 }
-/* Hangul in the fonts of Apple, Windows and Linux or Android. A word stays whole, unless it is wider than its line. */
+/* The fonts of Apple, Windows and Linux or Android, so that every sign has the shape its language gives it. */
+:root:lang(ja) {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans JP', 'Noto Sans CJK JP', sans-serif;
+  word-break: auto-phrase;
+  overflow-wrap: break-word;
+}
+:root:lang(zh-Hans) {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', 'Noto Sans SC', 'Noto Sans CJK SC', sans-serif;
+}
+:root:lang(zh-Hant) {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang TC', 'Microsoft JhengHei UI', 'Noto Sans TC', 'Noto Sans CJK TC', sans-serif;
+}
+/* A Korean word stays whole, unless it is wider than its line. */
 :root:lang(ko) {
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', 'Noto Sans CJK KR', sans-serif;
   word-break: keep-all;
@@ -1803,7 +1815,7 @@ dialog select:hover {
   color: var(--faint);
 }
 .licenses pre {
-  max-height: min(260px, 42vh);
+  max-height: min(260px, 30vh);
   margin: 8px 0 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -2208,8 +2220,8 @@ dialog[data-kind='keys'] { width: min(420px, calc(100% - 20px)); }
   color: var(--faint);
 }
 .field.stacked { flex-direction: column; align-items: stretch; gap: 6px; }
-.field.stacked .segmented { display: flex; }
-.field.stacked .segmented button { flex: 1 1 auto; }
+.field.stacked .segmented { display: flex; flex-wrap: wrap; }
+.field.stacked .segmented button { flex: 1 1 auto; padding-inline: 6px; }
 .splitChoice { padding: 7px 4px 0 10px; }
 
 /* Split view (split.js) */
