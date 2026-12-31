@@ -160,10 +160,14 @@ def main() -> int:
             ime_prevented = cdp.evaluate(
                 """(() => {
                   const stage = document.getElementById('stage');
+                  // The keys belong to the card while there is one.
+                  const card = document.getElementById('connection');
+                  card.hidden = true;
                   const ev = new KeyboardEvent('keydown', { key: 'Process', code: 'KeyA', keyCode: 229, bubbles: true, cancelable: true });
                   stage.dispatchEvent(ev);
                   const up = new KeyboardEvent('keyup', { key: 'Process', code: 'KeyA', keyCode: 229, bubbles: true, cancelable: true });
                   stage.dispatchEvent(up);
+                  card.hidden = false;
                   return { downPrevented: ev.defaultPrevented, upPrevented: up.defaultPrevented };
                 })()""",
                 session_id,
@@ -659,6 +663,7 @@ def main() -> int:
                     });
                     fsEl = document.getElementById('viewer');
                     document.dispatchEvent(new Event('fullscreenchange'));
+                    document.getElementById('connection').hidden = true; // no picture comes here, and a card keeps the keys
                     const stage = document.getElementById('stage');
                     stage.focus();
                     const altDown = new KeyboardEvent('keydown', { code: 'AltLeft', key: 'Alt', altKey: true, cancelable: true, bubbles: true });
@@ -744,7 +749,7 @@ def main() -> int:
                 """(() => {
                   const overlay = document.getElementById('connection');
                   overlay.hidden = false;
-                  overlay.classList.add('failed'); // the only card with "Copy for AI"
+                  overlay.classList.add('failed'); // the only card with "Copy to ask an AI"
                   const results = [];
                   for (const primary of ['reconnect', 'dataSaverButton', 'fallbackH264Button']) {
                     for (const button of overlay.querySelectorAll('.connectionActions button'))

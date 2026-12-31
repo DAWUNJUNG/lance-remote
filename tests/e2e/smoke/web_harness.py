@@ -425,6 +425,7 @@ def run_swap_ctrl_cmd_check(
             """(() => {
               const stage = document.getElementById('stage');
               const firePair = () => {
+                document.getElementById('connection').hidden = true; // no picture comes here, and a card keeps the keys
                 window.__swapKeyFrames.length = 0;
                 stage.focus();
                 stage.dispatchEvent(new KeyboardEvent('keydown', { code: 'ControlLeft', key: 'Control', ctrlKey: true, cancelable: true, bubbles: true }));

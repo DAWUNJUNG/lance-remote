@@ -17,6 +17,8 @@ const AUTO_RECONNECT_DELAYS = [250, 500, 1000, 2000, 3500, 5000];
 const AUTO_RECONNECT_STEADY_DELAY_MS = 5000;
 const AUTO_RECONNECT_MAX_MS = 120000;
 const CALM_RECONNECT_MS = 5000;
+// From then on the card says what is wrong while it is still being tried.
+const TROUBLE_MS = 3500;
 // A new session starts the picture again, so one that is arriving gets time. A screen full of text is
 // about 500 kB at 1080p, 800 kB at 1440p and 1.5 MB at 4K: at 60 kbit/s, 70 s, 110 s and 200 s.
 const PICTURE_MAX_MS = 180000;
@@ -73,6 +75,8 @@ export function initSession({
   let autoReconnectAttempts = 0;
   let autoReconnectStartedAt = 0;
   let unreached = 0;
+  /** The last answer to an offer was a failure of the host, not silence. */
+  let refused = false;
   let fullTriesLeft = 0;
   let pendingReconnect = false;
   let suppressAutoReconnect = false;
@@ -151,11 +155,23 @@ export function initSession({
     video.style.background = `center / contain no-repeat url(${video.poster})`;
     return true;
   }
+  function showConnecting() {
+    const name = getHost()?.name;
+    ov()?.showConnection(name ? t('conn.connectingTo', { name }) : t('conn.connecting'));
+    const text = trouble();
+    if (!text) return;
+    $('connectionSub').textContent = text;
+    $('connectionSub').hidden = $('reconnect').hidden = false;
+  }
+  function trouble() {
+    if (!autoReconnectStartedAt || Date.now() - autoReconnectStartedAt < TROUBLE_MS) return '';
+    return t(refused ? 'conn.troubleHost' : 'conn.troubleNetwork');
+  }
   function startCalm() {
     clearTimeout(connectOverlayTimer);
     if (document.visibilityState !== 'visible') return;
     connectOverlayTimer = setTimeout(() => {
-      ov()?.showConnection(t('conn.connectingTo', { name: getHost()?.name || '' }));
+      showConnecting();
     }, CALM_RECONNECT_MS);
   }
   /** After a return over a slow link: what is on the screen is old, but the session works. */
@@ -211,8 +227,7 @@ export function initSession({
       return false;
     }
     autoReconnectAttempts++;
-    const host = getHost();
-    if (!healing) ov()?.showConnection(host?.name ? t('conn.connectingTo', { name: host.name }) : t('conn.connecting'), false);
+    if (!healing) showConnecting();
     autoReconnectTimer = setTimeout(() => {
       autoReconnectTimer = null;
       if (!ov()?.hostUpdating && !suppressAutoReconnect && getDisplay()) connect();
@@ -357,7 +372,7 @@ export function initSession({
       $('connectionSub').textContent = t('update.reconnectingSub');
       $('connectionSub').hidden = false;
     } else {
-      ov()?.showConnection(t('conn.connectingTo', { name: host.name }));
+      showConnecting();
     }
     try {
       const preferences = videoPreferences();
@@ -380,6 +395,7 @@ export function initSession({
         audio: prefs.audio,
         preferHdr,
         id: null,
+        trouble: trouble(),
         offerMaxSize: null,
       };
       current = session;
@@ -718,6 +734,7 @@ export function initSession({
       session.offerMaxSize = maxSize ? { maxWidth: maxSize.maxWidth, maxHeight: maxSize.maxHeight } : null;
       session.fps = request.fps;
       const answer = await api('/api/offer', 'POST', request, { signal: AbortSignal.timeout(ANSWER_MS) });
+      refused = false;
       session.id = answer.sessionID;
       if (generation !== version) {
         retire(session);
@@ -738,6 +755,7 @@ export function initSession({
       if (generation !== version) return;
       retire(current);
       current = null;
+      refused = error.status >= 500;
       resetRemoteCursor();
       if (error.status === 401 || error.authRequired) {
         suppressAutoReconnect = true;
@@ -765,7 +783,7 @@ export function initSession({
       } else if (error.status && error.status >= 400 && error.status < 500) {
         suppressAutoReconnect = true;
         clearAutoReconnect(true);
-        ov()?.showConnection(t('conn.failed'), true, {
+        ov()?.showConnection(error.message, true, {
           context: 'WebRTC signaling',
           error: error.detail || error.message || `HTTP ${error.status}`,
         });
