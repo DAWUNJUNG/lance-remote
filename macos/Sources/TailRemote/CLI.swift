@@ -700,6 +700,30 @@ enum TailRemoteCLI {
         }
     }
 
+    /// Asks by binding, as the listener will: a port also stays taken for a while after its host has quit.
+    @MainActor
+    static func waitForPort(_ port: UInt16, every interval: Duration = .seconds(2), onBusy: () -> Void) async {
+        while portIsBusy(port) {
+            onBusy()
+            try? await Task.sleep(for: interval)
+        }
+    }
+
+    private static func portIsBusy(_ port: UInt16) -> Bool {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        return withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) != 0 && errno == EADDRINUSE
+            }
+        }
+    }
+
     @inline(never)
     private static func fetchStatus() -> NSDictionary? {
         guard case .response(let code, let data) = localRequest(method: "GET", path: "/api/status", body: nil),

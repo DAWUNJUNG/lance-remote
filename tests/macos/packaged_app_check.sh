@@ -16,11 +16,18 @@ else # that it keeps foreign code out does not show here: the runners have Syste
     check "the app is signed with the hardened runtime" hardened
 fi
 
+# opened while another host has the port, which is quit later
+python3 -m http.server 17581 --bind 127.0.0.1 --directory "$work" >/dev/null 2>&1 & other=$!
+until curl -s -o /dev/null http://127.0.0.1:17581/; do sleep 0.2; done
 "$bin" --headless >"$work/host.log" 2>&1 & host=$!
 trap 'kill $host 2>/dev/null || true; wait $host || true; tail -20 "$work/host.log"' EXIT
-answers() { for _ in $(seq 40); do curl -s -o /dev/null http://127.0.0.1:17581/ && return; sleep 0.5; done; return 1; }
-check "the host answers" answers
-key=$(cat "$HOME/Library/Application Support/com.dawunjung.tailremote/local.key")
+sleep 5
+check "it runs without the port" kill -0 $host
+kill $other; wait $other || true
+key_file="$HOME/Library/Application Support/com.dawunjung.tailremote/local.key"
+answers() { for _ in $(seq 120); do [[ -s "$key_file" ]] && curl -s -o /dev/null http://127.0.0.1:17581/ && return; sleep 0.5; done; return 1; }
+check "the host answers once the port is free" answers
+key=$(cat "$key_file")
 curl -sf -H "X-TailRemote-Local: $key" http://127.0.0.1:17581/api/status |
     python3 -c 'import json, sys; s = json.load(sys.stdin); print({k: s.get(k) for k in ("screenRecording", "accessibility")})'
 url=$("$bin" direct on | grep -oE 'http://[0-9.]+:7444/t/[A-Za-z0-9]+' | grep -v '//127\.' | head -1)

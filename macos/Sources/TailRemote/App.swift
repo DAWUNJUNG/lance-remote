@@ -137,6 +137,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         Task {
+            // Another host may hold the port now and be quit later, or have been quit a moment ago.
+            await TailRemoteCLI.waitForPort(serverPort) { [weak self] in
+                self?.reportStartupFailure(POSIXError(.EADDRINUSE))
+            }
+            startupError = nil
+            host.networkError = nil
             do { try await server.run() }
             catch {
                 reportStartupFailure(error)
