@@ -922,6 +922,29 @@ async function test() {
     still = false;
   });
 
+  if (process.platform !== 'darwin') await step('a request to close that comes from Alt+F4 closes nothing, one from the mouse does', async () => {
+    const { counter } = HOSTS;
+    const x = byDisplay('w1');
+    focus(x);
+    await click(act(['popout', x.id]));
+    const own = await until('own window', () => x.popout);
+    await until('it has the keyboard', () => S().target === x);
+    counter.off = true;
+    await inPeer('of', 'w1', true);
+    await until('dropped', () => x.phase !== 'connected');
+    x.wc.sendInputEvent({ type: 'keyDown', keyCode: 'Alt', modifiers: ['alt'] });
+    await wait(100);
+    own.close();
+    await wait(700);
+    assert.equal(x.popout, own, 'with Alt down');
+    x.wc.sendInputEvent({ type: 'mouseMove', x: 50, y: 50 }); // the release of Alt went to the window manager
+    await wait(700);
+    own.close();
+    await until('back in the window', () => !x.popout);
+    counter.off = false;
+    await connected(4);
+  });
+
   await step('a monitor that is unplugged keeps its place, and comes back to it', async () => {
     still = true;
     const x = byDisplay('w2');
