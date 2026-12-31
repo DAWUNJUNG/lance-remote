@@ -2,7 +2,7 @@
 # usage: update_check.sh <older.zip> <release dir with packages and signed latest.json> <new version>
 # CI only: installs the older app and lets it update itself, with the release served locally under
 # the real GitHub address.
-set -euo pipefail
+set -euo pipefail # so never "| grep -q": it stops reading at once, and the writer then fails at times
 [[ -n "${CI:-}" ]] || { echo "CI only: this changes the hosts file and the trusted certificates" >&2; exit 1; }
 old=$1 release=$2 version=$3
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -23,7 +23,7 @@ ditto -x -k "$old" /Applications
 "$bin" >"$tls/host.log" 2>&1 &
 wait_for answers
 key="$HOME/Library/Application Support/com.dawunjung.tailremote/local.key"
-curl -sf -H "X-TailRemote-Local: $(cat "$key")" http://127.0.0.1:17581/i18n-ko.js | grep -q '[가-힣]' || { echo "FAIL: no language files"; exit 1; }
+curl -sf -H "X-TailRemote-Local: $(cat "$key")" http://127.0.0.1:17581/i18n-ko.js | grep '[가-힣]' >/dev/null || { echo "FAIL: no language files"; exit 1; }
 echo "PASS: the language files are served"
 before=$(installed)
 # What macOS stores with a granted permission, to recognize the app again

@@ -162,7 +162,7 @@ INSTALLED_SIZE="$(du -sk "${STAGE_DIR}" | awk '{print $1}')"
 
 DLOPEN_DEPENDS="curl, libxss1, libcurl4t64 | libcurl4, libwayland-cursor0, libxkbcommon0, libcairo2, libpango-1.0-0, libpangocairo-1.0-0"
 LIBEI_DEPENDS=""
-if command -v ldd >/dev/null 2>&1 && ldd "${STAGE_DIR}/usr/bin/lance-version" 2>/dev/null | grep -q 'libei\.so'; then
+if command -v ldd >/dev/null 2>&1 && ldd "${STAGE_DIR}/usr/bin/lance-version" 2>/dev/null | grep 'libei\.so' >/dev/null; then
     LIBEI_DEPENDS=", libei1"
 fi
 SHLIBS_DEPENDS=""
