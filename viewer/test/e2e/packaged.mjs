@@ -8,7 +8,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import os, { tmpdir } from 'node:os';
 import path from 'node:path';
-import { certificate, fakeTailscale, leaveNothing, serve } from './hosts.mjs';
+import { certificate, fakeTailscale, HOSTS, leaveNothing, serve } from './hosts.mjs';
 import { realInput } from './input.mjs';
 
 const [released, exe] = process.argv.filter((a, i) => i > 1 && !a.startsWith('-') && !a.endsWith('packaged.mjs'));
@@ -181,7 +181,7 @@ async function handsOn({ shell, targets, inPeer }) {
   if (!able) console.log('# no Accessibility permission here: system shortcuts not tested');
   if (able) {
     await wait(1200);
-    const chords = mac ? [['MetaLeft', 'Tab'], ['MetaLeft', 'Space'], ['MetaLeft', 'KeyW'], ['ControlLeft', 'AltLeft', 'Escape']]
+    const chords = mac ? [['MetaLeft', 'Tab'], ['MetaLeft', 'Space'], ['MetaLeft', 'KeyW'], ['MetaLeft', 'KeyQ'], ['ControlLeft', 'AltLeft', 'Escape']]
       : [['AltLeft', 'Tab'], ['MetaLeft'], ['ControlLeft', 'Escape'], ['AltLeft', 'F4'], ['ControlLeft', 'KeyW'], ['MetaLeft', 'KeyX']];
     const check = async (codes) => {
       await forget();
@@ -297,8 +297,44 @@ async function handsOn({ shell, targets, inPeer }) {
     await until('typing here', () => local.length);
     assert.deepEqual(local.splice(0), ['KeyA'], 'no key is stuck');
     console.log('ok - Ctrl+Alt+Shift+F12 frees the keyboard');
+    await ui('document.querySelector(".keys").click()');
+    await until('capture on again', () => captured(true));
   }
   other.destroy();
+
+  // What closes a tab or an app closes nothing here, also while the remote computer cannot have it.
+  const open = async (what) => assert.equal((await targets().catch(() => [])).filter((x) => x.url.startsWith('https:')).length, 4, `${what} closed nothing here`);
+  const closers = async (when) => {
+    for (const codes of mac ? [['MetaLeft', 'KeyQ'], ['MetaLeft', 'KeyW']] : [['AltLeft', 'F4'], ['ControlLeft', 'KeyW'], ['ControlLeft', 'KeyQ'], ['ControlLeft', 'F4']]) {
+      assert.ok(await inFront(), `the screen has the keyboard, ${when}`);
+      await input.chord(...codes);
+      await wait(1000);
+      await open(`${codes.join('+')}, ${when},`);
+    }
+    await wait(4000); // so long the end of the app may take
+    await open(`everything, ${when},`);
+    console.log(`ok - closing shortcuts close nothing here, ${when}`);
+  };
+  const phase = async () => evaluate(await page(), 'trViewer.state().phase');
+  await tile();
+  await until('the screen has the keyboard', inFront);
+  HOSTS[host].off = true;
+  await inPeer('of', mac ? 'm1' : 'w1', true);
+  await until('dropped', async () => (await phase()) === 'connecting');
+  await closers('while it connects again');
+  await evaluate(await page(), '{ const now = Date.now; Date.now = () => now() + 200000; } 0'); // the two minutes are over
+  await until('given up', async () => (await phase()) === 'failed');
+  await closers('after it gave up');
+  HOSTS[host].off = false;
+  await until('there again', async () => (await phase()) === 'connected');
+  if (able) {
+    // Without the key helper, as without the permission on a Mac. One that ends four times in a minute stays away for the next.
+    const end = () => (process.platform === 'win32' ? spawnSync('taskkill', ['/F', '/IM', 'keyhelper.exe']) : spawnSync('pkill', ['-9', '-P', String(child.pid), 'keyhelper'])).status === 0;
+    for (let n = 0; n < 4; n++) await until(`the end of the key helper, time ${n + 1}`, end);
+    await wait(1500);
+    assert.ok(!end(), 'no key helper');
+    await closers('without the key helper');
+  }
 
   // Full screen: the bar comes when the pointer touches the upper edge, and can be used.
   await tile();
@@ -317,6 +353,7 @@ async function handsOn({ shell, targets, inPeer }) {
   await input.click(...await middle('#top [data-do=\'["full"]\']'));
   await until('a window again', () => ui('!document.body.className.includes("full")'));
   console.log('ok - full screen: the bar comes at the upper edge and its button works');
+  await ui(`app.do("maximize", "${place}"); 1`); // it would come back enlarged, with the other three not opened yet
   input.close();
 }
 /** The whole screen as the person sees it. */
