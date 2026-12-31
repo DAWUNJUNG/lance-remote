@@ -409,6 +409,14 @@ LRESULT CALLBACK messages(HWND window, UINT msg, WPARAM w, LPARAM l) {
         const bool canAutoUpdate = tv::serviceInstalled() || tv::updater::canInstallUnattended();
         AppendMenuW(menu, MF_STRING | (canAutoUpdate ? 0 : MF_GRAYED) | (autoUpdate && canAutoUpdate ? MF_CHECKED : 0), 4,
                     tv::i18n::tr(lang, tv::i18n::Key::UpdateAutoMenu).c_str());
+        // Every language by its own name, so that it can be found again after a wrong choice.
+        HMENU languages = CreatePopupMenu();
+        const auto& choices = tv::i18n::allOptions();
+        const auto chosen = tv::i18n::normalizePreference(tv::settings::read()["language"].str());
+        for (UINT i = 0; i < choices.size(); ++i)
+            AppendMenuW(languages, MF_STRING | (chosen == choices[i].code ? MF_CHECKED : 0), 10 + i,
+                        i ? choices[i].label : tv::i18n::tr(lang, tv::i18n::Key::LanguageFollowSystem).c_str());
+        AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(languages), tv::i18n::tr(lang, tv::i18n::Key::Language).c_str());
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, 2, tv::i18n::tr(lang, tv::i18n::Key::TrayQuit).c_str());
         POINT pt{}; GetCursorPos(&pt); SetForegroundWindow(window);
@@ -424,6 +432,9 @@ LRESULT CALLBACK messages(HWND window, UINT msg, WPARAM w, LPARAM l) {
         if (choice == 4) {
             auto change = tv::JsonDoc::parse(autoUpdate ? R"({"autoUpdate":false})" : R"({"autoUpdate":true})");
             tv::saveSettings(change.root(), nullptr);
+        }
+        if (choice >= 10 && size_t(choice - 10) < choices.size()) {
+            tv::saveSettings(tv::JsonDoc::parse(std::string(R"({"language":")") + choices[choice - 10].code + "\"}").root(), nullptr);
         }
         if (choice == 2 && IsWindow(window)) {
             {
@@ -449,6 +460,7 @@ LRESULT CALLBACK messages(HWND window, UINT msg, WPARAM w, LPARAM l) {
 }
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    tv::resolvedLanguage();
     {
         int wargc = 0;
         if (LPWSTR* wargv = CommandLineToArgvW(GetCommandLineW(), &wargc)) {

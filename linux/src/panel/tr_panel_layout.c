@@ -377,7 +377,7 @@ void tr_panel_compute_layout(const tr_gfx_t *g, int w, int h, const tr_panel_sta
 
     l->peers_card = (tr_rect_t){ ox + m, peers_y, cw, peers_h };
 
-    /* 5. Footer controls: Left version or update pill | Right Launch at Login checkbox */
+    /* 5. Footer controls: Left version or update pill | Middle language (placed when drawn) | Right Launch at Login checkbox */
     bool has_update = (st && st->update_available && st->update_latest[0]);
     l->footer_version = (tr_rect_t){
         ox + (has_update ? m : (m - 6.0)),
@@ -510,6 +510,10 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
                      : TR_HIT_FOOTER_VERSION;
         return h;
     }
+    if (rect_contains(l->language, x, y)) {
+        h.kind = TR_HIT_LANGUAGE;
+        return h;
+    }
     if (rect_contains(l->launch_login_hit, x, y)) {
         h.kind = TR_HIT_LAUNCH_LOGIN;
         return h;
@@ -630,6 +634,7 @@ bool tr_panel_focus_target(const tr_layout_t *l, const tr_panel_state_t *st, int
     }
     TARGET(st->update_available && st->update_latest[0] ? TR_HIT_FOOTER_UPDATE : TR_HIT_FOOTER_VERSION,
            l->footer_version, false, -1);
+    if (l->language.w > 0.0) TARGET(TR_HIT_LANGUAGE, l->language, false, -1);
     TARGET(TR_HIT_LAUNCH_LOGIN, l->launch_login_hit, false, -1);
     if (l->close_btn.w > 0.0) TARGET(TR_HIT_CLOSE_BTN, l->close_btn, false, -1);
 #undef TARGET

@@ -143,6 +143,7 @@ enum class Key {
     VddFailedBodyFmt, // "Could not set up virtual display: {error}"
     AiDirectFailed,
     AiTailscaleFailed,
+    Language,
 
     Count
 };
@@ -159,6 +160,10 @@ std::string normalizePreference(std::string_view pref);
 // Detects the Windows UI language and maps it to one of the 8 concrete codes (fallback "en").
 std::string detectSystemLanguage();
 
+// The language of this process from now on: a preference as in normalizePreference.
+void useLanguage(std::string_view pref);
+std::string currentLanguage();
+
 // Resolves a preference ("system" or concrete code) into one of the 8 concrete codes. Never returns "system".
 std::string resolveLanguage(std::string_view pref);
 
@@ -166,7 +171,7 @@ std::string resolveLanguage(std::string_view pref);
 std::wstring tr(std::string_view lang, Key key);
 
 // Error and command line texts stay English inside the program. This is what a person gets to see:
-// Korean on a Korean system when shared/ko_text.h knows the text, else the text itself.
+// the current language when shared/texts.h knows the text, else the text itself.
 std::string text(const std::string& english);
 std::wstring text(const std::wstring& english);
 

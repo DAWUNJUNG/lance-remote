@@ -665,6 +665,15 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
         tr_panel_show_toast(p, msg, 1800);
         break;
     }
+    case TR_HIT_LANGUAGE: {
+        /* Automatic, then one language after the other. */
+        const int now = tr_settings_language(), next = now + 1 < TR_LANGUAGES ? now + 1 : -1;
+        if (tr_settings_save_language(next)) {
+            tr_panel_relayout(p);
+            tr_panel_show_toast(p, next < 0 ? "Automatic" : tr_languages[next][1], 1800);
+        }
+        break;
+    }
     case TR_HIT_LAUNCH_LOGIN:
         action_toggle_launch_at_login(p);
         break;

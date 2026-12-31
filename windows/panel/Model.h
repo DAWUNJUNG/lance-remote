@@ -36,7 +36,7 @@ struct Snapshot {
     int directPort = 7444;
     std::wstring directError;
     std::vector<DirectAddress> directAddresses;
-    std::string language = tv::i18n::detectSystemLanguage();
+    std::string language = tv::i18n::currentLanguage();
     std::string deviceType = tv::deviceType();
     std::string skippedUpdateVersion;
     std::string updateState = "idle";

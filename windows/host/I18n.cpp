@@ -1,5 +1,5 @@
 #include "I18n.h"
-#include "../../shared/ko_text.h"
+#include "../../shared/texts.h"
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -8,6 +8,7 @@
 #endif
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
 #include <cstdint>
 #include <cstring>
@@ -157,7 +158,8 @@ constexpr char kEnBlob[] =
     "Virtual Display Error\0"
     "Could not set up virtual display: {error}\0"
     "Direct network couldn’t start on this port.\0"
-    "Tailscale connection hit an unexpected issue.\0";
+    "Tailscale connection hit an unexpected issue.\0"
+    "Language\0";
 
 #include "I18nLocales.inc"
 
@@ -169,9 +171,9 @@ struct LocaleBlob {
 
 constexpr std::array<LocaleBlob, kLangCount> kBlobs = {{
     {kEnBlob, static_cast<uint16_t>(sizeof(kEnBlob) - 1), static_cast<uint16_t>(kKeyCount)},
-    {kZhHansBlob, static_cast<uint16_t>(sizeof(kZhHansBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
-    {kZhHantBlob, static_cast<uint16_t>(sizeof(kZhHantBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
-    {kJaBlob, static_cast<uint16_t>(sizeof(kJaBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
+    {kZhHansBlob, static_cast<uint16_t>(sizeof(kZhHansBlob) - 1), static_cast<uint16_t>(kKeyCount)},
+    {kZhHantBlob, static_cast<uint16_t>(sizeof(kZhHantBlob) - 1), static_cast<uint16_t>(kKeyCount)},
+    {kJaBlob, static_cast<uint16_t>(sizeof(kJaBlob) - 1), static_cast<uint16_t>(kKeyCount)},
     {kKoBlob, static_cast<uint16_t>(sizeof(kKoBlob) - 1), static_cast<uint16_t>(kKeyCount)},
     {kDeBlob, static_cast<uint16_t>(sizeof(kDeBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
     {kFrBlob, static_cast<uint16_t>(sizeof(kFrBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
@@ -179,15 +181,37 @@ constexpr std::array<LocaleBlob, kLangCount> kBlobs = {{
     {kPtBlob, static_cast<uint16_t>(sizeof(kPtBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
 }};
 
+// The {placeholders} of an English text and of its translation, whatever their order.
+constexpr bool samePlaceholders(std::string_view en, std::string_view to) {
+    int open = 0;
+    for (char c : to) open += c == '{';
+    for (size_t at = 0; (at = en.find('{', at)) != std::string_view::npos; ++at, --open)
+        if (to.find(en.substr(at, en.find('}', at) + 1 - at)) == std::string_view::npos) return false;
+    return open == 0;
+}
+
+// U+AC00..U+D7A3 in UTF-8
+constexpr bool hasHangul(std::string_view s) {
+    for (size_t i = 0; i + 1 < s.size(); ++i) {
+        const auto a = static_cast<unsigned char>(s[i]), b = static_cast<unsigned char>(s[i + 1]);
+        if ((a == 0xEA && b >= 0xB0) || a == 0xEB || a == 0xEC || (a == 0xED && b < 0x9F)) return true;
+    }
+    return false;
+}
+
 constexpr bool validateAllBlobs() {
     for (int i = 0; i < kLangCount; ++i) {
         const auto& b = kBlobs[i];
+        const char* en = kEnBlob;
         size_t count = 0;
         size_t pos = 0;
         while (pos < b.size) {
             const size_t start = pos;
             while (pos < b.size && b.data[pos] != '\0') ++pos;
             if (pos >= b.size || pos == start) return false;
+            const std::string_view english(en), text(b.data + start, pos - start);
+            if (!samePlaceholders(english, text) || (hasHangul(text) && std::string_view(kLangCodes[i]) != "ko")) return false;
+            en += english.size() + 1;
             ++count;
             ++pos;
         }
@@ -259,6 +283,18 @@ std::string detectSystemLanguage() {
     return "en";
 }
 
+namespace { std::atomic<int> chosenLanguage{-1}; }
+
+void useLanguage(std::string_view pref) {
+    const std::string norm = normalizePreference(pref);
+    chosenLanguage = norm == "system" ? -1 : langIndex(norm);
+}
+
+std::string currentLanguage() {
+    const int chosen = chosenLanguage;
+    return chosen < 0 ? detectSystemLanguage() : kLangCodes[chosen];
+}
+
 std::string resolveLanguage(std::string_view pref) {
     std::string norm = normalizePreference(pref);
     if (norm == "system") return detectSystemLanguage();
@@ -266,7 +302,7 @@ std::string resolveLanguage(std::string_view pref) {
 }
 
 std::wstring tr(std::string_view lang, Key key) {
-    std::string resolved = (lang == "system" || lang.empty()) ? detectSystemLanguage() : std::string(lang);
+    std::string resolved = (lang == "system" || lang.empty()) ? currentLanguage() : std::string(lang);
     int idx = langIndex(resolved);
     size_t k = static_cast<size_t>(key);
     if (k >= kKeyCount) return {};
@@ -277,8 +313,7 @@ std::wstring tr(std::string_view lang, Key key) {
 
 std::string text(const std::string& english) {
     char out[8192];
-    if (detectSystemLanguage() != "ko" || !tr_ko_text(english.c_str(), out, sizeof(out))) return english;
-    return out;
+    return tr_text_in(currentLanguage().c_str(), english.c_str(), out, sizeof(out)) ? out : english;
 }
 
 std::wstring text(const std::wstring& english) {

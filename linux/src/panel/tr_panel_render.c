@@ -1,4 +1,6 @@
 #include "tr_panel_view.h"
+#include "host/tr_update.h"
+#include "tr_settings.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -486,7 +488,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
         g->fill(cr);
     }
 
-    /* 7. Refined Subtle Footer Bar: Left muted version | Right Launch at Login */
+    /* 7. Refined Subtle Footer Bar: Left muted version | Middle language | Right Launch at Login */
     tr_panel_draw_hline(g, cr, l->content_x + (double)TR_OUTER_MARGIN,
                         l->content_x + l->content_w - (double)TR_OUTER_MARGIN,
                         l->footer.y + 0.5, tr_panel_rgba_with_alpha(pal->fg, pal->is_light ? 0.08 : 0.06));
@@ -506,13 +508,24 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                                login_tw + 2.0, l->footer.h,
                                &f_footer, login_hot ? pal->fg : pal->fg_secondary);
 
+        const char *language = tr_languages[0][1];
+        for (int i = 0; i < TR_LANGUAGES; ++i)
+            if (strcmp(tr_languages[i][0], tr_update_notes_locale()) == 0) language = tr_languages[i][1];
+        double language_tw = 0.0, language_th = 0.0;
+        tr_panel_measure_text(g, cr, language, &f_footer, 120.0, &language_tw, &language_th);
+        /* Always at the same place, to be clicked again whatever the last click brought. */
+        l->language = (tr_rect_t){ l->content_x + 150.0, l->launch_login_hit.y,
+                                   language_tw + 2.0, l->launch_login_hit.h };
+        tr_panel_draw_text_box(g, cr, language, l->language.x, l->footer.y, l->language.w, l->footer.h,
+                               &f_footer, hovered.kind == TR_HIT_LANGUAGE ? pal->fg : pal->fg_secondary);
+
         if (st->update_available && st->update_latest[0]) {
             bool upd_hot = (hovered.kind == TR_HIT_FOOTER_UPDATE);
             bool upd_prs = (pressed.kind == TR_HIT_FOOTER_UPDATE);
             char ulabel[72];
             snprintf(ulabel, sizeof(ulabel), "v%s", st->update_latest);
             double utw = 0.0, uth = 0.0;
-            double max_uw = l->launch_login_box.x - (l->content_x + (double)TR_OUTER_MARGIN) - 12.0;
+            double max_uw = l->language.x - (l->content_x + (double)TR_OUTER_MARGIN) - 12.0;
             if (max_uw < 64.0) max_uw = 64.0;
             tr_panel_measure_text(g, cr, ulabel, &f_pill, max_uw - 30.0, &utw, &uth);
             double up_w = utw + 30.0;

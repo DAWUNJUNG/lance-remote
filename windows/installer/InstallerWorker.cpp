@@ -146,7 +146,10 @@ InstallerLaunchArgs parseInstallerCommandLine(const std::wstring &defaultDir, st
             else if (arg == L"--open-panel") out.openPanelAfterSilent = true;
             else if (arg == L"--remote-unlock") out.silentRemoteUnlock = true;
             else if (arg == L"--no-remote-unlock") out.silentRemoteUnlock = false;
-            else if (arg == L"--lang" && i + 1 < argc) langOut = tv::i18n::resolveLanguage(tv::i18n::toUtf8(argv[++i]));
+            else if (arg == L"--lang" && i + 1 < argc) {
+                tv::i18n::useLanguage(tv::i18n::toUtf8(argv[++i]));
+                langOut = tv::i18n::currentLanguage();
+            }
             else if (arg == L"--run-uninstall" && !fromBootstrap) out.runUninstallWorker = true;
             else if (arg == L"--run-install" && !fromBootstrap) {
                 out.runInstallWorker = true;

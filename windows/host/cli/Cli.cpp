@@ -411,7 +411,8 @@ void say(std::FILE* stream, const char* format, ...) {
     std::vsnprintf(line.data(), line.size() + 1, format, again);
     va_end(again);
     va_end(args);
-    std::fputs(i18n::text(line).c_str(), stream);
+    // A console speaks English or Korean; the other languages are for the windows.
+    std::fputs((resolvedLanguage() == "ko" ? i18n::text(line) : line).c_str(), stream);
 }
 
 int fail(const std::string& msg) {

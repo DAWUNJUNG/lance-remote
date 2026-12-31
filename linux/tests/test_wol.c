@@ -498,7 +498,15 @@ static void test_settings_persistence(void) {
     CHECK(loaded.port == 8444);
     CHECK(strcmp(loaded.token, "0123456789abcdef0123456789abcdef") == 0);
 
+    CHECK(tr_settings_language() == -1);
+    CHECK(tr_settings_save_language(2));
+    CHECK(strcmp(tr_languages[tr_settings_language()][0], "ja") == 0);
+    CHECK(!tr_settings_save_language(TR_LANGUAGES));
+
     CHECK(tr_settings_save_share_tab_is_direct(false));
+    CHECK(tr_settings_language() == 2);
+    CHECK(tr_settings_save_language(-1));
+    CHECK(tr_settings_language() == -1);
     CHECK(!tr_settings_load_share_tab_is_direct());
     tr_settings_load_direct(&loaded);
     CHECK(loaded.enabled == true && loaded.port == 8444);

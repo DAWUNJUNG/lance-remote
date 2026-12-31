@@ -43,6 +43,13 @@ bool tr_settings_save_direct(const tr_direct_settings_t *cfg);
 bool tr_settings_load_share_tab_is_direct(void);
 bool tr_settings_save_share_tab_is_direct(bool is_direct);
 
+/* Code and own name of every language the windows have. */
+#define TR_LANGUAGES 5
+extern const char *const tr_languages[TR_LANGUAGES][2];
+/* The one a person chose, or -1 to follow the system. */
+int tr_settings_language(void);
+bool tr_settings_save_language(int language);
+
 bool tr_settings_is_valid_device_id(const char *s);
 bool tr_settings_load_or_create_device_id(char *out, size_t cap);
 
