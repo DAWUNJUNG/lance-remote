@@ -39,7 +39,9 @@ data class HostInfo(val name: String?, val platform: String?, val displays: List
             return (0 until minOf(array.length(), MAX_DISPLAYS)).mapNotNull { index ->
                 val row = array.optJSONObject(index) ?: return@mapNotNull null
                 val id = cleanId(row.opt("id")) ?: return@mapNotNull null
-                DisplayInfo(id, cleanName(row.opt("name")).orEmpty(), row.optBoolean("primary"))
+                // Windows has no name for a monitor and sends its device path.
+                val name = cleanName(row.opt("name"))?.takeUnless { it == id }.orEmpty()
+                DisplayInfo(id, name, row.optBoolean("primary"), row.optBoolean("isVirtual"))
             }.distinctBy { it.id }
         }
 

@@ -100,4 +100,10 @@ class HostDataTest {
         assertThrows(IOException::class.java) { Updates.save("ap".byteInputStream(), file, sha) }
         assertFalse(file.exists())
     }
+
+    @Test fun aDevicePathIsNoName() {
+        val sent = """[{"id":"\\\\.\\DISPLAY1","name":"\\\\.\\DISPLAY1"},{"id":"2","name":"Virtual Display","isVirtual":true},{"id":"3","name":"DELL U2720Q"}]"""
+        val found = HostInfo.parseDisplays(org.json.JSONArray(sent))
+        assertEquals(listOf("" to false, "Virtual Display" to true, "DELL U2720Q" to false), found.map { it.name to it.virtual })
+    }
 }

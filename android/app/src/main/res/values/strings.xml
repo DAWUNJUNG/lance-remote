@@ -7,7 +7,7 @@
     <string name="refresh">새로고침</string>
     <string name="settings">설정</string>
     <string name="empty_title">첫 컴퓨터를 연결해 볼까요?</string>
-    <string name="empty_body">원격 컴퓨터에서 Lance Version을 열면 QR 코드와 주소가 보여요. 이 기기와 원격 컴퓨터에서 같은 Tailscale 계정으로 로그인해 주세요. 한 대만 연결하면 나머지도 찾아 드려요.</string>
+    <string name="empty_body">원격 컴퓨터에서 Lance Version을 열고 QR 코드를 찍어 주세요. Tailscale에는 두 기기 모두 같은 계정으로 로그인해야 해요.</string>
     <string name="found_title">같은 Tailscale에서 찾은 컴퓨터</string>
     <string name="state_checking">확인하고 있어요</string>
     <string name="state_ready">켜짐</string>
@@ -17,6 +17,7 @@
         <item quantity="other">모니터 %d개</item>
     </plurals>
     <string name="monitor_number">모니터 %d</string>
+    <string name="virtual_monitor">가상 모니터</string>
     <string name="open_all_monitors">모니터 모두 열기</string>
     <string name="rename">이름 바꾸기</string>
     <string name="remove">목록에서 빼기</string>
@@ -37,9 +38,9 @@
 
     <!-- Tailscale -->
     <string name="tailscale_off">Tailscale이 꺼져 있어요</string>
-    <string name="tailscale_off_body">Tailscale 앱을 열어 연결을 켜면 원격 컴퓨터에 접속할 수 있어요.</string>
+    <string name="tailscale_off_body">Tailscale을 켜야 원격 컴퓨터에 연결할 수 있어요.</string>
     <string name="tailscale_missing">Tailscale 앱이 필요해요</string>
-    <string name="tailscale_missing_body">원격 컴퓨터와 같은 계정으로 Tailscale에 로그인해야 접속할 수 있어요.</string>
+    <string name="tailscale_missing_body">원격 컴퓨터와 같은 계정으로 Tailscale에 로그인해야 연결할 수 있어요.</string>
     <string name="open_tailscale">Tailscale 열기</string>
     <string name="get_tailscale">Tailscale 설치하기</string>
 
@@ -48,9 +49,9 @@
     <string name="address_help">예: my-pc.tail1234.ts.net</string>
     <string name="scan_qr">QR 찍기</string>
     <string name="paste">붙여넣기</string>
-    <string name="scan_prompt">원격 컴퓨터에 뜬 QR 코드를 비춰 주세요</string>
+    <string name="scan_prompt">원격 컴퓨터에 보이는 QR 코드를 비춰 주세요</string>
     <string name="error_empty">주소를 입력해 주세요</string>
-    <string name="error_ip">숫자로 된 주소로는 안전한 연결을 확인할 수 없어요. .ts.net으로 끝나는 이름을 입력해 주세요</string>
+    <string name="error_ip">숫자로 된 주소는 안전한지 확인할 수 없어요. .ts.net으로 끝나는 이름을 입력해 주세요</string>
     <string name="error_invalid">주소를 다시 확인해 주세요. 예: my-pc.tail1234.ts.net</string>
     <string name="error_unreachable">지금은 응답이 없어요. 주소가 맞는지, 컴퓨터가 켜져 있는지 확인해 주세요</string>
     <string name="error_short_name">.ts.net으로 끝나는 전체 이름을 입력해 주세요</string>
@@ -69,8 +70,8 @@
     <string name="send_files">파일 보내기</string>
     <string name="mute">소리 끄기</string>
     <string name="unmute">소리 켜기</string>
-    <string name="capture_mouse">마우스를 이 화면에 가두기</string>
-    <string name="capture_mouse_hint">뒤로 가기를 누르면 마우스가 풀려요</string>
+    <string name="capture_mouse">마우스를 이 화면에서만 쓰기</string>
+    <string name="capture_mouse_hint">뒤로 가기를 누르면 마우스가 원래대로 돌아와요</string>
     <string name="pick_screen">여기에 열 화면 고르기</string>
     <string name="keys_to_phone">키보드를 이 기기에서 써요. 다시 누르면 원격 컴퓨터로 돌아가요</string>
     <string name="keys_to_computer">키보드를 원격 컴퓨터에서 써요</string>
@@ -97,7 +98,7 @@
 
     <!-- 백그라운드 -->
     <string name="keep_alive_channel">연결 유지</string>
-    <string name="keep_alive_title">원격 화면을 잠시 유지하고 있어요</string>
+    <string name="keep_alive_title">연결을 잠시 이어 두고 있어요</string>
     <string name="keep_alive_body">3분 안에 돌아오면 바로 이어서 쓸 수 있어요</string>
 
     <string name="notice_offer">3분 안에 돌아오면 연결이 이어져요. 그동안 알림으로 보여 드릴까요?</string>
@@ -131,8 +132,8 @@
     <string name="update_title">새 버전이 나왔어요 (%s)</string>
     <string name="update_now">업데이트</string>
     <string name="update_downloading">업데이트를 내려받고 있어요</string>
-    <string name="update_failed">업데이트 파일을 온전히 받지 못해서 지웠어요. 잠시 뒤 다시 시도해 주세요</string>
-    <string name="install_permission">처음 한 번만 이 앱의 설치를 허용해 주세요. 허용하고 돌아오면 바로 이어서 내려받아요.</string>
+    <string name="update_failed">업데이트 파일을 끝까지 받지 못해서 지웠어요. 잠시 뒤 다시 시도해 주세요</string>
+    <string name="install_permission">다음 화면에서 스위치를 켜 주세요. 처음 한 번만 하면 돼요. 켜고 돌아오면 바로 내려받아요.</string>
 
     <!-- 추가 확인과 문제 해결 -->
     <string name="type_address">주소 입력하기</string>
@@ -159,7 +160,7 @@
     <string-array name="help_unstable_steps">
         <item>공유기 가까이로 옮기거나, 와이파이 대신 모바일 데이터로 바꿔 보세요.</item>
         <item>화면을 여러 개 열었다면 쓰지 않는 화면을 닫아 주세요.</item>
-        <item>원격 컴퓨터의 인터넷도 불안정하지 않은지 확인해 주세요.</item>
+        <item>원격 컴퓨터의 인터넷이 잘 되는지도 확인해 주세요.</item>
     </string-array>
     <string name="help_busy">다른 기기가 쓰고 있다고 나와요</string>
     <string-array name="help_busy_steps">
@@ -172,7 +173,7 @@
         <item>주소가 .ts.net으로 끝나는 전체 이름인지 확인해 주세요.</item>
         <item>원격 컴퓨터의 Lance Version을 다시 켜면 인증서를 새로 받아요.</item>
     </string-array>
-    <string name="diagnosis_offline">지금 이 기기가 인터넷에 연결되어 있지 않아요.</string>
+    <string name="diagnosis_offline">지금 이 기기가 인터넷에 연결돼 있지 않아요.</string>
     <string name="diagnosis_missing">이 기기에 Tailscale 앱이 없어요. 먼저 설치해 주세요.</string>
     <string name="diagnosis_off">이 기기의 Tailscale이 꺼져 있어요. 먼저 켜 주세요.</string>
     <string name="diagnosis_unstable">최근 10분 동안 연결이 여러 번 끊겼어요. 이 기기나 원격 컴퓨터의 인터넷이 불안정해 보여요.</string>
@@ -194,7 +195,7 @@
     <string name="log_locked">원격 컴퓨터가 잠겨 있음</string>
     <string name="log_certificate">인증서를 확인할 수 없어 멈춤</string>
     <string name="log_silent">화면이 뜨지 않음</string>
-    <string name="log_stopped">화면 프로그램이 멈춤</string>
+    <string name="log_stopped">원격 화면이 멈춤</string>
     <string name="log_webview">WebView가 너무 오래됨</string>
 
     <!-- 특수 키 -->
@@ -212,7 +213,7 @@
     <string name="delete_shortcut">이 단축키 지우기</string>
     <string name="arrange_keys">키 순서 바꾸기</string>
     <string name="arrange_keys_body">자주 쓰는 키를 앞에 놓아요</string>
-    <string name="arrange_hint">오른쪽 손잡이를 끌어 옮기세요. 가로줄 아래에 있는 키는 ‘키 더 보기’에만 나와요.</string>
+    <string name="arrange_hint">오른쪽 손잡이를 끌어서 옮겨 주세요. 가로줄 아래에 있는 키는 ‘키 더 보기’에만 나와요.</string>
     <string name="arrange_line">여기까지 키 줄에 보여요</string>
     <string name="move_up">위로 옮기기</string>
     <string name="move_down">아래로 옮기기</string>
