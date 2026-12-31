@@ -97,6 +97,51 @@ export default function ({ check, open, wire, shot, assert }) {
     });
   }
 
+  check('four screens on an upright phone: each has its buttons, and can be typed in', async () => {
+    for (const size of [{ width: 360, height: 780 }, { width: 412, height: 915 }]) {
+      const { page, close } = await open({ size, touch: true, host: { displays: 4 }, locale: 'ko-KR' });
+      await page.waitForTimeout(300);
+      await page.locator('#displayButton').tap();
+      await page.waitForTimeout(600); // a tap right after the first belongs to the button that opened the panel
+      await page.locator('.splitChoice button').nth(3).tap();
+      await page.locator('#split iframe').nth(3).waitFor();
+      await page.waitForTimeout(1500);
+      for (let i = 0; i < 4; i++) {
+        const frame = page.frameLocator('#split iframe').nth(i);
+        const pane = await page.locator('#split iframe').nth(i).boundingBox();
+        await page.touchscreen.tap(pane.x + pane.width / 2, pane.y + pane.height / 3);
+        await page.waitForTimeout(500);
+        const at = [];
+        for (const id of ['mouseButton', 'dockKeyboard', 'keysButton', 'mouseDock']) {
+          const box = await frame.locator(`#${id}`).boundingBox();
+          assert.ok(box && box.x >= pane.x && box.x + box.width <= pane.x + pane.width && box.y + box.height <= pane.y + pane.height + 1, `pane ${i} at ${size.width}: ${id} ${JSON.stringify(box)}`);
+          for (const [other, b] of at) assert.ok(box.x >= b.x + b.width || b.x >= box.x + box.width || box.y >= b.y + b.height || b.y >= box.y + box.height, `${id} lies on ${other}`);
+          at.push([id, box]);
+        }
+        if (i === 0) await shot(page, `split4-${size.width}`);
+        await frame.locator('#dockKeyboard').tap();
+        await page.waitForTimeout(400);
+        assert.equal(await frame.locator('#dockKeyboard').getAttribute('aria-pressed'), 'true', `pane ${i}: the keyboard did not open`);
+        if (i === 0) await shot(page, `split4-typing-${size.width}`);
+        const squeezed = await frame.locator('#keyBar button').evaluateAll((all) => all.filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent));
+        assert.deepEqual(squeezed, [], 'keys too narrow for their names');
+        const hide = await frame.locator('.keyBarHide').boundingBox();
+        assert.ok(hide.x >= pane.x && hide.x + hide.width <= pane.x + pane.width, `pane ${i}: the key that closes the keyboard is out of view`);
+        await frame.locator('#softKeyboard').evaluate((node) => node.blur());
+        await page.waitForTimeout(300);
+      }
+      const last = page.frameLocator('#split iframe').nth(3);
+      if (await last.locator('#revealBar.visible').count()) await last.locator('#revealBar').tap();
+      await page.waitForTimeout(400);
+      await last.locator('#displayButton').tap();
+      await page.waitForTimeout(600);
+      await last.locator('.splitChoice button').first().tap();
+      await page.locator('#split iframe').first().waitFor({ state: 'detached' });
+      await page.locator('#mouseButton').waitFor();
+      await close();
+    }
+  });
+
   check('upright, all of it is in one line at the bottom, and the mouse stays while typing', async () => {
     const { page, buttons, close } = await start();
     const row = ['mouseButton', 'mouseDock', 'dockKeyboard', 'keysButton'];
