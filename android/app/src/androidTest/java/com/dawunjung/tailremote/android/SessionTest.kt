@@ -330,6 +330,7 @@ class SessionTest {
     /** Orca's benchmark: the row sits on the phone's keyboard, never closes it, and knows holds, locks and repeats. */
     @Test fun keyRowAboveTheKeyboard() {
         val session = open(office)
+        assertEquals("the page's button for special keys is named in the app's language", "\"특수 키\"", js(session, "document.getElementById('keysButton').getAttribute('aria-label')"))
         openKeyboard(session)
         shot("key-row")
         val row = ui { it.findViewById<KeyRow>(R.id.keyRow) }
@@ -370,9 +371,14 @@ class SessionTest {
         shot("key-row-locked")
         device.findObject(By.text("Ctrl")).click()
         expect("-ControlLeft")
-        // Arrows repeat while held.
-        device.findObject(By.text("←")).click(1_200)
-        until({ "repeats: ${office.keys.size}" }) { office.keys.count { it == "+ArrowLeft" } >= 5 }
+        // Arrows repeat while held. The finger waits for the fifth: a slow machine manages fewer in any fixed time.
+        val left = device.findObject(By.text("←")).visibleCenter
+        val down = SystemClock.uptimeMillis()
+        fun finger(action: Int) = instrumentation.sendPointerSync(MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, left.x.toFloat(), left.y.toFloat(), 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN })
+        finger(MotionEvent.ACTION_DOWN)
+        try {
+            until({ "repeats: ${office.keys.size}" }) { office.keys.count { it == "+ArrowLeft" } >= 5 }
+        } finally { finger(MotionEvent.ACTION_UP) }
         SystemClock.sleep(300)
         val count = office.keys.size
         SystemClock.sleep(500)
