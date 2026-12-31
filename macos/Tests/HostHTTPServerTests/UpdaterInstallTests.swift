@@ -487,6 +487,11 @@ extension UpdaterMenuTests {
         clock.value += 3600
         updater.installIfIdle(connections: 0, autoUpdate: true)
         guard case .error = updater.state else { return XCTFail("\(updater.state)") }
+
+        // Looking by hand offers it again, which is no order to install it.
+        await updater.checkForUpdates(manual: true, showAlerts: false)
+        updater.installIfIdle(connections: 0, autoUpdate: true)
+        guard case .available = updater.state else { return XCTFail("\(updater.state)") }
     }
 
     func testVerifyAndStageUpdateAcceptsSignedNewerAppAndRejectsInvalidArchive() throws {
