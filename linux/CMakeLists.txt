@@ -653,6 +653,10 @@ if(BUILD_TESTING)
     src/host/tr_host_http.c
     src/host/tr_host_peers.c
     src/host/tr_host_status.c
+    src/host/tr_host_transfer.c
+    src/transfer/tr_transfer.c
+    src/transfer/tr_transfer_clipboard.c
+    src/transfer/tr_transfer_export.c
     src/mdns/tr_mdns.c
     ${TR_WOL_SOURCES}
     src/util/tr_curl.c

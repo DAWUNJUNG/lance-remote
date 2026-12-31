@@ -294,13 +294,15 @@ class Session(private val host: SessionHost, private val context: android.conten
     private inner class Client : WebViewClient() {
         // Runs on a background thread.
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-            val path = WebAssets.pathFor(request.method, request.url.toString(), address) ?: return null
+            val url = request.url.toString()
+            // A posted form gets here without shouldOverrideUrlLoading. No document comes from the computer, also not below /api/.
+            val path = if (request.isForMainFrame && !WebAssets.isViewerPage(url, address)) "" else WebAssets.pathFor(request.method, url, address) ?: return null
             val body = try {
                 context.assets.open("web/$path")
             } catch (_: IOException) {
                 return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
             }
-            val headers = mapOf("Cache-Control" to "no-store", "Content-Security-Policy" to "frame-ancestors 'none'", "X-Content-Type-Options" to "nosniff")
+            val headers = mapOf("Cache-Control" to "no-store", "Content-Security-Policy" to POLICY, "X-Content-Type-Options" to "nosniff")
             return WebResourceResponse(WebAssets.mimeType(path), "utf-8", 200, "OK", headers, body)
         }
 
@@ -346,6 +348,9 @@ class Session(private val host: SessionHost, private val context: android.conten
     private companion object {
         const val VIEWER_START_LIMIT = 12_000L
         const val ANSWER_LIMIT = 4_000L
+
+        /** The viewer uses no frames and no workers; one from the computer would share its origin and so the bridge. */
+        const val POLICY = "frame-ancestors 'none'; frame-src 'none'; object-src 'none'; worker-src 'none'"
 
         const val PICTURE = """(() => {
   const video = document.getElementById('screen');

@@ -6,16 +6,17 @@
 #   tests/linux/vm/vm.sh ubuntu headless    # run the host on its own Xvfb desktop
 #   tests/linux/vm/vm.sh ubuntu view        # connect a browser, send keys and clicks, print what X or Wayland saw
 #   tests/linux/vm/vm.sh ubuntu held        # a viewer whose link is gone must not keep a key down
+#   tests/linux/vm/vm.sh ubuntu clipboard   # copy and paste both ways (after `headless`)
 #   tests/linux/vm/vm.sh ubuntu update      # update an installed package, refusing every damaged release
 #   tests/linux/vm/vm.sh ubuntu slow [kbit/s ...] # time to the first picture over a slow link (60 100 300)
 # Any other command goes to the guest as it is. Stop with `limactl stop tr-ubuntu`.
 set -euo pipefail
-[[ $# -ge 2 ]] || { sed -n 2,11p "$0"; exit 1; }
+[[ $# -ge 2 ]] || { sed -n 2,12p "$0"; exit 1; }
 os=$1 step=$2; shift 2
 vm=tr-$os
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
-case "$os" in ubuntu) template=ubuntu-24.04 ;; rocky) template=rocky-9 ;; *) sed -n 2,11p "$0"; exit 1 ;; esac
+case "$os" in ubuntu) template=ubuntu-24.04 ;; rocky) template=rocky-9 ;; *) sed -n 2,12p "$0"; exit 1 ;; esac
 
 in_vm() { limactl shell --workdir / "$vm" "$@"; }
 guest() { in_vm bash -c 'exec bash ~/src/tests/linux/vm/guest.sh "$@"' guest "$@"; }

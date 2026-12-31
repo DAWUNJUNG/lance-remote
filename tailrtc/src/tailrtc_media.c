@@ -192,31 +192,42 @@ static void compute_pacer_params(const tailrtc_t *rtc,
     if (out_max_debt_bytes) *out_max_debt_bytes = max_debt_bytes;
 }
 
+enum { SLOW_TRIAL_REPORTS = 10, LOSSY_LINK_MS = 10000 };
+
 /* The encoder never goes below 300 kbit/s and the pacer never below 1.2 Mbit/s. On a slower link that
  * loses most of a key frame, or queues it for minutes, and every request for another adds to it. So
  * follow what the link delivers, repeat lost packets in turn and let a key frame arrive before the
  * next one. */
 static void update_slow_link(tailrtc_t *rtc)
 {
-    double acked = rtc->bwe.acked_bps, sent = rtc->bwe.sent_bps;
+    double acked = rtc->bwe.acked_bps, sent = rtc->bwe.sent_bps, loss = rtc->bwe.last_loss_rate;
+    uint64_t now_ms = tailrtc_now_ms();
     int impaired = is_path_actively_impaired(rtc);
-    /* What a slow link cannot carry waits in its queue. Loss without that is a poor radio link, which
-     * loses the same share however little is sent. */
     int queued = rtc->bwe.qdelay_ms >= 100.0;
     if (rtc->slow_bps <= 0.0) {
         /* Not one lost packet of a still screen, nor a burst whose reports are still under way */
-        int flooded = queued && acked > 0.0 && acked < TAILRTC_SLOW_LINK_BPS &&
+        int flooded = acked > 0.0 && acked < TAILRTC_SLOW_LINK_BPS && (queued || now_ms >= rtc->lossy_until_ms) &&
                       (rtc->held_back || (impaired && sent > 300000.0 && acked < 0.5 * sent));
         rtc->held_back = 0;
         rtc->slow_reports = flooded ? rtc->slow_reports + 1u : 0u;
         if (rtc->slow_reports < 3u) return;
         rtc->slow_reports = 0;
-        rtc->slow_bps = acked;
-    } else if (!impaired || (!queued && acked > 0.8 * (1.0 - rtc->bwe.last_loss_rate) * sent)) { /* carries all it gets */
+        rtc->slow_bps = rtc->slow_carried_bps = acked;
+        rtc->slow_loss = loss;
+    } else if (++rtc->slow_reports > SLOW_TRIAL_REPORTS && !queued && loss > 0.15 && loss >= 0.5 * rtc->slow_loss &&
+               sent < 1.2 * rtc->slow_carried_bps) {
+        /* Given only what it carried before, a slow link loses much less, however short its queue. A poor
+         * radio link loses the same share of everything: following it down would only starve it. */
+        rtc->slow_bps = 0.0;
+        rtc->slow_reports = 0;
+        rtc->lossy_until_ms = now_ms + LOSSY_LINK_MS;
+        return;
+    } else if (!impaired || (acked > 0.8 * sent && !queued)) { /* carries all it gets */
         rtc->slow_bps *= 1.05;
-    } else if (queued && acked > 0.0 && acked <= 0.9 * sent) {
+    } else if (acked > 0.0 && acked <= 0.9 * sent) {
         rtc->slow_bps += 0.2 * (acked - rtc->slow_bps);
     }
+    if (rtc->slow_reports <= SLOW_TRIAL_REPORTS && loss > rtc->slow_loss) rtc->slow_loss = loss;
     if (rtc->slow_bps < 24000.0) rtc->slow_bps = 24000.0;
     if (rtc->slow_bps > 1.5 * TAILRTC_SLOW_LINK_BPS) rtc->slow_bps = 0.0;
 }
