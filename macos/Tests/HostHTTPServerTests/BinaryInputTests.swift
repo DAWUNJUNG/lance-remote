@@ -473,6 +473,74 @@ final class BinaryInputTests: XCTestCase {
         XCTAssertEqual(posted[1].getIntegerValueField(.mouseEventButtonNumber), 4)
     }
 
+    /// A viewer that comes back after a silence still holds its modifiers and never presses them again.
+    @MainActor
+    func testModifiersComeBackAfterSilence() {
+        var log: [String] = []
+        var secure = false
+        let session = PlatformInputSession(bounds: CGRect(x: 0, y: 0, width: 1001, height: 1001)) { event in
+            let control = event.flags.contains(.maskControl) ? "^" : "", option = event.flags.contains(.maskAlternate) ? "~" : ""
+            switch event.type {
+            case .flagsChanged: log.append("mod\(event.getIntegerValueField(.keyboardEventKeycode))" + control + option)
+            case .keyDown: log.append("key" + control + option)
+            case .leftMouseDown: log.append("click" + control + option)
+            case .scrollWheel: log.append("wheel" + control + option)
+            default: break
+            }
+        }
+        session.isSecureEventInputEnabled = { secure }
+        session.forwardPrivilegedInput = { _, _, data, _ in
+            log.append("daemon " + String(decoding: data.dropFirst(4), as: UTF8.self))
+            return true
+        }
+        session.releasePrivilegedInput = { _ in log.append("daemon releases") }
+        func key(_ down: Bool, _ code: String, _ mods: UInt8) {
+            session.handle(Self.makeKeyFrame(down: down, mods: mods, code: code))
+        }
+        func expect(_ expected: [String], line: UInt = #line) {
+            XCTAssertEqual(log, expected, line: line)
+            log.removeAll()
+        }
+
+        key(true, "ControlRight", 2)
+        session.releaseSilent()
+        expect(["mod62^", "mod62"])
+        key(true, "KeyX", 2)
+        key(true, "KeyV", 2)
+        key(false, "ControlRight", 0)
+        key(true, "KeyX", 2)
+        expect(["mod62^", "key^", "key^", "mod62", "key^"])
+
+        key(true, "ControlLeft", 2)
+        key(true, "AltRight", 6)
+        session.releaseSilent()
+        log.removeAll()
+        session.handle(Self.makeMoveFrame(mods: 6, x: 1, y: 1, seq: 1))
+        session.handle(Self.makeButtonFrame(down: false, mods: 6, x: 1, y: 1, seq: 2))
+        key(false, "KeyX", 6)
+        key(true, "KeyB", 16)
+        expect(["key"])
+        session.handle(Self.makeButtonFrame(down: true, mods: 2, x: 1, y: 1, seq: 3))
+        expect(["mod59^", "click^"])
+        session.releaseSilent()
+        expect(["mod59"])
+        session.handle(Self.makeWheelFrame(mods: 6, dx: 0, dy: 40))
+        expect(["mod61~", "mod59^~", "wheel^~"])
+        session.releaseHeld()
+        expect(["mod61", "mod59"])
+        key(false, "AltRight", 2)
+        key(false, "ControlLeft", 0)
+        log.removeAll()
+
+        secure = true
+        key(true, "ControlLeft", 2)
+        session.releaseSilent()
+        key(true, "KeyX", 2)
+        expect(["daemon ControlLeft", "daemon releases", "daemon ControlLeft", "daemon KeyX"])
+        secure = false
+        session.releaseHeld()
+    }
+
     @MainActor
     func testResolvePointerMoveEdgeSnappingAndDeltas() {
         let bounds = CGRect(x: 100, y: 50, width: 1440, height: 900)

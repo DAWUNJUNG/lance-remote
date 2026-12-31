@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 #include <string>
 
 namespace tv {
@@ -12,6 +13,10 @@ constexpr uint8_t kControlLeftScan = 0x1Du;
 constexpr uint8_t kPauseSlot = 0xFEu;
 constexpr uint8_t kHangulSlot = 0x7Fu;
 constexpr uint8_t kHanjaSlot = 0xFFu;
+// In the order they go down again: Windows takes Ctrl and then Alt for AltGr.
+constexpr struct { uint8_t encoded, mask; } kModifiers[] = {
+    {0x1D, 2}, {0x9D, 2}, {0x38, 4}, {0xB8, 4}, {0x2A, 1}, {0x36, 1}, {0xDB, 8}, {0xDC, 8},
+};
 constexpr double kMagnifyWheelScale = 600.0;
 
 bool syncDesktop(bool force = false) {
@@ -185,20 +190,33 @@ void Input::releaseMagnifyCtrl() {
         }
     }
 }
-void Input::handleKey(std::string_view code, bool down) {
+void Input::pressKey(uint8_t encoded) {
+    if (encoded == kControlLeftScan && magnifySynthCtrl_) {
+        magnifySynthCtrl_ = false;
+    }
+    sendKey(encoded, false);
+    keys_[encoded >> 6u] |= 1ULL << (encoded & 63u);
+}
+void Input::handleKey(std::string_view code, bool down, uint8_t mods) {
     const uint8_t encoded = scanCode(code);
     if (!encoded) return;
-    const uint64_t bit = 1ULL << (encoded & 63u);
-    uint64_t& word = keys_[encoded >> 6u];
+    for (unsigned i = 0; i < std::size(kModifiers); ++i) {
+        if (kModifiers[i].encoded == encoded) silenced_ &= static_cast<uint8_t>(~(1u << i));
+    }
     if (down) {
-        if (encoded == kControlLeftScan && magnifySynthCtrl_) {
-            magnifySynthCtrl_ = false;
-        }
-        sendKey(encoded, false);
-        word |= bit;
-    } else if (word & bit) {
-        word &= ~bit;
+        restoreModifiers(mods);
+        pressKey(encoded);
+    } else if (isKeyHeld(encoded)) {
+        keys_[encoded >> 6u] &= ~(1ULL << (encoded & 63u));
         sendKey(encoded, true);
+    }
+}
+// Not for a key or button that comes up: Alt or Win alone would open a menu when it follows.
+void Input::restoreModifiers(uint8_t mods) {
+    for (unsigned i = 0; i < std::size(kModifiers); ++i) {
+        if (!(silenced_ & (1u << i)) || !(mods & kModifiers[i].mask)) continue;
+        silenced_ &= static_cast<uint8_t>(~(1u << i));
+        pressKey(kModifiers[i].encoded);
     }
 }
 void Input::handleWheel(double dxRaw, double dyRaw) {
@@ -282,6 +300,7 @@ void Input::receiveBinary(const uint8_t* data, size_t len) {
             }
         }
         stylus_.leaveProximity();
+        if (tag == 0x02) restoreModifiers(data[1]);
         mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
             normCoord(static_cast<double>(xRaw) / 65535.0, bounds_.left, bounds_.right, SM_XVIRTUALSCREEN, SM_CXVIRTUALSCREEN),
             normCoord(static_cast<double>(yRaw) / 65535.0, bounds_.top, bounds_.bottom, SM_YVIRTUALSCREEN, SM_CYVIRTUALSCREEN));
@@ -297,6 +316,7 @@ void Input::receiveBinary(const uint8_t* data, size_t len) {
         const float dyRaw = readLEFloat(data + 11);
         if (!std::isfinite(dxRaw) || !std::isfinite(dyRaw)) return;
         stylus_.leaveProximity();
+        restoreModifiers(data[1]);
         if (flags & 0x02u) {
             mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
                 normCoord(static_cast<double>(xRaw) / 65535.0, bounds_.left, bounds_.right, SM_XVIRTUALSCREEN, SM_CXVIRTUALSCREEN),
@@ -312,7 +332,7 @@ void Input::receiveBinary(const uint8_t* data, size_t len) {
         const uint8_t codeLen = data[3];
         if (codeLen == 0 || len != static_cast<size_t>(4u + codeLen)) return;
         std::string_view code(reinterpret_cast<const char*>(data + 4), codeLen);
-        handleKey(code, tag == 0x05);
+        handleKey(code, tag == 0x05, data[1]);
         break;
     }
     case 0x07: { // text: type(u8=7), byteLen(u16le), utf8(text)
@@ -380,6 +400,13 @@ void Input::releaseLocked() {
 }
 void Input::release() {
     std::lock_guard lock(mutex_);
+    releaseLocked();
+}
+void Input::releaseSilent() {
+    std::lock_guard lock(mutex_);
+    for (unsigned i = 0; i < std::size(kModifiers); ++i) {
+        if (isKeyHeld(kModifiers[i].encoded)) silenced_ |= static_cast<uint8_t>(1u << i);
+    }
     releaseLocked();
 }
 void Input::close() {

@@ -141,6 +141,16 @@ int main() {
             // A silent viewer may come back, unlike one that is disconnected.
             tv::SessionBitrateTestAccess::onDataChannelMessage(s, keyDown, sizeof(keyDown));
             tv::SessionBitrateTestAccess::onDataChannelMessage(s, btnDown, sizeof(btnDown));
+            const uint8_t ctrlDown[] = {0x05u, 2u, 0u, 11u, 'C', 'o', 'n', 't', 'r', 'o', 'l', 'L', 'e', 'f', 't'};
+            const uint8_t ctrlX[] = {0x05u, 2u, 0u, 4u, 'K', 'e', 'y', 'X'};
+            tv::SessionBitrateTestAccess::onDataChannelMessage(s, ctrlDown, sizeof(ctrlDown));
+            CHECK(released(&tv::SessionBitrateTestAccess::onSilent));
+            tv::SessionBitrateTestAccess::onDataChannelMessage(s, ctrlX, sizeof(ctrlX));
+            {
+                std::lock_guard lock(sink.m);
+                CHECK(sink.events.size() == 2 && sink.events[0].ki.wScan == 0x1D && sink.events[1].ki.wScan == 0x2D);
+            }
+            tv::SessionBitrateTestAccess::onDataChannelMessage(s, btnDown, sizeof(btnDown));
             CHECK(released(&tv::SessionBitrateTestAccess::onDisconnected));
             tv::SessionBitrateTestAccess::onDataChannelMessage(s, keyDown, sizeof(keyDown));
             {

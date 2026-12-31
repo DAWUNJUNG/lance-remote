@@ -68,6 +68,7 @@ static struct {
     int encode_calls;
     const uint8_t *pixels;
     bool idr;
+    char keys[256]; /* "+ControlLeft:2 -KeyX:0 click wheel " */
 } g_rec;
 
 static void reset_rec(void) {
@@ -110,6 +111,7 @@ void tr_input_mouse_move(tr_input_t *in, double norm_x, double norm_y) {
 void tr_input_mouse_button(tr_input_t *in, uint32_t button_index, bool down) {
     (void)in;
     g_rec.mouse_button_calls++;
+    if (down) strcat(g_rec.keys, "click ");
     g_rec.mouse_button = button_index;
     g_rec.mouse_down = down;
 }
@@ -117,6 +119,7 @@ void tr_input_mouse_button(tr_input_t *in, uint32_t button_index, bool down) {
 void tr_input_mouse_wheel(tr_input_t *in, double dx, double dy) {
     (void)in;
     g_rec.mouse_wheel_calls++;
+    strcat(g_rec.keys, "wheel ");
     g_rec.wheel_dx = dx;
     g_rec.wheel_dy = dy;
 }
@@ -135,6 +138,8 @@ void tr_input_magnify(tr_input_t *in, tr_magnify_phase_t phase,
 void tr_input_key(tr_input_t *in, const char *dom_code, bool down, uint8_t mods) {
     (void)in;
     g_rec.key_calls++;
+    size_t used = strlen(g_rec.keys);
+    snprintf(g_rec.keys + used, sizeof(g_rec.keys) - used, "%c%s:%u ", down ? '+' : '-', dom_code, mods);
     snprintf(g_rec.key_code, sizeof(g_rec.key_code), "%s", dom_code ? dom_code : "");
     g_rec.key_down = down;
     g_rec.key_mods = mods;
@@ -223,6 +228,70 @@ static void write_le_f32(uint8_t *p, float v) {
     p[1] = (uint8_t)((u >> 8) & 0xffu);
     p[2] = (uint8_t)((u >> 16) & 0xffu);
     p[3] = (uint8_t)((u >> 24) & 0xffu);
+}
+
+static void key(tr_session_t *s, bool down, const char *code, uint8_t mods) {
+    uint8_t frame[64] = { down ? 5u : 6u, mods, 0u, (uint8_t)strlen(code) };
+    memcpy(frame + 4, code, strlen(code));
+    tr_host_media_on_datachannel_message(s, frame, 4u + strlen(code));
+}
+
+/* A viewer that comes back after a silence still holds its modifiers and never presses them again. */
+static int test_modifiers_after_silence(tr_session_t *s) {
+    void (*silent)(void *) = g_rec.rtc.on_silent;
+    uint8_t press[11] = { 2u, 3u }, let_go[11] = { 3u, 4u }, wheel[15] = { 4u, 2u }, move[10] = { 1u, 4u };
+#define SENT(expected) do { CHECK(strcmp(g_rec.keys, expected) == 0); g_rec.keys[0] = '\0'; } while (0)
+    g_rec.keys[0] = '\0';
+    key(s, true, "ControlLeft", 2);
+    silent(s);
+    key(s, false, "KeyA", 2); /* a key that comes up must not make the X11 or wlroots input press Ctrl */
+    key(s, true, "KeyX", 2);
+    key(s, true, "KeyV", 2);
+    key(s, false, "ControlLeft", 0);
+    SENT("+ControlLeft:2 -KeyA:0 +ControlLeft:2 +KeyX:2 +KeyV:2 -ControlLeft:0 ");
+    key(s, true, "KeyX", 2);
+    SENT("+KeyX:2 ");
+
+    /* the side that was held; click, wheel, and a second silence */
+    key(s, true, "ControlRight", 2);
+    key(s, true, "ShiftRight", 3);
+    silent(s);
+    g_rec.keys[0] = '\0';
+    tr_host_media_on_datachannel_message(s, press, sizeof(press));
+    SENT("+ControlRight:2 +ShiftRight:3 click ");
+    silent(s);
+    tr_host_media_on_datachannel_message(s, wheel, sizeof(wheel));
+    key(s, false, "KeyA", 3);
+    key(s, true, "KeyA", 3);
+    SENT("+ControlRight:2 wheel -KeyA:2 +ShiftRight:3 +KeyA:3 ");
+    key(s, false, "ControlRight", 1);
+    key(s, false, "ShiftRight", 0);
+
+    /* moves and what comes up press nothing, nor does CapsLock or a modifier that was reported up */
+    key(s, true, "AltLeft", 4);
+    silent(s);
+    g_rec.keys[0] = '\0';
+    tr_host_media_on_datachannel_message(s, let_go, sizeof(let_go));
+    tr_host_media_on_datachannel_message(s, move, sizeof(move));
+    key(s, true, "KeyB", 16);
+    key(s, false, "AltLeft", 0);
+    key(s, true, "KeyF", 4);
+    SENT("+KeyB:16 -AltLeft:0 +KeyF:4 ");
+
+    /* AltGr: Ctrl and then Alt, or AltRight alone */
+    key(s, true, "ControlLeft", 2);
+    key(s, true, "AltRight", 6);
+    silent(s);
+    g_rec.keys[0] = '\0';
+    key(s, true, "KeyQ", 6);
+    SENT("+ControlLeft:2 +AltRight:6 +KeyQ:6 ");
+    key(s, false, "ControlLeft", 4);
+    silent(s);
+    g_rec.keys[0] = '\0';
+    key(s, true, "KeyQ", 6);
+    SENT("+AltRight:4 +KeyQ:6 ");
+#undef SENT
+    return 0;
 }
 
 int main(void) {
@@ -375,6 +444,7 @@ int main(void) {
     CHECK(g_rec.encode_calls == 2 && g_rec.pixels == pixels && g_rec.idr);
     s.cap->on_frame(&s.cap->cached, s.cap->userdata);
     CHECK(g_rec.encode_calls == 3 && !g_rec.idr);
+    if (test_modifiers_after_silence(&s) != 0) return 1;
 
     tr_stylus_uinput_destroy(&s.stylus, NULL);
     pthread_mutex_destroy(&s.media_mu);
