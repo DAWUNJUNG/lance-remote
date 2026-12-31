@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lance Version</string>
+    <string name="language_code">ja</string>
+
+    <string name="add_computer">パソコンを追加</string>
+    <string name="refresh">更新</string>
+    <string name="settings">設定</string>
+    <string name="empty_title">最初のパソコンに接続しましょう</string>
+    <string name="empty_body">リモートのパソコンで Lance Version を開き、QR コードを読み取ってください。Tailscale には両方のデバイスで同じアカウントでログインしてください。</string>
+    <string name="found_title">同じ Tailscale で見つかったパソコン</string>
+    <string name="state_checking">確認中</string>
+    <string name="state_ready">オンライン</string>
+    <string name="state_offline">応答がありません。パソコンの電源を確認してください</string>
+    <string name="row_subtitle">%1$s · %2$s</string>
+    <plurals name="monitors">
+        <item quantity="other">ディスプレイ %d 台</item>
+    </plurals>
+    <string name="monitor_number">ディスプレイ %d</string>
+    <string name="virtual_monitor">仮想ディスプレイ</string>
+    <string name="open_all_monitors">すべてのディスプレイを開く</string>
+    <string name="rename">名前を変更</string>
+    <string name="remove">リストから削除</string>
+    <string name="more">その他</string>
+    <string name="add">追加</string>
+    <string name="add_anyway">このまま追加</string>
+    <string name="cancel">キャンセル</string>
+    <string name="close">閉じる</string>
+    <string name="back">戻る</string>
+    <string name="open">開く</string>
+    <string name="save">保存</string>
+    <string name="undo">元に戻す</string>
+    <string name="removed">リストから削除しました: %s</string>
+    <plurals name="open_sessions">
+        <item quantity="other">%d 個の画面を開いています</item>
+    </plurals>
+    <string name="go_back_to_sessions">画面に戻る</string>
+
+    <string name="tailscale_off">Tailscale がオフです</string>
+    <string name="tailscale_off_body">リモートのパソコンに接続するには、Tailscale をオンにしてください。</string>
+    <string name="tailscale_missing">Tailscale アプリが必要です</string>
+    <string name="tailscale_missing_body">リモートのパソコンと同じアカウントで Tailscale にログインしてください。</string>
+    <string name="open_tailscale">Tailscale を開く</string>
+    <string name="get_tailscale">Tailscale を入手</string>
+
+    <string name="address_hint">パソコンのアドレス</string>
+    <string name="address_help">例: my-pc.tail1234.ts.net</string>
+    <string name="scan_qr">QR スキャン</string>
+    <string name="paste">貼り付け</string>
+    <string name="scan_prompt">リモートのパソコンに表示された QR コードにカメラを向けてください</string>
+    <string name="error_empty">アドレスを入力してください</string>
+    <string name="error_ip">数字のアドレスは安全かどうかを確認できません。.ts.net で終わる名前を入力してください</string>
+    <string name="error_invalid">アドレスを確認してください。例: my-pc.tail1234.ts.net</string>
+    <string name="error_unreachable">今は応答がありません。アドレスとパソコンの電源を確認してください</string>
+    <string name="error_short_name">.ts.net で終わる名前をすべて入力してください</string>
+
+    <string name="computers">パソコン一覧</string>
+    <string name="split">画面を分割</string>
+    <string name="split_one">1 画面</string>
+    <string name="split_two">2 画面</string>
+    <string name="split_four">4 画面</string>
+    <string name="fullscreen">全画面</string>
+    <string name="exit_fullscreen">メニューを表示</string>
+    <string name="close_session">%s を閉じる</string>
+    <string name="close_this">この画面を閉じる</string>
+    <string name="reconnect">再接続</string>
+    <string name="send_files">ファイルを送信</string>
+    <string name="mute">ミュート</string>
+    <string name="unmute">ミュートを解除</string>
+    <string name="capture_mouse">マウスをこの画面だけで使う</string>
+    <string name="capture_mouse_hint">「戻る」でマウスの固定を解除します</string>
+    <string name="pick_screen">ここに表示する画面を選択</string>
+    <string name="keys_to_phone">キーボードはこのデバイスで使えます。もう一度押すとリモートのパソコンに戻ります</string>
+    <string name="keys_to_computer">キーボードはリモートのパソコンで使えます</string>
+    <string name="status_connected">接続済み</string>
+    <string name="status_connecting">接続中</string>
+    <string name="status_attention">確認が必要です</string>
+    <string name="problem_certificate">セキュリティ証明書を確認できないため、接続を中止しました。アドレスとこのデバイスの日付を確認してください。</string>
+    <string name="problem_stopped">画面が停止しました。再接続してください。</string>
+    <string name="problem_silent">画面を表示できませんでした。再接続してください。</string>
+    <string name="problem_webview">画面を開くには Android System WebView を更新してください。</string>
+    <string name="key_hangul">韓/英</string>
+    <string name="key_hanja">漢字</string>
+
+    <string name="sending_files">ファイルを送信中</string>
+    <plurals name="sent_files">
+        <item quantity="other">%d 個のファイルをリモートのパソコンのダウンロードフォルダーに送信しました</item>
+    </plurals>
+    <string name="send_failed">送信できませんでした: %s</string>
+    <string name="downloading">ダウンロード中: %s</string>
+    <string name="downloaded">ダウンロードフォルダーに保存しました: %s</string>
+    <string name="download_failed">ファイルをダウンロードできませんでした。もう一度お試しください</string>
+    <string name="storage_needed">ファイルを保存するには権限が必要です。許可してからもう一度ダウンロードしてください</string>
+
+    <string name="keep_alive_channel">接続の維持</string>
+    <string name="keep_alive_title">接続を維持しています</string>
+    <string name="keep_alive_body">3 分以内に戻ると、そのまま続けられます</string>
+
+    <string name="notice_offer">3 分以内に戻れば接続は続きます。その間、通知を表示しますか？</string>
+    <string name="notice_on">オンにする</string>
+
+    <string name="keyboard">キーボード</string>
+    <string name="keymap_smart">自動で合わせる</string>
+    <string name="keymap_smart_body">Mac では Ctrl+C が ⌘C として働きます</string>
+    <string name="keymap_swap">Ctrl と ⌘ を入れ替え</string>
+    <string name="keymap_swap_body">Mac では常に 2 つのキーを入れ替えます</string>
+    <string name="keymap_raw">そのまま</string>
+    <string name="keymap_raw_body">キーを変更しません</string>
+    <string name="caps_hangul">CapsLock で韓国語と英語を切り替える</string>
+    <string name="caps_hangul_body">切り替えキーのないキーボードで便利です</string>
+    <string name="keyboard_escape">Ctrl+Alt+Shift+F12 で、キーボードをこのデバイスとリモートのパソコンのどちらで使うかを切り替えます。Ctrl+Alt+Shift+M で上のメニューに移動し、Esc で戻ります。</string>
+    <string name="language">言語</string>
+    <string name="follow_system">デバイスの設定に合わせる</string>
+    <string name="theme">テーマ</string>
+    <string name="theme_light">ライト</string>
+    <string name="theme_dark">ダーク</string>
+    <string name="about">アプリについて</string>
+    <string name="version">バージョン %s</string>
+    <string name="check_update">アップデートを確認</string>
+    <string name="up_to_date">最新バージョンです</string>
+    <string name="update_check_failed">アップデートを確認できませんでした。インターネット接続を確認してください</string>
+    <string name="source_code">ソースコード</string>
+    <string name="about_body">TailRemote をもとにしたオープンソースのアプリです（AGPL-3.0）。TailRemote や Tailscale が作ったものではありません。</string>
+
+    <string name="update_title">新しいバージョンがあります（%s）</string>
+    <string name="update_now">アップデート</string>
+    <string name="update_downloading">アップデートをダウンロード中</string>
+    <string name="update_failed">アップデートを最後まで受信できなかったため、削除しました。しばらくしてからもう一度お試しください</string>
+    <string name="install_permission">次の画面でスイッチをオンにしてください。最初の 1 回だけです。戻るとダウンロードが始まります。</string>
+
+    <string name="type_address">アドレスを入力</string>
+    <string name="next">次へ</string>
+    <string name="confirm_title">このパソコンですか？</string>
+    <string name="confirm_body">知っているパソコンにだけ接続してください。</string>
+    <string name="connect">接続</string>
+    <string name="help">接続できないとき</string>
+    <string name="help_body">解決方法と接続の記録</string>
+    <string name="help_no_answer">リモートのパソコンが応答しません</string>
+    <string-array name="help_no_answer_steps">
+        <item>リモートのパソコンの電源が入っていて、スリープしていないか確認してください。</item>
+        <item>そのパソコンで Lance Version が動いているか確認してください。</item>
+        <item>そのパソコンの Tailscale がオンで、このデバイスと同じアカウントか確認してください。</item>
+        <item>それでも接続できないときは、そのパソコンの Lance Version を終了して、もう一度開いてください。</item>
+    </string-array>
+    <string name="help_tailscale">Tailscale がオフになる、または接続できません</string>
+    <string-array name="help_tailscale_steps">
+        <item>Tailscale アプリを開き、一番上のスイッチをオンにしてください。すでにオンのときは、一度オフにしてからオンにしてください。</item>
+        <item>ほかの VPN アプリはオフにしてください。Android で同時に使える VPN は 1 つだけです。</item>
+        <item>何度もオフになるときは、このデバイスの設定で Tailscale をバッテリー節約の対象から外してください。</item>
+    </string-array>
+    <string name="help_unstable">画面が何度も途切れます</string>
+    <string-array name="help_unstable_steps">
+        <item>ルーターに近づくか、Wi-Fi からモバイルデータに切り替えてください。</item>
+        <item>使っていない画面を閉じてください。</item>
+        <item>リモートのパソコンのインターネット接続も確認してください。</item>
+    </string-array>
+    <string name="help_busy">ほかのデバイスが接続中と表示されます</string>
+    <string-array name="help_busy_steps">
+        <item>ほかのデバイスで開いているリモート画面を閉じてください。</item>
+        <item>閉じられないときは、接続画面のボタンでほかのデバイスを切断して接続してください。</item>
+    </string-array>
+    <string name="help_certificate">セキュリティ証明書を確認できません</string>
+    <string-array name="help_certificate_steps">
+        <item>このデバイスの日付と時刻を自動設定にしてください。</item>
+        <item>アドレスが .ts.net で終わる正式な名前か確認してください。</item>
+        <item>リモートのパソコンで Lance Version を再起動すると、証明書が新しくなります。</item>
+    </string-array>
+    <string name="diagnosis_offline">このデバイスは今、インターネットに接続されていません。</string>
+    <string name="diagnosis_missing">このデバイスに Tailscale アプリがありません。先にインストールしてください。</string>
+    <string name="diagnosis_off">このデバイスの Tailscale がオフです。先にオンにしてください。</string>
+    <string name="diagnosis_unstable">この 10 分間に接続が何度も切れました。このデバイスかリモートのパソコンのインターネットが不安定なようです。</string>
+    <string name="diagnosis_fine">このデバイスのインターネットと Tailscale は正常です。</string>
+    <string name="log">接続の記録</string>
+    <string name="log_body">詳しい人に送って相談できます</string>
+    <string name="log_privacy">パソコンの名前、アドレス、アクセスコードは含まれません。</string>
+    <string name="share">共有</string>
+    <string name="copy">コピー</string>
+    <string name="log_computer">パソコン %d</string>
+    <string name="log_network">このデバイスのネットワークが変わった</string>
+    <string name="log_answered">リモートのパソコンが応答</string>
+    <string name="log_no_answer">応答なし</string>
+    <string name="log_connecting">接続開始</string>
+    <string name="log_connected">接続済み</string>
+    <string name="log_dropped">接続が切れた</string>
+    <string name="log_failed">接続に失敗</string>
+    <string name="log_auth">アクセスコードの入力待ち</string>
+    <string name="log_locked">リモートのパソコンがロック中</string>
+    <string name="log_certificate">証明書を確認できず中止</string>
+    <string name="log_silent">画面が表示されない</string>
+    <string name="log_stopped">リモート画面が停止</string>
+    <string name="log_webview">WebView が古い</string>
+
+    <string name="more_keys">ほかのキー</string>
+    <string name="hide_keyboard">キーボードを閉じる</string>
+    <string name="key_space">スペース</string>
+    <string name="key_on">オン</string>
+    <string name="key_off">オフ</string>
+    <string name="key_locked">固定中</string>
+    <string name="move_pad">方向パッドを移動</string>
+    <string name="make_shortcut">ショートカットを作成</string>
+    <string name="make_shortcut_body">よく使うキーを 1 つのボタンにまとめます</string>
+    <string name="shortcut_key">一緒に押す文字</string>
+    <string name="add_key">%s を追加</string>
+    <string name="delete_shortcut">このショートカットを削除</string>
+    <string name="arrange_keys">キーの並べ替え</string>
+    <string name="arrange_keys_body">よく使うキーを前に置けます</string>
+    <string name="arrange_hint">右のハンドルをドラッグして移動します。線より下のキーは「ほかのキー」にだけ表示されます。</string>
+    <string name="arrange_line">キーの列に表示されるのはここまで</string>
+    <string name="move_up">上へ移動</string>
+    <string name="move_down">下へ移動</string>
+    <string name="restore_keys">最初の並びに戻す</string>
+    <string name="show_pad">方向パッドを表示</string>
+    <string name="hide_pad">方向パッドを隠す</string>
+    <string name="pad_body">画面の上に浮かぶ方向キーです</string>
+
+    <string name="thumbnails">一覧に最後の画面を表示</string>
+    <string name="thumbnails_body">小さな画像はこのデバイスだけに保存されます。オフにすると削除されます</string>
+    <string name="licenses">オープンソースライセンス</string>
+    <string name="licenses_body">このアプリに含まれるオープンソース</string>
+    <string name="update">アップデート</string>
+    <string name="play_protect">インストール中に Google Play プロテクトの確認が出たら、「アプリをスキャン」を選んでください。スキャンが終わるとインストールされます。</string>
+    <string name="update_see">新機能を見る</string>
+    <string name="allow_and_update">許可してアップデート</string>
+    <string name="update_refused">このアプリの正式なアップデートではないため、削除しました。今のバージョンをそのまま使えます</string>
+
+    <string name="together">前回一緒に開いていた画面があります</string>
+    <string name="open_again">もう一度開く</string>
+    <string name="try_again">もう一度試す</string>
+    <string name="send_link">インストール用リンクを送る</string>
+    <string name="open_wifi">Wi-Fi の設定を開く</string>
+    <string name="open_date">日付と時刻の設定を開く</string>
+    <string name="help_not_installed">リモートのパソコンに Lance Version がまだ入っていません</string>
+    <string-array name="help_not_installed_steps">
+        <item>下のボタンで、インストール用リンクをリモートのパソコンに送ってください。自分宛てのメールが便利です。</item>
+        <item>そのパソコンでリンクを開き、Lance Version をダウンロードしてインストールしてください。</item>
+        <item>インストールが終わったら、パソコンの画面に出る QR コードを読み取ってください。</item>
+    </string-array>
+</resources>

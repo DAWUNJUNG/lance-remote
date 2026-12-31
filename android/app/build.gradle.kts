@@ -72,7 +72,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     androidResources {
-        localeFilters += listOf("ko", "en")
+        // The libraries name Chinese by country.
+        localeFilters += listOf("en", "ko", "ja", "b+zh+Hans", "b+zh+Hant", "zh-rCN", "zh-rTW", "zh-rHK")
     }
     lint {
         abortOnError = true

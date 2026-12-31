@@ -47,8 +47,9 @@ class SettingsActivity : AppCompatActivity() {
         note(R.string.keyboard_escape)
 
         heading(R.string.language)
-        choice(listOf(Option("", R.string.follow_system), Option("ko", 0, literal = "한국어"), Option("en", 0, literal = "English")),
-            AppCompatDelegate.getApplicationLocales().toLanguageTags().substringBefore('-')) {
+        // Each by its own name, for someone who cannot read the language that is on.
+        choice(listOf(Option("", R.string.follow_system)) + LANGUAGES.map { (code, name) -> Option(code, 0, literal = name) },
+            if (AppCompatDelegate.getApplicationLocales().isEmpty) "" else getString(R.string.language_code)) {
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(it))
         }
 
@@ -81,6 +82,10 @@ class SettingsActivity : AppCompatActivity() {
         button(R.string.source_code, "github.com/DAWUNJUNG/lance-version") {
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/DAWUNJUNG/lance-version".toUri())) }
         }
+    }
+
+    companion object {
+        val LANGUAGES = listOf("en" to "English", "ko" to "한국어", "ja" to "日本語", "zh-Hans" to "简体中文", "zh-Hant" to "繁體中文")
     }
 
     private fun showLicenses() {

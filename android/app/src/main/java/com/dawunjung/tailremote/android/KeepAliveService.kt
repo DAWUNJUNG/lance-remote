@@ -13,6 +13,7 @@ import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 
 /**
  * Holds the process for three minutes after the app leaves the screen, so checking a message does not drop
@@ -26,10 +27,12 @@ class KeepAliveService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        // Before Android 13 only activities know the language chosen in the app.
+        val texts = ContextCompat.getContextForLanguage(this)
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_computer)
-            .setContentTitle(getString(R.string.keep_alive_title))
-            .setContentText(getString(R.string.keep_alive_body))
+            .setContentTitle(texts.getString(R.string.keep_alive_title))
+            .setContentText(texts.getString(R.string.keep_alive_body))
             .setContentIntent(open)
             .setOngoing(true)
             .build()

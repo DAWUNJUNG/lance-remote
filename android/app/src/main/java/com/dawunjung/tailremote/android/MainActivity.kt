@@ -251,6 +251,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
         if (theme) if (sessions.isEmpty()) recreate() else {
             recreateWhenIdle = true
             renewList()
+            sessions.forEach(Session::applySettings) // the language
         }
         if (newConfig.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_YES) sessions.forEach { it.keys.releaseAll() }
         if (space.panes.size == 4 && !largeEnough()) space.split(2)
@@ -676,7 +677,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
 
     // --- What a session asks for -------------------------------------------------------------------------
 
-    override val viewerLanguage: String get() = resources.configuration.locales[0].toLanguageTag()
+    override val viewerLanguage: String get() = getString(R.string.language_code)
 
     override fun onStateChanged(session: Session) {
         if (session === current && session.state?.phase != Phase.CONNECTED) binding.keyRow.clear()

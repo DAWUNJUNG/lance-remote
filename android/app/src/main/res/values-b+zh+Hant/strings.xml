@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lance Version</string>
+    <string name="language_code">zh-Hant</string>
+
+    <string name="add_computer">新增電腦</string>
+    <string name="refresh">重新整理</string>
+    <string name="settings">設定</string>
+    <string name="empty_title">連上您的第一台電腦</string>
+    <string name="empty_body">請在遠端電腦上開啟 Lance Version，然後掃描 QR 碼。兩台裝置需要用同一個帳號登入 Tailscale。</string>
+    <string name="found_title">在同一個 Tailscale 網路中找到的電腦</string>
+    <string name="state_checking">正在檢查</string>
+    <string name="state_ready">在線上</string>
+    <string name="state_offline">沒有回應。請確認電腦已開機</string>
+    <string name="row_subtitle">%1$s · %2$s</string>
+    <plurals name="monitors">
+        <item quantity="other">%d 台顯示器</item>
+    </plurals>
+    <string name="monitor_number">顯示器 %d</string>
+    <string name="virtual_monitor">虛擬顯示器</string>
+    <string name="open_all_monitors">開啟所有顯示器</string>
+    <string name="rename">重新命名</string>
+    <string name="remove">從清單中移除</string>
+    <string name="more">更多</string>
+    <string name="add">新增</string>
+    <string name="add_anyway">仍要新增</string>
+    <string name="cancel">取消</string>
+    <string name="close">關閉</string>
+    <string name="back">返回</string>
+    <string name="open">開啟</string>
+    <string name="save">儲存</string>
+    <string name="undo">復原</string>
+    <string name="removed">已移除：%s</string>
+    <plurals name="open_sessions">
+        <item quantity="other">已開啟 %d 個畫面</item>
+    </plurals>
+    <string name="go_back_to_sessions">返回畫面</string>
+
+    <string name="tailscale_off">Tailscale 已關閉</string>
+    <string name="tailscale_off_body">請開啟 Tailscale 並連線，才能使用遠端電腦。</string>
+    <string name="tailscale_missing">需要 Tailscale 應用程式</string>
+    <string name="tailscale_missing_body">請用與遠端電腦相同的帳號登入 Tailscale。</string>
+    <string name="open_tailscale">開啟 Tailscale</string>
+    <string name="get_tailscale">取得 Tailscale</string>
+
+    <string name="address_hint">電腦位址</string>
+    <string name="address_help">例如：my-pc.tail1234.ts.net</string>
+    <string name="scan_qr">掃描 QR 碼</string>
+    <string name="paste">貼上</string>
+    <string name="scan_prompt">請將相機對準遠端電腦上的 QR 碼</string>
+    <string name="error_empty">請輸入位址</string>
+    <string name="error_ip">無法確認數字位址是否安全。請輸入以 .ts.net 結尾的名稱</string>
+    <string name="error_invalid">請檢查位址。例如：my-pc.tail1234.ts.net</string>
+    <string name="error_unreachable">目前沒有回應。請檢查位址，並確認電腦已開機</string>
+    <string name="error_short_name">請輸入以 .ts.net 結尾的完整名稱</string>
+
+    <string name="computers">電腦清單</string>
+    <string name="split">分割畫面</string>
+    <string name="split_one">一個畫面</string>
+    <string name="split_two">兩個畫面</string>
+    <string name="split_four">四個畫面</string>
+    <string name="fullscreen">全螢幕</string>
+    <string name="exit_fullscreen">顯示選單</string>
+    <string name="close_session">關閉 %s</string>
+    <string name="close_this">關閉這個畫面</string>
+    <string name="reconnect">重新連線</string>
+    <string name="send_files">傳送檔案</string>
+    <string name="mute">靜音</string>
+    <string name="unmute">取消靜音</string>
+    <string name="capture_mouse">滑鼠只用於這個畫面</string>
+    <string name="capture_mouse_hint">返回即可釋放滑鼠</string>
+    <string name="pick_screen">選擇在此顯示的畫面</string>
+    <string name="keys_to_phone">鍵盤現在用於這台裝置。再按一次即可切換回遠端電腦</string>
+    <string name="keys_to_computer">鍵盤現在用於遠端電腦</string>
+    <string name="status_connected">已連線</string>
+    <string name="status_connecting">正在連線</string>
+    <string name="status_attention">需要處理</string>
+    <string name="problem_certificate">無法驗證安全憑證，已停止連線。請檢查位址和這台裝置的日期。</string>
+    <string name="problem_stopped">畫面已停止。請重新連線。</string>
+    <string name="problem_silent">畫面無法開啟。請重新連線。</string>
+    <string name="problem_webview">請更新 Android System WebView 後再開啟畫面。</string>
+    <string name="key_hangul">韓/英</string>
+    <string name="key_hanja">漢字</string>
+
+    <string name="sending_files">正在傳送檔案</string>
+    <plurals name="sent_files">
+        <item quantity="other">已將 %d 個檔案傳送到遠端電腦的下載資料夾</item>
+    </plurals>
+    <string name="send_failed">無法傳送：%s</string>
+    <string name="downloading">正在下載：%s</string>
+    <string name="downloaded">已儲存到下載資料夾：%s</string>
+    <string name="download_failed">檔案下載失敗。請再試一次</string>
+    <string name="storage_needed">儲存檔案需要儲存空間權限。請允許後重新下載</string>
+
+    <string name="keep_alive_channel">保持連線</string>
+    <string name="keep_alive_title">正在為您暫時保持連線</string>
+    <string name="keep_alive_body">3 分鐘內返回即可繼續使用</string>
+
+    <string name="notice_offer">3 分鐘內返回，連線不會中斷。期間要顯示通知嗎？</string>
+    <string name="notice_on">開啟通知</string>
+
+    <string name="keyboard">鍵盤</string>
+    <string name="keymap_smart">自動轉換</string>
+    <string name="keymap_smart_body">在 Mac 上，Ctrl+C 等於 ⌘C</string>
+    <string name="keymap_swap">對調 Ctrl 和 ⌘</string>
+    <string name="keymap_swap_body">在 Mac 上一律對調這兩個鍵</string>
+    <string name="keymap_raw">原樣傳送</string>
+    <string name="keymap_raw_body">不變更按鍵</string>
+    <string name="caps_hangul">用 CapsLock 切換韓文和英文</string>
+    <string name="caps_hangul_body">適合沒有切換鍵的鍵盤</string>
+    <string name="keyboard_escape">按 Ctrl+Alt+Shift+F12 可切換鍵盤用於這台裝置或遠端電腦。按 Ctrl+Alt+Shift+M 可前往上方選單，按 Esc 返回。</string>
+    <string name="language">語言</string>
+    <string name="follow_system">依照裝置設定</string>
+    <string name="theme">主題</string>
+    <string name="theme_light">淺色</string>
+    <string name="theme_dark">深色</string>
+    <string name="about">關於</string>
+    <string name="version">版本 %s</string>
+    <string name="check_update">檢查更新</string>
+    <string name="up_to_date">已是最新版本</string>
+    <string name="update_check_failed">無法檢查更新。請檢查網路連線</string>
+    <string name="source_code">原始碼</string>
+    <string name="about_body">以 TailRemote 為基礎的開放原始碼應用程式（AGPL-3.0）。並非由 TailRemote 或 Tailscale 製作。</string>
+
+    <string name="update_title">有新版本（%s）</string>
+    <string name="update_now">更新</string>
+    <string name="update_downloading">正在下載更新</string>
+    <string name="update_failed">更新檔不完整，已刪除。請稍後再試</string>
+    <string name="install_permission">請在下一個畫面開啟開關，只需要這一次。返回後會自動開始下載。</string>
+
+    <string name="type_address">輸入位址</string>
+    <string name="next">下一步</string>
+    <string name="confirm_title">這是您的電腦嗎？</string>
+    <string name="confirm_body">請只連線到您認識的電腦。</string>
+    <string name="connect">連線</string>
+    <string name="help">無法連線時</string>
+    <string name="help_body">解決方法和連線紀錄</string>
+    <string name="help_no_answer">遠端電腦沒有回應</string>
+    <string-array name="help_no_answer_steps">
+        <item>請確認遠端電腦已開機且沒有進入睡眠。</item>
+        <item>請確認那台電腦上正在執行 Lance Version。</item>
+        <item>請確認那台電腦的 Tailscale 已開啟，並且與這台裝置使用同一個帳號。</item>
+        <item>如果仍無法連線，請在那台電腦上結束 Lance Version 後重新開啟。</item>
+    </string-array>
+    <string name="help_tailscale">Tailscale 自動關閉或無法連線</string>
+    <string-array name="help_tailscale_steps">
+        <item>開啟 Tailscale 應用程式，打開上方的開關。如果已經開啟，請先關閉再打開。</item>
+        <item>請關閉其他 VPN 應用程式。Android 一次只能使用一個 VPN。</item>
+        <item>如果一直自動關閉，請在這台裝置的設定中將 Tailscale 排除在省電限制之外。</item>
+    </string-array>
+    <string name="help_unstable">畫面經常中斷</string>
+    <string-array name="help_unstable_steps">
+        <item>請靠近路由器，或從 Wi-Fi 切換到行動數據。</item>
+        <item>請關閉沒在用的畫面。</item>
+        <item>請確認遠端電腦的網路也穩定。</item>
+    </string-array>
+    <string name="help_busy">顯示有其他裝置正在連線</string>
+    <string-array name="help_busy_steps">
+        <item>請關閉其他裝置上開啟的遠端畫面。</item>
+        <item>如果無法關閉，請用連線畫面上的按鈕中斷其他裝置並連線。</item>
+    </string-array>
+    <string name="help_certificate">無法驗證安全憑證</string>
+    <string-array name="help_certificate_steps">
+        <item>請將這台裝置的日期和時間設為自動。</item>
+        <item>請確認位址是以 .ts.net 結尾的完整名稱。</item>
+        <item>在遠端電腦上重新啟動 Lance Version 即可取得新憑證。</item>
+    </string-array>
+    <string name="diagnosis_offline">這台裝置目前沒有連上網路。</string>
+    <string name="diagnosis_missing">這台裝置沒有 Tailscale 應用程式。請先安裝。</string>
+    <string name="diagnosis_off">這台裝置的 Tailscale 已關閉。請先開啟。</string>
+    <string name="diagnosis_unstable">最近 10 分鐘內連線多次中斷。這台裝置或遠端電腦的網路似乎不穩定。</string>
+    <string name="diagnosis_fine">這台裝置的網路和 Tailscale 都正常。</string>
+    <string name="log">連線紀錄</string>
+    <string name="log_body">可以傳給能幫忙的人</string>
+    <string name="log_privacy">其中不含電腦名稱、位址和存取碼。</string>
+    <string name="share">分享</string>
+    <string name="copy">複製</string>
+    <string name="log_computer">電腦 %d</string>
+    <string name="log_network">這台裝置的網路已變更</string>
+    <string name="log_answered">遠端電腦已回應</string>
+    <string name="log_no_answer">沒有回應</string>
+    <string name="log_connecting">開始連線</string>
+    <string name="log_connected">已連線</string>
+    <string name="log_dropped">連線中斷</string>
+    <string name="log_failed">連線失敗</string>
+    <string name="log_auth">等待存取碼</string>
+    <string name="log_locked">遠端電腦已鎖定</string>
+    <string name="log_certificate">憑證無法驗證，已停止</string>
+    <string name="log_silent">畫面未開啟</string>
+    <string name="log_stopped">遠端畫面已停止</string>
+    <string name="log_webview">WebView 版本過舊</string>
+
+    <string name="more_keys">更多按鍵</string>
+    <string name="hide_keyboard">隱藏鍵盤</string>
+    <string name="key_space">空白鍵</string>
+    <string name="key_on">開</string>
+    <string name="key_off">關</string>
+    <string name="key_locked">已鎖定</string>
+    <string name="move_pad">移動方向鍵盤</string>
+    <string name="make_shortcut">建立快速鍵</string>
+    <string name="make_shortcut_body">把常用的組合鍵放在一個按鈕上</string>
+    <string name="shortcut_key">一起按的字元</string>
+    <string name="add_key">新增 %s</string>
+    <string name="delete_shortcut">刪除這個快速鍵</string>
+    <string name="arrange_keys">調整按鍵順序</string>
+    <string name="arrange_keys_body">把常用的按鍵放在前面</string>
+    <string name="arrange_hint">拖曳右側的把手來移動。橫線以下的按鍵只在「更多按鍵」中顯示。</string>
+    <string name="arrange_line">按鍵列顯示到這裡</string>
+    <string name="move_up">上移</string>
+    <string name="move_down">下移</string>
+    <string name="restore_keys">恢復原來的順序</string>
+    <string name="show_pad">顯示方向鍵盤</string>
+    <string name="hide_pad">隱藏方向鍵盤</string>
+    <string name="pad_body">浮在畫面上的方向鍵</string>
+
+    <string name="thumbnails">在清單中顯示上次的畫面</string>
+    <string name="thumbnails_body">小圖只儲存在這台裝置上，關閉後會刪除</string>
+    <string name="licenses">開放原始碼授權</string>
+    <string name="licenses_body">這個應用程式包含的開放原始碼軟體</string>
+    <string name="update">更新</string>
+    <string name="play_protect">安裝時如果出現 Google Play 安全防護的提示，請選擇「掃描應用程式」。掃描後即可安裝。</string>
+    <string name="update_see">查看新功能</string>
+    <string name="allow_and_update">允許並更新</string>
+    <string name="update_refused">這不是此應用程式的正式更新，已刪除。您可以繼續使用目前的版本</string>
+
+    <string name="together">上次有同時開啟的畫面</string>
+    <string name="open_again">再次開啟</string>
+    <string name="try_again">再試一次</string>
+    <string name="send_link">傳送安裝連結</string>
+    <string name="open_wifi">開啟 Wi-Fi 設定</string>
+    <string name="open_date">開啟日期和時間設定</string>
+    <string name="help_not_installed">遠端電腦上還沒有安裝 Lance Version</string>
+    <string-array name="help_not_installed_steps">
+        <item>用下面的按鈕把安裝連結傳到遠端電腦，例如用電子郵件寄給自己。</item>
+        <item>在那台電腦上開啟連結，下載並安裝 Lance Version。</item>
+        <item>安裝完成後，掃描電腦螢幕上的 QR 碼。</item>
+    </string-array>
+</resources>

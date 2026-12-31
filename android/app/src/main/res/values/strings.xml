@@ -1,249 +1,243 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en">
     <string name="app_name">Lance Version</string>
+    <!-- Which of these files the screen shows, in the names of web/i18n.js: the page and the release notes follow it. -->
+    <string name="language_code">en</string>
 
-    <!-- 컴퓨터 목록 -->
-    <string name="add_computer">컴퓨터 추가</string>
-    <string name="refresh">새로고침</string>
-    <string name="settings">설정</string>
-    <string name="empty_title">첫 컴퓨터를 연결해 볼까요?</string>
-    <string name="empty_body">원격 컴퓨터에서 Lance Version을 열고 QR 코드를 찍어 주세요. Tailscale에는 두 기기 모두 같은 계정으로 로그인해야 해요.</string>
-    <string name="found_title">같은 Tailscale에서 찾은 컴퓨터</string>
-    <string name="state_checking">확인하고 있어요</string>
-    <string name="state_ready">켜짐</string>
-    <string name="state_offline">응답이 없어요. 컴퓨터가 켜져 있는지 확인해 주세요</string>
+    <string name="add_computer">Add computer</string>
+    <string name="refresh">Refresh</string>
+    <string name="settings">Settings</string>
+    <string name="empty_title">Connect your first computer</string>
+    <string name="empty_body">Open Lance Version on the remote computer to see a QR code and an address. Sign in to Tailscale with the same account on both. After the first one, we’ll look for the others.</string>
+    <string name="found_title">Found on the same Tailscale network</string>
+    <string name="state_checking">Checking</string>
+    <string name="state_ready">Ready</string>
+    <string name="state_offline">No answer. Check that the computer is on</string>
     <string name="row_subtitle">%1$s · %2$s</string>
     <plurals name="monitors">
-        <item quantity="other">모니터 %d개</item>
+        <item quantity="one">%d monitor</item>
+        <item quantity="other">%d monitors</item>
     </plurals>
-    <string name="monitor_number">모니터 %d</string>
-    <string name="virtual_monitor">가상 모니터</string>
-    <string name="open_all_monitors">모니터 모두 열기</string>
-    <string name="rename">이름 바꾸기</string>
-    <string name="remove">목록에서 빼기</string>
-    <string name="more">더 보기</string>
-    <string name="add">추가</string>
-    <string name="add_anyway">그래도 추가</string>
-    <string name="cancel">취소</string>
-    <string name="close">닫기</string>
-    <string name="back">뒤로</string>
-    <string name="open">열기</string>
-    <string name="save">저장</string>
-    <string name="undo">되돌리기</string>
-    <string name="removed">목록에서 뺐어요: %s</string>
+    <string name="monitor_number">Monitor %d</string>
+    <string name="virtual_monitor">Virtual monitor</string>
+    <string name="open_all_monitors">Open all monitors</string>
+    <string name="rename">Rename</string>
+    <string name="remove">Remove from list</string>
+    <string name="more">More</string>
+    <string name="add">Add</string>
+    <string name="add_anyway">Add anyway</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="back">Back</string>
+    <string name="open">Open</string>
+    <string name="save">Save</string>
+    <string name="undo">Undo</string>
+    <string name="removed">Removed %s</string>
     <plurals name="open_sessions">
-        <item quantity="other">열어 둔 화면이 %d개 있어요</item>
+        <item quantity="one">%d screen is open</item>
+        <item quantity="other">%d screens are open</item>
     </plurals>
-    <string name="go_back_to_sessions">화면으로 돌아가기</string>
+    <string name="go_back_to_sessions">Back to screens</string>
 
-    <!-- Tailscale -->
-    <string name="tailscale_off">Tailscale이 꺼져 있어요</string>
-    <string name="tailscale_off_body">Tailscale을 켜야 원격 컴퓨터에 연결할 수 있어요.</string>
-    <string name="tailscale_missing">Tailscale 앱이 필요해요</string>
-    <string name="tailscale_missing_body">원격 컴퓨터와 같은 계정으로 Tailscale에 로그인해야 연결할 수 있어요.</string>
-    <string name="open_tailscale">Tailscale 열기</string>
-    <string name="get_tailscale">Tailscale 설치하기</string>
+    <string name="tailscale_off">Tailscale is off</string>
+    <string name="tailscale_off_body">Open the Tailscale app and connect to reach your remote computers.</string>
+    <string name="tailscale_missing">You need the Tailscale app</string>
+    <string name="tailscale_missing_body">Sign in to Tailscale with the same account as your remote computers.</string>
+    <string name="open_tailscale">Open Tailscale</string>
+    <string name="get_tailscale">Get Tailscale</string>
 
-    <!-- 컴퓨터 추가 -->
-    <string name="address_hint">컴퓨터 주소</string>
-    <string name="address_help">예: my-pc.tail1234.ts.net</string>
-    <string name="scan_qr">QR 찍기</string>
-    <string name="paste">붙여넣기</string>
-    <string name="scan_prompt">원격 컴퓨터에 보이는 QR 코드를 비춰 주세요</string>
-    <string name="error_empty">주소를 입력해 주세요</string>
-    <string name="error_ip">숫자로 된 주소는 안전한지 확인할 수 없어요. .ts.net으로 끝나는 이름을 입력해 주세요</string>
-    <string name="error_invalid">주소를 다시 확인해 주세요. 예: my-pc.tail1234.ts.net</string>
-    <string name="error_unreachable">지금은 응답이 없어요. 주소가 맞는지, 컴퓨터가 켜져 있는지 확인해 주세요</string>
-    <string name="error_short_name">.ts.net으로 끝나는 전체 이름을 입력해 주세요</string>
+    <string name="address_hint">Computer address</string>
+    <string name="address_help">Example: my-pc.tail1234.ts.net</string>
+    <string name="scan_qr">Scan QR</string>
+    <string name="paste">Paste</string>
+    <string name="scan_prompt">Point the camera at the QR code on the remote computer</string>
+    <string name="error_empty">Enter an address</string>
+    <string name="error_ip">A numeric address can’t be verified as secure. Enter the name that ends in .ts.net</string>
+    <string name="error_invalid">Check the address. Example: my-pc.tail1234.ts.net</string>
+    <string name="error_unreachable">No answer right now. Check the address and that the computer is on</string>
+    <string name="error_short_name">Enter the full name that ends in .ts.net</string>
 
-    <!-- 원격 화면 -->
-    <string name="computers">컴퓨터 목록</string>
-    <string name="split">화면 나눠 보기</string>
-    <string name="split_one">화면 하나</string>
-    <string name="split_two">화면 둘</string>
-    <string name="split_four">화면 넷</string>
-    <string name="fullscreen">전체 화면</string>
-    <string name="exit_fullscreen">메뉴 보기</string>
-    <string name="close_session">%s 닫기</string>
-    <string name="close_this">이 화면 닫기</string>
-    <string name="reconnect">다시 연결하기</string>
-    <string name="send_files">파일 보내기</string>
-    <string name="mute">소리 끄기</string>
-    <string name="unmute">소리 켜기</string>
-    <string name="capture_mouse">마우스를 이 화면에서만 쓰기</string>
-    <string name="capture_mouse_hint">뒤로 가기를 누르면 마우스가 원래대로 돌아와요</string>
-    <string name="pick_screen">여기에 열 화면 고르기</string>
-    <string name="keys_to_phone">키보드를 이 기기에서 써요. 다시 누르면 원격 컴퓨터로 돌아가요</string>
-    <string name="keys_to_computer">키보드를 원격 컴퓨터에서 써요</string>
-    <string name="status_connected">연결됨</string>
-    <string name="status_connecting">연결하는 중</string>
-    <string name="status_attention">확인이 필요해요</string>
-    <string name="problem_certificate">보안 인증서를 확인할 수 없어서 연결을 멈췄어요. 주소와 이 기기의 날짜가 맞는지 확인해 주세요.</string>
-    <string name="problem_stopped">화면이 멈췄어요. 다시 연결해 주세요.</string>
-    <string name="problem_silent">화면을 띄우지 못했어요. 다시 연결해 주세요.</string>
-    <string name="problem_webview">Android System WebView를 업데이트해야 화면을 열 수 있어요.</string>
-    <string name="key_hangul">한/영</string>
-    <string name="key_hanja">한자</string>
+    <string name="computers">Computers</string>
+    <string name="split">Split screen</string>
+    <string name="split_one">One screen</string>
+    <string name="split_two">Two screens</string>
+    <string name="split_four">Four screens</string>
+    <string name="fullscreen">Full screen</string>
+    <string name="exit_fullscreen">Show menu</string>
+    <string name="close_session">Close %s</string>
+    <string name="close_this">Close this screen</string>
+    <string name="reconnect">Reconnect</string>
+    <string name="send_files">Send files</string>
+    <string name="mute">Mute</string>
+    <string name="unmute">Unmute</string>
+    <string name="capture_mouse">Keep the mouse in this screen</string>
+    <string name="capture_mouse_hint">Go back to release the mouse</string>
+    <string name="pick_screen">Choose a screen for this spot</string>
+    <string name="keys_to_phone">The keyboard now works on this device. Press again to go back to the remote computer</string>
+    <string name="keys_to_computer">The keyboard now works on the remote computer</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_connecting">Connecting</string>
+    <string name="status_attention">Needs attention</string>
+    <string name="problem_certificate">We stopped because the security certificate couldn’t be verified. Check the address and the date on this device.</string>
+    <string name="problem_stopped">The screen stopped. Reconnect to continue.</string>
+    <string name="problem_silent">The screen didn’t open. Reconnect to try again.</string>
+    <string name="problem_webview">Update Android System WebView to open screens.</string>
+    <string name="key_hangul">Han/Eng</string>
+    <string name="key_hanja">Hanja</string>
 
-    <!-- 파일 -->
-    <string name="sending_files">파일을 보내고 있어요</string>
+    <string name="sending_files">Sending files</string>
     <plurals name="sent_files">
-        <item quantity="other">파일 %d개를 원격 컴퓨터의 다운로드 폴더로 보냈어요</item>
+        <item quantity="one">Sent %d file to the remote computer’s Downloads folder</item>
+        <item quantity="other">Sent %d files to the remote computer’s Downloads folder</item>
     </plurals>
-    <string name="send_failed">보내지 못한 파일이 있어요: %s</string>
-    <string name="downloading">받고 있어요: %s</string>
-    <string name="downloaded">다운로드 폴더에 저장했어요: %s</string>
-    <string name="download_failed">파일을 받지 못했어요. 다시 시도해 주세요</string>
-    <string name="storage_needed">파일을 저장하려면 권한이 필요해요. 허용한 뒤 다시 받아 주세요</string>
+    <string name="send_failed">Couldn’t send %s</string>
+    <string name="downloading">Downloading %s</string>
+    <string name="downloaded">Saved %s to Downloads</string>
+    <string name="download_failed">Couldn’t download the file. Try again</string>
+    <string name="storage_needed">Allow storage access to save files, then download again</string>
 
-    <!-- 백그라운드 -->
-    <string name="keep_alive_channel">연결 유지</string>
-    <string name="keep_alive_title">연결을 잠시 이어 두고 있어요</string>
-    <string name="keep_alive_body">3분 안에 돌아오면 바로 이어서 쓸 수 있어요</string>
+    <string name="keep_alive_channel">Keep connected</string>
+    <string name="keep_alive_title">Keeping your remote screen ready</string>
+    <string name="keep_alive_body">Come back within 3 minutes to carry on</string>
 
-    <string name="notice_offer">3분 안에 돌아오면 연결이 이어져요. 그동안 알림으로 보여 드릴까요?</string>
-    <string name="notice_on">알림 켜기</string>
+    <string name="notice_offer">Screens stay connected for 3 minutes. Show a notification meanwhile?</string>
+    <string name="notice_on">Turn on</string>
 
-    <!-- 설정 -->
-    <string name="keyboard">키보드</string>
-    <string name="keymap_smart">자동으로 맞추기</string>
-    <string name="keymap_smart_body">Mac을 쓸 때 Ctrl+C를 ⌘C로 바꿔 드려요</string>
-    <string name="keymap_swap">Ctrl과 ⌘ 맞바꾸기</string>
-    <string name="keymap_swap_body">Mac을 쓸 때 두 키를 항상 서로 바꿔요</string>
-    <string name="keymap_raw">누른 그대로</string>
-    <string name="keymap_raw_body">키를 바꾸지 않아요</string>
-    <string name="caps_hangul">CapsLock을 한/영 키로 쓰기</string>
-    <string name="caps_hangul_body">외장 키보드에 한/영 키가 없을 때 편해요</string>
-    <string name="keyboard_escape">Ctrl+Alt+Shift+F12를 누르면 키보드를 이 기기와 원격 컴퓨터 중 어디에서 쓸지 바꿀 수 있어요. Ctrl+Alt+Shift+M을 누르면 위쪽 메뉴로 가고, Esc를 누르면 돌아와요.</string>
-    <string name="language">언어</string>
-    <string name="follow_system">이 기기의 설정 따르기</string>
-    <string name="theme">화면 테마</string>
-    <string name="theme_light">밝게</string>
-    <string name="theme_dark">어둡게</string>
-    <string name="about">앱 정보</string>
-    <string name="version">버전 %s</string>
-    <string name="check_update">업데이트 확인</string>
-    <string name="up_to_date">최신 버전을 쓰고 있어요</string>
-    <string name="update_check_failed">업데이트를 확인하지 못했어요. 인터넷 연결을 확인해 주세요</string>
-    <string name="source_code">소스 코드</string>
-    <string name="about_body">TailRemote를 바탕으로 만든 오픈소스 앱이에요(AGPL-3.0). TailRemote나 Tailscale이 직접 만든 앱은 아니에요.</string>
+    <string name="keyboard">Keyboard</string>
+    <string name="keymap_smart">Translate</string>
+    <string name="keymap_smart_body">On a Mac, Ctrl+C works as ⌘C</string>
+    <string name="keymap_swap">Swap Ctrl/⌘</string>
+    <string name="keymap_swap_body">Always trade the two keys on a Mac</string>
+    <string name="keymap_raw">As pressed</string>
+    <string name="keymap_raw_body">No changes</string>
+    <string name="caps_hangul">Switch Korean and English with CapsLock</string>
+    <string name="caps_hangul_body">Handy when your keyboard has no key for it</string>
+    <string name="keyboard_escape">Press Ctrl+Alt+Shift+F12 to switch the keyboard between this device and the remote computer. Ctrl+Alt+Shift+M leads to the menu at the top, and Esc back.</string>
+    <string name="language">Language</string>
+    <string name="follow_system">Use this device’s settings</string>
+    <string name="theme">Theme</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="about">About</string>
+    <string name="version">Version %s</string>
+    <string name="check_update">Check for updates</string>
+    <string name="up_to_date">You have the latest version</string>
+    <string name="update_check_failed">Couldn’t check for updates. Check your internet connection</string>
+    <string name="source_code">Source code</string>
+    <string name="about_body">An open-source app based on TailRemote (AGPL-3.0). Not made by TailRemote or Tailscale.</string>
 
-    <!-- 업데이트 -->
-    <string name="update_title">새 버전이 나왔어요 (%s)</string>
-    <string name="update_now">업데이트</string>
-    <string name="update_downloading">업데이트를 내려받고 있어요</string>
-    <string name="update_failed">업데이트 파일을 끝까지 받지 못해서 지웠어요. 잠시 뒤 다시 시도해 주세요</string>
-    <string name="install_permission">다음 화면에서 스위치를 켜 주세요. 처음 한 번만 하면 돼요. 켜고 돌아오면 바로 내려받아요.</string>
+    <string name="update_title">Version %s is available</string>
+    <string name="update_now">Update</string>
+    <string name="update_downloading">Downloading the update</string>
+    <string name="update_failed">The update didn’t arrive complete, so we deleted it. Try again later</string>
+    <string name="install_permission">Allow installs from this app, just this once. Come back and the download starts by itself.</string>
 
-    <!-- 추가 확인과 문제 해결 -->
-    <string name="type_address">주소 입력하기</string>
-    <string name="next">다음</string>
-    <string name="confirm_title">이 컴퓨터가 맞나요?</string>
-    <string name="confirm_body">내가 아는 컴퓨터일 때만 연결해 주세요.</string>
-    <string name="connect">연결하기</string>
-    <string name="help">연결이 안 될 때</string>
-    <string name="help_body">해결 방법과 연결 기록을 볼 수 있어요</string>
-    <string name="help_no_answer">원격 컴퓨터가 응답하지 않아요</string>
+    <string name="type_address">Type the address</string>
+    <string name="next">Next</string>
+    <string name="confirm_title">Is this your computer?</string>
+    <string name="confirm_body">Only connect to a computer you know.</string>
+    <string name="connect">Connect</string>
+    <string name="help">Can’t connect?</string>
+    <string name="help_body">Fixes to try, and the connection log</string>
+    <string name="help_no_answer">The remote computer doesn’t answer</string>
     <string-array name="help_no_answer_steps">
-        <item>원격 컴퓨터가 꺼졌거나 잠들었는지 봐 주세요. 잠들었다면 키보드나 마우스를 눌러 깨워 주세요. 자주 잠들면 그 컴퓨터의 전원 설정에서 ‘잠자기 안 함’으로 바꿔 주세요.</item>
-        <item>그 컴퓨터에서 Lance Version이 실행 중인지 확인해 주세요.</item>
-        <item>그 컴퓨터의 Tailscale이 켜져 있고, 이 기기와 같은 계정인지 확인해 주세요.</item>
-        <item>그래도 안 되면 그 컴퓨터의 Lance Version을 껐다가 다시 켜 주세요.</item>
+        <item>Check that the remote computer is on and not asleep.</item>
+        <item>Check that Lance Version is running on it.</item>
+        <item>Check that Tailscale is on there, with the same account as this device.</item>
+        <item>If it still doesn’t work, quit Lance Version on the computer and open it again.</item>
     </string-array>
-    <string name="help_tailscale">Tailscale이 꺼지거나 연결되지 않아요</string>
+    <string name="help_tailscale">Tailscale turns off or won’t connect</string>
     <string-array name="help_tailscale_steps">
-        <item>Tailscale 앱을 열고 맨 위 스위치를 켜 주세요. 이미 켜져 있으면 껐다가 다시 켜 주세요.</item>
-        <item>다른 VPN 앱을 쓰고 있다면 꺼 주세요. 안드로이드에서는 VPN을 하나만 쓸 수 있어요.</item>
-        <item>자꾸 꺼지면 이 기기 설정의 배터리 메뉴에서 Tailscale을 절전 대상에서 빼 주세요.</item>
+        <item>Open the Tailscale app and turn on the switch at the top. If it’s on, turn it off and on again.</item>
+        <item>Turn off any other VPN app. Android runs only one at a time.</item>
+        <item>If it keeps turning off, exclude Tailscale from battery saving in this device’s settings.</item>
     </string-array>
-    <string name="help_unstable">화면이 자꾸 끊겨요</string>
+    <string name="help_unstable">The screen keeps dropping</string>
     <string-array name="help_unstable_steps">
-        <item>공유기 가까이로 옮기거나, 와이파이 대신 모바일 데이터로 바꿔 보세요.</item>
-        <item>화면을 여러 개 열었다면 쓰지 않는 화면을 닫아 주세요.</item>
-        <item>원격 컴퓨터의 인터넷이 잘 되는지도 확인해 주세요.</item>
+        <item>Move closer to the router, or switch from Wi-Fi to mobile data.</item>
+        <item>Close screens you aren’t using.</item>
+        <item>Check that the remote computer’s own internet connection is steady.</item>
     </string-array>
-    <string name="help_busy">다른 기기가 쓰고 있다고 나와요</string>
+    <string name="help_busy">It says other devices are connected</string>
     <string-array name="help_busy_steps">
-        <item>다른 기기에 열어 둔 원격 화면을 닫아 주세요.</item>
-        <item>닫을 수 없다면 연결 화면에 있는 버튼을 눌러 다른 기기를 끊고 연결해 주세요.</item>
+        <item>Close the remote screen on your other devices.</item>
+        <item>If you can’t, use the button on the connection screen to disconnect them and connect.</item>
     </string-array>
-    <string name="help_certificate">보안 인증서를 확인할 수 없다고 나와요</string>
+    <string name="help_certificate">The security certificate can’t be verified</string>
     <string-array name="help_certificate_steps">
-        <item>이 기기의 날짜와 시간이 자동으로 맞춰지게 해 주세요.</item>
-        <item>주소가 .ts.net으로 끝나는 전체 이름인지 확인해 주세요.</item>
-        <item>원격 컴퓨터의 Lance Version을 다시 켜면 인증서를 새로 받아요.</item>
+        <item>Let this device set its date and time automatically.</item>
+        <item>Check that the address is the full name ending in .ts.net.</item>
+        <item>Restart Lance Version on the remote computer to get a new certificate.</item>
     </string-array>
-    <string name="diagnosis_offline">지금 이 기기가 인터넷에 연결돼 있지 않아요.</string>
-    <string name="diagnosis_missing">이 기기에 Tailscale 앱이 없어요. 먼저 설치해 주세요.</string>
-    <string name="diagnosis_off">이 기기의 Tailscale이 꺼져 있어요. 먼저 켜 주세요.</string>
-    <string name="diagnosis_unstable">최근 10분 동안 연결이 여러 번 끊겼어요. 이 기기나 원격 컴퓨터의 인터넷이 불안정해 보여요.</string>
-    <string name="diagnosis_fine">이 기기의 인터넷과 Tailscale은 잘 켜져 있어요.</string>
-    <string name="log">연결 기록</string>
-    <string name="log_body">도와줄 사람에게 보낼 수 있어요</string>
-    <string name="log_privacy">컴퓨터 이름과 주소, 접속 코드는 들어 있지 않아요.</string>
-    <string name="share">보내기</string>
-    <string name="copy">복사하기</string>
-    <string name="log_computer">컴퓨터 %d</string>
-    <string name="log_network">이 기기의 네트워크가 바뀜</string>
-    <string name="log_answered">원격 컴퓨터가 응답함</string>
-    <string name="log_no_answer">원격 컴퓨터가 응답하지 않음</string>
-    <string name="log_connecting">연결 시작</string>
-    <string name="log_connected">연결됨</string>
-    <string name="log_dropped">연결 끊김</string>
-    <string name="log_failed">연결 실패</string>
-    <string name="log_auth">접속 코드를 기다림</string>
-    <string name="log_locked">원격 컴퓨터가 잠겨 있음</string>
-    <string name="log_certificate">인증서를 확인할 수 없어 멈춤</string>
-    <string name="log_silent">화면이 뜨지 않음</string>
-    <string name="log_stopped">원격 화면이 멈춤</string>
-    <string name="log_webview">WebView가 너무 오래됨</string>
+    <string name="diagnosis_offline">This device has no internet connection right now.</string>
+    <string name="diagnosis_missing">This device doesn’t have the Tailscale app. Install it first.</string>
+    <string name="diagnosis_off">Tailscale is off on this device. Turn it on first.</string>
+    <string name="diagnosis_unstable">The connection dropped several times in the last 10 minutes. The internet of this device or of the remote computer looks unsteady.</string>
+    <string name="diagnosis_fine">Internet and Tailscale are both on.</string>
+    <string name="log">Connection log</string>
+    <string name="log_body">Send it to someone who can help</string>
+    <string name="log_privacy">It holds no computer names, addresses or access codes.</string>
+    <string name="share">Share</string>
+    <string name="copy">Copy</string>
+    <string name="log_computer">Computer %d</string>
+    <string name="log_network">This device’s network changed</string>
+    <string name="log_answered">Remote computer answered</string>
+    <string name="log_no_answer">No answer</string>
+    <string name="log_connecting">Connecting</string>
+    <string name="log_connected">Connected</string>
+    <string name="log_dropped">Connection dropped</string>
+    <string name="log_failed">Connection failed</string>
+    <string name="log_auth">Waiting for the access code</string>
+    <string name="log_locked">Remote computer is locked</string>
+    <string name="log_certificate">Stopped: certificate not verified</string>
+    <string name="log_silent">The screen didn’t open</string>
+    <string name="log_stopped">The viewer stopped</string>
+    <string name="log_webview">WebView is too old</string>
 
-    <!-- 특수 키 -->
-    <string name="more_keys">키 더 보기</string>
-    <string name="hide_keyboard">키보드 내리기</string>
-    <string name="key_space">스페이스</string>
-    <string name="key_on">켜짐</string>
-    <string name="key_off">꺼짐</string>
-    <string name="key_locked">고정됨</string>
-    <string name="move_pad">방향 패드 옮기기</string>
-    <string name="make_shortcut">단축키 만들기</string>
-    <string name="make_shortcut_body">자주 쓰는 키를 하나로 묶어요</string>
-    <string name="shortcut_key">함께 누를 글자</string>
-    <string name="add_key">%s 추가하기</string>
-    <string name="delete_shortcut">이 단축키 지우기</string>
-    <string name="arrange_keys">키 순서 바꾸기</string>
-    <string name="arrange_keys_body">자주 쓰는 키를 앞에 놓아요</string>
-    <string name="arrange_hint">오른쪽 손잡이를 끌어서 옮겨 주세요. 가로줄 아래에 있는 키는 ‘키 더 보기’에만 나와요.</string>
-    <string name="arrange_line">여기까지 키 줄에 보여요</string>
-    <string name="move_up">위로 옮기기</string>
-    <string name="move_down">아래로 옮기기</string>
-    <string name="restore_keys">처음 순서로 되돌리기</string>
-    <string name="show_pad">방향 패드 켜기</string>
-    <string name="hide_pad">방향 패드 끄기</string>
-    <string name="pad_body">화면 위에 떠 있는 방향키예요</string>
+    <string name="more_keys">More keys</string>
+    <string name="hide_keyboard">Hide keyboard</string>
+    <string name="key_space">Space</string>
+    <string name="key_on">On</string>
+    <string name="key_off">Off</string>
+    <string name="key_locked">Locked</string>
+    <string name="move_pad">Move the arrow pad</string>
+    <string name="make_shortcut">Make a shortcut</string>
+    <string name="make_shortcut_body">Put keys you use together on one button</string>
+    <string name="shortcut_key">Letter to press with them</string>
+    <string name="add_key">Add %s</string>
+    <string name="delete_shortcut">Delete this shortcut</string>
+    <string name="arrange_keys">Arrange keys</string>
+    <string name="arrange_keys_body">Put the ones you use first</string>
+    <string name="arrange_hint">Drag the handle on the right. Keys below the line only show under More keys.</string>
+    <string name="arrange_line">The row ends here</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="restore_keys">Restore the original order</string>
+    <string name="show_pad">Show the arrow pad</string>
+    <string name="hide_pad">Hide the arrow pad</string>
+    <string name="pad_body">Arrow keys that float over the screen</string>
 
-    <!-- 더해진 설정과 업데이트 -->
-    <string name="thumbnails">목록에 마지막 화면 보여 주기</string>
-    <string name="thumbnails_body">작은 그림을 이 기기에만 저장해요. 끄면 바로 지워요</string>
-    <string name="licenses">오픈소스 라이선스</string>
-    <string name="licenses_body">이 앱에 들어 있는 오픈소스예요</string>
-    <string name="update">업데이트</string>
-    <string name="play_protect">설치하다가 Google Play 프로텍트가 물어보면 ‘앱 검사’를 눌러 주세요. 검사가 끝나면 설치돼요.</string>
-    <string name="update_see">새로운 점 보기</string>
-    <string name="allow_and_update">허용하고 업데이트</string>
-    <string name="update_refused">이 앱의 정식 업데이트가 아니라서 지웠어요. 지금 버전을 그대로 쓰면 돼요</string>
+    <string name="thumbnails">Show the last screen in the list</string>
+    <string name="thumbnails_body">Small pictures stay on this device. Turning this off deletes them</string>
+    <string name="licenses">Open-source licenses</string>
+    <string name="licenses_body">Open source inside this app</string>
+    <string name="update">Update</string>
+    <string name="play_protect">If Google Play Protect asks while installing, choose “Scan app”. It installs after the scan.</string>
+    <string name="update_see">See what’s new</string>
+    <string name="allow_and_update">Allow and update</string>
+    <string name="update_refused">This isn’t a genuine update of this app, so we deleted it. You can keep using this version</string>
 
-    <!-- 둘째 판 -->
-    <string name="together">지난번에 함께 보던 화면이 있어요</string>
-    <string name="open_again">다시 열기</string>
-    <string name="try_again">다시 연결해 보기</string>
-    <string name="send_link">설치 주소 보내기</string>
-    <string name="open_wifi">와이파이 설정 열기</string>
-    <string name="open_date">날짜와 시간 설정 열기</string>
-    <string name="help_not_installed">원격 컴퓨터에 Lance Version을 아직 설치하지 않았어요</string>
+    <!-- Second round -->
+    <string name="together">You had these screens open together</string>
+    <string name="open_again">Open again</string>
+    <string name="try_again">Try again</string>
+    <string name="send_link">Send the install link</string>
+    <string name="open_wifi">Open Wi-Fi settings</string>
+    <string name="open_date">Open date and time settings</string>
+    <string name="help_not_installed">Lance Version is not on the remote computer yet</string>
     <string-array name="help_not_installed_steps">
-        <item>아래 버튼으로 설치 주소를 원격 컴퓨터에 보내 주세요. 메일이나 메신저로 나에게 보내면 편해요.</item>
-        <item>그 컴퓨터에서 주소를 열어 Lance Version을 내려받고 설치해 주세요.</item>
-        <item>설치가 끝나면 그 컴퓨터 화면에 나오는 QR 코드를 찍어 주세요.</item>
+        <item>Send the install link to the remote computer with the button below, for example by e-mail to yourself.</item>
+        <item>Open the link on the computer, then download and install Lance Version.</item>
+        <item>When it is installed, scan the QR code on the computer’s screen.</item>
     </string-array>
 </resources>
