@@ -57,6 +57,7 @@ struct tr_input_x11 {
     bool keys[256];
     unsigned buttons;
     double wheel_x, wheel_y;
+    uint64_t wheel_ms;
     bool magnify_synth_ctrl;
     bool idle_inhibit_supported;
     bool idle_inhibited;
@@ -337,11 +338,9 @@ void tr_input_x11_button(tr_input_x11_t *in, uint32_t button, bool down) {
     pthread_mutex_unlock(&in->lock);
 }
 
-static void wheel_locked(tr_input_x11_t *in, double *acc, double delta,
-                         unsigned negative, unsigned positive) {
-    if (!isfinite(delta)) return;
-    /* DOM delta pixels: accumulate high-resolution trackpad events. */
-    *acc += fmin(10000, fmax(-10000, delta)) / 40.0;
+static void clicks_locked(tr_input_x11_t *in, double *acc, double clicks,
+                          unsigned negative, unsigned positive) {
+    *acc += clicks;
     while (fabs(*acc) >= 1) {
         unsigned button = *acc > 0 ? positive : negative;
         XTestFakeButtonEvent(in->display, button, True, CurrentTime);
@@ -350,12 +349,28 @@ static void wheel_locked(tr_input_x11_t *in, double *acc, double delta,
     }
 }
 
+/* XTest knows whole clicks only. One notch is 100 px (120 with some settings) from most viewers, but a Mac
+ * sends 4 px for a slow one: the first movement after a pause is a click at once. Fingers begin with less. */
+static void wheel_locked(tr_input_x11_t *in, double *acc, double delta, bool turn_begins,
+                         unsigned negative, unsigned positive) {
+    if (!isfinite(delta) || delta == 0) return;
+    double clicks = fmin(10000, fmax(-10000, delta)) / 100;
+    bool notch = turn_begins && fabs(delta) >= 3;
+    if (notch || fabs(clicks) >= 0.5 || clicks * *acc < 0) *acc = 0;
+    if (fabs(clicks) >= 0.5) clicks = round(clicks);
+    else if (notch) clicks = clicks > 0 ? 1 : -1;
+    clicks_locked(in, acc, clicks, negative, positive);
+}
+
 void tr_input_x11_wheel(tr_input_x11_t *in, double dx, double dy) {
     if (!in) return;
     pthread_mutex_lock(&in->lock);
     if (!in->display) { pthread_mutex_unlock(&in->lock); return; }
-    wheel_locked(in, &in->wheel_y, dy, 4, 5);
-    wheel_locked(in, &in->wheel_x, dx, 6, 7);
+    uint64_t now = input_monotonic_ms();
+    bool begins = now - in->wheel_ms >= 150;
+    in->wheel_ms = now;
+    wheel_locked(in, &in->wheel_y, dy, begins, 4, 5);
+    wheel_locked(in, &in->wheel_x, dx, begins, 6, 7);
     XFlush(in->display);
     pthread_mutex_unlock(&in->lock);
 }
@@ -394,7 +409,7 @@ void tr_input_x11_magnify(tr_input_x11_t *in, tr_magnify_phase_t phase,
     }
     if (isfinite(amount) && amount != 0.0) {
         amount = fmin(4.0, fmax(-4.0, amount));
-        wheel_locked(in, &in->wheel_y, -amount * 100.0, 4, 5);
+        clicks_locked(in, &in->wheel_y, -amount * 2.5, 4, 5);
     }
     XFlush(d);
     pthread_mutex_unlock(&in->lock);
