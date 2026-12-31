@@ -49,7 +49,7 @@ class HostDataTest {
             """{"op":"clipboardWrite","id":1,"text":"${"a".repeat(BridgeMessage.MAX_CLIPBOARD + 1)}"}""")) assertNull(BridgeMessage.parse(bad))
     }
 
-    private fun manifest(version: String = "2.7.0", url: String = "https://github.com/DAWUNJUNG/tailremote/releases/download/v2.7.0/TailRemote-Viewer.apk", sha: String = "a".repeat(64)) =
+    private fun manifest(version: String = "2.7.0", url: String = "https://github.com/DAWUNJUNG/lance-version/releases/download/v2.7.0/LanceVersion-Android-2.7.0.apk", sha: String = "a".repeat(64)) =
         """{"version":"$version","platforms":{"android":{"version":"$version","urls":["$url"],"sha256":"$sha"}}}"""
 
     @Test fun offersOnlyNewerReleasesFromThisRepository() {
@@ -58,8 +58,8 @@ class HostDataTest {
         assertNull(Updates.newer(manifest(), "2.10.0"))
         assertTrue(Updates.isNewer("2.10.0", "2.9.9"))
         assertFalse(Updates.isNewer("1.99.99", "2.0.0"))
-        for (url in listOf("https://github.com/other/repo/releases/download/v1/a.apk", "http://github.com/DAWUNJUNG/tailremote/releases/download/v1/a.apk",
-            "https://github.com/DAWUNJUNG/tailremote/releases/download/../../x/a.apk", "https://github.com/DAWUNJUNG/tailremote/releases/download/v1/a.exe"))
+        for (url in listOf("https://github.com/other/repo/releases/download/v1/a.apk", "http://github.com/DAWUNJUNG/lance-version/releases/download/v1/a.apk",
+            "https://github.com/DAWUNJUNG/lance-version/releases/download/../../x/a.apk", "https://github.com/DAWUNJUNG/lance-version/releases/download/v1/a.exe"))
             assertNull(url, Updates.newer(manifest(url = url), "2.6.0"))
         assertNull(Updates.newer(manifest(sha = "123"), "2.6.0"))
         assertNull(Updates.newer("""{"platforms":{}}""", "2.6.0"))

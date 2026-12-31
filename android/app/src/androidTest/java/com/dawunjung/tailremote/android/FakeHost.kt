@@ -127,7 +127,7 @@ class FakeHost(private val name: String, private val platform: String, private v
         val path = request.url.encodedPath
         Log.i("FakeHost", "$name ${request.method} $path")
         if (!path.startsWith("/api/")) pages += path
-        if (request.method != "GET" && request.headers["Origin"] != address.origin) return json(JSONObject().put("error", "Open this action from TailRemote."), 403)
+        if (request.method != "GET" && request.headers["Origin"] != address.origin) return json(JSONObject().put("error", "Open this action from Lance Version."), 403)
         return when {
             path == "/api/trace" -> json(JSONObject()).also { note("page ${request.url.query}") }
             refusing -> json(JSONObject().put("error", "busy"), 503).also { if (path == "/api/offer") note("refused an offer") }
