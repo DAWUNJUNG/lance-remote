@@ -630,4 +630,35 @@ export default function ({ check, open, shot, connected, assert }) {
     await offered(server, before + 3, 0, 0);
     await close();
   });
+
+  check('given up, a page left open still finds the computer again by itself', async () => {
+    const { page, server, context, close } = await open({ wait: false, expectErrors: true, host: { statusCode: 503 } });
+    await context.addInitScript(() => {
+      const every = window.setInterval;
+      window.setInterval = (fn, ms, ...rest) => every(fn, ms === 15000 ? 300 : ms, ...rest);
+    });
+    await page.reload();
+    await until(page, () => document.getElementById('connection').classList.contains('failed'));
+    server.statusCode = 0;
+    await connected(page);
+    await close();
+  });
+
+  check('a new session for a monitor that was unplugged: a browser tab goes to another one, the desktop app says so', async () => {
+    for (const shell of [null, { ...native, kind: 'desktop', clientPlatform: 'windows' }]) {
+      const { page, server, close } = await open({ at: '/display/d2', native: shell, host: { displays: 2 }, expectErrors: true });
+      server.displays = server.displays.slice(0, 1);
+      await page.evaluate(() => window.__hostPeer.close());
+      if (shell) {
+        await until(page, () => /off or unplugged/.test(document.getElementById('connectionTitle').textContent));
+        await page.waitForTimeout(500); // it fades in
+        await shot(page, 'monitor-gone');
+        assert.equal(new URL(page.url()).pathname, '/display/d2');
+        await page.click('#otherDisplays button');
+      }
+      await until(page, () => location.pathname === '/display/d1');
+      await connected(page);
+      await close();
+    }
+  });
 }

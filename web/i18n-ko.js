@@ -44,6 +44,7 @@ export default {
   "conn.addVirtual": "가상 모니터 추가",
   "conn.sameDevice": "지금 쓰고 있는 컴퓨터예요. TailRemote 메뉴에서 다른 컴퓨터를 골라 주세요.",
   "conn.displayGone": "이 모니터가 꺼졌거나 빠졌어요. 다른 모니터를 골라 주세요.",
+  "conn.displayMissing": "이 모니터가 꺼졌거나 빠졌어요. 다시 켜면 이 자리에 돌아와요.",
   "conn.needScreenPerm": "원격 Mac의 시스템 설정 › 개인정보 보호 및 보안에서 TailRemote의 화면 기록을 허용해 주세요.",
   "conn.noDisplay": "원격 컴퓨터에 켜진 모니터가 없어요. 모니터를 켜거나 가상 모니터를 추가해 주세요.",
   "conn.desktopUnavailable": "원격 컴퓨터에 로그인한 사용자가 없어요. 그 컴퓨터에서 로그인한 뒤 다시 연결해 주세요.",

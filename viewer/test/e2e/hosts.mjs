@@ -45,6 +45,7 @@ export function serve({ key, cert }, { answer, hang }, seen, hosts = HOSTS) {
       seen.push({ at: Date.now(), host: id, method: q.method, path: q.url, origin: q.headers.origin, screen: q.url === '/api/offer' ? JSON.parse(body).displayID : undefined });
       const json = (code, o) => { r.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-frame-options': 'DENY' }); r.end(JSON.stringify(o)); };
       if (!host) return json(404, { error: 'no such host' });
+      if (host.off) return q.socket.destroy();
       if (q.url === '/api/status') {
         return json(200, { name: host.name, platform: host.platform, displays: host.displays, codecs: ['H264'], sessions: [], connections: 0, screenRecording: true, accessibility: true, update: { state: 'idle', current: '2.5.1' }, sameDevice: false });
       }

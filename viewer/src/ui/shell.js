@@ -40,8 +40,8 @@ function put(el, html) {
 
 function keysChip() {
   const { capture, able, refused } = s.keys;
-  const label = !capture ? t('keysLocal') : able ? t('keysRemote') : t('keysPartly');
-  return `<button class="keys ${capture ? 'on' : ''}" data-do='${s.mac && capture && refused ? '["keyHelp"]' : '["capture"]'}' aria-pressed="${capture}" aria-label="${esc(label)}" title="${esc(`${label}\n${s.wayland ? t('waylandHelp') : t(s.mac && capture && refused ? 'keysWhy' : 'keysHint')}`)}">${I.keys}<span>${esc(label)}</span></button>`;
+  const label = s.here ? t('keysHere') : !capture ? t('keysLocal') : able ? t('keysRemote') : t('keysPartly');
+  return `<button class="keys ${capture && !s.here ? 'on' : ''}" data-do='${s.mac && capture && refused ? '["keyHelp"]' : '["capture"]'}' aria-pressed="${capture}" aria-label="${esc(label)}" title="${esc(`${label}\n${s.wayland ? t('waylandHelp') : t(s.mac && capture && refused ? 'keysWhy' : 'keysHint')}`)}">${I.keys}<span>${esc(label)}</span></button>`;
 }
 
 function top() {
@@ -153,7 +153,7 @@ function draw(state) {
   document.documentElement.lang = s.lang;
   const slim = s.top === 2;
   $('top').style.setProperty('--menu-bar', `${s.full && s.mac && !slim ? s.top - (popout ? 34 : 46) : 0}px`);
-  document.body.className = [popout && 'popout', s.mac ? 'mac' : s.platform === 'win32' ? 'win' : '', s.full && 'full', slim && 'slim', s.bare && 'bare', s.bar && 'keyed', s.slots?.length && 'tiled'].filter(Boolean).join(' ');
+  document.body.className = [popout && 'popout', s.mac ? 'mac' : s.platform === 'win32' ? 'win' : '', s.full && 'full', slim && 'slim', s.bare && 'bare', s.bar && 'keyed', s.here && 'here', s.slots?.length && 'tiled'].filter(Boolean).join(' ');
   if (popout) {
     document.title = s.tile.name;
     put($('stage'), s.tile.silent ? `<section class="place" style="inset:${s.top}px 0 0">${silent(s.popout)}</section>` : '');
@@ -176,6 +176,8 @@ function draw(state) {
 }
 
 addEventListener('click', (e) => {
+  // A press up here takes the keyboard from the screen in use: it goes back before anything else is done.
+  if (e.detail && (popout || s?.slots.length) && !$('add').open) app.do('toScreen');
   const el = e.target.closest('[data-do],[data-add],[data-hide]');
   if (!el || el.disabled) return;
   if ('add' in el.dataset) { $('addInput').value = ''; return $('add').showModal(); }
@@ -238,6 +240,7 @@ const drop = (e) => {
   if (!d) return;
   dragging = null;
   $('stage').shown = null;
+  app.do('toScreen'); // a drag may end without a click
   if (e.type === 'pointerup' && d.moved && d.to && d.to !== d.from) app.do('swap', d.from, d.to);
   else draw(s);
 };

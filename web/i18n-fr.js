@@ -44,6 +44,7 @@ export default {
   "conn.addVirtual": "Ajouter un écran virtuel",
   "conn.sameDevice": "C’est l’ordinateur que vous utilisez. Choisissez-en un autre dans le menu TailRemote.",
   "conn.displayGone": "Cet écran est éteint ou débranché. Choisissez-en un autre.",
+  "conn.displayMissing": "Cet écran est éteint ou débranché.",
   "conn.needScreenPerm": "Sur le Mac distant, ouvrez Réglages Système › Confidentialité et sécurité et autorisez TailRemote à enregistrer l’écran.",
   "conn.noDisplay": "Aucun écran allumé sur l’ordinateur distant. Allumez-en un ou ajoutez un écran virtuel.",
   "conn.desktopUnavailable": "Personne n’est connecté à une session sur l’ordinateur distant. Ouvrez-y une session, puis reconnectez-vous.",

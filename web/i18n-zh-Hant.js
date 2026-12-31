@@ -44,6 +44,7 @@ export default {
   "conn.addVirtual": "新增虛擬顯示器",
   "conn.sameDevice": "這就是您正在使用的電腦。請從 TailRemote 選單選擇其他電腦。",
   "conn.displayGone": "此顯示器已關閉或已拔除。請選擇其他顯示器。",
+  "conn.displayMissing": "此顯示器已關閉或已拔除。",
   "conn.needScreenPerm": "請在遠端 Mac 上開啟「系統設定 › 隱私權與安全性」，允許 TailRemote 錄製螢幕。",
   "conn.noDisplay": "遠端電腦上沒有開啟的顯示器。請開啟顯示器，或新增虛擬顯示器。",
   "conn.desktopUnavailable": "遠端電腦上沒有使用者登入。請在那台電腦上登入，然後重新連線。",
