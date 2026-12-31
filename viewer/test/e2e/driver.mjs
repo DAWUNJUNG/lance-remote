@@ -730,9 +730,17 @@ async function test() {
     for (const how of ['closePlace', 'closeTab', 'own window', 'stuck']) {
       const x = await open();
       if (how === 'own window') { await ui(`app.do('popout', '${x.id}')`); await until('own window', () => x.popout && S().target === x); }
-      await forget();
-      x.wc.sendInputEvent({ type: 'keyDown', keyCode: 'a' });
-      await until(`held, ${how}`, async () => { const got = await received(); if (got.length === 1) return true; throw new Error(`${wire(got)}, ${x.phase}, the target ${S().target === x}, in front ${x.wc.isFocused()}`); });
+      // A new window may lose and get the focus while it opens, which lets go of everything: press again then.
+      await until(`held, ${how}`, async () => {
+        x.wc.sendInputEvent({ type: 'keyUp', keyCode: 'a' });
+        await wait(100);
+        await forget();
+        x.wc.sendInputEvent({ type: 'keyDown', keyCode: 'a' });
+        await wait(200);
+        const got = wire(await received());
+        if (got.join() === 'storage+KeyA') return true;
+        throw new Error(`${got}, ${x.phase}, the target ${S().target === x}, in front ${x.wc.isFocused()}`);
+      });
       const before = ended();
       const from = Date.now();
       if (how === 'stuck') x.wc.executeJavaScript('for (;;);').catch(() => {});
