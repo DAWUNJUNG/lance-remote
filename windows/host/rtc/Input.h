@@ -22,6 +22,8 @@ public:
     }
     void receiveBinary(const uint8_t* data, size_t len);
     void release();
+    /// release(), but modifiers the viewer still holds go down again with its next key, click or wheel turn.
+    void releaseSilent();
     void close();
 private:
     void sendInputs(UINT count, INPUT* events);
@@ -30,7 +32,9 @@ private:
     void sendKey(uint8_t encoded, bool up);
     bool isKeyHeld(uint8_t encoded) const;
     void releaseMagnifyCtrl();
-    void handleKey(std::string_view code, bool down);
+    void pressKey(uint8_t encoded);
+    void handleKey(std::string_view code, bool down, uint8_t mods);
+    void restoreModifiers(uint8_t mods);
     void handleWheel(double dxRaw, double dyRaw);
     void handleMagnify(uint8_t phase, bool hasPos, double x, double y, double amount);
     void releaseLocked();
@@ -40,6 +44,7 @@ private:
     void* sinkCtx_ = nullptr;
     std::mutex mutex_;
     uint64_t keys_[4]{};
+    uint8_t silenced_ = 0; // bits of kModifiers
     uint8_t buttons_ = 0;
     uint32_t lastPointerSeq_ = 0;
     bool hasPointerSeq_ = false;

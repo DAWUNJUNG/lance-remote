@@ -329,6 +329,98 @@ void testMouseButtonsAndXButtons() {
     CHECK(sink.events[1].mi.dwFlags == MOUSEEVENTF_XUP && sink.events[1].mi.mouseData == XBUTTON2);
 }
 
+// A viewer that comes back after a silence still holds its modifiers and never presses them again.
+void testModifiersAfterSilence() {
+    RecordedSink sink;
+    Input input(RECT{0, 0, 1920, 1080}, &RecordedSink::callback, &sink);
+    auto key = [&](bool down, std::string_view code, uint8_t mods) {
+        auto buf = makeBinaryKey(down, code, mods);
+        input.receiveBinary(buf.data(), buf.size());
+    };
+    auto mouse = [&](std::vector<uint8_t> buf, uint8_t mods) {
+        buf[1] = mods;
+        input.receiveBinary(buf.data(), buf.size());
+    };
+    // "+1d -9de m2": scan code (e: extended), or the flags of a mouse event that is not a move
+    auto sent = [&] {
+        std::string out;
+        for (const auto& ev : sink.events) {
+            char b[24];
+            if (ev.type == INPUT_KEYBOARD) {
+                std::snprintf(b, sizeof b, "%s%02x%s", (ev.ki.dwFlags & KEYEVENTF_KEYUP) ? "-" : "+", unsigned(ev.ki.wScan),
+                    (ev.ki.dwFlags & KEYEVENTF_EXTENDEDKEY) ? "e" : "");
+            } else if (ev.mi.dwFlags & MOUSEEVENTF_MOVE) {
+                continue;
+            } else {
+                std::snprintf(b, sizeof b, "m%x", unsigned(ev.mi.dwFlags));
+            }
+            out += (out.empty() ? "" : " ") + std::string(b);
+        }
+        sink.clear();
+        return out;
+    };
+    const std::vector<uint8_t> wheel = {0x04, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xF0, 0x42}; // dy 120
+
+    // Key: Ctrl again, once; its key-up releases it
+    key(true, "ControlLeft", 2);
+    CHECK(sent() == "+1d");
+    input.releaseSilent();
+    CHECK(sent() == "-1d");
+    key(true, "KeyX", 2); key(false, "KeyX", 2); key(true, "KeyV", 2); key(false, "KeyV", 2); key(false, "ControlLeft", 0);
+    CHECK(sent() == "+1d +2d -2d +2f -2f -1d");
+    key(true, "KeyX", 2);
+    CHECK(sent() == "+2d"); // Ctrl was not let go by a silence
+    key(false, "KeyX", 0);
+
+    // The side that was held; click, wheel; every silence and the end of the session release it again
+    key(true, "ControlRight", 2); key(true, "ShiftRight", 3);
+    input.releaseSilent();
+    sent();
+    mouse(makeBinaryMouseButton(true, 0), 3); mouse(makeBinaryMouseButton(false, 0), 3);
+    CHECK(sent() == "+1de +36 m2 m4");
+    input.releaseSilent();
+    CHECK(sent() == "-36 -1de");
+    mouse(wheel, 2);
+    CHECK(sent() == "+1de m800");
+    key(true, "KeyA", 3);
+    CHECK(sent() == "+36 +1e");
+    input.release();
+    sent();
+    key(false, "ControlRight", 1); key(false, "ShiftRight", 0);
+    CHECK(sent().empty());
+
+    // Moves and what comes up press nothing: Alt alone would open the menu bar
+    key(true, "AltLeft", 4);
+    input.releaseSilent();
+    sent();
+    key(false, "KeyX", 4); mouse(makeBinaryMouseButton(false, 0), 4); mouse({0x01, 4, 0, 0, 0, 0, 0, 0, 0, 0}, 4);
+    key(true, "KeyB", 16); key(false, "KeyB", 16); // CapsLock on
+    CHECK(sent() == "+30 -30");
+    key(false, "AltLeft", 0);
+    key(true, "KeyF", 4); // reported up: gone for good
+    CHECK(sent() == "+21");
+    key(false, "KeyF", 0);
+    sent();
+
+    // AltGr is Ctrl and then Alt; AltRight alone brings no Ctrl, whatever the mask says
+    key(true, "ControlLeft", 2); key(true, "AltRight", 6);
+    input.releaseSilent();
+    sent();
+    key(true, "KeyQ", 6);
+    CHECK(sent() == "+1d +38e +10");
+    key(false, "ControlLeft", 4);
+    input.releaseSilent();
+    sent();
+    key(true, "KeyQ", 6);
+    CHECK(sent() == "+38e +10");
+
+    input.releaseSilent();
+    input.close();
+    sent();
+    key(true, "KeyQ", 6);
+    CHECK(sent().empty());
+}
+
 struct ScopedKeyboardLayout {
     HKL hkl = nullptr;
     bool loadedByUs = false;
@@ -774,6 +866,7 @@ int main(int argc, char** argv) {
     testScanCodeMapping();
     testHeldKeysRepeatReleaseAndMalformed();
     testMouseButtonsAndXButtons();
+    testModifiersAfterSilence();
     testLayoutTranslationMatrix();
     testFractionalWheelAndClose();
     testBinaryText();

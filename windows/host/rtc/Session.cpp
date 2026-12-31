@@ -130,7 +130,7 @@ void Session::onDisconnectedCb(void* ud) {
 
 // The link is gone, perhaps for good: a key that stays down would change what the person types next.
 void Session::onSilentCb(void* ud) {
-    static_cast<Session*>(ud)->input_.release();
+    static_cast<Session*>(ud)->input_.releaseSilent();
 }
 
 void Session::onRequestKeyframeCb(void* ud) {
