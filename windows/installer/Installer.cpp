@@ -1,4 +1,5 @@
 #include "I18n.h"
+#include "Tailnet.h"
 #include "InstallerInternal.h"
 #include "OtherBuild.h"
 #include "ProtectedFs.h"
@@ -694,7 +695,7 @@ LRESULT CALLBACK wndProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
 
 int installer::runInstaller(HINSTANCE instance, int show) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    gLang = i18n::detectSystemLanguage();
+    gLang = tv::resolvedLanguage();
     gVersion = i18n::toWide(tv::updater::currentVersion());
     gInstallDir = defaultInstallDir();
 

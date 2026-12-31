@@ -130,10 +130,30 @@ static const wchar_t *skip_argv0(const wchar_t *cmd) {
 }
 
 static void fail_msg(const wchar_t *msg, int silent) {
-    const int ko = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_KOREAN;
+    const LANGID id = GetUserDefaultUILanguage();
+    const WORD sub = SUBLANGID(id);
+    const wchar_t *title = L"Lance Version Setup";
     if (silent) return;
-    MessageBoxW(NULL, ko ? L"설치 프로그램을 시작하지 못했어요. 파일을 다시 받아 주세요." : msg,
-                ko ? L"Lance Version 설치" : L"Lance Version Setup", MB_OK | MB_ICONERROR);
+    switch (PRIMARYLANGID(id)) {
+    case LANG_KOREAN:
+        msg = L"설치 프로그램을 시작하지 못했어요. 파일을 다시 받아 주세요.";
+        title = L"Lance Version 설치";
+        break;
+    case LANG_JAPANESE:
+        msg = L"セットアップを開始できませんでした。ファイルをもう一度ダウンロードしてください。";
+        title = L"Lance Version セットアップ";
+        break;
+    case LANG_CHINESE:
+        if (sub == SUBLANG_CHINESE_TRADITIONAL || sub == SUBLANG_CHINESE_HONGKONG || sub == SUBLANG_CHINESE_MACAU) {
+            msg = L"無法啟動安裝程式。請重新下載檔案。";
+            title = L"Lance Version 安裝程式";
+        } else {
+            msg = L"无法启动安装程序。请重新下载文件。";
+            title = L"Lance Version 安装程序";
+        }
+        break;
+    }
+    MessageBoxW(NULL, msg, title, MB_OK | MB_ICONERROR);
 }
 
 static void remove_tree(const wchar_t *dir) {

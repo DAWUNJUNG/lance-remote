@@ -4,8 +4,14 @@
 namespace panel_ui {
 
 LRESULT handlePanelTimer(HWND w, UINT_PTR timer) {
-    if (timer == 1)
+    if (timer == 1) {
+        // The choice is made in the tray menu, which belongs to another process.
+        if (auto language = tv::resolvedLanguage(); language != model.language) {
+            model.language = std::move(language);
+            render(true);
+        }
         refresh();
+    }
     if (timer == 3)
         beginDiscovery(true);
     if (timer == 2) {

@@ -11,7 +11,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "tr_ko.h"
+#include "tr_texts.h"
 
 static int64_t monotonic_ms(void) {
     struct timespec ts;

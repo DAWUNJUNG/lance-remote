@@ -15,7 +15,7 @@
 #include <unistd.h>
 #include <wayland-client.h>
 
-#include "tr_ko.h"
+#include "tr_texts.h"
 
 static volatile sig_atomic_t g_panel_stop = 0;
 
@@ -479,6 +479,9 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
         goto cleanup;
     }
 
+    /* The same Chinese character is drawn differently in Japan, China and Taiwan. */
+    const char *code = tr_update_notes_locale();
+    setenv("PANGO_LANGUAGE", strcmp(code, "zh-Hans") == 0 ? "zh-cn" : strcmp(code, "zh-Hant") == 0 ? "zh-tw" : code, 0);
     tr_panel_load_theme(p.cfg.theme_path, &p.theme);
     tr_panel_build_palette(&p.theme, &p.pal);
     p.state.has_ai_cli = tr_omarchy_detect_ai_cli(p.state.ai_cli_name, sizeof(p.state.ai_cli_name));

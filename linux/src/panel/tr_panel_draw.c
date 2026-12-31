@@ -2,7 +2,7 @@
 
 #include <math.h>
 
-#include "tr_ko.h"
+#include "tr_texts.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -106,7 +106,7 @@ void tr_panel_measure_text(const tr_gfx_t *g, cairo_t *cr, const char *text,
                            const tr_text_style_t *st, double max_w,
                            double *out_w, double *out_h) {
     char ko[512];
-    text = tr_ko(text, ko, sizeof(ko));
+    text = tr_text(text, ko, sizeof(ko));
     if (!text || !text[0]) {
         if (out_w) *out_w = 0;
         if (out_h) *out_h = st->size_px;
@@ -149,7 +149,7 @@ void tr_panel_draw_text_box(const tr_gfx_t *g, cairo_t *cr, const char *text,
                             const tr_text_style_t *st, tr_rgba_t color) {
     if (!text || !text[0] || w <= 1.0) return;
     char ko[512];
-    text = tr_ko(text, ko, sizeof(ko));
+    text = tr_text(text, ko, sizeof(ko));
 
     if (g->has_pango) {
         PangoLayout *layout = g->pango_cairo_create_layout(cr);

@@ -10,8 +10,11 @@
 
 set -euo pipefail
 
-say() { # English, Korean
-    case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in ko*) printf '%s' "$2" ;; *) printf '%s' "$1" ;; esac
+say() { # English, Korean, Japanese, Simplified and Traditional Chinese
+    case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+    ko*) printf '%s' "$2" ;; ja*) printf '%s' "$3" ;;
+    zh_TW*|zh_HK*|zh_MO*) printf '%s' "$5" ;; zh*) printf '%s' "$4" ;; *) printf '%s' "$1" ;;
+    esac
 }
 
 API_URL="${TAILREMOTE_API_URL:-http://127.0.0.1:7443/api/status}"
@@ -37,12 +40,12 @@ json_escape() {
 
 if [[ -n "$LOCAL_KEY" ]]; then
     if ! payload="$(printf 'header = "X-TailRemote-Local: %s"\n' "$LOCAL_KEY" | curl -fsS --max-time 1 --config - "$API_URL" 2>/dev/null)"; then
-        printf '{"text":"","tooltip":"Lance Version %s","class":"offline","alt":"offline"}\n' "$(say offline '연결 안 됨')"
+        printf '{"text":"","tooltip":"Lance Version %s","class":"offline","alt":"offline"}\n' "$(say offline '연결 안 됨' オフライン 离线 離線)"
         exit 0
     fi
 else
     if ! payload="$(curl -fsS --max-time 1 "$API_URL" 2>/dev/null)"; then
-        printf '{"text":"","tooltip":"Lance Version %s","class":"offline","alt":"offline"}\n' "$(say offline '연결 안 됨')"
+        printf '{"text":"","tooltip":"Lance Version %s","class":"offline","alt":"offline"}\n' "$(say offline '연결 안 됨' オフライン 离线 離線)"
         exit 0
     fi
 fi
@@ -73,11 +76,11 @@ fi
 
 if (( connections > 0 )); then
     text="󰢹 ${connections}"
-    tooltip="${header} — $(say "${connections} active viewer(s)" "${connections}개 연결됨")"
+    tooltip="${header} — $(say "${connections} active viewer(s)" "${connections}개 연결됨" "${connections} 台接続中" "${connections} 个连接" "${connections} 個已連線")"
     cls="connected"
 else
     text="󰢹"
-    tooltip="${header} — $(say ready 준비됨)"
+    tooltip="${header} — $(say ready 준비됨 準備完了 就绪 就緒)"
     cls="idle"
 fi
 

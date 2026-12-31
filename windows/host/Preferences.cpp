@@ -108,7 +108,8 @@ std::string deviceType() {
     return cached;
 }
 std::string resolvedLanguage() {
-    return i18n::detectSystemLanguage();
+    i18n::useLanguage(settings::read()["language"].str());
+    return i18n::currentLanguage();
 }
 std::string skippedUpdateVersion() {
     auto doc = settings::read();
@@ -143,6 +144,11 @@ bool saveSettings(JsonVal settings, std::string* err) {
         }, err)) {
             return false;
         }
+    }
+    if (auto language = settings["language"]; language.isString()) {
+        const auto choice = i18n::normalizePreference(language.str());
+        if (!settings::update([&](MutJsonVal root) { root.set("language", choice); }, err)) return false;
+        i18n::useLanguage(choice);
     }
     if (auto autoVal = settings["autoUpdate"]; autoVal.isBool()) {
         return settings::update([&](MutJsonVal root) { root.set("autoUpdate", autoVal.boolean()); }, err);

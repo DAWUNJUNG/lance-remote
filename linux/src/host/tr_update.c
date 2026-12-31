@@ -1,6 +1,7 @@
 #include "tr_update.h"
 #include "tr_json.h"
 #include "tr_proc.h"
+#include "tr_settings.h"
 
 #include <ctype.h>
 #include <openssl/evp.h>
@@ -321,6 +322,8 @@ static bool has_subtag(const char *norm, const char *tag) {
 }
 
 const char *tr_update_notes_locale(void) {
+    const int chosen = tr_settings_language();
+    if (chosen >= 0) return tr_languages[chosen][0];
     static const char *const k_vars[] = { "LC_ALL", "LC_MESSAGES", "LANG" };
     for (size_t i = 0; i < sizeof(k_vars) / sizeof(k_vars[0]); ++i) {
         const char *raw = getenv(k_vars[i]);

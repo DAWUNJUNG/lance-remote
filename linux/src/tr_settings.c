@@ -549,6 +549,48 @@ bool tr_settings_save_share_tab_is_direct(bool is_direct) {
     return ok;
 }
 
+const char *const tr_languages[TR_LANGUAGES][2] = {
+    {"en", "English"}, {"ko", "한국어"}, {"ja", "日本語"}, {"zh-Hans", "简体中文"}, {"zh-Hant", "繁體中文"},
+};
+
+/* Asked for every text on the screen, so the file is only read again after it changed. */
+int tr_settings_language(void) {
+    static _Atomic int chosen = -1;
+    static _Atomic int64_t seen = 0;
+    char path[PATH_MAX];
+    struct stat st;
+    if (!tr_settings_path(path, sizeof(path)) || stat(path, &st) != 0) return -1;
+    /* Every change is a new file, and two of them can have the same time. */
+    const int64_t now = ((int64_t)st.st_mtim.tv_sec * 1000000000 + st.st_mtim.tv_nsec) ^ (int64_t)st.st_ino;
+    if (seen == now) return chosen;
+    tr_jv_t *root = read_settings_doc();
+    const char *code = tr_jv_str(tr_jv_get(root, "language"), "");
+    int found = TR_LANGUAGES - 1;
+    while (found >= 0 && strcmp(code, tr_languages[found][0]) != 0) --found;
+    tr_json_free(root);
+    chosen = found;
+    seen = now;
+    return found;
+}
+
+bool tr_settings_save_language(int language) {
+    char path[PATH_MAX];
+    if (language >= TR_LANGUAGES || !tr_settings_path(path, sizeof(path))) return false;
+    int lock_fd = tr_settings_lock_acquire(path);
+    if (lock_fd < 0) return false;
+    tr_jv_t *root = read_settings_doc();
+    tr_jb_t jb;
+    tr_jb_init(&jb, 512);
+    tr_jb_obj_begin(&jb);
+    copy_other_root_keys(&jb, root, "language", NULL);
+    if (language >= 0) tr_jb_kv_str(&jb, "language", tr_languages[language][0]);
+    tr_jb_obj_end(&jb);
+    tr_json_free(root);
+    bool ok = write_jb_atomic_locked(path, &jb);
+    tr_settings_lock_release(lock_fd);
+    return ok;
+}
+
 bool tr_settings_is_valid_device_id(const char *s) {
     if (!s) return false;
     size_t len = strlen(s);

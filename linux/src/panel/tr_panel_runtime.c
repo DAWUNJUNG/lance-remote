@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "tr_ko.h"
+#include "tr_texts.h"
 
 static bool load_sym(void *handle, void *dst_fn_ptr, const char *name) {
     void *sym = dlsym(handle, name);
