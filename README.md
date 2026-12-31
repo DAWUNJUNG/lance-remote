@@ -53,7 +53,8 @@ If the upstream TailRemote was installed before: this build keeps Direct mode of
 
 - **Use the app, not a browser tab, if shortcuts matter.** In the app ⌘W, ⌘Q, ⌘Tab, Alt+F4, Alt+Tab, Ctrl+W and the Windows key go to the remote computer and close nothing here. In a browser some of them belong to the browser and close its tab.
 - On a Mac the app needs the Accessibility permission for that. It says so while the permission is missing.
-- **Ctrl+Alt+Shift+F12** gives the shortcuts back to this computer and takes them again. **Ctrl+Alt+Shift+M** leads to the bars of the app.
+- **Ctrl+Alt+Shift+F12** lets this computer have its own keys again: ⌘Tab and ⌘Space on a Mac, Alt+Tab and the Windows key on Windows and Linux. Press it again to send them to the remote computer. Keys that close something (⌘Q, ⌘W, Alt+F4, Ctrl+W) keep going to the remote computer all the time. The one exception is Alt+F4 on Linux: while these keys belong to this computer, it closes the app.
+- **Ctrl+Alt+Shift+M** leads to the bars of the app.
 - From a Mac to Windows or Linux, ⌘C and ⌘V arrive as Ctrl+C and Ctrl+V. In a Linux terminal use ⇧⌘C and ⇧⌘V, because Ctrl+C stops the running program there.
 
 ## License
@@ -72,5 +73,5 @@ Lance Version은 TailRemote를 바탕으로 macOS·Windows·Linux·안드로이�
 4. 조종당할 Mac에서는 화면 기록과 손쉬운 사용을, 조종할 Mac에서는 손쉬운 사용을 허용합니다.
 
 - **창을 닫거나 앱을 끝내는 단축키(⌘W, ⌘Q, Alt+F4, Ctrl+W)는 앱에서 쓸 때 원격 컴퓨터로만 갑니다.** 브라우저로 접속하면 브라우저 탭이 닫힐 수 있으니 앱을 쓰세요.
-- 단축키를 잠시 이 컴퓨터에서 쓰려면 Ctrl+Alt+Shift+F12를 누릅니다. 다시 누르면 원격 컴퓨터로 갑니다.
+- ⌘Tab, ⌘Space, Alt+Tab, Windows 키를 잠시 이 컴퓨터에서 쓰려면 Ctrl+Alt+Shift+F12를 누릅니다. 다시 누르면 원격 컴퓨터로 갑니다. 창을 닫거나 앱을 끝내는 키(⌘Q, ⌘W, Alt+F4, Ctrl+W)는 그동안에도 원격 컴퓨터로 갑니다. 다만 Linux에서는 이때 Alt+F4를 누르면 앱이 닫힙니다.
 - Mac에서 Linux 터미널을 쓸 때 복사는 ⇧⌘C, 붙여넣기는 ⇧⌘V입니다.
