@@ -466,8 +466,9 @@ let target = null; // the tile typing goes to right now
 const keysAway = () => Boolean(target && settings.capture && !target.editing);
 
 // On Linux the window manager takes Alt+F4, and only asks the window to close: then Alt is down, or was just now.
+// Its release may go to the window manager and never come here, so it counts for a while only: the button of the window must work again.
 let altUntil = 0;
-const sawAlt = (down) => { altUntil = down ? Infinity : Math.min(altUntil, Date.now() + 500); };
+const sawAlt = (down) => { altUntil = down ? Date.now() + 3000 : Math.min(altUntil, Date.now() + 500); };
 const byShortcut = () => process.platform === 'linux' && keysAway() && Date.now() < altUntil;
 
 function updateCapture() {
@@ -960,7 +961,6 @@ function listen() {
     if (!target || tileFrom(e) !== target) return;
     for (const [k, v] of Object.entries({ keymap, capsHangul })) if (v !== settings[k]) change(k, v);
   });
-  ipcMain.on('mouse-alt', (_e, down) => sawAlt(down === true)); // its release may have gone to the window manager
   ipcMain.on('tile:editing', (e, on) => { const x = tileFrom(e); if (x) { x.editing = on === true; updateCapture(); } });
   // The clipboard is open only to the screen in use.
   ipcMain.handle('tile:clipboard-read', (e) => { if (tileFrom(e) !== target || !target) throw new Error('not focused'); return clipboard.readText(); });

@@ -27,11 +27,3 @@ const report = () => setTimeout(() => {
 });
 addEventListener('focusin', report, true);
 addEventListener('focusout', report, true);
-
-// Only on Linux: whether Alt is down, as the mouse tells it (see sawAlt() in main.js).
-let alt, told = 0;
-if (process.platform === 'linux') addEventListener('mousemove', (e) => {
-  if (!e.isTrusted || (e.altKey === alt && Date.now() - told < 100)) return;
-  told = Date.now();
-  ipcRenderer.send('mouse-alt', (alt = e.altKey));
-}, true);
