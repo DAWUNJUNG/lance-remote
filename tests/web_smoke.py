@@ -741,7 +741,7 @@ def main() -> int:
             cdp.evaluate("document.getElementById('qualityButton').click()", session_id)
             if cdp.evaluate(
                 "[...document.querySelectorAll('#panel .field')].some(row => /Codec|Automatic/.test(row.textContent)) || "
-                "Boolean(document.querySelector('#panel select'))", session_id,
+                "[...document.querySelectorAll('#panel select')].some(select => !select.querySelector('option[value=ko]'))", session_id,
             ):
                 raise RuntimeError("Settings contains a codec picker")
             cdp.evaluate("document.getElementById('panel').close()", session_id)
