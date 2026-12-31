@@ -486,7 +486,30 @@ async function test() {
       return [title, await navigator.serviceWorker.register('/api/worker.js', { scope: '/' }).then(() => 'registered', () => 'refused')];
     })()`);
     assert.deepEqual(told.map((x) => x || 'refused'), ['refused', 'refused']);
-    assert.deepEqual(seen.slice(before).filter((r) => /page|worker/.test(r.path)), []);
+    // A posted form, in the main window and into a frame, and <object>.
+    const url = wc.getURL();
+    await js(`(async () => {
+      window.stillHere = true;
+      const made = [];
+      const add = (tag, o) => { const e = Object.assign(document.createElement(tag), o); document.body.append(e); made.push(e); return e; };
+      add('iframe', { name: 'inside' });
+      add('object', { data: '/api/page.html', type: 'text/html' });
+      add('embed', { src: '/api/page.html', type: 'text/html' });
+      for (const action of ['/api/page.html', '/']) for (const target of ['inside', '_self']) {
+        add('form', { method: 'post', action, target }).submit();
+        await new Promise((r) => setTimeout(r, 300));
+      }
+      window.titles = [...document.querySelectorAll('iframe, object')].map((e) => { try { return e.contentDocument?.title ?? ''; } catch { return ''; } });
+      for (const e of made) e.remove();
+    })()`);
+    assert.deepEqual([wc.getURL(), await js('[stillHere, titles.includes("theirs")]')], [url, [true, false]]);
+    // The page's own rules (CSP) and the check of navigations stop those already. Without both, as the app itself loads a page:
+    for (const to of ['/api/page.html', '/']) {
+      await assert.rejects(wc.loadURL(new URL(to, url).href, { postData: [{ type: 'rawData', bytes: Buffer.from('a=1') }], extraHeaders: 'Content-Type: application/x-www-form-urlencoded' }), /ERR_BLOCKED_BY_CLIENT/);
+    }
+    assert.deepEqual(seen.slice(before).filter((r) => !r.path.startsWith('/api/') || /page|worker/.test(r.path)), []);
+    tilesNow()[0].reload();
+    await until('the page again', () => tilesNow()[0].phase === 'connected' && tilesNow()[0].bridge);
     await js(`(() => { const a = document.createElement('a'); a.href = '/api/files/download?token=1'; a.download = 'copied.html'; document.body.append(a); a.click(); a.remove(); })()`);
     await until('the file', () => existsSync(path.join(work, 'copied.html')) && readFileSync(path.join(work, 'copied.html'), 'utf8') === 'a copied file');
   });
