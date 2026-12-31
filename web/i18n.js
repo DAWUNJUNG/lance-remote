@@ -1,4 +1,4 @@
-export const I18N_VERSION = 'c7f840eb37c5';
+export const I18N_VERSION = '7fbe627d3c16';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -57,6 +57,7 @@ const EN_DICT = {
   "conn.diagDecode": "Connected · starting video…",
   "conn.slowPicture": "The connection is slow. The picture is on its way…",
   "conn.oldPicture": "Slow connection: this is an old picture. Clicks and keys already work.",
+  "conn.typingLost": "The connection dropped, so some of what you typed may not have arrived. Check the screen.",
   "conn.tooSlow": "The connection is too slow for a picture.",
   "conn.addVirtual": "Add virtual monitor",
   "conn.sameDevice": "This is the computer you are using. Choose another one from the TailRemote menu.",
@@ -90,8 +91,9 @@ const EN_DICT = {
   "toolbar.sound": "Sound",
   "toolbar.mute": "Mute remote sound",
   "toolbar.unmute": "Unmute remote sound",
-  "toolbar.mouse": "Mouse",
-  "toolbar.mouseAria": "Toggle mouse buttons",
+  "toolbar.mouseAria": "Move the pointer like a mouse",
+  "touch.mouse": "Slide to move the pointer, tap to click. Hold for a right click.",
+  "touch.direct": "Tap where you want to click. Hold for a right click.",
   "toolbar.keys": "Keyboard",
   "toolbar.fullscreen": "Full screen",
   "toolbar.exitFullscreen": "Exit full screen",
@@ -139,6 +141,9 @@ const EN_DICT = {
   "transfer.paste": "Paste",
   "transfer.downloadLabel": "Download \"{name}\" ({size})",
   "transfer.download": "Download",
+  "transfer.fileLeftThere": "“{file}” is on {name}. Copy it there again, choose Download, then drop it here.",
+  "transfer.filesLeftThere": "The {count} files are on {name}. Copy them there again, choose Download, then drop them here.",
+  "transfer.pictureLeftThere": "What you copied on {name}, such as a picture, can’t be pasted here. Save it as a file there, copy the file, choose Download, then drop it here.",
   "transfer.fileCount": "{count} files",
   "transfer.queueAria": "File transfers",
   "transfer.queueTitle": "Transfers ({active} active)",
@@ -206,7 +211,7 @@ const EN_DICT = {
   "conn.takeOver": "Disconnect the others and connect",
   "conn.takenOver": "Another device connected, so this connection has ended. Reconnect to go on here.",
   "panel.licenses": "Open source licences",
-  "panel.zoomHint": "Pinch to zoom. With Mouse off, you can also double-tap and drag.",
+  "panel.zoomHint": "Pinch to zoom, or double-tap, hold and slide up or down.",
   "stage.leave": "Press Ctrl+Alt+Shift+M to go to the toolbar.",
   "conn.remote": "remote computer",
   "conn.authWhere": "It is the last 6 characters of the link under LAN / VPN in the TailRemote window on the remote computer. Scanning the QR code there connects without it.",

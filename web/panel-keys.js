@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { KEYMAP_MODES, comboIds, resolveCombo } from './input-keymap.js';
+import { SWITCH_END_MS } from './input.js';
 import { nativeShell } from './native-bridge.js';
 import { el, segmentedField } from './panel-stream.js';
 
@@ -25,19 +26,24 @@ export function comboHint(id, hostOS) {
 
 const labelKey = (id, hostOS) => 'combo.' + (id === 'task-manager' && hostOS === 'macos' ? 'force-quit' : id);
 
+export const keyCombos = (hostOS) => comboIds(hostOS).map((id) => ({ id, label: t(labelKey(id, hostOS)), hint: comboHint(id, hostOS) }));
+
 export function renderKeysPanel({ content, hostOS, keySettings, input, closePanel }) {
   const grid = el('div', null, 'keyGrid');
-  for (const id of comboIds(hostOS)) {
+  let closing = 0;
+  for (const { id, label, hint } of keyCombos(hostOS)) {
     const button = el('button', null, 'keyCombo');
     button.type = 'button';
     button.dataset.combo = id;
-    const label = t(labelKey(id, hostOS));
-    const hint = comboHint(id, hostOS);
     button.append(el('span', label));
     if (hint && hint !== label) button.append(el('kbd', hint));
-    button.onclick = () => {
-      closePanel();
+    button.onclick = (event) => {
+      // Each further tap goes on by one window. With a real keyboard the next key belongs to the remote.
+      const again = id === 'app-switch' && event.detail > 0 && document.body.classList.contains('touch-mode');
+      clearTimeout(closing);
+      if (!again) closePanel();
       input.combo(id);
+      if (again) closing = setTimeout(() => button.isConnected && closePanel(), SWITCH_END_MS);
     };
     grid.append(button);
   }

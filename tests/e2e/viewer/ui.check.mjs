@@ -19,6 +19,7 @@ export default function ({ check, open, wire, shot, connected, assert }) {
       await shot(page, `keys-${platform}`);
       await wire(page);
       await page.locator('[data-combo=app-switch]').click();
+      await page.waitForTimeout(1300);
       assert.equal(await wire(page), platform === 'macos' ? '+MetaLeft:8 +Tab:8 -Tab:8 -MetaLeft:0' : '+AltLeft:4 +Tab:4 -Tab:4 -AltLeft:0');
       assert.equal(await page.evaluate(() => document.activeElement.id), 'stage');
       await close();
@@ -126,7 +127,7 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     await page.locator('#dockKeyboard').tap();
     assert.equal(await page.evaluate(() => document.activeElement.id), 'softKeyboard');
     assert.equal(await page.locator('#keyBar').isVisible(), false);
-    assert.equal(await page.locator('#mouseDock').evaluate((n) => n.classList.contains('dock-hidden')), true);
+    assert.deepEqual(await page.locator('#mouseDock, #keysButton, #dockKeyboard').evaluateAll((all) => all.filter((n) => !n.classList.contains('dock-hidden')).map((n) => n.id)), ['mouseDock']);
     await close();
   });
 

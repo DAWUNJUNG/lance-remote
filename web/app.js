@@ -73,11 +73,12 @@ function startViewer() {
   $('viewer').hidden = false;
   $('viewer').classList.remove('booting');
   const stage = $('stage');
-  if (isPane()) {
-    // Panes load at different speeds; only the one the user is in may take the keyboard.
-    const focus = stage.focus;
-    stage.focus = (options) => document.hasFocus() && focus.call(stage, options);
-  }
+  // Panes load at different speeds; only the one the user is in may take the keyboard. And a phone's keyboard
+  // closes when its field loses the focus: nothing but the person may do that.
+  const { focus } = stage;
+  stage.focus = (options) => {
+    if (!input?.isSoftKeyboardOpen() && (!isPane() || document.hasFocus())) focus.call(stage, options);
+  };
   const toolbar = $('toolbar');
   const panel = $('panel');
   let host, display, prefs, input, panels, transfer, displaySwitcher, session, overlay, bridge;
@@ -543,6 +544,7 @@ function startViewer() {
     refreshSound,
     scheduleHide,
     onFirstFrame: () => {
+      if (!hasPlayedFirstFrame) input.resumeTyping?.();
       if (!hasPlayedFirstFrame) {
         hasPlayedFirstFrame = true;
         initialHideUntil = performance.now() + 2800;
@@ -664,6 +666,7 @@ function startViewer() {
     cancelPending: () => getCurrent()?.sendInput.cancelPending?.(),
     onBeforePaste: transfer.syncClipboardBeforePaste,
     onRemoteClipboardAction: transfer.noteRemoteClipboardAction,
+    onTypingLost: () => transfer.showToast(t('conn.typingLost'), 8000),
   });
   panels = installPanels({
     panel,
@@ -725,6 +728,7 @@ function startViewer() {
     save,
     closePanel: panels.closePanel,
     restoreStageFocus,
+    tell: transfer.showToast,
   });
 
   let reloading = null;

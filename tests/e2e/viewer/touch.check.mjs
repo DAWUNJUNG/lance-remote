@@ -65,6 +65,7 @@ export default function ({ check, open, wire, shot, assert }) {
       assert.equal(await page.locator('#keyBar').evaluate((n) => n.offsetHeight), height);
       await shot(page, `phone-held-key-${platform}`);
       await key(platform === 'macos' ? '⌘ Tab' : 'Alt Tab').tap();
+      await page.waitForTimeout(1300);
       assert.equal(await wire(page), wired);
       assert.equal(await typing(), true);
       await hold(key('Esc'), 550);

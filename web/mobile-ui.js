@@ -20,11 +20,13 @@ export function installMobileUI({
   save,
   closePanel,
   restoreStageFocus,
+  tell,
 }) {
   const mouseDock = $('mouseDock');
   const dockKeyboard = $('dockKeyboard');
   const padToggle = $('padToggle');
   const mouseButton = $('mouseButton');
+  const keysButton = $('keysButton');
   const keyBar = $('keyBar');
   const softKeyboard = $('softKeyboard');
 
@@ -47,12 +49,22 @@ export function installMobileUI({
   // There the pad covers a good part of the picture.
   const lowLandscape = matchMedia('(orientation: landscape) and (max-height: 500px)');
 
+  // Below this the picture behind the keyboard needs all the room there is.
+  const ROOM_FOR_DOCK = 320;
+  const DOCK_TYPING_HEIGHT = 64;
+
   let draggingCount = 0;
+
+  if (touchViewer) {
+    keysButton.classList.add('dockButton');
+    dockKeyboard.after(keysButton);
+    keysButton.setAttribute('aria-label', t('keys.special'));
+  }
 
   function refreshTouchMode() {
     if (!touchViewer) {
       mouseDock.hidden = true;
-      if (dockKeyboard) dockKeyboard.hidden = true;
+      dockKeyboard.hidden = true;
       return;
     }
     const prefs = getPrefs();
@@ -64,17 +76,21 @@ export function installMobileUI({
       mouseDock.style.transform = '';
     }
     const padHidden = lowLandscape.matches && prefs.padHidden;
-    setDockHidden(mouseDock, !mouseOn || kbOpen || padHidden);
+    const cramped = kbOpen && (window.visualViewport?.height || window.innerHeight) < ROOM_FOR_DOCK;
+    setClass($('viewer'), 'dock-typing', kbOpen);
+    setClass(mouseDock, 'wheel-only', !mouseOn);
+    for (const key of mouseDock.querySelectorAll('.mouseKey')) key.inert = !mouseOn;
+    setDockHidden(mouseDock, cramped || (mouseOn && padHidden && !kbOpen));
+    setDockHidden(mouseButton, cramped);
+    setDockHidden(keysButton, kbOpen);
     padToggle.hidden = !lowLandscape.matches || !mouseOn || kbOpen;
     padToggle.setAttribute('aria-expanded', String(!padHidden));
-    setClass($('viewer'), 'pad-hidden', padHidden);
+    setClass($('viewer'), 'pad-hidden', padHidden && mouseOn);
     mouseDock.hidden = false;
-    if (dockKeyboard) {
-      setClass(dockKeyboard, 'dock-solo', !mouseOn);
-      setDockHidden(dockKeyboard, kbOpen);
-      dockKeyboard.setAttribute('aria-pressed', String(kbOpen));
-      dockKeyboard.hidden = false;
-    }
+    mouseButton.hidden = false;
+    setDockHidden(dockKeyboard, kbOpen);
+    dockKeyboard.setAttribute('aria-pressed', String(kbOpen));
+    dockKeyboard.hidden = false;
     mouseButton.setAttribute('aria-pressed', String(mouseOn));
     if (mouseOn) input.showCursor();
     else input.syncCursor();
@@ -91,6 +107,8 @@ export function installMobileUI({
     prefs.touch = prefs.touch === 'direct' ? 'mouse' : 'direct';
     save();
     refreshTouchMode();
+    syncKeyBarPosition();
+    tell(t(prefs.touch === 'direct' ? 'touch.direct' : 'touch.mouse'));
     restoreStageFocus?.(mouseButton);
   };
 
@@ -103,6 +121,15 @@ export function installMobileUI({
     restoreStageFocus?.(padToggle);
   };
   lowLandscape.addEventListener('change', refreshTouchMode);
+
+  // It moves when the keyboard goes by itself or comes back, and may come to lie under a tap for a letter.
+  mouseDock.addEventListener('pointerdown', (e) => {
+    if (!input.isMissedTap()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    // Browsers open a keyboard only for a finger that lifts.
+    window.addEventListener('pointerup', input.takeMissedTap, { once: true });
+  }, true);
 
   for (const btn of mouseDock.querySelectorAll('[data-mouse-btn]')) {
     const code = Number(btn.dataset.mouseBtn);
@@ -267,6 +294,7 @@ export function installMobileUI({
   }
 
   const KB_DISMISS_DEBOUNCE_MS = 300;
+  const KB_CLOSING_MS = 700;
   const unobstructedHeightByWidth = new Map();
   let hadVisibleKeyboard = false;
   let fullViewportHeight = window.visualViewport?.height || window.innerHeight || 0;
@@ -300,10 +328,13 @@ export function installMobileUI({
     hadVisibleKeyboard = false;
     kbClosedAt = performance.now();
     if (closeInput) input.closeSoftKeyboard();
+    if (!nativeRow()) input.clearLatched();
     if (force || !keyBar.hidden) {
       keyBar.hidden = true;
       zoom?.setKeyboardInset?.(0);
       refreshTouchMode();
+      // A page turned while the keyboard slides away passes through heights it does not keep.
+      setTimeout(syncKeyBarPosition, KB_CLOSING_MS);
     }
   }
 
@@ -321,7 +352,7 @@ export function installMobileUI({
       fullViewportHeight = currentHeight;
       if (currentWidth > 0 && currentHeight > 0) {
         const prev = unobstructedHeightByWidth.get(currentWidth) || 0;
-        const closing = performance.now() - kbClosedAt < 700;
+        const closing = performance.now() - kbClosedAt < KB_CLOSING_MS;
         if (!closing || currentHeight >= prev) {
           unobstructedHeightByWidth.set(currentWidth, currentHeight);
         }
@@ -379,7 +410,11 @@ export function installMobileUI({
     const rowHeight = keyBar.firstElementChild?.offsetHeight || 32;
     const rowMargin = rowHeight + 4;
     keyBar.parentElement.style.setProperty('--keybar-height', (keyBar.hidden ? 0 : barHeight) + 'px');
-    const inset = keyBar.hidden ? 0 : kbOffset + barHeight;
+    if (!keyBar.hidden) refreshTouchMode();
+    const dockHeight = keyBar.hidden || mouseDock.classList.contains('dock-hidden') ? 0 : DOCK_TYPING_HEIGHT;
+    keyBar.parentElement.style.setProperty('--dock-height', dockHeight + 'px');
+    // An app that shrinks the page instead still has a keyboard open.
+    const inset = keyBar.hidden ? 0 : Math.max(1, kbOffset + barHeight + dockHeight);
     zoom?.setKeyboardInset?.(inset, input.getAnchorClientY?.(), rowMargin, input.getAnchor?.());
   }
   if (touchViewer) {
@@ -582,12 +617,12 @@ export function installMobileUI({
       input.openSoftKeyboard();
     }
   };
-  if (dockKeyboard) {
-    dockKeyboard.onclick = (e) => {
-      e.stopPropagation();
-      toggleSoftKeyboard();
-    };
-  }
+  dockKeyboard.onclick = (e) => {
+    e.stopPropagation();
+    toggleSoftKeyboard();
+  };
+  // A press must not take the focus, or the keyboard would close.
+  for (const event of ['pointerdown', 'mousedown']) mouseButton.addEventListener(event, (e) => e.preventDefault());
 
   return {
     refreshTouchMode,

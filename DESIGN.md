@@ -46,6 +46,8 @@ interface TrNative {
   clipboardRead(): Promise<string>;           // text
   clipboardWrite(text: string): Promise<void>;
   state(s: ViewerState): void;                // web -> shell, on every change
+  showKeyboard?(): void;                      // the page loaded again while the person typed: bring the keyboard back
+  toggleKeys?(): void;                        // with ownsKeyRow: the page's key button opens the shell's own keys
 }
 interface ViewerState {
   phase: 'connecting' | 'connected' | 'auth' | 'locked' | 'failed';
@@ -63,8 +65,9 @@ interface TrViewer {
   nativeKey(e: { type: 'keydown'|'keyup'; code: string; key?: string; repeat?: boolean;
                  shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean; capsLock?: boolean }): void;
   combo(id: string): void;       // id from the special-key list below
+  combos(): { id: string; label: string; hint: string }[];  // that list for this host, in the language of the page
   chord(codes: string[]): void;  // host keys together, not remapped; 1-5 known codes; C/X/V with Ctrl/⌘ syncs the clipboard
-  toggleModifier(code: string): void;  // hold or release a modifier for the next key or text
+  toggleModifier(code: string, lock?: boolean): void;  // hold or release a modifier for the next key or text; lock: until toggled again
   releaseAll(): void;            // shell calls it when a tile loses focus
   focusToolbar(): void;          // opens the toolbar and gives it the keyboard; Esc there gives it back
   selectDisplay(id: string): void;
@@ -76,7 +79,7 @@ interface TrViewer {
 }
 ```
 
-Members marked `?`, `nudge`, `setActive`, `chord`, `toggleModifier` and `focusToolbar` may be missing on older hosts' own pages: guard for that.
+Members marked `?`, `nudge`, `setActive`, `combos`, `chord`, `toggleModifier` and `focusToolbar` may be missing on older hosts' own pages: guard for that.
 Absent `trNative` = plain browser; everything still works.
 
 Mobile UX benchmark: Orca Mobile (MIT). Short drops heal silently with the last frame kept;

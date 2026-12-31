@@ -39,6 +39,8 @@ interface SessionHost {
     fun onStateChanged(session: Session)
     fun onKeySettings(session: Session, chosen: BridgeMessage.KeySettings)
     fun onModifiers(session: Session, held: List<String>)
+    fun showKeyboard(session: Session)
+    fun toggleKeyRow(session: Session)
     fun showHelp()
     fun chooseFiles(callback: ValueCallback<Array<android.net.Uri>>, intent: Intent): Boolean
     fun download(session: Session, url: String, disposition: String?, mimeType: String?)
@@ -211,8 +213,20 @@ class Session(private val host: SessionHost, private val context: android.conten
         if (codes.size > 1) js("trViewer.chord(${codes.joinToString(",", "[", "]") { "'$it'" }})") else keys.press(codes)
     }
 
-    /** Switches a modifier on or off for letters typed on the phone's keyboard. */
-    fun toggleModifier(code: String) = js("window.trViewer&&trViewer.toggleModifier('$code')")
+    /** Holds or releases a modifier: for the next key, letter or click, or with [lock] until it is released here. */
+    fun focusToolbar() {
+        webView?.requestFocus()
+        js("window.trViewer&&trViewer.focusToolbar&&trViewer.focusToolbar()")
+    }
+
+    /** What the viewer offers for this computer beside plain keys, as id and name. */
+    fun combos(done: (List<Pair<String, String>>) -> Unit) {
+        webView?.evaluateJavascript("window.trViewer&&trViewer.combos?trViewer.combos().map(c=>[c.id,c.label]):[]") { done(RowKeys.combos(it)) }
+    }
+
+    fun combo(id: String) = js("window.trViewer&&trViewer.combo('$id')")
+
+    fun toggleModifier(code: String, lock: Boolean = false) = js("window.trViewer&&trViewer.toggleModifier('$code',$lock)")
 
     /** The remote picture as it is now, small. The page comes from the computer, so the answer is checked. */
     fun picture(done: (ByteArray) -> Unit) {
@@ -264,6 +278,8 @@ class Session(private val host: SessionHost, private val context: android.conten
                 if (editing) keys.releaseAll()
             }
             is BridgeMessage.KeySettings -> host.onKeySettings(this, message)
+            BridgeMessage.ShowKeyboard -> host.showKeyboard(this)
+            BridgeMessage.ToggleKeys -> host.toggleKeyRow(this)
             BridgeMessage.LongPress -> webView?.let(Buzz.PICK::on)
             is BridgeMessage.Modifiers -> host.onModifiers(this, message.codes)
             is BridgeMessage.State -> {
@@ -396,6 +412,8 @@ class Session(private val host: SessionHost, private val context: android.conten
       held = [...codes];
       reporting ||= setTimeout(() => { reporting = 0; post('modifiers', { codes: held }); }, 30);
     },
+    showKeyboard: () => post('showKeyboard'),
+    toggleKeys: () => post('toggleKeys'),
     settingsChanged: (s) => post('settings', { keymap: s.keymap, capsHangul: s.capsHangul }),
   };
   // The page asks for it when a drag begins. The phone's own feedback follows its settings; a raw buzz does not.
@@ -416,7 +434,8 @@ class Session(private val host: SessionHost, private val context: android.conten
   const report = () => {
     const field = document.activeElement;
     const now = Boolean(field && field.id !== 'softKeyboard' &&
-      field.matches('textarea, select, [contenteditable], input:not([type=button], [type=checkbox], [type=radio], [type=range])'));
+      (field.matches('textarea, select, [contenteditable], input:not([type=button], [type=checkbox], [type=radio], [type=range])') ||
+        (document.querySelector('[data-keys-here]') && field.closest('#toolbar, #panel'))));
     if (now !== editing) post('editing', { active: (editing = now) });
   };
   addEventListener('focusin', report, true);

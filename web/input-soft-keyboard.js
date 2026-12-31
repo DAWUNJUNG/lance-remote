@@ -1,3 +1,5 @@
+import { readStorage, removeStorage, writeStorage } from './api.js';
+import { nativeShell } from './native-bridge.js';
 import { mirrorStep } from './input-preedit.js';
 
 export function isClipboardShortcut(code, mods) {
@@ -340,6 +342,12 @@ export function createKeyCodeResolver(held, { androidFallback = false, getHostPl
 }
 
 const UNREPORTED_HOLD_MS = 300;
+// Taps that were meant for a keyboard that went by itself come within this time.
+const REOPEN_MS = 4000;
+const RELOAD_MS = 30000;
+// The keyboard slides up; whoever types fast has tapped a few times more by then.
+const SLIDE_MS = 700;
+const TYPING_KEY = 'tailremote.typing';
 const MAX_FIELD_TEXT = 256;
 
 export function installSoftKeyboard({
@@ -363,7 +371,10 @@ export function installSoftKeyboard({
   onProxyBlur,
   isCapturingPaste,
 }) {
-  const spacer = '\u200b';
+  // Something for the keyboard to delete when what is before the caret is on the remote only. It must really
+  // go: a keyboard whose Backspace the page refused, or whose text it rewrote, takes the next word apart.
+  const spacer = '\u200b'.repeat(200);
+  const SPACER_MIN = 20;
   const androidProxy = isAndroidTouchDevice(touchViewer);
   const heldText = document.getElementById?.('heldText');
   // The field keeps what was typed since the remote caret last moved; sent is the part the remote has.
@@ -377,6 +388,8 @@ export function installSoftKeyboard({
   let switchingMode = false;
   let proxyRefocusTimer = 0;
   let onOpenChange = null;
+  let reopenUntil = 0;
+  let slidingUntil = 0;
 
   function setInputMode(val) {
     if (!softKeyboard) return;
@@ -384,7 +397,9 @@ export function installSoftKeyboard({
     softKeyboard.setAttribute?.('inputmode', val);
   }
 
-  const fieldText = () => softKeyboard.value.replace(/^\u200b/, '');
+  const fieldText = () => softKeyboard.value.replace(/^\u200b+/, '');
+  let spaced = 0;
+  const spacing = () => softKeyboard.value.length - fieldText().length;
 
   function setHeld(text) {
     held = text;
@@ -394,13 +409,14 @@ export function installSoftKeyboard({
     heldText.hidden = !text;
   }
 
-  function resetField() {
+  function resetField(fresh = false) {
     sent = '';
     setHeld('');
     // Writing to the field restarts the input method, so only when there is something to clear.
-    if (softKeyboard.value !== spacer) softKeyboard.value = spacer;
-    if (softKeyboard.selectionStart !== 1 && typeof softKeyboard.setSelectionRange === 'function') {
-      softKeyboard.setSelectionRange(1, 1);
+    if (fieldText() || spacing() < (fresh ? spacer.length : SPACER_MIN)) softKeyboard.value = spacer;
+    spaced = spacing();
+    if (softKeyboard.selectionStart !== spaced && typeof softKeyboard.setSelectionRange === 'function') {
+      softKeyboard.setSelectionRange(spaced, spaced);
     }
   }
 
@@ -415,7 +431,7 @@ export function installSoftKeyboard({
     }
     setInputMode('none');
     if (document.activeElement !== softKeyboard) {
-      resetField();
+      resetField(true);
       softKeyboard.focus({ preventScroll: true });
     }
     return true;
@@ -515,8 +531,8 @@ export function installSoftKeyboard({
       insertParagraph: 'Enter',
     }[event.inputType];
     if (!special || !event.cancelable) return;
-    // While there is typed text the field edits itself and the difference is mirrored.
-    if (special === 'Backspace' && fieldText() && !latched.size) return;
+    // The field edits itself; the difference is mirrored.
+    if (special === 'Backspace' && !latched.size) return;
     event.preventDefault();
     deleteKey(special);
   });
@@ -541,8 +557,9 @@ export function installSoftKeyboard({
       deleteKey('Enter');
       return;
     }
-    // Only the spacer was left to delete.
-    if (!softKeyboard.value && !sent && !held && inputType.startsWith('delete')) keyTap('Backspace');
+    // Nothing typed was left to delete.
+    if (!sent && !held && spacing() < spaced && inputType.startsWith('delete')) keyTap('Backspace');
+    spaced = spacing();
     // Android keyboards compose whole words. Korean on iOS reports no composition at all, so there
     // the syllable waits a moment instead.
     const unreported = !isComposing && !androidProxy && inputType === 'insertText' && /\p{Script=Hangul}$/u.test(fieldText());
@@ -559,6 +576,8 @@ export function installSoftKeyboard({
     if (switchingMode) return;
     if (!compositionCancelled) endText();
     cancelSoftKeyboard();
+    // By hand it closes through closeSoftKeyboard, the keyboard's own key, or a tap on something else.
+    if (event?.relatedTarget === stage && (softKbOpen || !androidProxy)) reopenUntil = performance.now() + REOPEN_MS;
     if (androidProxy) {
       if (softKbOpen) {
         softKbOpen = false;
@@ -587,8 +606,8 @@ export function installSoftKeyboard({
         ) {
           return;
         }
-        // Clearing the field here would leave the keyboard with another text than the page.
-        if (event.key === 'Backspace' && !hasShortcutMod && !latched.size && fieldText()) return;
+        // The field and the keyboard delete the same; what it was comes with the input event.
+        if (event.key === 'Backspace' && !hasShortcutMod && !latched.size) return;
       }
       onHardwareKey(event);
       if (event.type === 'keydown' && !isModKey && !event.repeat && event.defaultPrevented && latched.size) {
@@ -599,10 +618,37 @@ export function installSoftKeyboard({
     softKeyboard.addEventListener('keyup', onProxyKey);
   }
 
-  return {
+  const isSoftKeyboardOpen = () => (androidProxy ? softKbOpen : document.activeElement === softKeyboard);
+  // A page that loads again cannot open the keyboard by itself.
+  if (touchViewer) {
+    reopenUntil = performance.now() + RELOAD_MS - (Date.now() - Number(readStorage('sessionStorage', TYPING_KEY)));
+    removeStorage('sessionStorage', TYPING_KEY);
+  }
+  window.addEventListener('pagehide', () => {
+    if (touchViewer && isSoftKeyboardOpen()) writeStorage('sessionStorage', TYPING_KEY, String(Date.now()));
+  });
+
+  const api = {
     cancelSoftKeyboard,
     endText,
+    /** The keyboard went by itself a moment ago: this tap was meant for it, and brings it back. */
+    isMissedTap: () => performance.now() < Math.max(slidingUntil, reopenUntil),
+    takeMissedTap() {
+      const now = performance.now();
+      if (now < slidingUntil) return true;
+      if (now >= reopenUntil) return false;
+      slidingUntil = now + SLIDE_MS;
+      api.openSoftKeyboard();
+      return true;
+    },
+    /** After the page has loaded again. Only an app can bring up the keyboard without a tap. */
+    resumeTyping() {
+      if (performance.now() >= reopenUntil || !nativeShell()?.showKeyboard) return;
+      api.openSoftKeyboard();
+      nativeShell().showKeyboard();
+    },
     openSoftKeyboard() {
+      reopenUntil = 0;
       compositionCancelled = false;
       if (androidProxy) {
         if (proxyRefocusTimer) {
@@ -611,7 +657,7 @@ export function installSoftKeyboard({
         }
         softKbOpen = true;
         setInputMode('text');
-        resetField();
+        resetField(true);
         if (document.activeElement === softKeyboard) {
           switchingMode = true;
           softKeyboard.blur?.();
@@ -623,7 +669,7 @@ export function installSoftKeyboard({
         onOpenChange?.(true);
         return;
       }
-      resetField();
+      resetField(true);
       softKeyboard.focus({ preventScroll: true });
     },
     closeSoftKeyboard() {
@@ -651,11 +697,12 @@ export function installSoftKeyboard({
         stage.focus({ preventScroll: true });
       }
     },
-    isSoftKeyboardOpen: () => (androidProxy ? softKbOpen : document.activeElement === softKeyboard),
+    isSoftKeyboardOpen,
     focusInputProxy: focusProxy,
     isAndroidProxy: () => androidProxy,
     setOnSoftKeyboardStateChange(fn) {
       onOpenChange = fn;
     },
   };
+  return api;
 }

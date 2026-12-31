@@ -14,6 +14,7 @@ import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.core.view.ViewCompat
+import androidx.core.view.children
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -31,14 +32,24 @@ class KeySheet(private val activity: MainActivity, private val row: KeyRow, priv
     fun show() {
         val sheet = Sheet(activity, activity.getString(R.string.more_keys), keepKeyboard = true)
         val rest = (Settings.shortcuts + RowKeys.BUILT_IN).filter { it !in Settings.keyRow }
-        val keys = sheet.add(ChipGroup(activity).apply { chipSpacingHorizontal = dp(6); chipSpacingVertical = dp(8) }, side = 16, top = 4)
+        val height = activity.window.decorView.dp(48)
+        fun group() = sheet.add(ChipGroup(activity).apply { chipSpacingHorizontal = dp(6); chipSpacingVertical = 0 }, side = 16, top = 4)
+        val combos = group()
+        activity.current?.combos { all ->
+            for ((id, name) in all) combos.addView(activity.keyCap(name).apply {
+                slim(4)
+                setOnClickListener { activity.current?.combo(id) }
+            }, ViewGroup.LayoutParams(WRAP_CONTENT, height))
+        }
+        val keys = group()
         for (key in rest) keys.addView(cap(key).apply {
+            slim(4)
             if (RowKeys.repeats(key)) repeatWhileHeld { row.press(key) }
             else {
                 setOnClickListener { row.press(key) }
                 if (key in Settings.shortcuts) setOnLongClickListener { sheet.dismiss(); forget(key); true }
             }
-        }, ViewGroup.LayoutParams(WRAP_CONTENT, activity.window.decorView.dp(40)))
+        }, ViewGroup.LayoutParams(WRAP_CONTENT, height))
         sheet.row(activity.getString(R.string.make_shortcut), activity.getString(R.string.make_shortcut_body)) { make() }
         sheet.row(activity.getString(R.string.arrange_keys), activity.getString(R.string.arrange_keys_body)) { arrange() }
         sheet.row(activity.getString(if (Settings.padShown) R.string.hide_pad else R.string.show_pad), activity.getString(R.string.pad_body)) {
@@ -82,7 +93,7 @@ class KeySheet(private val activity: MainActivity, private val row: KeyRow, priv
                 Buzz.PICK.on(this)
                 render()
             }
-        }, LinearLayout.LayoutParams(WRAP_CONTENT, activity.window.decorView.dp(44)).apply { marginEnd = activity.window.decorView.dp(8) })
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, activity.window.decorView.dp(48)).apply { marginEnd = activity.window.decorView.dp(8) })
         views.key.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(text: android.text.Editable?) = render()
             override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -145,7 +156,14 @@ class KeySheet(private val activity: MainActivity, private val row: KeyRow, priv
                     minimumHeight = dp(52)
                     setPadding(dp(16), 0, dp(4), 0)
                     layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-                    addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                    fun line() = View(activity).apply { setBackgroundColor(activity.getColor(R.color.primary)) }
+                    if (type == 0) addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) else {
+                        name.setPadding(dp(12), 0, dp(12), 0)
+                        setPadding(dp(16), 0, dp(16), 0)
+                        addView(line(), LinearLayout.LayoutParams(0, dp(1), 1f))
+                        addView(name)
+                        addView(line(), LinearLayout.LayoutParams(0, dp(1), 1f))
+                    }
                 }
                 val holder = object : RecyclerView.ViewHolder(view) {}
                 if (type == 0) {
@@ -166,7 +184,7 @@ class KeySheet(private val activity: MainActivity, private val row: KeyRow, priv
 
             override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
                 val key = items[position]
-                val name = (holder.itemView as ViewGroup).getChildAt(0) as TextView
+                val name = (holder.itemView as ViewGroup).children.first { it is TextView } as TextView
                 name.text = if (key == line) activity.getString(R.string.arrange_line) else activity.keyLabel(key, platform)
             }
         }

@@ -84,6 +84,10 @@ export function initSession({
   let startupRecoveryAttempts = 0;
   let hevcAutoFallback = false;
   let silenced = false;
+  // Hosts cannot tell the screens that are open here from those of others: a take-over ends them all.
+  const others = typeof BroadcastChannel === 'function' ? new BroadcastChannel('tailremote-take-over') : null;
+  let ownTakeOverAt = -Infinity;
+  if (others) others.onmessage = () => { ownTakeOverAt = performance.now(); };
   const hevcTracker = createHevcFallbackTracker();
   let foregroundWatchdog = null;
   let hiddenTimer = 0;
@@ -274,7 +278,7 @@ export function initSession({
       clearTimeout(pauseResumeTimer);
       pauseResumeTimer = null;
       pauseResumeAttempts = 0;
-      getInput().releaseAll();
+      getInput().linkDown();
       getTransfer?.()?.resetSession?.();
     }
     session.pc.close();
@@ -407,6 +411,7 @@ export function initSession({
         scheduleAutoReconnect(t('conn.lost'));
       };
       channel.onclose = channel.onerror = recoverInput;
+      channel.addEventListener('open', () => { if (current === session) getInput().linkUp(); });
       session.stopInputRecovery = () => { channel.onclose = channel.onerror = null; };
       ov()?.startSlowConnectDiag(session);
       const onDisplayConfigChanged = onDisplayChange(session);
@@ -448,6 +453,7 @@ export function initSession({
           return;
         }
         if (data === 'session-locked') { stopSession(); ov()?.showLocked(); return; }
+        if (data === 'session-replaced' && performance.now() - ownTakeOverAt < 30000 && scheduleAutoReconnect()) return;
         if (data === 'direction-switched' || data === 'session-replaced') directionSwitched(data === 'session-replaced' ? t('conn.takenOver') : t('conn.directionSwitched'));
       };
       const stream = new MediaStream();
@@ -649,6 +655,7 @@ export function initSession({
         lastIceState = pc.iceConnectionState || lastIceState;
         if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') ov()?.resetHud();
         if (pc.connectionState === 'connected') {
+          if (channel.readyState === 'open') getInput().linkUp();
           clearAutoReconnect(true);
           fullTriesLeft = FULL_TRIES;
           endSessions();
@@ -663,6 +670,7 @@ export function initSession({
           jb.stop();
           presentationWatchdog.stop();
           snapshotRtcStats(pc);
+          getInput().linkDown(false);
           if (ov()?.hostUpdating) return;
           heal();
           clearTimeout(disconnectTimer);
@@ -726,7 +734,10 @@ export function initSession({
       if (offerMeta?.hevcLevel) request.hevcLevel = offerMeta.hevcLevel;
       if (switchDirection) request.switchDirection = true;
       // Hosts close every session of another clientId for an offer that carries one; ordinary offers have none.
-      if (takeOver) request.clientId = 'takeover-' + Math.random().toString(36).slice(2);
+      if (takeOver) {
+        request.clientId = 'takeover-' + Math.random().toString(36).slice(2);
+        others?.postMessage('');
+      }
       const maxSize = resolveOfferMaxSize(touchViewer, streamGeometry, prefs);
       if (maxSize) {
         request.maxWidth = maxSize.maxWidth;

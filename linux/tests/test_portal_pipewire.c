@@ -136,6 +136,7 @@ typedef struct {
     int axis_count;
     double last_axis_dx;
     double last_axis_dy;
+    int steps[2];
 } input_release_sink_t;
 
 static void sink_ref(void *ctx) { ((input_release_sink_t *)ctx)->refs++; }
@@ -151,6 +152,10 @@ static int sink_axis(void *ctx, double dx, double dy) {
     s->axis_count++;
     s->last_axis_dx = dx;
     s->last_axis_dy = dy;
+    return 0;
+}
+static int sink_axis_discrete(void *ctx, uint32_t axis, int32_t steps) {
+    ((input_release_sink_t *)ctx)->steps[axis] += steps;
     return 0;
 }
 static int sink_keysym(void *ctx, int32_t sym, uint32_t state) { (void)ctx; (void)sym; (void)state; return 0; }
@@ -182,6 +187,7 @@ static const tr_portal_input_ops_t k_release_sink_ops = {
     .pointer_motion_abs = sink_motion_abs,
     .pointer_button     = sink_button,
     .pointer_axis       = sink_axis,
+    .pointer_axis_discrete = sink_axis_discrete,
     .keyboard_keycode   = sink_keycode,
     .keyboard_keysym    = sink_keysym,
 };
@@ -203,10 +209,14 @@ static void test_portal_input_release(void) {
     TR_CHECK(sink.button_count == 2);
     TR_CHECK(sink.key_count == 3);
 
-    tr_input_portal_mouse_wheel(&p, 100.0, -120.0);
+    /* A notch is one step; less than one is 15 units for 100 px. */
+    tr_input_portal_mouse_wheel(&p, 200.0, -120.0);
+    TR_CHECK(sink.axis_count == 1);
+    TR_CHECK(sink.steps[0] == -1 && sink.steps[1] == 2);
+    tr_input_portal_mouse_wheel(&p, 10.0, -20.0);
     TR_CHECK(sink.axis_count == 2);
-    TR_CHECK(sink.last_axis_dx > 29.9 && sink.last_axis_dx < 30.1);
-    TR_CHECK(sink.last_axis_dy < -35.9 && sink.last_axis_dy > -36.1);
+    TR_CHECK(sink.last_axis_dx > 2.99 && sink.last_axis_dx < 3.01);
+    TR_CHECK(sink.last_axis_dy < -5.99 && sink.last_axis_dy > -6.01);
 
     tr_input_portal_release_all(&p);
     TR_CHECK(sink.button_count == 4);

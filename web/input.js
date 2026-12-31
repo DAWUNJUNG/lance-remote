@@ -18,9 +18,21 @@ export function detectClientOS() {
 }
 
 const buttonBits = [1, 4, 2, 8, 16];
+// What is typed while the link is down goes out when it is back, unless it has waited longer than this.
+const TYPING_WAIT_MS = 8000;
+// A dead link is noticed this much later; what went into it until then may be lost.
+const UNNOTICED_MS = 6000;
+// After a loss, a pause in typing this long means that the person has looked at the screen.
+const LOOK_MS = 2000;
+// Everything else, and these with Ctrl, Alt or ⌘, can move the focus or set something off.
+const LETTER = /^(Key[A-Z]|Digit\d|Numpad(\d|Add|Subtract|Multiply|Divide|Decimal)|Space|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Backquote|Comma|Period|Slash|Intl.+|Lang\d|HangulMode|CapsLock)$/;
+// The turn of a wheel is over when it has stood still for so long.
+const WHEEL_END_MS = 250;
+/** How long the window switcher waits for the next press before it takes the window it is on. */
+export const SWITCH_END_MS = 1200;
 const clamp = (n) => Math.max(0, Math.min(1, n));
 
-export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getKeySettings, onLeave, onBeforePaste, onRemoteClipboardAction, pasteTimeoutMs = 10000 }) {
+export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getKeySettings, onLeave, onBeforePaste, onRemoteClipboardAction, onTypingLost, pasteTimeoutMs = 10000 }) {
   const rawTransmit = send;
   let wireButtons = 0;
   let flushPendingTapRef = null;
@@ -30,6 +42,11 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       event.modifiers = wireModMask() | (event.modifiers & 16);
     }
     const ok = rawTransmit(event);
+    if (event?.type === 'text') typedAt = performance.now();
+    else if (event?.type === 'key' && event.action === 'down' && !(modifierBits[event.code] & 7)) {
+      typedAt = performance.now();
+      if (!isLetter(event.code, event.modifiers)) actedAt = typedAt;
+    } else if (event?.type === 'sas' || (event?.type === 'pointer' && event.action === 'down')) actedAt = performance.now();
     if (event?.type === 'pointer') {
       if (ok === false) {
         if (event.action === 'down' || event.action === 'up') wireButtons = 0;
@@ -44,7 +61,6 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   let pendingInput = null;
   let inputGeneration = 0;
   let queuedMove = null;
-  const queuedTaps = [];
   function enqueue(command) {
     if (!pendingInput) {
       const result = command();
@@ -59,23 +75,120 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     const tail = pendingInput;
     tail.finally(() => { if (pendingInput === tail) pendingInput = null; });
   }
-  function commitTap(tap, emitTap) {
-    if (!tap) return;
-    if (!pendingInput) {
-      emitTap(tap, false);
-      return;
+  // Text that arrives late may only go where it was meant to go. So once something that can move the focus was
+  // lost, or may have been, what is typed after it is dropped until a click arrives or the person has looked.
+  let gate = null;
+  let typedAt = -Infinity;
+  let actedAt = -Infinity;
+  /** 0: nothing is missing. 1: letters are; more letters may follow, but nothing may be set off with what is left.
+      2: what is typed would go to an unknown place. */
+  let doubt = 0;
+  let lookTimer = 0;
+  const isLetter = (code, mods = 0) => !(mods & 14) && LETTER.test(code);
+  function tellLoss() {
+    if (gate) gate.lost = true;
+    onTypingLost?.();
+  }
+  function look() {
+    clearTimeout(lookTimer);
+    lookTimer = setTimeout(() => {
+      if (gate || !doubt) return;
+      endText();
+      doubt = 0;
+    }, LOOK_MS);
+  }
+  function lost(how) {
+    doubt = Math.max(doubt, how);
+    look();
+    tellLoss();
+  }
+  /** Asked before anything typed is queued; false when it must not go out. */
+  function mayType(letter) {
+    endSwitch();
+    if (doubt && !letter) doubt = 2;
+    if (doubt) look();
+    if (doubt === 2) {
+      tellLoss();
+      return false;
     }
-    queuedTaps.push({ tap, emitTap });
-    enqueue(() => {
-      const idx = queuedTaps.findIndex((entry) => entry.tap === tap);
-      if (idx >= 0) queuedTaps.splice(idx, 1);
-      emitTap(tap, true);
-    });
+    if (gate) {
+      gate.acted ||= !letter;
+      gate.timer ||= setTimeout(() => {
+        gate.timer = 0;
+        dropQueue();
+        cancelSoftKeyboard();
+        lost(1);
+      }, TYPING_WAIT_MS);
+    }
+    return true;
+  }
+  /** A click goes out now or never: the picture it was made on is old. */
+  function mayClick() {
+    doubt = gate ? 2 : 0;
+    return !gate;
+  }
+  /** Nothing reaches the host until linkUp. Keys and text wait for that, clicks do not. */
+  function linkDown(sessionOver = true, emitWire = true) {
+    if (!gate) {
+      gate = { sure: sessionOver, since: performance.now() - UNNOTICED_MS };
+      gate.over = new Promise((resolve) => { gate.open = resolve; });
+      const { over } = gate;
+      enqueue(() => over);
+    }
+    if (!sessionOver) return;
+    // Nobody knows what a session that never recovered still delivered.
+    const unsure = !gate.sure;
+    gate.sure = true;
+    const waiting = gate.timer || activePasteControllers.size;
+    const halfway = activePasteControllers.size || (waiting && wireModMask());
+    letGo();
+    if (emitWire) releaseWire();
+    wireHeld.clear();
+    wireButtons = 0;
+    if (halfway || (unsure && (actedAt > gate.since || (typedAt > gate.since && gate.acted)))) {
+      dropQueue();
+      doubt = 2;
+      if (waiting || typedAt > gate.since) tellLoss();
+    } else {
+      if (unsure && typedAt > gate.since) lost(1);
+      enqueue(releaseWire);
+    }
+  }
+  function linkUp() {
+    if (!gate) return;
+    const { open, timer } = gate;
+    clearTimeout(timer);
+    const told = gate.lost;
+    gate = null;
+    open();
+    if (doubt) look();
+    if (told) tellLoss();
+  }
+  /** Only while the link is down: at any other time what is queued still goes out. */
+  function dropQueue() {
+    for (const controller of activePasteControllers) controller.abort('release');
+    activePasteControllers.clear();
+    inputGeneration++;
+    pendingInput = null;
+    queuedMove = null;
+    const { over } = gate;
+    enqueue(() => over);
+  }
+  function commitTap(tap, emitTap) {
+    if (!tap || !mayClick()) return;
+    if (pendingInput) enqueue(() => emitTap(tap, true));
+    else emitTap(tap, false);
   }
   send = (event) => {
+    if (event.type === 'text') {
+      if (!mayType(!/[\n\t]/.test(event.text))) return;
+    } else if (event.action === 'down') {
+      if (!mayClick()) return;
+    } else if (gate && !(event.action === 'up' && wireButtons & buttonBits[event.button])) return;
     if (event?.type === 'key' || event?.type === 'text') flushPendingTapRef?.();
+    if (event.type === 'wheel') endSwitch();
     if (event.type === 'wheel' || (event.type === 'pointer' && event.action === 'down')) {
-      runKeys(currentKeymap().settle());
+      settleKeys();
     }
     if (pendingInput && event.type === 'pointer' && event.action === 'move') {
       if (
@@ -96,9 +209,19 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     }
     queuedMove = null;
     enqueue(() => transmit(event));
+    if (event.type === 'wheel' && latched.size) {
+      clearTimeout(wheelEnd);
+      wheelEnd = setTimeout(clearLatched, WHEEL_END_MS);
+    }
   };
+  let wheelEnd = 0;
+  function settleKeys(flags) {
+    // The click is not going out, and Win by itself opens the Start menu.
+    if (!gate) runKeys(currentKeymap().settle(flags));
+  }
   const activePasteControllers = new Set();
   function paste(command, payloadPromise, onCancel) {
+    if (!mayType(false)) return onCancel?.();
     flushPendingTapRef?.();
     const generation = inputGeneration;
     const prev = pendingInput;
@@ -201,7 +324,8 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   const state = {
     pos: { x: 0.5, y: 0.5 },
     buttons: 0,
-    latched: new Set(),
+    // code -> whether it stays down until it is tapped again; the others are used up by the next key or click
+    latched: new Map(),
   };
   let lastClick = { button: -1, count: 0 };
   const isAndroidTouch = isAndroidTouchDevice(touchViewer);
@@ -286,7 +410,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   const capsBit = (event) => (keymap.capsHangul ? 0 : rawEventModifiers(event) & 16);
   function latchedMask() {
     let mask = 0;
-    for (const code of latched) mask |= modifierBits[code];
+    for (const code of latched.keys()) mask |= modifierBits[code];
     return mask;
   }
   function modifiers(event) {
@@ -299,9 +423,9 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     enqueue(() => emitKey(action, code, flags, repeat));
   }
   function consumeLatched() {
-    if (!latched.size) return [];
-    const codes = [...latched];
-    latched.clear();
+    const codes = [...latched].filter(([, locked]) => !locked).map(([code]) => code);
+    if (!codes.length) return codes;
+    for (const code of codes) latched.delete(code);
     for (const c of codes) pendingModReleases.set(c, (pendingModReleases.get(c) || 0) + 1);
     onModifiersChange?.();
     return codes;
@@ -326,6 +450,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   }
   function keyTap(code, shift = false) {
     endText();
+    if (!mayType(isLetter(code, latchedMask()))) return;
     const consumed = latched.size && !modifierBits[code] ? consumeLatched() : [];
     flushPendingTapRef?.();
     queuedMove = null;
@@ -338,14 +463,16 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       if (consumed.length) releaseLatchedCodes(consumed, emitKey);
     });
   }
-  function toggleModifier(code) {
+  /** Down until the next key or click; with `lock` until it is toggled again. */
+  function toggleModifier(code, lock = false) {
     if (!modifierBits[code]) return;
     endText();
-    if (latched.has(code)) {
+    if (lock && latched.has(code)) latched.set(code, true);
+    else if (latched.has(code)) {
       latched.delete(code);
       if (!keymap.holds(code)) key('up', code, 0);
     } else {
-      latched.add(code);
+      latched.set(code, Boolean(lock));
       key('down', code, 0);
     }
     onModifiersChange?.();
@@ -364,6 +491,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   }
   function pointer(action, button, flags = 0, detail = 0, direct = false) {
     if (action === 'down') {
+      endSwitch();
       endText();
       const now = performance.now();
       const frame = zoom.frame;
@@ -392,6 +520,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     };
     if (direct) transmit(event);
     else send(event);
+    if (action === 'up' && !state.buttons) clearLatched();
     renderCursor();
   }
 
@@ -405,22 +534,36 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     }
   }
 
+  // Mouse events come in whole pixels of the page; where those are larger than the screen's, pointer events know better.
+  let exact;
+  for (const type of ['pointerdown', 'pointermove']) window.addEventListener(type, (event) => { exact = event; }, true);
+  function mouseAt(event, crop) {
+    const same = exact && Math.abs(exact.clientX - event.clientX) < 1 && Math.abs(exact.clientY - event.clientY) < 1;
+    const { clientX, clientY } = same ? exact : event;
+    return pointAt(clientX, clientY, crop);
+  }
+  let onPicture = false;
+
   stage.addEventListener('mousedown', (event) => {
     reconcileButtons(event);
     if (event.button === 3 || event.button === 4) event.preventDefault();
-    const p = pointAt(event.clientX, event.clientY);
+    const p = mouseAt(event);
     if (!p || !buttonBits[event.button]) return;
     event.preventDefault();
     stage.focus({ preventScroll: true });
     state.pos = p;
-    runKeys(currentKeymap().settle(rawEventModifiers(event) & 15));
+    settleKeys(rawEventModifiers(event) & 15);
     pointer('down', event.button, modifiers(event), event.detail);
   });
   window.addEventListener('mousemove', (event) => {
     updateHudAvoidance(event.clientX, event.clientY);
     reconcileButtons(event);
     if (!state.buttons && !stage.contains(event.target)) return;
-    const p = pointAt(event.clientX, event.clientY, Boolean(state.buttons));
+    let p = mouseAt(event, Boolean(state.buttons));
+    // A flick into a black bar skips the last pixels: the pointer goes on to the edge, once.
+    const left = !p && onPicture;
+    onPicture = Boolean(p);
+    if (left) p = mouseAt(event, true);
     if (!p) return;
     state.pos = p;
     pointer('move', 0, modifiers(event));
@@ -435,7 +578,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       return;
     }
     event.preventDefault();
-    state.pos = pointAt(event.clientX, event.clientY, true) || state.pos;
+    state.pos = mouseAt(event, true) || state.pos;
     pointer('up', event.button, modifiers(event), event.detail);
   });
   stage.addEventListener('auxclick', (event) => {
@@ -481,10 +624,16 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     (event) => {
       if (event.defaultPrevented) return;
       if (event.ctrlKey) event.preventDefault();
-      const p = pointAt(event.clientX, event.clientY);
+      const p = mouseAt(event);
       if (!p) return;
       event.preventDefault();
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1;
+      // A turned wheel has a wheelDelta of 120 a notch, while its pixels depend on zoom and system: hosts know a
+      // notch by its 100 px. A Mac gives everything three to a pixel, and there fingers cannot be told from a wheel.
+      const pixels = (delta, wheelDelta) =>
+        wheelDelta && wheelDelta % 120 === 0 && Math.abs(wheelDelta) !== Math.abs(delta) * 3
+          ? (-wheelDelta / 120) * 100
+          : delta * unit;
+      const unit = event.deltaMode === 1 ? 100 / 3 : event.deltaMode === 2 ? stage.clientHeight : 1;
       const isPinchWheel =
         event.ctrlKey &&
         !event.deltaMode &&
@@ -499,12 +648,12 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
         return;
       }
       if (pinch) endPinch();
-      runKeys(currentKeymap().settle(rawEventModifiers(event) & 15));
+      settleKeys(rawEventModifiers(event) & 15);
       send({
         type: 'wheel',
         ...p,
-        dx: event.deltaX * unit,
-        dy: event.deltaY * unit,
+        dx: pixels(event.deltaX, event.wheelDeltaX),
+        dy: pixels(event.deltaY, event.wheelDeltaY),
         modifiers: modifiers(event),
       });
     },
@@ -532,7 +681,18 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       runKeys(map.up(code, { flags, native: event.fromShell }), capsBit(event));
       return;
     }
-    if (!modifierBits[code]) endText();
+    if (!modifierBits[code]) {
+      endText();
+      if (!mayType(isLetter(code, flags | latchedMask()))) {
+        event.preventDefault();
+        // Whoever still holds a modifier brings it along with the next key.
+        runKeys(map.release());
+        return;
+      }
+    } else if (doubt && code !== 'ShiftLeft' && code !== 'ShiftRight') {
+      event.preventDefault();
+      return;
+    }
     const ops = map.down(code, { repeat: event.repeat, flags, altGraph: event.key === 'AltGraph', native: event.fromShell });
     const pressed = ops.findLast((op) => op.action === 'down' && !modifierBits[op.code])?.code;
     const sentMods = map.mask | latchedMask();
@@ -603,9 +763,14 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     }
     hardwareKey(event);
   }
+  /** Nobody sees what the keys would do, and Tab has to reach the buttons of the card. */
+  function coveredByCard(event) {
+    if (!connectionEl || connectionEl.hidden) return false;
+    if (LETTER.test(event.code) && !event.ctrlKey && !event.metaKey) lost(2);
+    return true;
+  }
   stage.addEventListener('keydown', (event) => {
-    // Nobody sees what the keys would do, and Tab has to reach the buttons of the card.
-    if (!connectionEl || connectionEl.hidden) hardwareKey(event);
+    if (!coveredByCard(event)) hardwareKey(event);
   });
   stage.addEventListener('keyup', hardwareKey);
   window.addEventListener('keydown', fallbackHardwareKey);
@@ -629,6 +794,9 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     endText,
     isTouchGestureActive,
     openSoftKeyboard,
+    resumeTyping,
+    isMissedTap,
+    takeMissedTap,
     closeSoftKeyboard,
     isSoftKeyboardOpen,
     focusInputProxy,
@@ -663,44 +831,44 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   });
   flushPendingTapRef = flushPendingTap;
 
-  function releaseAll(emitWire = true) {
+  /** Lets go of every key and button, after what was typed and pasted before. */
+  function releaseAll() {
+    endText();
+    cancelSoftKeyboard();
+    letGo();
+    enqueue(releaseWire);
+  }
+  /** Forgets what is held here; what the host holds is up to releaseWire. */
+  function letGo() {
     cancelPending?.();
     rawTransmit.cancelPending?.();
-    cancelSoftKeyboard();
-    inputGeneration++;
-    for (const ctrl of activePasteControllers) {
-      try { ctrl.abort('release'); } catch {}
-    }
-    activePasteControllers.clear();
     clearPendingPaste();
-    pendingInput = null;
-    queuedMove = null;
-    queuedTaps.length = 0;
+    clearTimeout(switchEnd);
+    switchCode = '';
     endPinch();
     const hadLatched = latched.size > 0;
-    if (emitWire) {
-      const order = [...wireHeld].sort((a, b) => Boolean(modifierBits[a]) - Boolean(modifierBits[b]));
-      for (const code of order) emitKey('up', code, 0);
-    }
     held.clear();
-    wireHeld.clear();
     keyResolver.clear();
     keymap.release();
     latched.clear();
     pendingModReleases.clear();
     if (hadLatched) onModifiersChange?.();
-    if (emitWire) {
-      const buttonsToRelease = wireButtons | state.buttons;
-      for (let button = 0; button < buttonBits.length; button++)
-        if (buttonsToRelease & buttonBits[button]) pointer('up', button);
-    }
     state.buttons = 0;
-    wireButtons = 0;
     cancelGesture();
   }
+  function releaseWire() {
+    const order = [...wireHeld].sort((a, b) => Boolean(modifierBits[a]) - Boolean(modifierBits[b]));
+    for (const code of order) emitKey('up', code, 0);
+    for (let button = 0; button < buttonBits.length; button++) {
+      if (wireButtons & buttonBits[button]) {
+        transmit({ type: 'pointer', action: 'up', ...state.pos, button, buttons: 0, clickCount: lastClick.count || 1, modifiers: 0 });
+      }
+    }
+  }
   function sendSas() {
+    if (!mayType(false)) return;
     releaseAll();
-    return transmit({ type: 'sas' });
+    enqueue(() => transmit({ type: 'sas' }));
   }
   /** Whether CapsLock is on, from what a shell reports. Its own state comes after the press on macOS, only
       with a later event on Linux and Android, and never on Windows, which does not see the key at all. */
@@ -717,7 +885,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   /** Keys captured by the app shell take the same path as DOM key events. */
   function nativeKey(e) {
     if (typeof e?.code !== 'string' || (e.type !== 'keydown' && e.type !== 'keyup')) return;
-    if (e.type === 'keydown' && ((connectionEl && !connectionEl.hidden) || panelEl?.open)) return;
+    if (e.type === 'keydown' && (coveredByCard(e) || panelEl?.open)) return;
     const capsOn = capsFromShell(e);
     hardwareKey({
       type: e.type,
@@ -747,6 +915,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   }
   function keyCombo(modCode, keyCode) {
     endText();
+    if (!mayType(false)) return;
     const bit = modifierBits[modCode] || 0;
     const consumed = consumeLatched();
     const combo = () => {
@@ -776,9 +945,11 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       return;
     }
     endText();
+    if (codes.length === 2 && codes[1] === 'Tab' && modifierBits[codes[0]] & 12) return switchWindow(codes[0]);
+    if (!mayType(false)) return;
     // A latched modifier joins in. Letting go of it first would be a press of its own: Win opens the Start menu.
     const consumed = consumeLatched();
-    if (!consumed.length) releaseAll();
+    if (!consumed.length && !latched.size) releaseAll();
     enqueue(() => {
       const pressed = codes.filter((code) => !wireHeld.has(code));
       for (const code of pressed) emitKey('down', code);
@@ -786,26 +957,58 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       releaseLatchedCodes(consumed, emitKey);
     });
   }
-  setReliableChannelCloseHandler(() => releaseAll(false));
+  /** The switcher of the host stays open for as long as Alt or ⌘ is down, and each press goes on by one. */
+  let switchCode = '';
+  let switchEnd = 0;
+  function endSwitch() {
+    if (!switchCode) return;
+    const code = switchCode;
+    switchCode = '';
+    clearTimeout(switchEnd);
+    if (!latched.has(code)) key('up', code);
+  }
+  function switchWindow(code) {
+    const goesOn = switchCode === code;
+    if (goesOn) switchCode = '';
+    clearTimeout(switchEnd);
+    if (!mayType(false)) {
+      if (goesOn) key('up', code);
+      return;
+    }
+    switchCode = code;
+    const consumed = consumeLatched().filter((other) => other !== code);
+    enqueue(() => {
+      if (!wireHeld.has(code)) emitKey('down', code);
+      emitKey('down', 'Tab');
+      emitKey('up', 'Tab');
+      releaseLatchedCodes(consumed, emitKey);
+    });
+    switchEnd = setTimeout(endSwitch, SWITCH_END_MS);
+  }
+  setReliableChannelCloseHandler(() => linkDown(true, false));
   // Release device state on deactivation.
   window.addEventListener('blur', () => releaseAll());
   stage.addEventListener('blur', (event) => {
     const target = event?.relatedTarget || document.activeElement;
     if (capturingPaste || (isAndroidTouch && (target === softKeyboard || target === stage || stage.contains?.(target)))) return;
     flushPendingTap();
-    const surviving = queuedTaps.splice(0);
     releaseAll();
-    for (const { tap, emitTap } of surviving) emitTap(tap, true);
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) releaseAll();
   });
+  linkDown();
   return {
     releaseAll,
+    linkDown,
+    linkUp,
     nativeKey,
     combo,
     chord,
     openSoftKeyboard,
+    resumeTyping,
+    isMissedTap,
+    takeMissedTap,
     closeSoftKeyboard,
     isSoftKeyboardOpen,
     isAndroidProxy,
