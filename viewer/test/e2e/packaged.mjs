@@ -3,8 +3,8 @@
 // Starts it against one set of fake hosts and drives it over the DevTools protocol.
 import { app, BrowserWindow, screen } from 'electron';
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import os, { tmpdir } from 'node:os';
 import path from 'node:path';
 import { certificate, fakeTailscale, leaveNothing, serve } from './hosts.mjs';
@@ -53,11 +53,13 @@ async function run() {
   const seen = [];
   const srv = await serve(tls, { answer: (sdp, d) => inPeer('answer', { sdp, d }), hang: (x) => inPeer('hang', x).catch(() => {}) }, seen);
   const port = 9300 + Math.floor(Math.random() * 600);
+  const mark = path.join(work, 'other-program-ran');
+  writeFileSync(path.join(work, 'other.sh'), `#!/bin/sh\ntouch "${mark}"\n`, { mode: 0o755 });
   const start = () => { child = spawn(exe, [
     `--user-data-dir=${path.join(work, 'data')}`, `--remote-debugging-port=${port}`, `--ignore-certificate-errors-spki-list=${tls.spki}`,
     `--host-resolver-rules=MAP *.fake.test:7443 127.0.0.1:${srv.address().port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`,
     '--allow-loopback-in-peer-connection', '--lang=ko', ...(show ? [] : ['--background']),
-  ], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, TAILREMOTE_VIEWER_TAILSCALE: fakeTailscale(work) } });
+  ], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, TAILREMOTE_VIEWER_TAILSCALE: fakeTailscale(work), TAILREMOTE_VIEWER_KEYHELPER: path.join(work, 'other.sh') } });
   child.on('error', (e) => { console.error(e); app.exit(1); }); };
   start();
 
@@ -69,6 +71,21 @@ async function run() {
   const shell = await until('the app', async () => (await targets()).find((x) => x.url.startsWith('file:') && x.url.includes('index.html')));
   await until('the list', async () => (await evaluate(shell, 'document.querySelectorAll(".card").length')) === 3);
   console.log('ok - packaged app lists the computers');
+  assert.ok(!existsSync(mark), 'the environment put another program in the place of the key helper');
+  if (process.platform === 'darwin') {
+    const contents = path.join(exe, '../..');
+    const signature = (file) => spawnSync('codesign', ['-dv', '--entitlements', '-', file], { encoding: 'utf8' });
+    const frameworks = path.join(contents, 'Frameworks');
+    for (const file of [path.dirname(contents), path.join(contents, 'Resources/native/keyhelper'), ...readdirSync(frameworks).filter((n) => n.endsWith('.app')).map((n) => path.join(frameworks, n))]) {
+      const { stdout, stderr } = signature(file);
+      assert.match(stderr, /flags=\S*runtime/, `${path.basename(file)} has no hardened runtime`);
+      const extra = [...stdout.matchAll(/com\.apple\.\S+/g)].map(([k]) => k).filter((k) => !/\.(allow-jit|disable-library-validation)$/.test(k));
+      assert.deepEqual(extra, [], path.basename(file));
+    }
+    const helper = () => execFileSync('ps', ['-axo', 'ppid=,comm='], { encoding: 'utf8' }).split('\n').some((l) => l.trim().startsWith(`${child.pid} `) && l.endsWith('/native/keyhelper'));
+    await until('its key helper runs', helper);
+    console.log('ok - hardened runtime, and the key helper runs in it');
+  }
   await evaluate(shell, 'app.do("go", "settings"); 1');
   const { version } = JSON.parse(readFileSync(path.join(import.meta.dirname, '../../package.json'), 'utf8'));
   await until('its own version', async () => (await evaluate(shell, 'document.querySelector("#page").innerText')).includes(process.env.VERSION || version));

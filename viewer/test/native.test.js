@@ -2,13 +2,15 @@
 // session; on macOS only the helper's own dry run is used, because a real one needs a permission.
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
 const dir = { darwin: 'mac', win32: 'win' }[process.platform] ?? 'linux';
 const helper = process.env.KEYHELPER || path.join(import.meta.dirname, `../native/out/${dir}-${process.arch}/keyhelper${process.platform === 'win32' ? '.exe' : ''}`);
+const source = path.join(import.meta.dirname, '../native', { mac: 'macos.swift', win: 'windows.c', linux: 'x11.c' }[dir]);
+if (!process.env.CI && statSync(source).mtimeMs > statSync(helper).mtimeMs) throw new Error('the key helper is older than its source: npm run native');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function start(...args) {

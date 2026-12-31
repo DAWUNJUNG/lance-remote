@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import * as G from '../src/guard.js';
 import * as L from '../src/layout.js';
 import { KeyRouter, chord } from '../src/keyrouter.js';
-import { parseTailscale, probe } from '../src/tailnet.js';
+import { parseTailscale, probe, readTailscale } from '../src/tailnet.js';
 import * as U from '../src/update.js';
 
 test('host names: what people paste is accepted, anything else is not', () => {
@@ -226,4 +228,14 @@ test('update manifest: only our signature opens it', async () => {
   if (existsSync(shared)) assert.equal(updateKey, /PUBLIC_KEY_B64 "([^"]+)"/.exec(readFileSync(shared, 'utf8'))[1], 'the key the hosts trust');
   assert.throws(() => openManifest(good.replace('3.0.0', '9.0.0'), raw), /bad signature/);
   assert.throws(() => openManifest('{"version":"3.0.0"}', raw), /bad signature/);
+});
+
+test('no other program can take the place of the tailscale command', { skip: process.platform === 'win32' }, async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'ts-'));
+  const bin = path.join(dir, 'other');
+  writeFileSync(bin, `#!/bin/sh\ntouch '${dir}/ran'\n`, { mode: 0o755 });
+  process.env.TAILREMOTE_VIEWER_TAILSCALE = bin;
+  try { await readTailscale(); } finally { delete process.env.TAILREMOTE_VIEWER_TAILSCALE; }
+  assert.ok(!existsSync(path.join(dir, 'ran')));
+  rmSync(dir, { recursive: true });
 });

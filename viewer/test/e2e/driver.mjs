@@ -680,7 +680,7 @@ async function test() {
 
   await step('without Tailscale the list says what to do', async () => {
     const saved = process.env.TAILREMOTE_VIEWER_TAILSCALE;
-    process.env.TAILREMOTE_VIEWER_TAILSCALE = path.join(work, 'nowhere');
+    process.env.TAILREMOTE_VIEWER_TAILSCALE = path.join(work, 'nowhere.json');
     await ui(`app.do('go', 'home')`);
     await until('advice', () => has(act(['tailscale'])));
     await shot('8-no-tailscale');
