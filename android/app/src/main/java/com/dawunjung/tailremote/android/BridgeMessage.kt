@@ -4,7 +4,7 @@ import org.json.JSONObject
 
 enum class Phase { CONNECTING, CONNECTED, AUTH, LOCKED, FAILED }
 
-data class DisplayInfo(val id: String, val name: String, val primary: Boolean)
+data class DisplayInfo(val id: String, val name: String, val primary: Boolean, val virtual: Boolean = false)
 
 data class ViewerState(
     val phase: Phase, val hostName: String?, val hostPlatform: String?, val displayId: String?, val displays: List<DisplayInfo>,

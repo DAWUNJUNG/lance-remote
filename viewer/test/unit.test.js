@@ -281,17 +281,28 @@ test('Korean names from a Mac are put together again', () => {
   assert.ok(G.isDisplay(nfd), 'an id goes back as it came');
 });
 
-test('both languages have the same sentences', async () => {
-  const { dicts, pickLang, translator } = await import('../src/strings.js');
-  assert.deepEqual(Object.keys(dicts.ko).sort(), Object.keys(dicts.en).sort());
-  for (const k of Object.keys(dicts.ko)) {
-    const holes = (s) => (s.match(/\{\w+\}/g) ?? []).sort().join();
-    assert.equal(holes(dicts.ko[k]), holes(dicts.en[k]), k);
+test('every language has the same sentences, in its own letters', async () => {
+  const { dicts, LANGUAGES, pickLang, translator } = await import('../src/strings.js');
+  const { localizeDisplayName, normalizeLanguage, setLocale, SUPPORTED_LOCALES } = await import('../../web/i18n.js');
+  for (const [lang, said] of [['ko', '가상 모니터'], ['en', 'Virtual monitor']]) { await setLocale(lang); assert.equal(localizeDisplayName('Virtual Display'), said, 'main.js calls these'); }
+  assert.deepEqual(Object.keys(dicts).filter((l) => !SUPPORTED_LOCALES.includes(l)), [], 'the page speaks them too');
+  assert.deepEqual(Object.keys(LANGUAGES), Object.keys(dicts));
+  const names = /Lance Version|Tailscale|Chromium|AGPL-3\.0|Applications|office-pc|Windows|Mac|CapsLock|Ctrl|Alt|Shift|Tab|Space|Esc|IP|OK|\{\w+\}/g;
+  // Letters of the language, and those that give away another one.
+  const own = { ko: /[가-힣]/, ja: /[ぁ-んァ-ヶ一-鿿]/, 'zh-Hans': /[一-鿿]/, 'zh-Hant': /[一-鿿]/ };
+  const foreign = { en: /[^\x00-\x7f·…⌘’−]/, ko: /[ぁ-んァ-ヶ一-鿿]/, ja: /[가-힣电脑设开关连这显应过请]/, 'zh-Hans': /[가-힣ぁ-んァ-ヶ電腦設開關連這顯應過請]/, 'zh-Hant': /[가-힣ぁ-んァ-ヶ电脑设开关连这显应过请]/ };
+  for (const [lang, dict] of Object.entries(dicts)) {
+    assert.deepEqual(Object.keys(dict).sort(), Object.keys(dicts.en).sort(), lang);
+    for (const [k, v] of Object.entries(dict)) {
+      const holes = (s) => (s.match(/\{\w+\}/g) ?? []).sort().join();
+      assert.equal(holes(v), holes(dicts.en[k]), `${lang} ${k}`);
+      assert.doesNotMatch(v, foreign[lang], `${lang} ${k}`);
+      if (lang === 'en' || k === 'app') continue;
+      if (v !== 'OK') assert.match(v, own[lang], `${lang} ${k}`);
+      assert.doesNotMatch(v.replace(names, ''), /[a-z]{2,}/i, `${lang} ${k}: only names and keys are left in English`);
+    }
   }
-  const names = /Lance Version|Tailscale|Chromium|AGPL-3\.0|Applications|office-pc|CapsLock|Ctrl|Alt|Shift|Tab|Space|Esc|IP|\{\w+\}/g;
   for (const [k, v] of Object.entries(dicts.ko)) {
-    if (k !== 'app') assert.match(v, /[가-힣]/, k);
-    assert.doesNotMatch(v.replace(k === 'app' ? /.*/ : names, ''), /[a-z]{2,}/i, `${k}: only names and keys are not Korean`);
     assert.doesNotMatch(v, /호스트|데스크톱|상대|활성화|액세스|인터페이스|니다|십시오|\([이가은는을를으]\)/, k);
     // A name that is put in may end in any letter. The app's own name and the letter M are always the same.
     assert.doesNotMatch(v, /\{(?!app\}|k\})\w+\}(은|는|이|가|을|를|와|과|로|으로)(?![가-힣])/, k);
@@ -300,7 +311,13 @@ test('both languages have the same sentences', async () => {
   for (const [, k] of code.matchAll(/\bt\('(\w+)'\s*[,)]|data-t="(\w+)"/g)) if (k) assert.ok(k in dicts.ko, `the code asks for ${k}`);
   for (const k of Object.keys(dicts.ko)) if (!/^layout\d/.test(k)) assert.match(code, new RegExp(`\\b${k.replace(/Sub$/, '')}\\b`), `${k} is used`);
   assert.doesNotMatch(code, /\{ role: '\w+' \}/, 'menu entries have our words');
-  assert.deepEqual([pickLang('auto', 'ko-KR'), pickLang('auto', 'de'), pickLang('en', 'ko')], ['ko', 'en', 'en']);
+  const seen = (setting, system) => pickLang(setting, normalizeLanguage(system));
+  assert.deepEqual(['ko-KR', 'ja', 'zh-CN', 'zh-TW', 'zh-HK', 'de', '', undefined].map((l) => seen('auto', l)), ['ko', 'ja', 'zh-Hans', 'zh-Hant', 'zh-Hant', 'en', 'en', 'en']);
+  assert.deepEqual([seen('en', 'ko'), seen('ja', 'ko'), pickLang('auto', undefined), pickLang('constructor')], ['en', 'ja', 'en', 'en']);
+  const installer = readFileSync(new URL('../build/installer.nsh', import.meta.url), 'utf8');
+  const said = Object.groupBy(installer.matchAll(/LangString (\w+) (\d+)/g), (m) => m[2]);
+  assert.deepEqual(Object.keys(said), ['1028', '1041', '1042', '2052']);
+  for (const l of Object.values(said)) assert.deepEqual(l.map((m) => m[1]), said[1042].map((m) => m[1]), 'the installer says the same in each');
   assert.equal(translator('en')('openMonitors', { n: 2 }), 'Show all 2 monitors');
 });
 

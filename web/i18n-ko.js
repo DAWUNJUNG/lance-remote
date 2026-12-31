@@ -95,6 +95,7 @@ export default {
   "panel.addVirtualTitle": "이 화면 크기에 맞는 가상 모니터 만들기",
   "panel.streamMode": "화질",
   "panel.auto": "자동",
+  "panel.language": "언어",
   "panel.dataSaver": "데이터 절약",
   "panel.streamModeDesc": "자동은 가능한 한 선명하고 부드럽게 보여줘요. 데이터 절약은 데이터를 덜 써요.",
   "panel.statsHud": "연결 상태 표시",

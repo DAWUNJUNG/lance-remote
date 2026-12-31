@@ -1,19 +1,22 @@
-export const I18N_VERSION = '66b3920807c4';
+export const I18N_VERSION = 'ce9093e40c2e';
 
-export const SUPPORTED_LOCALES = [
-  'en',
-  'zh-Hans',
-  'zh-Hant',
-  'ja',
-  'ko',
-  'de',
-  'fr',
-  'es',
-  'pt',
-];
+/** What each language calls itself. */
+export const LANGUAGE_NAMES = {
+  en: 'English',
+  ko: '한국어',
+  ja: '日本語',
+  'zh-Hans': '简体中文',
+  'zh-Hant': '繁體中文',
+  de: 'Deutsch',
+  es: 'Español',
+  fr: 'Français',
+  pt: 'Português',
+};
+export const SUPPORTED_LOCALES = Object.keys(LANGUAGE_NAMES);
 
 const SUPPORTED_SET = new Set(SUPPORTED_LOCALES);
 const STORAGE_PREFIX = 'tailremote.i18n.';
+const CHOICE_KEY = 'tailremote.language';
 
 const EN_DICT = {
   "stage.aria": "Remote screen",
@@ -205,8 +208,9 @@ const EN_DICT = {
   "split.title": "Split view",
   "split.panes": "{count} screens at once",
   "split.single": "One screen",
-  "split.refused": "Lance Version on the remote computer doesn’t allow split view in a browser. Update it there, or use the Lance Version desktop app to see several screens at once.",
+  "split.refused": "Lance Version on the remote computer doesn’t allow split view in a browser. Update it there, or use the Lance Version Viewer app to see several screens at once.",
   "panel.auto": "Auto",
+  "panel.language": "Language",
   "conn.full": "The remote computer can’t take another connection. Try again in a moment, or disconnect the others.",
   "conn.takeOver": "Disconnect the others and connect",
   "conn.takenOver": "Another device connected, so this connection has ended. Reconnect to go on here.",
@@ -336,6 +340,7 @@ function matchSupportedLanguage(raw) {
   if (SUPPORTED_SET.has(s)) return s;
   const lower = s.toLowerCase();
   if (lower.startsWith('zh')) {
+    if (lower.includes('hans')) return 'zh-Hans';
     if (lower.includes('hant') || lower.includes('tw') || lower.includes('hk') || lower.includes('mo')) {
       return 'zh-Hant';
     }
@@ -361,7 +366,25 @@ export function detectBrowserLanguage() {
   return 'en';
 }
 
-currentLang = detectBrowserLanguage();
+/** What the person chose on this page: a supported language, or '' to follow the system. */
+export function chosenLanguage() {
+  try {
+    const chosen = localStorage.getItem(CHOICE_KEY);
+    return SUPPORTED_SET.has(chosen) ? chosen : '';
+  } catch {
+    return '';
+  }
+}
+
+export function chooseLanguage(lang) {
+  try {
+    localStorage.setItem(CHOICE_KEY, lang);
+  } catch {}
+  return setLocale(lang);
+}
+
+localeOverride = chosenLanguage() || null;
+currentLang = localeOverride || detectBrowserLanguage();
 if (currentLang !== 'en') {
   const cached = readCachedPack(currentLang);
   if (cached) packs[currentLang] = cached;
@@ -479,6 +502,10 @@ export function initLanguage() {
     languageListenerBound = true;
     window.addEventListener('languagechange', () => {
       if (!localeOverride) apply();
+    });
+    // The other screens that are open.
+    window.addEventListener('storage', ({ key }) => {
+      if (key === CHOICE_KEY) setLocale(chosenLanguage());
     });
   }
   return pending;

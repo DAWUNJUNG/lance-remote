@@ -415,8 +415,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                     action: updater.updateLosesPermissions ? nil : #selector(toggleAutoUpdate), keyEquivalent: "")
         autoItem.target = self
         autoItem.state = !updater.updateLosesPermissions && SettingsStore.loadAutoUpdate() ? .on : .off
+        menu.addItem(makeLanguageItem())
         menu.addItem(.separator())
         menu.addItem(withTitle: AppLanguage.t("menu.trayQuit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    }
+
+    private func makeLanguageItem() -> NSMenuItem {
+        let choices = NSMenu()
+        let chosen = AppLanguage.shared.overrideCode
+        for (code, name) in [(nil, AppLanguage.t("menu.languageAuto"))] + AppLanguage.names.map({ (Optional($0.code), $0.name) }) {
+            let item = choices.addItem(withTitle: name, action: #selector(chooseLanguage), keyEquivalent: "")
+            item.target = self
+            item.representedObject = code
+            item.state = code == chosen ? .on : .off
+            if code == nil { choices.addItem(.separator()) }
+        }
+        let item = NSMenuItem(title: AppLanguage.t("menu.language"), action: nil, keyEquivalent: "")
+        item.submenu = choices
+        return item
+    }
+
+    @objc private func chooseLanguage(_ item: NSMenuItem) {
+        AppLanguage.shared.choose(item.representedObject as? String)
+        Self.installMainMenu(on: NSApp)
     }
 
     @objc private func toggleAutoUpdate() {

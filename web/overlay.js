@@ -1,6 +1,6 @@
 import { api, readStorage, removeStorage, writeStorage } from './api.js';
 import { copyTextToClipboard } from './clipboard-data.js';
-import { getLanguage, localizeError, t } from './i18n.js';
+import { LANGUAGE_NAMES, getLanguage, localizeError, t } from './i18n.js';
 import { formatNetworkPath, initConnectionAuth } from './panels.js';
 
 export const $ = (id) => document.getElementById(id);
@@ -531,8 +531,6 @@ export function initOverlay({
   };
 
   function buildAIPrompt(diag, rtcStats = null) {
-    const lang = getLanguage();
-    const isZh = lang === 'zh-Hans' || lang === 'zh-Hant';
     const host = getHost();
     const prefs = getPrefs();
     const platform = `Web Viewer (${navigator.userAgent})`;
@@ -554,10 +552,7 @@ export function initOverlay({
     if (diag.hostError) statusParts.push(`hostError=${diag.hostError}`);
     if (rtcStats) statusParts.push(rtcStats);
     const status = redactToken(statusParts.join(', '));
-    if (isZh) {
-      return `参考 https://github.com/DAWUNJUNG/lance-version/blob/main/SKILL.md 排查以下问题：\n平台: ${platform}\n版本: ${version}\n场景: ${ctx}\n错误: ${err}\n状态: ${status}`;
-    }
-    return `Troubleshoot this issue using https://github.com/DAWUNJUNG/lance-version/blob/main/SKILL.md:\nPlatform: ${platform}\nVersion: ${version}\nContext: ${ctx}\nError: ${err}\nStatus: ${status}`;
+    return `Troubleshoot this issue using https://github.com/DAWUNJUNG/lance-version/blob/main/SKILL.md:\nPlatform: ${platform}\nVersion: ${version}\nContext: ${ctx}\nError: ${err}\nStatus: ${status}\nAnswer in ${LANGUAGE_NAMES[getLanguage()]}.`;
   }
 
   const showConnection = (title, failed = false, aiDiag = null) => {

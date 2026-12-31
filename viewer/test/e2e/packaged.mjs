@@ -229,7 +229,7 @@ async function handsOn({ shell, targets, inPeer }) {
     console.log(`ok - 100 shortcuts in a row with every core busy, slowest ${slowest} ms`);
 
     // A shortcut in one screen, a click on the next with the modifier still down, and another shortcut there.
-    const second = await ui(`[...document.querySelectorAll('.place')].find((n) => n.innerText.includes('LG 세로')).dataset.place`);
+    const second = await ui(`[...document.querySelectorAll('.place')].find((n) => n.innerText.includes('가상 모니터')).dataset.place`);
     const hold = mac ? 'MetaLeft' : 'ControlLeft';
     await forget();
     await input.down(hold);

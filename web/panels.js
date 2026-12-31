@@ -1,6 +1,6 @@
 import { ANSWER_MS, api } from './api.js';
 import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
-import { getLanguage, localizeError, onLanguageChange, t } from './i18n.js';
+import { LANGUAGE_NAMES, chooseLanguage, chosenLanguage, localizeError, onLanguageChange, t } from './i18n.js';
 import { LICENSES } from './licenses.js';
 import { nativeShell } from './native-bridge.js';
 import { renderKeysPanel } from './panel-keys.js';
@@ -105,8 +105,7 @@ export function installPanels({
     header.append(el('span', t('update.panelTitle'), 'updateTitle'),
       el('span', update.available ? `v${update.available}` : '', 'updateVersion'));
     card.append(header);
-    // They are written in English, unless a release brings Korean ones.
-    if (update.notes && (getLanguage() !== 'ko' || /[가-힣]/.test(update.notes))) card.append(el('div', update.notes, 'updateNotes'));
+    if (update.notes) card.append(el('div', update.notes, 'updateNotes'));
     if (busyUpdate()) {
       const wrap = el('div', null, 'updateProgressWrap');
       const track = el('div', null, 'updateProgressTrack');
@@ -567,6 +566,21 @@ export function installPanels({
     });
   }
 
+  function languageField() {
+    const row = el('label', null, 'field');
+    const select = el('select');
+    select.append(new Option(t('panel.auto'), ''));
+    for (const [lang, name] of Object.entries(LANGUAGE_NAMES)) {
+      const option = new Option(name, lang);
+      option.lang = lang;
+      select.append(option);
+    }
+    select.value = chosenLanguage();
+    select.onchange = () => chooseLanguage(select.value);
+    row.append(el('span', t('panel.language')), select);
+    return row;
+  }
+
   $('qualityButton').onclick = () => {
     if (!openPanel(t('toolbar.stream'), $('qualityButton'))) return;
     const streamPanel = renderStreamPanel({
@@ -583,6 +597,8 @@ export function installPanels({
     });
     syncDataSaverUi = streamPanel.syncDataSaverUi;
     disposeStream = streamPanel.dispose;
+    // An app that shows this page has said which language to use.
+    if (!nativeShell()?.settings?.lang) content.append(languageField());
     const licenses = el('details', null, 'licenses');
     const text = el('pre', LICENSES);
     text.tabIndex = 0;

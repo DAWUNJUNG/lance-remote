@@ -9,55 +9,124 @@ extension AppLanguage {
         for (code, block) in rawTables {
             let values = block.split(separator: "\n", omittingEmptySubsequences: false)
             var table: [String: String] = [:]
-            table.reserveCapacity(keys.count + (code == "en" ? englishOnlyStrings.count : 0))
+            table.reserveCapacity(keys.count + extraStrings["en"]!.count)
             for (key, value) in zip(keys, values) {
                 table[key] = String(value)
             }
-            if code == "en" {
-                for (key, value) in englishOnlyStrings {
-                    table[key] = value
-                }
-            }
-            if code == "ko" { table.merge(koreanExtraStrings) { current, _ in current } }
+            table.merge(extraStrings[code] ?? [:]) { current, _ in current }
             result[code] = table
         }
         return result
     }()
 
-    // English-only technical/backend errors (AppLanguage.t falls back to "en" automatically).
-    private static let englishOnlyStrings: [String: String] = [
-        "direct.noInterface": "No active network connection",
-        "devices.errorTitle": "Could not load devices",
-        "update.checkFailedTitle": "Update check failed",
-        "alert.openFailed": "Could not open {name}",
-        "alert.checkTailscale": "Check that both devices are connected to Tailscale.",
-        "alert.launchAtLoginFailed": "Could not update Launch at Login",
-        "alert.remoteUnlockFailed": "Could not update Remote Unlock",
-        "alert.launchAtLoginSummary": "macOS could not update the login item for Lance Version.",
-        "alert.remoteUnlockSummary": "macOS could not update the Remote Unlock background service.",
-        "alert.loginItemRequiresApproval": "Enable Lance Version under Allow in the Background (or Background App Activity) in System Settings → General → Login Items & Extensions, then try again.",
-        "ai.directFailed": "Direct network couldn’t start on this port.",
-        "ai.tailscaleFailed": "Tailscale connection hit an unexpected issue.",
-        "tailscale.tunRequired": "Tailscale requires TUN mode (userspace unsupported).",
-        "ai.updateFailed": "Couldn’t complete the update.",
-    ]
-
-    // The same messages in Korean.
-    private static let koreanExtraStrings: [String: String] = [
-        "direct.noInterface": "연결된 네트워크가 없어요",
-        "devices.errorTitle": "기기 목록을 불러오지 못했어요",
-        "update.checkFailedTitle": "업데이트를 확인하지 못했어요",
-        "alert.openFailed": "{name}에 연결하지 못했어요",
-        "alert.checkTailscale": "두 기기가 모두 Tailscale에 연결되어 있는지 확인해 주세요.",
-        "alert.launchAtLoginFailed": "로그인 시 실행을 바꾸지 못했어요",
-        "alert.remoteUnlockFailed": "원격 잠금 해제를 켜려면 허용이 필요해요",
-        "alert.launchAtLoginSummary": "macOS가 Lance Version의 로그인 항목을 바꾸지 못했어요.",
-        "alert.remoteUnlockSummary": "macOS가 원격 잠금 해제 도우미를 바꾸지 못했어요.",
-        "alert.loginItemRequiresApproval": "시스템 설정 → 일반 → 로그인 항목 및 확장 프로그램의 ‘앱 백그라운드 활동’에서 Lance Version을 켠 다음, 다시 눌러 주세요.",
-        "ai.directFailed": "이 포트로 직접 연결을 시작하지 못했어요.",
-        "ai.tailscaleFailed": "Tailscale 연결에 문제가 생겼어요.",
-        "tailscale.tunRequired": "Tailscale을 TUN 방식으로 실행해야 해요. (userspace 방식은 쓸 수 없어요.)",
-        "ai.updateFailed": "업데이트를 마치지 못했어요.",
+    /// Errors and the language menu. A language without a text of its own falls back to English in AppLanguage.t.
+    private static let extraStrings: [String: [String: String]] = [
+        "en": [
+            "menu.language": "Language",
+            "menu.languageAuto": "Automatic (macOS language)",
+            "direct.noInterface": "No active network connection",
+            "devices.errorTitle": "Could not load devices",
+            "update.checkFailedTitle": "Update check failed",
+            "alert.openFailed": "Could not open {name}",
+            "alert.checkTailscale": "Check that both devices are connected to Tailscale.",
+            "alert.launchAtLoginFailed": "Could not update Launch at Login",
+            "alert.remoteUnlockFailed": "Could not update Remote Unlock",
+            "alert.launchAtLoginSummary": "macOS could not update the login item for Lance Version.",
+            "alert.remoteUnlockSummary": "macOS could not update the Remote Unlock background service.",
+            "alert.loginItemRequiresApproval": "Enable Lance Version under Allow in the Background (or Background App Activity) in System Settings → General → Login Items & Extensions, then try again.",
+            "ai.directFailed": "Direct network couldn’t start on this port.",
+            "ai.tailscaleFailed": "Tailscale connection hit an unexpected issue.",
+            "tailscale.tunRequired": "Tailscale requires TUN mode (userspace unsupported).",
+            "ai.updateFailed": "Couldn’t complete the update.",
+        ],
+        "ko": [
+            "menu.language": "언어",
+            "menu.languageAuto": "자동 (macOS 언어)",
+            "direct.noInterface": "연결된 네트워크가 없어요",
+            "devices.errorTitle": "기기 목록을 불러오지 못했어요",
+            "update.checkFailedTitle": "업데이트를 확인하지 못했어요",
+            "alert.openFailed": "{name}에 연결하지 못했어요",
+            "alert.checkTailscale": "두 기기가 모두 Tailscale에 연결되어 있는지 확인해 주세요.",
+            "alert.launchAtLoginFailed": "로그인 시 실행을 바꾸지 못했어요",
+            "alert.remoteUnlockFailed": "원격 잠금 해제를 켜려면 허용이 필요해요",
+            "alert.launchAtLoginSummary": "macOS가 Lance Version의 로그인 항목을 바꾸지 못했어요.",
+            "alert.remoteUnlockSummary": "macOS가 원격 잠금 해제 도우미를 바꾸지 못했어요.",
+            "alert.loginItemRequiresApproval": "시스템 설정 → 일반 → 로그인 항목 및 확장 프로그램의 ‘앱 백그라운드 활동’에서 Lance Version을 켠 다음, 다시 눌러 주세요.",
+            "ai.directFailed": "이 포트로 직접 연결을 시작하지 못했어요.",
+            "ai.tailscaleFailed": "Tailscale 연결에 문제가 생겼어요.",
+            "tailscale.tunRequired": "Tailscale을 TUN 방식으로 실행해야 해요. (userspace 방식은 쓸 수 없어요.)",
+            "ai.updateFailed": "업데이트를 마치지 못했어요.",
+        ],
+        "ja": [
+            "menu.language": "言語",
+            "menu.languageAuto": "自動 (macOS の言語)",
+            "direct.noInterface": "ネットワークに接続されていません",
+            "devices.errorTitle": "デバイスを読み込めませんでした",
+            "update.checkFailedTitle": "アップデートを確認できませんでした",
+            "alert.openFailed": "{name} に接続できませんでした",
+            "alert.checkTailscale": "両方のデバイスが Tailscale に接続されているか確認してください。",
+            "alert.launchAtLoginFailed": "「ログイン時に起動」を変更できませんでした",
+            "alert.remoteUnlockFailed": "リモートロック解除を使うには許可が必要です",
+            "alert.launchAtLoginSummary": "macOS が Lance Version のログイン項目を変更できませんでした。",
+            "alert.remoteUnlockSummary": "macOS がリモートロック解除のバックグラウンドサービスを変更できませんでした。",
+            "alert.loginItemRequiresApproval": "システム設定 → 一般 → ログイン項目と機能拡張の「アプリのバックグラウンドでのアクティビティ」で Lance Version をオンにしてから、もう一度お試しください。",
+            "ai.directFailed": "このポートで直接接続を開始できませんでした。",
+            "ai.tailscaleFailed": "Tailscale の接続で問題が発生しました。",
+            "tailscale.tunRequired": "Tailscale は TUN モードで実行する必要があります (userspace モードは使えません)。",
+            "ai.updateFailed": "アップデートを完了できませんでした。",
+        ],
+        "zh-Hans": [
+            "menu.language": "语言",
+            "menu.languageAuto": "自动（跟随 macOS）",
+            "direct.noInterface": "没有可用的网络连接",
+            "devices.errorTitle": "无法加载设备",
+            "update.checkFailedTitle": "检查更新失败",
+            "alert.openFailed": "无法连接到 {name}",
+            "alert.checkTailscale": "请确认两台设备都已连接到 Tailscale。",
+            "alert.launchAtLoginFailed": "无法更改“开机自启”",
+            "alert.remoteUnlockFailed": "远程解锁需要先允许",
+            "alert.launchAtLoginSummary": "macOS 无法更改 Lance Version 的登录项。",
+            "alert.remoteUnlockSummary": "macOS 无法更改远程解锁的后台服务。",
+            "alert.loginItemRequiresApproval": "请在“系统设置 → 通用 → 登录项与扩展”的“App 后台活动”中打开 Lance Version，然后重试。",
+            "ai.directFailed": "无法在此端口启动直接连接。",
+            "ai.tailscaleFailed": "Tailscale 连接出现问题。",
+            "tailscale.tunRequired": "Tailscale 需要以 TUN 模式运行（不支持 userspace 模式）。",
+            "ai.updateFailed": "无法完成更新。",
+        ],
+        "zh-Hant": [
+            "menu.language": "語言",
+            "menu.languageAuto": "自動（跟隨 macOS）",
+            "direct.noInterface": "沒有可用的網路連線",
+            "devices.errorTitle": "無法載入裝置",
+            "update.checkFailedTitle": "檢查更新失敗",
+            "alert.openFailed": "無法連線到 {name}",
+            "alert.checkTailscale": "請確認兩台裝置都已連線到 Tailscale。",
+            "alert.launchAtLoginFailed": "無法更改「登入時啟動」",
+            "alert.remoteUnlockFailed": "遠端解鎖需要先允許",
+            "alert.launchAtLoginSummary": "macOS 無法更改 Lance Version 的登入項目。",
+            "alert.remoteUnlockSummary": "macOS 無法更改遠端解鎖的背景服務。",
+            "alert.loginItemRequiresApproval": "請在「系統設定 → 一般 → 登入項目與延伸功能」的「App 背景活動」中開啟 Lance Version，然後再試一次。",
+            "ai.directFailed": "無法在此連接埠啟動直接連線。",
+            "ai.tailscaleFailed": "Tailscale 連線發生問題。",
+            "tailscale.tunRequired": "Tailscale 需要以 TUN 模式執行（不支援 userspace 模式）。",
+            "ai.updateFailed": "無法完成更新。",
+        ],
+        "de": [
+            "menu.language": "Sprache",
+            "menu.languageAuto": "Automatisch (macOS-Sprache)",
+        ],
+        "fr": [
+            "menu.language": "Langue",
+            "menu.languageAuto": "Automatique (langue de macOS)",
+        ],
+        "es": [
+            "menu.language": "Idioma",
+            "menu.languageAuto": "Automático (idioma de macOS)",
+        ],
+        "pt": [
+            "menu.language": "Idioma",
+            "menu.languageAuto": "Automático (idioma do macOS)",
+        ],
     ]
 
     private static let rawKeys = """

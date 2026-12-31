@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SUPPORTED_LOCALES, localizeDisplayName, setLocale, t } from '../web/i18n.js';
+import { LANGUAGE_NAMES, SUPPORTED_LOCALES, localizeDisplayName, normalizeLanguage, setLocale, t } from '../web/i18n.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const I18N_PACKS_DIR = path.resolve(__dirname, '../web');
@@ -67,4 +67,29 @@ test('Korean is Korean: only names and keys are in Latin letters, and none leans
     assert.doesNotMatch(value, /\{(?!shortcut)\w+\}(?:은|는|이|가|을|를|과|와|으로|로)(?![가-힣])/, `${key}: ${value}`);
     assert.doesNotMatch(value, /습니다|십시오|하세요\.|활성화|액세스|인터페이스|데스크톱|디스플레이|호스트/, `${key}: ${value}`);
   }
+});
+
+test('Japanese and Chinese: only names and keys are in Latin letters, and the terms are the same throughout', async () => {
+  const names = /https?:\/\/\S+|\{\w+\}|Lance Version( Viewer)?|Tailscale|GitHub|macOS|Mac|Retina|Spotlight|Mission Control|LAN|VPN|QR|AI|P2P|root|Ctrl|Alt|Shift|Del|Esc|Caps Lock|\b(?:ms|fps)\b/g;
+  const never = {
+    ja: /ウインドウ|コンピュータ|モニタ|ホスト|アクティブ化|[가-힣]/,
+    'zh-Hans': /计算机|监视器|主机|窗体|激活|对方电脑|「|[ぁ-んァ-ヶ가-힣]|[電腦顯連線檔視應設]/,
+    'zh-Hant': /计|监视|主機|檔案夾|對方電腦|软件|“|[ぁ-んァ-ヶ가-힣]|[电脑显连线档视应设]/,
+  };
+  for (const [lang, wrong] of Object.entries(never)) {
+    const pack = (await import(`../web/i18n-${lang}.js`)).default;
+    for (const [key, value] of Object.entries(pack)) {
+      assert.doesNotMatch(value.replace(names, ''), /[A-Za-z]{2}/, `${lang} ${key}: ${value}`);
+      assert.doesNotMatch(value, wrong, `${lang} ${key}: ${value}`);
+    }
+    assert.notEqual(pack['keys.special'], pack['keys.mode'], lang);
+  }
+});
+
+test('the tags of systems and apps lead to a language of the page, others to English', () => {
+  for (const [tag, lang] of [
+    ['en-GB', 'en'], ['ko-KR', 'ko'], ['ko', 'ko'], ['ja-JP', 'ja'], ['zh', 'zh-Hans'], ['zh-CN', 'zh-Hans'], ['zh-Hans-CN', 'zh-Hans'], ['zh-Hans-HK', 'zh-Hans'], ['zh-Hans-TW', 'zh-Hans'],
+    ['zh-TW', 'zh-Hant'], ['zh_TW', 'zh-Hant'], ['zh-HK', 'zh-Hant'], ['zh-Hant-TW', 'zh-Hant'], ['sv-SE', 'en'], ['', 'en'], [undefined, 'en'],
+  ]) assert.equal(normalizeLanguage(tag), lang, tag);
+  for (const lang of ['en', 'ko', 'ja', 'zh-Hans', 'zh-Hant']) assert.ok(LANGUAGE_NAMES[lang], lang);
 });

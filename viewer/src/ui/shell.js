@@ -1,11 +1,11 @@
-import { translator } from '../strings.js';
+import { LANGUAGES, translator } from '../strings.js';
 import { LICENSES } from './licenses.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const popout = location.search === '?popout';
 let s; // last state from main.js
-let t = translator('ko');
+let t = translator('en');
 
 const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const I = {
@@ -111,7 +111,7 @@ function settings() {
   </div>
   <h2>${esc(t('sHost'))}</h2><div class="set"><div><p class="grow">${esc(t({ running: 'hostRunning', installed: 'hostInstalled', none: 'hostNone' }[s.hostHere]))}</p>${s.hostHere === 'none' ? btn(['hostInstall'], t('hostGet'), 'soft') : btn(['hostOpen'], t('hostOpen'), 'soft')}</div></div>
   <h2>${esc(t('sGeneral'))}</h2><div class="set">
-    <div><span class="grow">${esc(t('sLang'))}</span>${select('lang', t('sLang'), [['auto', t('auto')], ['ko', '한국어'], ['en', 'English']])}</div>
+    <div><span class="grow">${esc(t('sLang'))}</span>${select('lang', t('sLang'), [['auto', t('auto')], ...Object.entries(LANGUAGES)])}</div>
     <div><span class="grow">${esc(t('sTheme'))}</span>${select('theme', t('sTheme'), [['system', t('auto')], ['light', t('light')], ['dark', t('dark')]])}</div>
     ${toggle('login', t('sLogin'), '', s.login)}
   </div>
