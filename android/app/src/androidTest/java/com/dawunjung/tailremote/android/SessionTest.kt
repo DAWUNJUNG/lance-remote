@@ -766,7 +766,8 @@ class SessionTest {
             })
             device.executeShellCommand("svc wifi enable")
             until("heard", 40) { js(session, "__nudges.length") != "0" }
-            SystemClock.sleep(3_000)
+            // On a slow machine the last of it, a new address, came six seconds after the first.
+            until("no more of it", 60) { val before = js(session, "__nudges.length"); SystemClock.sleep(8_000); js(session, "__nudges.length") == before }
             assertTrue("few: ${js(session, "__nudges")}", js(session, "__nudges.length").toInt() <= 3)
             until("picture", 40) { playing(session) }
             js(session, "__nudges.length = 0")
