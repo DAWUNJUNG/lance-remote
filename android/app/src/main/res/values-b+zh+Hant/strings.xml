@@ -258,7 +258,12 @@
     <string name="phone_tailscale">開啟 Tailscale</string>
     <string name="phone_tailscale_body">只能透過它連線到這支手機。</string>
     <string name="phone_link">在其他裝置上開啟此連結</string>
-    <string name="phone_link_body">掃描 QR 碼，或把連結傳給自己。其中包含存取碼，請勿給別人看。</string>
+    <string name="phone_link_body">在其他裝置的清單中選擇這支手機，然後在這裡允許。也可以掃描 QR 碼，或把連結傳給自己。其中包含存取碼，請勿給別人看。</string>
+    <string name="phone_ask_channel">控制這支手機的要求</string>
+    <string name="phone_ask">「%s」想要控制這支手機</string>
+    <string name="phone_ask_body">數字 %d。僅當對方裝置上也顯示相同數字時才允許。允許後，下次連線不再詢問。</string>
+    <string name="phone_ask_yes">允許</string>
+    <string name="phone_ask_no">不允許</string>
     <string name="phone_copied">已複製連結</string>
     <string name="phone_new_code">產生新的存取碼</string>
     <string name="phone_new_code_body">會中斷目前的連線，舊連結將失效</string>

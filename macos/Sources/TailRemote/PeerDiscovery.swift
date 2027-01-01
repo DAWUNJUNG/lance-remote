@@ -509,6 +509,13 @@ enum PeerDiscovery {
 
     static func peersJSONPayload(peers: [DesktopPeer], nodes: [TSAccess.Node]) -> [[String: Any]] {
         let nodesByID = Dictionary(uniqueKeysWithValues: nodes.map { ($0.ID, $0) })
+        // Any phone that is on: whether one can be controlled it says itself, to whoever asks it.
+        let phones = nodes.filter { $0.OS == "android" && $0.Online }.compactMap { node -> [String: Any]? in
+            let dns = node.DNSName.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            guard !dns.isEmpty else { return nil }
+            return ["id": node.ID, "name": node.HostName ?? dns, "dns": dns, "os": node.OS, "url": "http://\(dns):7444",
+                    "deviceType": "phone", "available": false, "canWake": false, "viewing": false]
+        }
         return peers.map { peer in
             let node = nodesByID[peer.id]
             let dns = (node?.DNSName ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "."))
@@ -542,7 +549,7 @@ enum PeerDiscovery {
                 row["lastSeen"] = lastSeen
             }
             return row
-        }
+        } + phones
     }
 
     static func discoverJSONPayload(

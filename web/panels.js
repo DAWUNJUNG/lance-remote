@@ -682,14 +682,49 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
       }
     };
   });
+  // A phone asks the person who holds it. Only on a press: a page left open must not ask by itself.
+  let asking = 0;
+  const showAsk = (problem = '') => {
+    asking++;
+    showConnection(problem || t('phone.askTitle'), Boolean(problem));
+    $('connectionSub').textContent = t('phone.askWhere');
+    $('connectionSub').hidden = false;
+    $('reconnect').hidden = true;
+    $('askPhone').hidden = false;
+  };
+  $('askPhone').onclick = async () => {
+    const mine = ++asking;
+    const ask = (body) => api('/api/ask', 'POST', body, { signal: AbortSignal.timeout(ANSWER_MS) });
+    const waits = () => mine === asking && !$('connection').hidden;
+    $('askPhone').hidden = true;
+    try {
+      const { id, number } = await ask({});
+      if (!waits()) return;
+      showConnection(t('phone.askedTitle'));
+      $('connectionSub').textContent = t('phone.askedWhere', { number });
+      $('connectionSub').hidden = false;
+      while ((await ask({ id })).waiting) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        if (!waits()) return;
+      }
+      if (!waits()) return;
+      showConnection(t('conn.connecting'));
+      await load();
+    } catch (error) {
+      if (!waits()) return;
+      if (!error.authRequired) return showAsk(problemOf(error));
+      // An older version on the phone knows only its link.
+      showConnection(t('phone.linkTitle'), true);
+      $('connectionSub').textContent = t('phone.linkWhere');
+      $('connectionSub').hidden = false;
+    }
+  };
   // `problem` is said under the boxes; they turn red only for a code that is wrong.
   const showAuth = (problem = '', invalid = false) => {
-    // Only a phone is reached on this port. Its code is too long to type and comes as a link.
-    const phone = location.port === '7444';
-    showConnection(t(phone ? 'phone.linkTitle' : 'conn.authPrompt'), phone);
-    $('connectionSub').textContent = t(phone ? 'phone.linkWhere' : 'conn.authWhere');
+    if (location.port === '7444') return showAsk(); // only a phone is reached on this port
+    showConnection(t('conn.authPrompt'));
+    $('connectionSub').textContent = t('conn.authWhere');
     $('connectionSub').hidden = false;
-    if (phone) return;
     authForm.reset();
     legacyToken = '';
     authForm.hidden = false;

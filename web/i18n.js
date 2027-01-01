@@ -225,6 +225,13 @@ const EN_DICT = {
   "phone.wrong": "That didn’t open it. Please try again",
   "phone.linkTitle": "This phone lets you in with its link",
   "phone.linkWhere": "On the phone, open Lance Version, then Settings and “Control this phone”. Scan the QR code there, or open the link from there.",
+  "phone.askTitle": "Allow this device on the phone",
+  "phone.askWhere": "The phone asks you there once. After that this device connects by itself. You can also scan the QR code on the phone, under Settings, “Control this phone”.",
+  "phone.ask": "Ask the phone",
+  "phone.askedTitle": "Now allow it on the phone",
+  "phone.askedWhere": "Check that the phone shows the number {number} too, then press “Allow” there.",
+  "phone.askRefused": "It was not allowed on the phone, or nobody answered.",
+  "phone.askLater": "The phone cannot be asked right now. Try again in a minute.",
   "phone.slow": "This is a slow preview",
   "phone.share": "Allow screen sharing",
   "phone.byHand": "Please press the button in the picture to allow it",
@@ -603,6 +610,8 @@ export function localizeError(raw, code, status, general = status ? 'err.request
   if (code === 'reverse-control') return t('err.inUse');
   if (code === 'session-locked') return t('conn.sessionLocked');
   if (code === 'session-ended') return t('phone.ended');
+  if (code === 'ask-refused') return t('phone.askRefused');
+  if (code === 'ask-later') return t('phone.askLater');
   if (code === 'phone-silent') return t('phone.silent');
   const msg = typeof raw === 'string' ? raw.trim() : '';
   const cleaned = msg.replace(/\s*\(\s*(?:-?\d+|0x[0-9a-f]+)\s*\)/gi, '').replace(/\s+\./g, '.').trim();

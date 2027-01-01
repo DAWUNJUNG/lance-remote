@@ -270,7 +270,12 @@
     <string name="phone_tailscale">Tailscale 켜기</string>
     <string name="phone_tailscale_body">이 휴대폰에는 Tailscale로만 연결할 수 있어요.</string>
     <string name="phone_link">다른 기기에서 이 링크 열기</string>
-    <string name="phone_link_body">QR 코드를 찍거나 링크를 나에게 보내 주세요. 접속 코드가 들어 있으니 다른 사람에게는 보여 주지 마세요.</string>
+    <string name="phone_link_body">다른 기기의 목록에서 이 휴대폰을 고르고 여기서 허용해 주세요. QR 코드를 찍거나 링크를 나에게 보내도 돼요. 접속 코드가 들어 있으니 다른 사람에게는 보여 주지 마세요.</string>
+    <string name="phone_ask_channel">이 휴대폰 조종 요청</string>
+    <string name="phone_ask">‘%s’에서 이 휴대폰을 조종하려고 해요</string>
+    <string name="phone_ask_body">숫자 %d. 그 기기에도 같은 숫자가 보일 때만 허용해 주세요. 허용하면 다음부터는 묻지 않고 연결돼요.</string>
+    <string name="phone_ask_yes">허용</string>
+    <string name="phone_ask_no">허용 안 함</string>
     <string name="phone_copied">링크를 복사했어요</string>
     <string name="phone_new_code">접속 코드 새로 만들기</string>
     <string name="phone_new_code_body">연결된 기기가 끊기고, 예전 링크는 더는 쓸 수 없어요</string>

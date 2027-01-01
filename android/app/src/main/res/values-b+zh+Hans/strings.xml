@@ -258,7 +258,12 @@
     <string name="phone_tailscale">开启 Tailscale</string>
     <string name="phone_tailscale_body">只能通过它连接此手机。</string>
     <string name="phone_link">在其他设备上打开此链接</string>
-    <string name="phone_link_body">扫描二维码，或把链接发给自己。其中包含访问码，请勿给别人看。</string>
+    <string name="phone_link_body">在其他设备的列表中选择此手机，然后在这里允许。也可以扫描二维码，或把链接发给自己。其中包含访问码，请勿给别人看。</string>
+    <string name="phone_ask_channel">控制此手机的请求</string>
+    <string name="phone_ask">“%s”想要控制此手机</string>
+    <string name="phone_ask_body">数字 %d。仅当对方设备上也显示相同数字时才允许。允许后，下次连接不再询问。</string>
+    <string name="phone_ask_yes">允许</string>
+    <string name="phone_ask_no">不允许</string>
     <string name="phone_copied">已复制链接</string>
     <string name="phone_new_code">生成新的访问码</string>
     <string name="phone_new_code_body">会断开当前连接，旧链接将失效</string>

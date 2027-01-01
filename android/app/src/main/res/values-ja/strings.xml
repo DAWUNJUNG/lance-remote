@@ -258,7 +258,12 @@
     <string name="phone_tailscale">Tailscaleをオンにする</string>
     <string name="phone_tailscale_body">このスマートフォンにはTailscale経由でのみ接続できます。</string>
     <string name="phone_link">ほかのデバイスでこのリンクを開く</string>
-    <string name="phone_link_body">QRコードを読み取るか、リンクを自分に送ってください。アクセスコードが含まれているので、ほかの人には見せないでください。</string>
+    <string name="phone_link_body">ほかのデバイスの一覧でこのスマートフォンを選び、ここで許可してください。QRコードを読み取るか、リンクを自分に送ることもできます。アクセスコードが含まれているので、ほかの人には見せないでください。</string>
+    <string name="phone_ask_channel">このスマートフォンの操作リクエスト</string>
+    <string name="phone_ask">「%s」がこのスマートフォンを操作しようとしています</string>
+    <string name="phone_ask_body">数字 %d。相手の画面にも同じ数字が表示されている場合だけ許可してください。許可すると、次回からは確認なしで接続できます。</string>
+    <string name="phone_ask_yes">許可</string>
+    <string name="phone_ask_no">許可しない</string>
     <string name="phone_copied">リンクをコピーしました</string>
     <string name="phone_new_code">新しいアクセスコードを作る</string>
     <string name="phone_new_code_body">接続中のデバイスは切断され、前のリンクは使えなくなります</string>

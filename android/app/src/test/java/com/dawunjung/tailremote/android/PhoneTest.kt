@@ -49,12 +49,69 @@ class PhoneAccessTest {
     }
 }
 
+class PhoneAskTest {
+    private var time = 1_000_000L
+    private var changes = 0
+    private val asks = PhoneAsk({ time }) { changes++ }
+
+    @Test fun aYesIsForTheOneThatAskedAndOnlyOnce() {
+        val ask = asks.start("a", "desk")!!
+        assertTrue(ask.number in 10..99)
+        assertEquals(PhoneAsk.Answer.WAIT, asks.look(ask.id, "a"))
+        asks.answer(ask.id, true)
+        assertNull("answered", asks.open)
+        assertEquals("another device with the same id", PhoneAsk.Answer.NO, asks.look(ask.id, "b"))
+        assertEquals(PhoneAsk.Answer.YES, asks.look(ask.id, "a"))
+        assertEquals(PhoneAsk.Answer.NO, asks.look(ask.id, "a"))
+        assertEquals(2, changes)
+    }
+
+    @Test fun anOldButtonAnswersNothing() {
+        val old = asks.start("a", "desk")!!
+        val ask = asks.start("a", "desk")!!
+        asks.answer(old.id, true)
+        assertEquals(PhoneAsk.Answer.WAIT, asks.look(ask.id, "a"))
+        assertEquals(PhoneAsk.Answer.NO, asks.look(old.id, "a"))
+        asks.answer(ask.id, false)
+        asks.answer(ask.id, true)
+        assertEquals(PhoneAsk.Answer.NO, asks.look(ask.id, "a"))
+    }
+
+    @Test fun oneAtATimeAndNotRightAfterANo() {
+        val ask = asks.start("a", "desk")!!
+        assertNull(asks.start("b", "other"))
+        asks.answer(ask.id, false)
+        assertNull(asks.start("a", "desk"))
+        assertEquals("b", asks.start("b", "other")?.from)
+        time += PhoneAsk.AFTER_NO
+        assertEquals("b went away without a word", "a", asks.start("a", "desk")?.from)
+    }
+
+    @Test fun onlyWhileItWaits() {
+        val ask = asks.start("a", "desk")!!
+        repeat(11) { time += 10_000; assertEquals(PhoneAsk.Answer.WAIT, asks.look(ask.id, "a")) }
+        time += 10_000
+        assertNull("nobody answered for long", asks.open)
+        asks.answer(ask.id, true)
+        assertEquals(PhoneAsk.Answer.NO, asks.look(ask.id, "a"))
+        val gone = asks.start("a", "desk")!!
+        time += PhoneAsk.SILENT
+        asks.answer(gone.id, true)
+        assertEquals("a yes to somebody who left", PhoneAsk.Answer.NO, asks.look(gone.id, "a"))
+        val last = asks.start("a", "desk")!!
+        asks.answer(last.id, true)
+        asks.clear()
+        assertEquals("a new code takes it back", PhoneAsk.Answer.NO, asks.look(last.id, "a"))
+    }
+}
+
 class PhoneServerTest {
     private val code = PhoneAccess.newCode()
     private val calls = mutableListOf<String>()
     private val lost = java.util.concurrent.CountDownLatch(1)
     private var ownAddress = false
-    private val server = PhoneServer(PhoneAccess({ code }), { it.isLoopbackAddress }, { ownAddress }, { if (it == "index.html" || it == "app.js") "file $it".toByteArray() else null },
+    private val asks = PhoneAsk {}
+    private val server = PhoneServer(PhoneAccess({ code }), asks, { "desk" }, { it.isLoopbackAddress }, { ownAddress }, { if (it == "index.html" || it == "app.js") "file $it".toByteArray() else null },
         { calls += "${it.method} ${it.path} ${it.body.size}"; check(it.path != "/api/broken"); PhoneServer.Response(200, "{}") }, { """{"name":"Phone"}""" }, { lost.countDown() })
     private val home = InetAddress.getByName("127.0.0.1")
     private val port = java.net.ServerSocket(0).use { it.localPort }
@@ -90,6 +147,24 @@ class PhoneServerTest {
         val body = """{"token":"$code"}"""
         assertEquals(200, status(send("POST /api/auth HTTP/1.1\n$own\nContent-Length: ${body.length}", body)))
         assertEquals(listOf("GET /api/status 0"), calls)
+    }
+
+    @Test fun thePersonAtThePhoneLetsIn() {
+        fun ask(body: String, head: String = own) = send("POST /api/ask HTTP/1.1\n$head\nContent-Length: ${body.length}", body)
+        assertEquals("another page", 403, status(ask("{}", "$host\nOrigin: http://evil.example")))
+        assertNull(asks.open)
+        val made = org.json.JSONObject(ask("{}").substringAfter("\r\n\r\n"))
+        val open = asks.open!!
+        assertEquals("desk", open.name)
+        assertEquals(open.number, made.getInt("number"))
+        val look = """{"id":"${made.getString("id")}"}"""
+        assertTrue(ask(look).run { endsWith("""{"waiting":true}""") && code !in this })
+        asks.answer(open.id, true)
+        assertTrue("Set-Cookie: tr_auth=$code; HttpOnly; SameSite=Strict" in ask(look))
+        assertEquals("once", 403, status(ask(look)))
+        asks.answer(org.json.JSONObject(ask("{}").substringAfter("\r\n\r\n")).getString("id"), false)
+        assertEquals("not again right away", 429, status(ask("{}")))
+        assertTrue(calls.isEmpty())
     }
 
     @Test fun otherPagesMayNotAct() {

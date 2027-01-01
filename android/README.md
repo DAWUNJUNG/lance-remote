@@ -54,7 +54,10 @@ In CI the repository secrets are `TAILREMOTE_KEYSTORE_B64` (the keystore in base
 - `targetSdk` stays at 36. 37 adds the local-network permission, and whether it covers Tailscale's addresses is
   not documented.
 - Android apps cannot ask Tailscale for the device list. The app asks a computer that was already added
-  (`/api/peers`), and otherwise takes an address or a QR code.
+  (`/api/peers`), and otherwise takes an address or a QR code. Macs also name the Android devices that are on;
+  the app asks each of them itself and shows those that can be controlled.
+- `POST /api/ask` lets a device ask the person at the phone for the access code. One question at a time, for two
+  minutes at most, and none from the same device for a minute after a no. See `PhoneAsk.kt`.
 - Ctrl+Alt+Shift+F12 switches a hardware keyboard between the computer and the phone.
 
 ## Credits

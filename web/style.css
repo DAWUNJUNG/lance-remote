@@ -314,6 +314,7 @@ body.view-mode {
 }
 .connectionCard:has(.authForm:not([hidden])) { box-sizing: border-box; width: min(380px, 100%); min-width: 0; padding: 26px 20px 24px; transform: translate3d(0, var(--auth-lift, 0px), 0); }
 .connectionCard:has(.authForm:not([hidden])) .connectionBadge,
+#connection:not(.failed) .connectionCard:has(#askPhone:not([hidden])) .connectionBadge,
 .connectionCard:has(.authForm:not([hidden])) .connectionBrand span { display: none; }
 .connectionCard:has(.authForm:not([hidden])) .connectionBrand img { width: 40px; height: 40px; border-radius: 10px; }
 .authCode { display: flex; justify-content: center; gap: 6px; }
@@ -394,7 +395,7 @@ body.view-mode {
 .connectionActions:not(:has(> :not([hidden]))) {
   display: none;
 }
-#connection :is(#reconnect, #switchDirection, #dataSaverButton, #fallbackH264Button) {
+#connection :is(#askPhone, #reconnect, #switchDirection, #dataSaverButton, #fallbackH264Button) {
   background: #2563eb;
   border-color: #3b82f6;
   color: #ffffff;
@@ -404,7 +405,7 @@ body.view-mode {
   border-radius: 999px;
   transition: opacity 0.15s ease, transform 0.08s ease;
 }
-#connection :is(#reconnect, #switchDirection, #dataSaverButton, #fallbackH264Button):hover {
+#connection :is(#askPhone, #reconnect, #switchDirection, #dataSaverButton, #fallbackH264Button):hover {
   background: #1d4ed8;
   border-color: #60a5fa;
 }

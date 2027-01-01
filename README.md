@@ -58,7 +58,9 @@ On Android, press ⋮ beside a computer → Make a Home screen widget, or add th
 
 ## Controlling an Android phone
 
-Off until you turn it on. In the app open Settings → Control this phone, flip the switch, allow Lance Version under Android's Accessibility settings and allow its notifications. Then open the link shown there on your other device, or scan its QR code. The link holds the access code: whoever has it and is in your tailnet can use the phone. A new code ends the old link.
+Off until you turn it on. In the app open Settings → Control this phone, flip the switch, allow Lance Version under Android's Accessibility settings and allow its notifications. Then pick the phone in the list on your other device and press "Ask the phone". The phone shows who asks and a number; if the other device shows the same number, press "Allow" on the phone. That is needed once per device.
+
+A phone finds other phones through a Mac with Lance Version that is in its list. Without one, scan the QR code under Settings → Control this phone, or open the link shown there. The link holds the access code: whoever has it and is in your tailnet can use the phone. A new code ends the old link and every permission given before.
 
 | | |
 | --- | --- |

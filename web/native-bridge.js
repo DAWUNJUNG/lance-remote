@@ -45,7 +45,7 @@ export function installBridge({ getHost, getDisplay, getCurrent, input, keySetti
 
   function phase() {
     if (connection.hidden) return getDisplay() && !isHealing() ? 'connected' : 'connecting';
-    if (!$('authForm').hidden) return 'auth';
+    if (!$('authForm').hidden || !$('askPhone').hidden) return 'auth';
     if (!$('unlockForm').hidden || $('connectionTitle').textContent === t('conn.sessionLocked')) return 'locked';
     return connection.classList.contains('failed') ? 'failed' : 'connecting';
   }

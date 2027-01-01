@@ -20,6 +20,9 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import java.util.Locale
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /** The first screen: saved computers, others their tailnet knows, and what to do when Tailscale is off. */
@@ -79,7 +82,10 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
         if (info?.platform != null && info.platform != host.platform) Settings.updateHost(host.address) { it.copy(platform = info.platform) }
         render()
         if (info == null) return
-        val found = HostClient.peers(host.address)
+        // Most phones cannot be controlled; one that can answers by itself, with the name its owner gave it.
+        val found = coroutineScope {
+            HostClient.peers(host.address).map { peer -> async { if (peer.address.isPhone) HostClient.status(peer.address)?.let { peer.copy(name = it.name ?: peer.name) } else peer } }.awaitAll().filterNotNull()
+        }
         if (found.isNotEmpty()) {
             peers = (peers + found).associateBy { it.address }.values.toList()
             render()
@@ -202,7 +208,11 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
         row.menu.isVisible = false
         row.action.isVisible = true
         row.action.setText(R.string.add)
-        val add = View.OnClickListener { save(SavedHost(peer.address, peer.name, peer.platform)) }
+        val add = View.OnClickListener {
+            val host = SavedHost(peer.address, peer.name, peer.platform)
+            save(host)
+            if (peer.address.isPhone) openLast(host, emptyList()) // where it can be asked to let this one in
+        }
         row.action.setOnClickListener(add)
         row.root.setOnClickListener(add)
     }

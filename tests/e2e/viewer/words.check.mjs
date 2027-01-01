@@ -46,6 +46,49 @@ export default function ({ check, open, wire, shot, assert }) {
     await close();
   });
 
+  check('a phone is asked on a press, and lets in once the person there said yes', async () => {
+    const { page, server, context, close } = await open({ locale: 'ko-KR', wait: false, expectErrors: true });
+    const phone = 'http://phone.tail1.ts.net:7444';
+    const asked = [];
+    await context.route(`${phone}/**`, async (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname === '/api/ask') asked.push(route.request().postDataJSON());
+      // Leaving the page while an answer is on its way ends the request.
+      await route.fetch({ url: server.url + pathname }).then((response) => route.fulfill({ response })).catch(() => {});
+    });
+    server.locked = true;
+    const ask = page.locator('#askPhone');
+    await page.goto(phone);
+    await shows(page, 'connectionTitle', /^휴대폰에서 이 기기를 허용해 주세요$/);
+    assert.deepEqual(asked, [], 'a page that is only open asks nothing');
+    await shot(page, 'phone-ask');
+
+    server.answers['/api/ask'] = { status: 429, body: { error: 'x', code: 'ask-later' } };
+    await ask.click();
+    await shows(page, 'connectionTitle', /1분 뒤에/);
+    server.answers['/api/ask'] = { status: 200, body: { id: 'q1', number: 47, waiting: true } };
+    await ask.click();
+    await shows(page, 'connectionSub', /47/);
+    assert.equal(await ask.isVisible(), false);
+    await shot(page, 'phone-asked');
+    await page.waitForTimeout(1700);
+    assert.deepEqual(asked.slice(-2), [{ id: 'q1' }, { id: 'q1' }]);
+    server.answers['/api/ask'] = { status: 403, body: { error: 'x', code: 'ask-refused' } };
+    await shows(page, 'connectionTitle', /^휴대폰에서 허용하지 않았거나/);
+    server.answers['/api/ask'] = { status: 401, body: { error: 'x', authRequired: true } };
+    await ask.click();
+    await shows(page, 'connectionTitle', /^이 휴대폰은 링크로 연결해요$/);
+
+    await page.reload();
+    server.answers['/api/ask'] = { status: 200, body: { id: 'q2', number: 12, waiting: true } };
+    await ask.click({ timeout: 15000 });
+    await shows(page, 'connectionSub', /12/);
+    server.locked = false;
+    server.answers['/api/ask'] = { status: 200, body: {} };
+    await page.waitForFunction(() => document.getElementById('connection').hidden, null, { timeout: 25000 });
+    await close();
+  });
+
   check('a wrong password of the locked computer and a lost network are said apart', async () => {
     const { page, server, context, close } = await open({ host: { platform: 'linux' }, locale: 'ko-KR', wait: false, expectErrors: true });
     server.status = { sessionLocked: true, canUnlock: true };

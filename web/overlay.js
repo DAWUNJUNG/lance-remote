@@ -570,6 +570,7 @@ export function initOverlay({
     $('switchDirection').hidden = true;
     $('keepDirection').hidden = true;
     $('takeOver').hidden = true;
+    $('askPhone').hidden = true;
     $('otherDisplays').hidden = true;
     $('addVirtualButton').hidden = true;
     $('dataSaverButton').hidden = true;
@@ -615,7 +616,7 @@ export function initOverlay({
     const { activeElement: active, body } = document;
     if (![$('stage'), $('softKeyboard'), body].includes(active) || !document.hasFocus()) return;
     if ($('connection').hidden || !$('connection').classList.contains('failed')) return;
-    [$('reconnect'), $('keepDirection')].find((button) => !button.hidden)?.focus({ preventScroll: true });
+    [$('askPhone'), $('reconnect'), $('keepDirection')].find((button) => !button.hidden)?.focus({ preventScroll: true });
   };
 
   const clearSlowConnect = () => {

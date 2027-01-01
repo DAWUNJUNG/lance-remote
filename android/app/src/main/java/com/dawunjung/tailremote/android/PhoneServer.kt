@@ -21,6 +21,9 @@ import kotlin.concurrent.thread
  */
 class PhoneServer(
     private val access: PhoneAccess,
+    private val asks: PhoneAsk,
+    /** What the tailnet calls a device; may take a moment. */
+    private val nameOf: (String) -> String,
     private val mayTalk: (InetAddress) -> Boolean,
     /** One of this phone's own addresses: another app on it. Nobody controls a phone from itself. */
     private val isOwn: (InetAddress) -> Boolean,
@@ -175,6 +178,7 @@ class PhoneServer(
                 PhoneAccess.Answer.WAIT -> wait()
             }
         }
+        if (path == "/api/ask" && request.method == "POST") return ask(request)
         if (path == "/api" || path.startsWith("/api/")) return when (signedIn(request)) {
             PhoneAccess.Answer.YES -> api(request)
             PhoneAccess.Answer.WAIT -> wait()
@@ -186,6 +190,20 @@ class PhoneServer(
         val name = if (path == "/" || path == "/index.html" || path.startsWith("/display/")) "index.html" else path.drop(1).takeIf(WebAssets::isSafe)
         val content = name?.let(file) ?: return Response(404, "Not found".toByteArray(), "text/plain")
         return Response(200, content, WebAssets.mimeType(name) + if (name.endsWith("html")) "; charset=utf-8" else "", listOf("Content-Security-Policy" to "frame-ancestors 'self'; object-src 'none'"))
+    }
+
+    /** Without a code: the person at the phone is asked. With the `id` of the question: how it stands. */
+    private fun ask(request: Request): Response {
+        val id = runCatching { org.json.JSONObject(request.body.toString(Charsets.UTF_8)).getString("id") }.getOrDefault("")
+        if (id.isEmpty()) {
+            val made = asks.start(request.from, nameOf(request.from)) ?: return error(429, "The phone cannot be asked now.", code = "ask-later")
+            return Response(200, org.json.JSONObject().put("id", made.id).put("number", made.number).toString())
+        }
+        return when (asks.look(id, request.from)) {
+            PhoneAsk.Answer.WAIT -> Response(200, """{"waiting":true}""")
+            PhoneAsk.Answer.YES -> Response(200, "{}".toByteArray(), headers = listOf(cookie(access.code(), "Strict")))
+            PhoneAsk.Answer.NO -> error(403, "Not allowed on the phone.", code = "ask-refused")
+        }
     }
 
     private fun write(client: Socket, response: Response) {

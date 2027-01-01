@@ -57,6 +57,7 @@ class PhoneHost : AccessibilityService() {
     private val gestures = PhoneGestures(this)
     private val keys = PhoneKeys(this, lock = ::lockScreen, wake = ::wake) { korean -> tell { put("korean", korean) } }
     private val access = PhoneAccess({ Settings.phoneCode })
+    private val asks = PhoneAsk { main.post { if (running) askChanged() } }
     private lateinit var picture: PhonePicture
     private lateinit var server: PhoneServer
     private lateinit var networks: Networks
@@ -130,12 +131,13 @@ class PhoneHost : AccessibilityService() {
         @Suppress("DEPRECATION") // The only way for a service to light the screen.
         awake = power.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE, "$packageName:viewer").apply { setReferenceCounted(false) }
         picture = PhonePicture(this, ::screen) { now -> main.post { sharing = now; if (!now) PhoneCast.stop(this); changed() } }
-        server = PhoneServer(access, { PhoneAccess.mayTalk(it, BuildConfig.PHONE_DOOR) }, { NetworkInterface.getByInetAddress(it) != null }, ::file, ::api, ::device, ::listenSoon)
+        server = PhoneServer(access, asks, ::tailnetName, { PhoneAccess.mayTalk(it, BuildConfig.PHONE_DOOR) }, { NetworkInterface.getByInetAddress(it) != null }, ::file, ::api, ::device, ::listenSoon)
         networks = Networks(this, ::listen).also { it.start() }
         listen()
         getSystemService(DisplayManager::class.java).registerDisplayListener(turned, main)
-        ContextCompat.registerReceiver(this, buttons, IntentFilter().apply { addAction(STOP); addAction(AGAIN) }, ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(this, buttons, IntentFilter().apply { addAction(STOP); addAction(AGAIN); addAction(ALLOW); addAction(REFUSE) }, ContextCompat.RECEIVER_NOT_EXPORTED)
         notifications.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.phone_host), NotificationManager.IMPORTANCE_LOW))
+        notifications.createNotificationChannel(NotificationChannel(ASK_CHANNEL, getString(R.string.phone_ask_channel), NotificationManager.IMPORTANCE_HIGH))
         changed()
     }
 
@@ -160,6 +162,8 @@ class PhoneHost : AccessibilityService() {
             getSystemService(DisplayManager::class.java).unregisterDisplayListener(turned)
             unregisterReceiver(buttons)
             notifications.cancel(NOTIFICATION)
+            main.removeCallbacks(askAgain)
+            notifications.cancel(ASK_NOTIFICATION)
             onChange?.invoke()
         }
         super.onDestroy()
@@ -173,6 +177,7 @@ class PhoneHost : AccessibilityService() {
 
     fun newCode() {
         Settings.phoneCode = PhoneAccess.newCode()
+        asks.clear()
         endViewer()
         changed()
     }
@@ -185,7 +190,11 @@ class PhoneHost : AccessibilityService() {
 
     private val buttons = object : BroadcastReceiver() {
         // AGAIN: swiped away, which Android allows; it has to stay as long as the phone can be controlled.
-        override fun onReceive(context: Context, intent: Intent) { if (intent.action == STOP) turnOff() else if (running) changed() }
+        override fun onReceive(context: Context, intent: Intent) = when (intent.action) {
+            STOP -> turnOff()
+            ALLOW, REFUSE -> answer(intent.getStringExtra(ASK_ID).orEmpty(), intent.action == ALLOW)
+            else -> if (running) changed() else Unit
+        }
     }
 
     private val turned = object : DisplayManager.DisplayListener {
@@ -237,6 +246,10 @@ class PhoneHost : AccessibilityService() {
     }
 
     private fun literal(address: InetAddress) = address.hostAddress.orEmpty().substringBefore('%').let { if (address is Inet6Address) "[$it]" else it }
+
+    /** Not what a device says about itself: the name its address has in the tailnet. */
+    private fun tailnetName(address: String) = runCatching { InetAddress.getByName(address).canonicalHostName }.getOrNull()
+        ?.takeIf { it.trimEnd('.').endsWith(".ts.net", ignoreCase = true) }?.substringBefore('.') ?: address.substringBefore('%')
 
     private fun file(path: String): ByteArray? = runCatching { assets.open("web/$path").use { it.readBytes() } }.getOrNull()
 
@@ -547,6 +560,38 @@ class PhoneHost : AccessibilityService() {
         onChange?.invoke()
     }
 
+    /** Who asks to be let in, and has no answer yet. */
+    val asking: PhoneAsk.Ask? get() = asks.open
+
+    fun answer(id: String, yes: Boolean) = asks.answer(id, yes)
+
+    private var toldAsk: String? = null
+    private val askAgain = Runnable { if (running) askChanged() }
+
+    private fun askChanged() {
+        val ask = asking
+        main.removeCallbacks(askAgain)
+        if (ask != null) main.postDelayed(askAgain, 3_000) // gone when nobody waits any more
+        if (ask?.id == toldAsk) return
+        toldAsk = ask?.id
+        if (ask == null) notifications.cancel(ASK_NOTIFICATION) else {
+            val texts = ContextCompat.getContextForLanguage(this)
+            // A request code of its own: a button never answers a later question than the one it was shown with.
+            fun button(words: Int, action: String) = NotificationCompat.Action.Builder(0, texts.getString(words),
+                PendingIntent.getBroadcast(this, ask.id.hashCode(), Intent(action).setPackage(packageName).putExtra(ASK_ID, ask.id), PendingIntent.FLAG_IMMUTABLE))
+            notifications.notify(ASK_NOTIFICATION, NotificationCompat.Builder(this, ASK_CHANNEL).setSmallIcon(R.drawable.ic_computer)
+                .setContentTitle(texts.getString(R.string.phone_ask, ask.name))
+                .setContentText(texts.getString(R.string.phone_ask_body, ask.number))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(texts.getString(R.string.phone_ask_body, ask.number)))
+                .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, PhoneActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+                .setPriority(NotificationCompat.PRIORITY_HIGH).setOnlyAlertOnce(true)
+                // On the lock screen it takes the person's own unlocking first.
+                .addAction(button(R.string.phone_ask_yes, ALLOW).setAuthenticationRequired(true).build())
+                .addAction(button(R.string.phone_ask_no, REFUSE).build()).build())
+        }
+        onChange?.invoke()
+    }
+
     private fun screen(): Rect {
         val size = android.graphics.Point()
         @Suppress("DEPRECATION") // The window metrics of a service keep the shape it started with.
@@ -558,6 +603,11 @@ class PhoneHost : AccessibilityService() {
         private const val TAG = "PhoneHost"
         private const val CHANNEL = "phone-host"
         private const val NOTIFICATION = 2
+        private const val ASK_CHANNEL = "phone-ask"
+        private const val ASK_NOTIFICATION = 3
+        private const val ASK_ID = "ask"
+        private const val ALLOW = "com.dawunjung.tailremote.android.PHONE_ALLOW"
+        private const val REFUSE = "com.dawunjung.tailremote.android.PHONE_REFUSE"
         private const val STOP = "com.dawunjung.tailremote.android.PHONE_STOP"
         private const val AGAIN = "com.dawunjung.tailremote.android.PHONE_AGAIN"
         private const val MAX_SIDE = 4096

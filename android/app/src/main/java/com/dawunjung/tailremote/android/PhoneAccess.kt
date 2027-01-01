@@ -5,7 +5,7 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 
 /** Who may talk to this phone: devices of the tailnet, and of those only the ones that know the access code. */
-class PhoneAccess(private val code: () -> String, private val now: () -> Long = System::currentTimeMillis) {
+class PhoneAccess(val code: () -> String, private val now: () -> Long = System::currentTimeMillis) {
     enum class Answer { YES, NO, WAIT }
 
     private class Guesses(var since: Long, var count: Int, var last: String)

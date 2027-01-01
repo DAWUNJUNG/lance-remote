@@ -23,8 +23,10 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import com.dawunjung.tailremote.android.databinding.ActivitySettingsBinding
+import com.dawunjung.tailremote.android.databinding.RowNoticeBinding
 import com.dawunjung.tailremote.android.databinding.RowSettingBinding
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.snackbar.Snackbar
@@ -79,6 +81,17 @@ class PhoneActivity : AppCompatActivity() {
             if (Settings.phoneHost) notify.launch(Manifest.permission.POST_NOTIFICATIONS) else host?.turnOff()
             show()
         }.isSelected = Settings.phoneHost
+        host?.asking?.let { ask ->
+            val row = RowNoticeBinding.inflate(layoutInflater, binding.list, true)
+            row.root.setCardBackgroundColor(getColor(R.color.primary_container))
+            for (view in listOf(row.title, row.body)) view.setTextColor(getColor(R.color.on_primary_container))
+            row.title.text = getString(R.string.phone_ask, ask.name)
+            row.body.text = getString(R.string.phone_ask_body, ask.number)
+            row.action.setText(R.string.phone_ask_yes)
+            row.action.filterTouchesWhenObscured = true
+            row.action.setOnClickListener { host.answer(ask.id, true) }
+            row(getString(R.string.phone_ask_no), "") { host.answer(ask.id, false) }
+        }
         if (Settings.phoneHost) {
             if (host == null) {
                 row(R.string.phone_access, R.string.phone_access_body) { open(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
@@ -142,6 +155,7 @@ class PhoneActivity : AppCompatActivity() {
         val row = RowSettingBinding.inflate(layoutInflater, binding.list, true)
         row.title.text = title
         row.body.text = body
+        row.body.isVisible = body.isNotEmpty()
         control?.let { row.root.addView(it, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)) }
         row.root.setOnClickListener { action() }
         return row.root

@@ -263,7 +263,12 @@
     <string name="phone_tailscale">Turn on Tailscale</string>
     <string name="phone_tailscale_body">This phone can be reached only through it.</string>
     <string name="phone_link">Open this link on your other device</string>
-    <string name="phone_link_body">Scan the code, or send yourself the link. The access code is in it, so keep it to yourself.</string>
+    <string name="phone_link_body">Pick this phone in the list on your other device and allow it here. Or scan the code, or send yourself the link. The access code is in it, so keep it to yourself.</string>
+    <string name="phone_ask_channel">Requests to control this phone</string>
+    <string name="phone_ask">“%s” wants to control this phone</string>
+    <string name="phone_ask_body">Number %d. Allow it only if that device shows the same number. From then on it can connect without asking.</string>
+    <string name="phone_ask_yes">Allow</string>
+    <string name="phone_ask_no">Don’t allow</string>
     <string name="phone_copied">Link copied</string>
     <string name="phone_new_code">Make a new access code</string>
     <string name="phone_new_code_body">Disconnects whoever is connected. The old link stops working</string>

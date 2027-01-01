@@ -4,6 +4,19 @@ import XCTest
 @testable import TailRemote
 
 final class PeersAuthTests: XCTestCase {
+    /** An Android app cannot ask Tailscale for its devices: the Mac names the phones that are on, and they answer for themselves. */
+    func testPhonesThatAreOnAreNamed() throws {
+        func node(_ name: String, _ os: String, _ online: Bool) throws -> TSAccess.Node {
+            try XCTUnwrap(TSAccess.Node(dictionary: ["ID": name, "HostName": name, "DNSName": "\(name).tail1.ts.net.", "OS": os, "Online": online]))
+        }
+        let rows = PeerDiscovery.peersJSONPayload(peers: [], nodes: [
+            try node("phone", "android", true), try node("asleep", "android", false), try node("tablet", "iOS", true), try node("desk", "linux", true),
+        ])
+        XCTAssertEqual(rows.compactMap { $0["url"] as? String }, ["http://phone.tail1.ts.net:7444"])
+        XCTAssertEqual(rows.first?["os"] as? String, "android")
+        XCTAssertEqual(rows.first?["available"] as? Bool, false)
+    }
+
     private var root: URL!
     private var server: HostHTTPServer?
     private var runTask: Task<Void, Error>?
