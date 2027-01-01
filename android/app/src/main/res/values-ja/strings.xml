@@ -270,4 +270,13 @@
     <string name="phone_sharing">自分のデバイスに画面を表示しています</string>
     <string name="phone_limits">再起動したあとは、一度だけ手でロックを解除してください。それまではTailscaleもこのアプリも起動しません。銀行アプリやパスワードの画面は黒く表示されることがあります。Androidが保護しているためです。</string>
     <string name="phone_service">Tailscaleとアクセスコードで接続した自分のデバイスに、このスマートフォンの画面を表示し、代わりにタップや入力をします。先にアプリの設定の「このスマートフォンの遠隔操作」でオンにしてください。</string>
+
+    <string name="widget_name">画面をすぐに開く</string>
+    <string name="widget_body">1 回のタップで、選んだパソコンとモニターを開きます</string>
+    <string name="widget_make">ホーム画面のウィジェットを作成</string>
+    <string name="widget_add">ホーム画面に追加</string>
+    <string name="widget_pick">一緒に開く画面を選んでください。選んだ順に開きます。スマートフォンでは 2 つを並べて表示し、残りはタブで開きます。</string>
+    <string name="widget_label">ウィジェットの名前</string>
+    <string name="widget_last_monitor">最後に見ていたモニター</string>
+    <string name="widget_no_computer">先にパソコンを追加してください。追加すると、ここで選べます。</string>
 </resources>

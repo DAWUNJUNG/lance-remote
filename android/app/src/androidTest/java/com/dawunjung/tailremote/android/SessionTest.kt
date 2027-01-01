@@ -1,5 +1,9 @@
 package com.dawunjung.tailremote.android
 
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color
@@ -773,6 +777,61 @@ class SessionTest {
     }
 
     private fun assertEquals(what: String, expected: Int, actual: Int, tolerance: Int) = assertTrue("$what: $actual", kotlin.math.abs(expected - actual) <= tolerance)
+
+    @Test fun aWidgetOpensTheScreensChosenForIt() {
+        val context = instrumentation.targetContext
+        val app = context.packageName
+        device.executeShellCommand("appwidget grantbind --package $app --user 0")
+        val home = AppWidgetHost(context, 7)
+        val id = home.allocateAppWidgetId()
+        fun setUp(number: Int) = ui { it.startActivity(Intent(it, WidgetActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, number)) }
+        fun pressWidget() = device.executeShellCommand("am start -n $app/${MainActivity::class.java.name} -a ${ScreensWidget.OPEN} --ei ${AppWidgetManager.EXTRA_APPWIDGET_ID} $id")
+        try {
+            assertTrue(AppWidgetManager.getInstance(context).bindAppWidgetIdIfAllowed(id, ComponentName(context, ScreensWidget::class.java)))
+            setUp(id)
+            press(By.text("사무실 PC · 2"))
+            press(By.text("매장 Mac"))
+            shot("widget-choose")
+            press(By.text("저장"))
+            until("saved") { Settings.widget(id) != null }
+            assertEquals(listOf("\n사무실 PC · 2, 매장 Mac", "${office.address.origin}\n2", "${shop.address.origin}\n"), Settings.widget(id))
+
+            // What a later start of the app will read.
+            val file = File(context.dataDir, "shared_prefs/settings.xml")
+            until("written") { "widget$id" in file.readText() }
+            file.copyTo(File(file.parentFile, "copy.xml"), overwrite = true)
+            val (now, later) = listOf("settings", "copy").map { context.getSharedPreferences(it, 0).getString("widget$id", null) }
+            context.deleteSharedPreferences("copy")
+            assertEquals(now, later)
+
+            // One that is open already goes on, and the third stays in the tabs.
+            val other = open(office, "1")
+            pressWidget()
+            until("both screens", 40) { ui { it.sessions.size } == 3 && ui { it.sessions }.filter { it !== other }.all(::playing) }
+            assertEquals(office.address to "2", ui { it.current!!.run { address to displayId } })
+            shot("widget-opened")
+            device.pressHome()
+            pressWidget()
+            SystemClock.sleep(3_000)
+            assertEquals(3, ui { it.sessions.size })
+            assertEquals(listOf("1", "2"), office.offers.toList())
+            assertEquals(1, shop.offers.size)
+
+            // Its computers are gone: it asks again. A number that is no widget of ours gets nothing.
+            ui { activity -> activity.sessions.toList().forEach(activity::close) }
+            Settings.hosts = emptyList()
+            pressWidget()
+            assertTrue(device.wait(Until.hasObject(By.textStartsWith("먼저 컴퓨터를 추가해")), 8_000))
+            device.pressBack()
+            setUp(id + 1_000)
+            SystemClock.sleep(1_500)
+            assertFalse(device.hasObject(By.text("화면 바로 열기")))
+        } finally {
+            home.deleteHost()
+            device.executeShellCommand("appwidget revokebind --package $app --user 0")
+        }
+        until("forgotten") { Settings.widget(id) == null }
+    }
 
     @Test fun helpAndLogNameNobody() {
         open(office)

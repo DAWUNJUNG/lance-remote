@@ -282,4 +282,13 @@
     <string name="phone_sharing">내 기기에 화면을 보여 주고 있어요</string>
     <string name="phone_limits">휴대폰을 다시 시작한 뒤에는 한 번 직접 잠금을 풀어 주세요. 그전에는 Tailscale도 이 앱도 켜지지 않아요. 은행 앱이나 비밀번호 화면은 검게 보일 수 있어요. Android가 보호하는 화면이에요.</string>
     <string name="phone_service">Tailscale과 접속 코드로 연결한 내 기기에 이 휴대폰 화면을 보여 주고, 대신 누르고 입력해요. 먼저 앱의 설정 › ‘이 휴대폰 원격 조종’에서 켜 주세요.</string>
+
+    <string name="widget_name">화면 바로 열기</string>
+    <string name="widget_body">한 번 누르면 고른 컴퓨터와 모니터가 바로 열려요</string>
+    <string name="widget_make">홈 화면 위젯 만들기</string>
+    <string name="widget_add">홈 화면에 추가</string>
+    <string name="widget_pick">함께 열 화면을 골라 주세요. 고른 순서대로 열려요. 휴대폰에서는 두 개를 나란히 보여 주고, 나머지는 위쪽 탭으로 열려요.</string>
+    <string name="widget_label">위젯 이름</string>
+    <string name="widget_last_monitor">마지막에 보던 모니터</string>
+    <string name="widget_no_computer">먼저 컴퓨터를 추가해 주세요. 그러면 여기에서 고를 수 있어요.</string>
 </resources>

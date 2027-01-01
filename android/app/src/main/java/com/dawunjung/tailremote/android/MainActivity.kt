@@ -2,6 +2,7 @@ package com.dawunjung.tailremote.android
 
 import android.Manifest
 import android.app.ActivityManager
+import android.appwidget.AppWidgetManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -127,6 +128,12 @@ class MainActivity : AppCompatActivity(), SessionHost {
         KeepAliveService.onExpire = ::closeIdle
         savedInstanceState?.getStringArrayList(OPEN)?.let(::restore)
         updater.check()
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) openWidget(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openWidget(intent)
     }
 
     private fun wireList() {
@@ -240,6 +247,24 @@ class MainActivity : AppCompatActivity(), SessionHost {
         for ((host, display) in known(layout)) space.add(Session(this, this, host.address, display, host.name, host.platform))
         if (sessions.isEmpty()) return space.split(1)
         sessions.getOrNull(active)?.let(space::show)
+        showSessions()
+    }
+
+    /** A widget on the home screen was pressed: its screens fill the panes, and what else is open stays in the tabs. */
+    private fun openWidget(intent: Intent) {
+        if (intent.action != ScreensWidget.OPEN) return
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
+        val screens = known(Settings.widget(id).orEmpty())
+        // Its computers were taken off the list.
+        if (screens.isEmpty()) return startActivity(Intent(this, WidgetActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+        space.split(1)
+        val wanted = screens.map { (host, display) ->
+            sessions.firstOrNull { it.address == host.address && (display == null || it.displayId == display) }
+                ?: Session(this, this, host.address, display ?: host.display, host.name, host.platform).also(space::add)
+        }.distinct()
+        // Panes fill with the screens shown last.
+        wanted.reversed().forEach(space::show)
+        space.split(if (wanted.size > 2 && largeEnough()) 4 else minOf(wanted.size, 2))
         showSessions()
     }
 

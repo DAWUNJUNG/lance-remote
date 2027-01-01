@@ -59,8 +59,16 @@ object Settings {
 
     /** The screens last seen together: how many panes and which was active, then each as "origin, line break, monitor". */
     var layout: List<String>
-        get() = prefs.getString("layout", null)?.split('\t').orEmpty()
-        set(value) = prefs.edit { putString("layout", value.joinToString("\t")) }
+        get() = lines("layout").orEmpty()
+        set(value) = setLines("layout", value)
+
+    /** What a widget on the home screen opens: its name, then screens as in [layout]. A name made from them begins with a line break. */
+    fun widget(id: Int): List<String>? = lines("widget$id")
+    fun setWidget(id: Int, widget: List<String>?) = setLines("widget$id", widget)
+
+    // As JSON: Android's own file adds blanks to a text that ends with a line break.
+    private fun lines(key: String): List<String>? = runCatching { JSONArray(prefs.getString(key, null)).let { all -> List(all.length(), all::getString) } }.getOrNull()
+    private fun setLines(key: String, value: List<String>?) = prefs.edit { putString(key, value?.let { JSONArray(it).toString() }) }
 
     fun updateHost(address: HostAddress, change: (SavedHost) -> SavedHost) {
         hosts = hosts.map { if (it.address == address) change(it) else it }

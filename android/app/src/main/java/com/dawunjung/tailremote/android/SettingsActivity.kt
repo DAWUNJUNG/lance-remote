@@ -69,6 +69,8 @@ class SettingsActivity : AppCompatActivity() {
             if (!it) Thumbnails(this).clear()
         }
 
+        if (ScreensWidget.canPlace(this)) button(R.string.widget_make, getString(R.string.widget_body)) { WidgetActivity.start(this) }
+
         heading(R.string.phone_host)
         button(R.string.phone_host, getString(R.string.phone_host_body)) { startActivity(Intent(this, PhoneActivity::class.java)) }
 

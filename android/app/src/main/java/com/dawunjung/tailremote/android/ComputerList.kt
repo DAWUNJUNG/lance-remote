@@ -175,6 +175,7 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
         row.menu.setOnClickListener {
             val sheet = Sheet(activity, host.name)
             sheet.row(activity.getString(R.string.rename)) { rename(host) }
+            if (ScreensWidget.canPlace(activity)) sheet.row(activity.getString(R.string.widget_make)) { WidgetActivity.start(activity, host) }
             if (answer == Answer.None) sheet.row(activity.getString(R.string.help)) { activity.showHelp() }
             sheet.row(activity.getString(R.string.remove)) { remove(host) }
             sheet.show()

@@ -52,6 +52,10 @@ A host is reachable over your tailnet only. Direct mode (plain HTTP in the local
 
 If the upstream TailRemote was installed before: this build keeps Direct mode off until you turn it on again, on the computer itself or with `lance-version direct on`. Do that before you leave if it is your only way in.
 
+## One tap from the Home screen
+
+On Android, press ⋮ beside a computer → Make a Home screen widget, or add the "Open screens" widget from the Home screen. Choose up to four computers and monitors; one tap opens them together. Hold the widget to change the choice later.
+
 ## Controlling an Android phone
 
 Off until you turn it on. In the app open Settings → Control this phone, flip the switch, allow Lance Version under Android's Accessibility settings and allow its notifications. Then open the link shown there on your other device, or scan its QR code. The link holds the access code: whoever has it and is in your tailnet can use the phone. A new code ends the old link.

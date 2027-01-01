@@ -270,4 +270,13 @@
     <string name="phone_sharing">正在向设备显示画面</string>
     <string name="phone_limits">重新启动后，请先手动解锁一次。在此之前，Tailscale 和本应用都不会启动。银行应用和密码画面可能显示为黑色，这是 Android 的保护。</string>
     <string name="phone_service">通过 Tailscale 和访问码，向自己的设备显示此手机的画面，并代为点按和输入。请先在应用的设置中开启“远程控制此手机”。</string>
+
+    <string name="widget_name">快速打开屏幕</string>
+    <string name="widget_body">点按一下即可打开所选的电脑和显示器</string>
+    <string name="widget_make">创建主屏幕小组件</string>
+    <string name="widget_add">添加到主屏幕</string>
+    <string name="widget_pick">请选择要一起打开的屏幕。屏幕按选择的顺序打开：手机上并排显示两个，其余在标签页中打开。</string>
+    <string name="widget_label">小组件名称</string>
+    <string name="widget_last_monitor">上次查看的显示器</string>
+    <string name="widget_no_computer">请先添加电脑，然后就可以在此处选择。</string>
 </resources>
