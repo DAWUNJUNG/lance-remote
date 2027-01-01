@@ -1,4 +1,4 @@
-export const I18N_VERSION = 'd99719665b24';
+export const I18N_VERSION = '1b493ae17e07';
 
 /** What each language calls itself. */
 export const LANGUAGE_NAMES = {
