@@ -216,6 +216,9 @@
     <string name="show_pad">Show the arrow pad</string>
     <string name="hide_pad">Hide the arrow pad</string>
     <string name="pad_body">Arrow keys that float over the screen</string>
+    <string name="show_typed">Show what I type</string>
+    <string name="hide_typed">Hide what I type</string>
+    <string name="typed_body">A line above the keys; letters still go out as you type</string>
 
     <string name="thumbnails">Show the last screen in the list</string>
     <string name="thumbnails_body">Small pictures stay on this device. Turning this off deletes them</string>

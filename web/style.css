@@ -1602,6 +1602,48 @@ body.view-mode {
   opacity: 0;
   pointer-events: none;
 }
+.typed-text #softKeyboard {
+  z-index: 6;
+  left: 0;
+  top: auto;
+  bottom: calc(var(--kb-offset, 0px) + var(--keys-height, 0px));
+  width: 100%;
+  height: 52px;
+  padding: 12px max(14px, env(safe-area-inset-right)) 12px max(14px, env(safe-area-inset-left));
+  border: 0;
+  border-top: 1px solid rgb(var(--tint) / 0.14);
+  border-radius: 0;
+  outline: none;
+  resize: none;
+  opacity: 1;
+  pointer-events: auto;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  white-space: pre;
+  background: rgb(var(--glass) / 0.96);
+  color: rgb(var(--fg));
+  caret-color: var(--blue-ink);
+  font-size: 17px; /* below 16px iOS zooms the page */
+  line-height: 28px;
+}
+.typed-text #heldText { display: none; }
+#typedHint { display: none; }
+.typed-text #softKeyboard.empty ~ #typedHint {
+  display: block;
+  position: fixed;
+  z-index: 6;
+  left: max(16px, env(safe-area-inset-left));
+  right: 14px;
+  bottom: calc(var(--kb-offset, 0px) + var(--keys-height, 0px));
+  height: 52px;
+  overflow: hidden;
+  color: rgb(var(--fg) / 0.6);
+  font-size: 15px;
+  line-height: 52px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
 dialog {
   --ink: rgb(var(--fg));
   --faint: rgb(var(--fg) / 0.66);

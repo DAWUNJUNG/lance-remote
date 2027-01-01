@@ -397,7 +397,8 @@ export function installSoftKeyboard({
     softKeyboard.setAttribute?.('inputmode', val);
   }
 
-  const fieldText = () => softKeyboard.value.replace(/^\u200b+/, '');
+  // All of them: whoever taps into the visible field may type in the middle of the spacer.
+  const fieldText = () => softKeyboard.value.replaceAll('\u200b', '');
   let spaced = 0;
   const spacing = () => softKeyboard.value.length - fieldText().length;
 
@@ -409,11 +410,14 @@ export function installSoftKeyboard({
     heldText.hidden = !text;
   }
 
+  const markEmpty = () => softKeyboard.classList?.toggle('empty', !fieldText());
+
   function resetField(fresh = false) {
     sent = '';
     setHeld('');
     // Writing to the field restarts the input method, so only when there is something to clear.
     if (fieldText() || spacing() < (fresh ? spacer.length : SPACER_MIN)) softKeyboard.value = spacer;
+    markEmpty();
     spaced = spacing();
     if (softKeyboard.selectionStart !== spaced && typeof softKeyboard.setSelectionRange === 'function') {
       softKeyboard.setSelectionRange(spaced, spaced);
@@ -544,6 +548,7 @@ export function installSoftKeyboard({
     compositionCancelled = false;
   });
   softKeyboard.addEventListener('input', (event) => {
+    markEmpty();
     const { inputType = '', isComposing } = event;
     if (compositionCancelled) {
       if (inputType === 'insertFromComposition' || inputType === 'insertCompositionText') {

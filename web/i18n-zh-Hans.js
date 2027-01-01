@@ -172,6 +172,8 @@ export default {
   "keys.modeDesc.swap": "仅互换 Ctrl 和 ⌘。",
   "keys.modeDesc.raw": "每个按键都按原样发送。",
   "keys.capsHangul": "Caps Lock 用作韩/英切换",
+  "keys.typedText": "在按键上方显示输入的文字",
+  "keys.typedHint": "输入时会立即传到电脑",
   "combo.hangul": "韩/英",
   "combo.hanja": "汉字转换",
   "combo.esc": "Esc",

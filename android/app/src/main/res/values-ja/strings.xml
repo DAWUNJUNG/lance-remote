@@ -212,6 +212,9 @@
     <string name="show_pad">方向パッドを表示</string>
     <string name="hide_pad">方向パッドを隠す</string>
     <string name="pad_body">画面の上に浮かぶ方向キーです</string>
+    <string name="show_typed">入力した文字を表示</string>
+    <string name="hide_typed">入力した文字を隠す</string>
+    <string name="typed_body">キーの上に1行で表示します。文字はすぐに届きます</string>
 
     <string name="thumbnails">一覧に最後の画面を表示</string>
     <string name="thumbnails_body">小さな画像はこのデバイスだけに保存されます。オフにすると削除されます</string>

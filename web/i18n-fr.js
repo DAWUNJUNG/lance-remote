@@ -172,6 +172,8 @@ export default {
   "keys.modeDesc.swap": "Seules les touches Ctrl et ⌘ sont permutées.",
   "keys.modeDesc.raw": "Chaque touche est envoyée telle quelle.",
   "keys.capsHangul": "Verr. Maj comme touche coréen/anglais",
+  "keys.typedText": "Afficher ma saisie au-dessus des touches",
+  "keys.typedHint": "Arrive sur l'ordinateur pendant la saisie",
   "combo.hangul": "Coréen/anglais",
   "combo.hanja": "Hanja",
   "combo.esc": "Échap",

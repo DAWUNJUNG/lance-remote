@@ -38,11 +38,11 @@ The shell defines `window.trNative` before any page script runs (preload / docum
 interface TrNative {
   kind: 'desktop' | 'android';
   clientPlatform: 'macos' | 'windows' | 'linux' | 'android';
-  settings: { keymap: 'smart' | 'swap' | 'raw'; capsHangul: boolean; lang?: string };
+  settings: { keymap: 'smart' | 'swap' | 'raw'; capsHangul: boolean; typedText?: boolean; lang?: string };
   ownsKeyRow?: boolean;                       // shell draws the touch key row, page hides its own
   touch?: boolean;                            // decides whether the page is in touch mode; absent: the page asks the browser
   modifiers?(codes: string[]): void;          // all held modifiers after each change; not called on page load
-  settingsChanged?(s: { keymap: string; capsHangul: boolean }): void;  // user changed it in the page: shell saves it
+  settingsChanged?(s: { keymap: string; capsHangul: boolean; typedText: boolean }): void;  // user changed it in the page: shell saves it
   clipboardRead(): Promise<string>;           // text
   clipboardWrite(text: string): Promise<void>;
   state(s: ViewerState): void;                // web -> shell, on every change

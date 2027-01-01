@@ -212,6 +212,9 @@
     <string name="show_pad">顯示方向鍵盤</string>
     <string name="hide_pad">隱藏方向鍵盤</string>
     <string name="pad_body">浮在畫面上的方向鍵</string>
+    <string name="show_typed">顯示輸入的文字</string>
+    <string name="hide_typed">隱藏輸入的文字</string>
+    <string name="typed_body">在按鍵上方顯示一行，文字仍會立即傳送</string>
 
     <string name="thumbnails">在清單中顯示上次的畫面</string>
     <string name="thumbnails_body">小圖只儲存在此裝置上，關閉後會刪除</string>

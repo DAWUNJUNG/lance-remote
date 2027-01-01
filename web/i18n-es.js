@@ -172,6 +172,8 @@ export default {
   "keys.modeDesc.swap": "Solo se intercambian Ctrl y ⌘.",
   "keys.modeDesc.raw": "Cada tecla se envía tal como la pulsas.",
   "keys.capsHangul": "Bloq Mayús como tecla coreano/inglés",
+  "keys.typedText": "Mostrar lo que escribo sobre las teclas",
+  "keys.typedHint": "Llega al ordenador mientras escribes",
   "combo.hangul": "Coreano/inglés",
   "combo.hanja": "Hanja",
   "combo.esc": "Escape",

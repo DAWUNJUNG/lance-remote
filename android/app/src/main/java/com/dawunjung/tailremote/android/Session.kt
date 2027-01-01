@@ -414,7 +414,7 @@ class Session(private val host: SessionHost, private val context: android.conten
     },
     showKeyboard: () => post('showKeyboard'),
     toggleKeys: () => post('toggleKeys'),
-    settingsChanged: (s) => post('settings', { keymap: s.keymap, capsHangul: s.capsHangul }),
+    settingsChanged: (s) => post('settings', { keymap: s.keymap, capsHangul: s.capsHangul, typedText: s.typedText }),
   };
   // The page asks for it when a drag begins. The phone's own feedback follows its settings; a raw buzz does not.
   navigator.vibrate = () => { post('longPress'); return true; };

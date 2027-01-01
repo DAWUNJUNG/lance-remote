@@ -304,7 +304,7 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     await page.locator('#dockKeyboard').tap();
     await page.waitForTimeout(500);
     assert.deepEqual(await seen(page, ...row), ['mouseButton', 'mouseDock']);
-    const keys = await page.evaluate(() => document.getElementById('keyBar').getBoundingClientRect().top);
+    const keys = await page.evaluate(() => document.getElementById('softKeyboard').getBoundingClientRect().top); // what is typed, above the keys
     const [mode, dock] = await boxes();
     assert.ok(mode[3] <= keys && dock[3] <= keys && dock[2] > keys - 100, `${mode} ${dock} above ${keys}`);
     await shot(page, 'one-hand-typing');

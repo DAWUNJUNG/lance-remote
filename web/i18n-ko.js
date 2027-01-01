@@ -172,6 +172,8 @@ export default {
   "keys.modeDesc.swap": "Ctrl과 ⌘ 자리만 서로 바꿔요.",
   "keys.modeDesc.raw": "누른 키를 바꾸지 않고 그대로 보내요.",
   "keys.capsHangul": "Caps Lock으로 한/영 전환",
+  "keys.typedText": "친 글을 키 위에 보여 주기",
+  "keys.typedHint": "치는 대로 컴퓨터에 바로 들어가요",
   "combo.hangul": "한/영",
   "combo.hanja": "한자",
   "combo.esc": "Esc",

@@ -172,6 +172,8 @@ export default {
   "keys.modeDesc.swap": "Ctrl と ⌘ だけを入れ替えます。",
   "keys.modeDesc.raw": "押したキーをそのまま送ります。",
   "keys.capsHangul": "Caps Lock で韓/英を切り替え",
+  "keys.typedText": "入力した文字をキーの上に表示",
+  "keys.typedHint": "入力するとすぐパソコンに届きます",
   "combo.hangul": "韓/英",
   "combo.hanja": "漢字変換",
   "combo.esc": "Esc",
