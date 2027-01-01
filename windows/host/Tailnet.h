@@ -317,6 +317,8 @@ struct TailnetResult {
 };
 TailnetResult readTailnet();
 std::vector<TailnetPeer> availableDesktops(const std::vector<TailnetPeer>& peers);
+bool isDesktopOs(const std::string& os);
+
 class PeerCache {
 public:
     explicit PeerCache(std::chrono::milliseconds ttl = std::chrono::seconds(5));

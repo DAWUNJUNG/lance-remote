@@ -11,6 +11,13 @@
 #include <optional>
 #include <thread>
 namespace tv {
+bool isDesktopOs(const std::string& os) {
+    std::string low;
+    low.reserve(os.size());
+    for (unsigned char c : os) low.push_back(static_cast<char>(std::tolower(c)));
+    return low == "macos" || low == "windows" || low == "linux";
+}
+
 namespace {
 const tv::http::Session& sharedSession() {
     static const tv::http::Session session(true, 1500, 1500, 2000, 2000);
@@ -40,12 +47,6 @@ JsonDoc request(const std::string& dns, const wchar_t* path, bool post) {
     auto connect = session.connect(name.c_str(), 7443);
     if (!connect) return {};
     return requestOnConnection(connect, name, path, post);
-}
-bool isDesktopOs(const std::string& os) {
-    std::string low;
-    low.reserve(os.size());
-    for (unsigned char c : os) low.push_back(static_cast<char>(std::tolower(c)));
-    return low == "macos" || low == "windows" || low == "linux";
 }
 void sortPeersByName(std::vector<TailnetPeer>& list) {
     auto lessIgnoreCase = [](const std::string& a, const std::string& b) {

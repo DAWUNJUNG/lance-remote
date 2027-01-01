@@ -119,6 +119,25 @@ int main(int argc, char** argv) {
     peers = request(state.port, state.localKey, L"/api/peers");
     check(peers.body.find(R"("networkPath":"relay:nyc")") != std::string::npos,
           "completed sweep publishes the post-probe relay path");
+    {
+        std::lock_guard lock(state.mutex);
+        auto add = [&](const char* id, const char* dns, const char* os) {
+            TailnetPeer peer;
+            peer.id = peer.name = id;
+            peer.dns = dns;
+            peer.os = os;
+            state.net.peers.push_back(peer);
+        };
+        add("pocket", "pocket.fixture.ts.net", "android");
+        add("tablet", "tablet.fixture.ts.net", "iOS");
+        add("rented", "exit.mullvad.ts.net", "linux");
+    }
+    const auto every = request(state.port, state.localKey, L"/api/peers?all=1").body;
+    check(every.find("http://pocket.fixture.ts.net:7444") != std::string::npos, "all=1 names the phones");
+    check(every.find("tablet") == std::string::npos && every.find("rented") == std::string::npos,
+          "but nothing that cannot be controlled");
+    check(request(state.port, state.localKey, L"/api/peers").body.find("pocket") == std::string::npos,
+          "without it the list stays as it was");
     server.stop();
     worker.join();
     settings::update([](MutJsonVal root) {

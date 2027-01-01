@@ -21,6 +21,7 @@ typedef struct {
     char url[320];
     char device_type[32];
     bool available;
+    bool online;
     bool can_wake;
     bool viewing;
     char mac[18];
@@ -76,6 +77,32 @@ typedef struct {
     tr_host_peer_row_t rows[TR_DISCOVERY_MAX_PEERS];
     tr_host_peer_row_t scratch[TR_DISCOVERY_MAX_PEERS];
 } peer_cache_t;
+
+/* ?all=1: the rest of the tailnet as well. Phones that can be controlled say so to whoever asks them;
+ * the others are off or have no Lance Remote. */
+static size_t add_others(tr_host_peer_row_t *rows, size_t count, const tr_ts_status_t *ts, bool complete) {
+    for (size_t i = 0; i < ts->peer_count && count < TR_DISCOVERY_MAX_PEERS; ++i) {
+        const tr_ts_peer_t *tp = &ts->peers[i];
+        const bool phone = strcasecmp(tp->os, "android") == 0;
+        if (tp->mullvad_exit_node || !tp->dns[0] || (!phone && (!tp->os[0] || !is_desktop_os(tp->os)))) continue;
+        if (!phone && tp->online && !complete) continue; /* still being asked */
+        bool known = false;
+        for (size_t j = 0; j < count && !known; ++j) known = strcmp(rows[j].id, tp->id) == 0;
+        if (known) continue;
+        tr_host_peer_row_t *dst = &rows[count++];
+        memset(dst, 0, sizeof(*dst));
+        snprintf(dst->id, sizeof(dst->id), "%s", tp->id);
+        tr_tailscale_resolve_peer_name("", tp->dns, tp->hostname, dst->name, sizeof(dst->name));
+        snprintf(dst->dns, sizeof(dst->dns), "%s", tp->dns);
+        snprintf(dst->os, sizeof(dst->os), "%s", tp->os);
+        if (phone) snprintf(dst->url, sizeof(dst->url), "http://%s:7444", tp->dns);
+        else format_peer_url(tp, dst->url, sizeof(dst->url));
+        snprintf(dst->device_type, sizeof(dst->device_type), phone ? "phone" : "desktop");
+        dst->online = tp->online;
+        dst->latency_ms = -1;
+    }
+    return count;
+}
 
 static size_t sweep(tr_host_peer_row_t *rows, const tr_ts_status_t *ts, const atomic_bool *stop) {
     tr_host_probe_meta_t *meta = calloc(ts->peer_count, sizeof(*meta));
@@ -152,6 +179,7 @@ static size_t sweep(tr_host_peer_row_t *rows, const tr_ts_status_t *ts, const at
         format_peer_url(&m->ts_peer, dst->url, sizeof(dst->url));
         snprintf(dst->device_type, sizeof(dst->device_type), "%s", dev_type[0] ? dev_type : "desktop");
         dst->available = true;
+        dst->online = true;
         dst->viewing = viewing;
         dst->latency_ms = it->latency_ms;
         tr_tailscale_format_peer_path(&m->ts_peer, dst->network_path, sizeof(dst->network_path));
@@ -311,8 +339,11 @@ void tr_host_handle_peers(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
         tailhttp_send_error(conn, 500, "Failed to start peer discovery.", NULL, false);
         return;
     }
-    char refresh[8] = {0};
-    if (req) tailhttp_query_param(req, "refresh", refresh, sizeof(refresh));
+    char refresh[8] = {0}, all[8] = {0};
+    if (req) {
+        tailhttp_query_param(req, "refresh", refresh, sizeof(refresh));
+        tailhttp_query_param(req, "all", all, sizeof(all));
+    }
     tr_host_peer_row_t *rows = calloc(TR_DISCOVERY_MAX_PEERS, sizeof(*rows));
     if (!rows) {
         tr_ts_status_free(&ts);
@@ -385,6 +416,7 @@ void tr_host_handle_peers(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
 
     tr_wol_cache_free(wol_cache, wol_count);
     free(wol_cache);
+    if (strcmp(all, "1") == 0) row_count = add_others(rows, row_count, &ts, complete);
     tr_ts_status_free(&ts);
     if (row_count > 1) {
         qsort(rows, row_count, sizeof(rows[0]), compare_peer_rows);
@@ -406,6 +438,7 @@ void tr_host_handle_peers(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
         tr_jb_kv_str(&jb, "url", p->url);
         tr_jb_kv_str(&jb, "deviceType", p->device_type);
         tr_jb_kv_bool(&jb, "available", p->available);
+        tr_jb_kv_bool(&jb, "online", p->online);
         tr_jb_kv_bool(&jb, "canWake", p->can_wake);
         tr_jb_kv_bool(&jb, "viewing", p->viewing);
         if (p->can_wake && p->mac[0]) {

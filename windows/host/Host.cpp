@@ -40,8 +40,21 @@ void registerPeersRoute(http::Server& server, HostState& state, std::function<vo
             online = !state.net.authority.empty();
             peers = state.net.peers;
         }
+        const bool all = r.has_param("all") && r.get_param_value("all") == "1";
         auto writePeers = [&](const std::vector<TailnetPeer>& list, bool complete) {
             auto outDoc = MutJsonDoc::array();
+            // The rest of the tailnet. Phones that can be controlled say so to whoever asks them;
+            // the others are off or have no Lance Remote.
+            for (const auto& p : all ? peers : std::vector<TailnetPeer>{}) {
+                const bool phone = p.os == "android";
+                if (p.dns.empty() || p.dns.ends_with(".mullvad.ts.net") || (!phone && !isDesktopOs(p.os)) ||
+                    std::any_of(list.begin(), list.end(), [&](const auto& known) { return known.id == p.id; })) continue;
+                outDoc.root().pushObj()
+                    .set("id", p.id).set("name", p.name).set("dns", p.dns).set("os", p.os)
+                    .set("url", phone ? "http://" + p.dns + ":7444" : "https://" + p.dns + ":7443")
+                    .set("deviceType", phone ? "phone" : "laptop")
+                    .set("available", false).set("online", p.online).set("canWake", false).set("viewing", false);
+            }
             for (const auto& p : list) {
                 auto row = outDoc.root().pushObj();
                 row.set("id", p.id);
@@ -52,6 +65,7 @@ void registerPeersRoute(http::Server& server, HostState& state, std::function<vo
                    .set("url", p.url.empty() ? (p.dns.empty() ? std::string() : ("https://" + p.dns + ":7443")) : p.url)
                    .set("deviceType", p.deviceType.empty() ? "laptop" : p.deviceType)
                    .set("available", p.available)
+                   .set("online", p.available || p.online)
                    .set("canWake", !p.lan.empty())
                    .set("viewing", p.viewing);
                 if (!p.lan.empty()) {

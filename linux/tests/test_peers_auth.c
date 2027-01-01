@@ -443,6 +443,35 @@ int main(void) {
     printf("peer cache: cold=%.3f ms warm=%.3f ms, 8 cold callers=1 sweep, manual/stale refresh=1 sweep each\n",
            cold_ms, warm_ms);
 
+    /* ?all=1 names phones and computers without Lance Remote as well, but no iPhone and no rented exit node. */
+    pthread_mutex_lock(&host->mu);
+    tr_ts_peer_t *phone = &host->ts.peers[581];
+    phone->mullvad_exit_node = false;
+    snprintf(phone->id, sizeof(phone->id), "phone");
+    snprintf(phone->hostname, sizeof(phone->hostname), "Pocket");
+    snprintf(phone->dns, sizeof(phone->dns), "pocket.ts.net");
+    snprintf(phone->os, sizeof(phone->os), "android");
+    pthread_mutex_unlock(&host->mu);
+    snprintf(manual, sizeof(manual), "GET /api/peers?all=1 HTTP/1.1\r\n"
+        "Host: 127.0.0.1:%u\r\nX-TailRemote-Local: %s\r\nConnection: close\r\n\r\n",
+        (unsigned)main_port, host->local_key);
+    r = send_http(main_port, manual);
+    assert(r.status == 200);
+    tr_jv_t *every = tr_json_parse(r.body, strlen(r.body));
+    bool saw_phone = false;
+    for (size_t i = 0; i < tr_jv_len(every); ++i) {
+        const tr_jv_t *row = tr_jv_at(every, i);
+        assert(strstr(tr_jv_str(tr_jv_get(row, "dns"), ""), "mullvad") == NULL);
+        assert(strcmp(tr_jv_str(tr_jv_get(row, "os"), ""), "ios") != 0);
+        if (strcmp(tr_jv_str(tr_jv_get(row, "id"), ""), "phone") != 0) continue;
+        saw_phone = strcmp(tr_jv_str(tr_jv_get(row, "url"), ""), "http://pocket.ts.net:7444") == 0 &&
+                    tr_jv_bool(tr_jv_get(row, "online"), false) && !tr_jv_bool(tr_jv_get(row, "available"), true);
+    }
+    assert(saw_phone);
+    tr_json_free(every);
+    r = send_http(main_port, req);
+    assert(strstr(r.body, "pocket") == NULL);
+
     /* 1b. /api/status and /api/device return matching persistent deviceId (and omit in --direct) */
     {
         char dev_req[512], st_req[512];
