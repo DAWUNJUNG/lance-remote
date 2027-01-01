@@ -58,7 +58,10 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: android-apk, path: '${{ runner.temp }}/apk/*.apk', if-no-files-found: error }
 
+  # Every test runs once, a third of them on each machine.
   emulator:
+    name: emulator ${{ matrix.part }}/3
+    strategy: { fail-fast: false, matrix: { part: [1, 2, 3] } }
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -95,7 +98,7 @@ jobs:
           script: |
             adb logcat -v time >> "$RUNNER_TEMP/logcat.txt" 2>&1 &
             adb shell settings put global hide_error_dialogs 1 # a slow launcher's "isn't responding" box covers the app
-            ./gradlew connectedControlDebugAndroidTest; result=$?; if pgrep qemu-system; then touch "$RUNNER_TEMP/emulator-lived"; fi; exit $result
+            ./gradlew connectedControlDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.numShards=3 -Pandroid.testInstrumentationRunnerArguments.shardIndex=$((${{ matrix.part }} - 1)); result=$?; if pgrep qemu-system; then touch "$RUNNER_TEMP/emulator-lived"; fi; exit $result
       - name: Only a lost emulator is replaced
         if: steps.first.outcome == 'failure'
         run: &replace |
@@ -118,7 +121,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
-          name: android-test-report
+          name: android-test-report-${{ matrix.part }}
           path: |
             android/app/build/reports/androidTests
             ${{ runner.temp }}/logcat.txt
