@@ -157,6 +157,8 @@ class FakeHost(private val name: String, private val platform: String, private v
         .put("displays", JSONArray((1..monitors).map {
             JSONObject().put("id", "$it").put("name", "Display $it").put("width", WIDTH).put("height", HEIGHT)
                 .put("pixelWidth", WIDTH).put("pixelHeight", HEIGHT).put("primary", it == 1).put("refreshRate", 60)
+                // The second stands on the left and is a third as wide.
+                .put("place", JSONArray(if (it == 2) listOf(-600, 0, 600, 1000) else listOf((it - 1) * 1800, 0, 1800, 1000)))
         }))
 
     private fun offer(request: JSONObject): MockResponse {

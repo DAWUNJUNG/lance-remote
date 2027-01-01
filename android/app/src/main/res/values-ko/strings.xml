@@ -19,7 +19,7 @@
     </plurals>
     <string name="monitor_number">%d번 모니터</string>
     <string name="virtual_monitor">가상 모니터</string>
-    <string name="open_all_monitors">모니터 모두 열기</string>
+    <string name="open_all_monitors">모니터 모두 보기 (똑같이 나눠서)</string>
     <string name="rename">이름 바꾸기</string>
     <string name="remove">목록에서 빼기</string>
     <string name="more">더 보기</string>
@@ -61,7 +61,16 @@
     <string name="computers">컴퓨터 목록</string>
     <string name="split">화면 나눠 보기</string>
     <string name="split_one">화면 하나</string>
-    <string name="split_two">화면 둘</string>
+    <string name="split_hint">위쪽 탭을 길게 누른 채로 끌면 화면을 원하는 자리에 놓을 수 있어요. 화면 사이에 있는 짧은 선을 끌면 크기가 바뀌어요.</string>
+    <string name="split_beside">좌우로 둘</string>
+    <string name="split_stacked">위아래로 둘</string>
+    <string name="split_three">화면 셋</string>
+    <string name="split_keep">지금 배치를 위젯으로 만들기</string>
+    <string name="split_keep_body">홈 화면에서 한 번 누르면 이 자리, 이 크기 그대로 열려요</string>
+    <string name="remove_place">이 칸 없애기</string>
+    <string name="monitors_placed">모니터 모두 보기 (실제 위치대로)</string>
+    <string name="monitors_placed_body">그 컴퓨터에 놓인 왼쪽, 오른쪽, 위, 아래 그대로 보여 줘요</string>
+    <string name="widget_arrange">화면을 길게 누른 채로 끌어 원하는 자리에 놓아 주세요. 화면 사이에 있는 짧은 선을 끌면 크기가 바뀌어요.</string>
     <string name="split_four">화면 넷</string>
     <string name="fullscreen">전체 화면</string>
     <string name="exit_fullscreen">메뉴 보기</string>
@@ -292,7 +301,7 @@
     <string name="widget_body">한 번 누르면 고른 컴퓨터와 모니터가 바로 열려요</string>
     <string name="widget_make">홈 화면 위젯 만들기</string>
     <string name="widget_add">홈 화면에 추가</string>
-    <string name="widget_pick">함께 열 화면을 골라 주세요. 고른 순서대로 열려요. 휴대폰에서는 두 개를 나란히 보여 주고, 나머지는 위쪽 탭으로 열려요.</string>
+    <string name="widget_pick">함께 열 화면을 골라 주세요.</string>
     <string name="widget_label">위젯 이름</string>
     <string name="widget_last_monitor">마지막에 보던 모니터</string>
     <string name="widget_monitor_away">지금은 켜져 있지 않은 모니터</string>

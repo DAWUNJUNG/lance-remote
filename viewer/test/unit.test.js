@@ -60,7 +60,7 @@ test('status and viewer state are reduced to known, bounded fields', () => {
   const s = G.parseStatus({ platform: 'macos', name: 'A\u202e\n' + 'x'.repeat(500), extra: 1, displays: [
     { id: 'd1', name: 'Main', width: 1920, height: 1080, primary: true }, { id: '' }, { id: 5 }, null, { id: 'd2', width: -3, height: 'x' }] });
   assert.equal(s.name.length, 120);
-  assert.deepEqual(s.displays, [{ id: 'd1', name: 'Main', width: 1920, height: 1080, primary: true }, { id: 'd2', name: '', width: 0, height: 0, primary: false }]);
+  assert.deepEqual(s.displays, [{ id: 'd1', name: 'Main', width: 1920, height: 1080, primary: true, place: null }, { id: 'd2', name: '', width: 0, height: 0, primary: false, place: null }]);
   assert.ok(!('extra' in s));
   assert.equal(G.parseStatus({ platform: 'toaster' }), null);
   assert.equal(G.parseStatus(null), null);
@@ -112,6 +112,31 @@ test('split, swap, resize, remove, overflow', () => {
   assert.deepEqual([L.leaves(root).map((l) => l.tile), overflow.map((l) => l.tile)], [['A', 'B'], ['C']]);
   assert.deepEqual(L.leaves(L.removeLeaf(r, a)).map((l) => l.tile), ['B', 'C']);
   assert.equal(L.removeLeaf(L.removeLeaf(L.removeLeaf(r, a), b), L.leaves(r)[2].id), null);
+});
+
+test('a place goes to a side of another, or of everything', () => {
+  const { root } = L.applyPreset(L.leaf(), '2h');
+  const [a, b] = L.leaves(root).map((l) => l.id);
+  const at = (r, id) => L.rects(r, BOX).slots.find((s) => s.id === id);
+  const below = L.moveLeaf(root, a, b, 'down');
+  assert.ok(at(below, a).y > at(below, b).y && at(below, a).w === BOX.w);
+  const three = L.splitLeaf(root, b, 'col');
+  const left = L.moveLeaf(three, b, null, 'left');
+  assert.ok(at(left, b).h === BOX.h && at(left, b).x === BOX.x);
+  assert.equal(L.leaves(left).length, 3);
+  assert.equal(L.moveLeaf(root, a, a, 'up'), root);
+  assert.equal(L.moveLeaf(L.leaf(), 'x', null, 'up').dir, undefined);
+});
+
+test('monitors as they stand on the desk', () => {
+  const plan = (...places) => { const f = (n) => (n.dir ? [n.dir, n.ratio, f(n.a), f(n.b)] : n); const r = L.likeMonitors(places, places.map((_, i) => `${i}`)); return r == null ? null : f(r); };
+  assert.deepEqual(plan([0, 0, 1000, 2000], [-3000, 100, 3000, 1500]), ['row', 0.75, '1', '0']);
+  assert.deepEqual(plan([0, 0, 1000, 800], [1000, 0, 1000, 800], [0, 800, 2000, 800]), ['col', 0.5, ['row', 0.5, '0', '1'], '2']);
+  assert.equal(plan([0, 0, 1000, 800], [0, 0, 1000, 800]), null, 'mirrored');
+  assert.equal(plan([0, 0, 1000, 800], null), null, 'an older host');
+  const place = (p) => G.parseStatus({ platform: 'macos', displays: [{ id: '1', place: p }] }).displays[0].place;
+  assert.deepEqual(place([-5, 0, 10, 10]), [-5, 0, 10, 10]);
+  for (const bad of [undefined, 'x', [0, 0, 0, 1], [0, 0, 1], [0, 0, 1, '1'], [1e9, 0, 1, 1]]) assert.equal(place(bad), null);
 });
 
 test('moving between tiles by direction', () => {

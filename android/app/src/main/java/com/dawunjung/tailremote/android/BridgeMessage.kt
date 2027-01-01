@@ -4,7 +4,8 @@ import org.json.JSONObject
 
 enum class Phase { CONNECTING, CONNECTED, AUTH, LOCKED, FAILED }
 
-data class DisplayInfo(val id: String, val name: String, val primary: Boolean, val virtual: Boolean = false)
+/** [place] on the computer's desktop; null from hosts before 2.5.105. */
+data class DisplayInfo(val id: String, val name: String, val primary: Boolean, val virtual: Boolean = false, val place: Arrangement.Box? = null)
 
 data class ViewerState(
     val phase: Phase, val hostName: String?, val hostPlatform: String?, val displayId: String?, val displays: List<DisplayInfo>,

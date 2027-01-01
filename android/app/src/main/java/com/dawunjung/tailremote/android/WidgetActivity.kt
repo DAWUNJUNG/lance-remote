@@ -27,6 +27,8 @@ import kotlinx.coroutines.launch
 class WidgetActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySettingsBinding
     private lateinit var rows: LinearLayout
+    private lateinit var stage: PaneLayout
+    private lateinit var placed: View
     private lateinit var name: EditText
     private lateinit var save: MaterialButton
     private var id = 0
@@ -34,6 +36,9 @@ class WidgetActivity : AppCompatActivity() {
     /** As in [Settings.layout], in the order they were chosen. */
     private val picked = LinkedHashSet<String>()
     private val displays = HashMap<HostAddress, List<DisplayInfo>>()
+
+    /** Where they go, by their number in [picked]. Null: equal parts that follow the shape of the screen. */
+    private var plan: Part? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,11 +64,30 @@ class WidgetActivity : AppCompatActivity() {
         }
         val before = Settings.widget(id)
         val known = hosts.map { it.address.origin }
-        picked += (savedInstanceState?.getStringArrayList(PICKED) ?: before?.drop(1) ?: intent.getStringArrayListExtra(PICKED).orEmpty())
-            .filter { it.substringBefore('\n') in known }
+        val chosen = savedInstanceState?.getStringArrayList(PICKED) ?: before?.drop(1) ?: intent.getStringArrayListExtra(PICKED).orEmpty()
+        val screens = chosen.filter { !it.startsWith(ScreensWidget.PLAN) }
+        picked += screens.filter { it.substringBefore('\n') in known }
+        plan = chosen.firstOrNull { it.startsWith(ScreensWidget.PLAN) }?.let { Arrangement.read(it.removePrefix(ScreensWidget.PLAN)) }?.takeIf { fits(it) }
 
         text(R.string.widget_pick)
         rows = add(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL })
+        stage = PaneLayout(this, null).apply { setBackgroundColor(getColor(R.color.stage)) }
+        placed = MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
+            setText(R.string.monitors_placed)
+            setOnClickListener { likeMonitors()?.let { arrange(it) } }
+        }
+        arranging = add(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            addView(label(R.string.widget_arrange), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            // As on the phone itself, only smaller.
+            val (wide, high) = resources.configuration.run { screenWidthDp to screenHeightDp }
+            val scale = minOf(1f, 260f / high, 300f / wide)
+            addView(stage, LinearLayout.LayoutParams(dp((wide * scale).toInt()), dp((high * scale).toInt())))
+            addView(placed)
+        })
+        stage.onShare = { path, share -> arrange(Arrangement.share(shown(), path, share)) }
+        stage.onDropped = { what, pane, side -> drop(what as String, pane, side) }
         text(R.string.widget_label)
         name = add(EditText(this).apply {
             id = android.R.id.edit // or a turned phone would forget the text
@@ -83,8 +107,55 @@ class WidgetActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putStringArrayList(PICKED, ArrayList(picked))
+        outState.putStringArrayList(PICKED, ArrayList(entries()))
     }
+
+    private fun entries() = picked + listOfNotNull(plan?.let { ScreensWidget.PLAN + Arrangement.write(it) })
+
+    // --- Where they go -----------------------------------------------------------------------------------
+
+    private lateinit var arranging: View
+
+    /** One place for each of them, and for nothing else. */
+    private fun fits(plan: Part) = Arrangement.numbers(plan).sorted() == picked.indices.toList()
+
+    private fun shown() = plan ?: Arrangement.even(picked.size)
+
+    private fun arrange(how: Part) {
+        plan = how
+        mark()
+    }
+
+    /** The same as [Workspace.move], for names instead of screens. */
+    private fun drop(entry: String, pane: Int?, side: Side?) {
+        val from = picked.indexOf(entry).takeIf { it >= 0 && it != pane } ?: return
+        arrange(if (side != null) Arrangement.beside(Arrangement.without(shown(), from) ?: return, pane, side, from)
+            else Arrangement.number(shown()) { if (it == from) pane ?: it else if (it == pane) from else it })
+    }
+
+    private fun likeMonitors(): Part? = picked.takeIf { it.size > 1 }?.let { all ->
+        val host = Settings.hosts.firstOrNull { host -> all.all { it.startsWith(entry(host)) } } ?: return null
+        Arrangement.likeMonitors(all.map { entry -> displays[host.address].orEmpty().firstOrNull { entry == entry(host, it.id) }?.place })
+    }
+
+    private fun renderStage() {
+        arranging.isVisible = picked.size > 1
+        placed.isVisible = likeMonitors() != null
+        stage.show(picked.map(::card), -1, shown())
+    }
+
+    private val cards = HashMap<String, TextView>()
+    private fun card(entry: String) = cards.getOrPut(entry) {
+        TextView(this).apply {
+            gravity = android.view.Gravity.CENTER
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            setBackgroundColor(getColor(R.color.stage_selected))
+            setTextColor(getColor(R.color.on_stage))
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            maxLines = 3
+            dragsOnLongPress(entry)
+        }
+    }.apply { text = title(listOf(entry)) }
 
     private fun render() {
         rows.removeAllViews()
@@ -107,6 +178,7 @@ class WidgetActivity : AppCompatActivity() {
         marks.forEach { it() }
         name.hint = title(picked)
         save.isEnabled = picked.isNotEmpty()
+        renderStage()
     }
 
     private fun row(entry: String, title: String, body: String?) {
@@ -127,6 +199,7 @@ class WidgetActivity : AppCompatActivity() {
         }
         row.root.setOnClickListener {
             if (!picked.remove(entry)) picked += entry
+            plan = null
             mark()
         }
     }
@@ -142,7 +215,7 @@ class WidgetActivity : AppCompatActivity() {
     }.distinct().joinToString(", ")
 
     private fun done() {
-        val widget = listOf(HostInfo.cleanName(name.text.toString()) ?: "\n${title(picked)}") + picked
+        val widget = listOf(HostInfo.cleanName(name.text.toString()) ?: "\n${title(picked)}") + entries()
         if (id == 0) ScreensWidget.place(this, widget) else {
             ScreensWidget.set(this, id, widget)
             setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
@@ -156,12 +229,14 @@ class WidgetActivity : AppCompatActivity() {
         binding.list.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
-    private fun text(content: Int) = add(TextView(this).apply {
+    private fun text(content: Int) = add(label(content))
+
+    private fun label(content: Int) = TextView(this).apply {
         setText(content)
         setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
         setTextColor(getColor(R.color.on_surface_variant))
         setPadding(dp(16), dp(12), dp(16), dp(4))
-    })
+    }
 
     private fun button(content: Int, action: () -> Unit) = add(MaterialButton(this).apply {
         setText(content)
@@ -170,13 +245,16 @@ class WidgetActivity : AppCompatActivity() {
     }).apply { (layoutParams as LinearLayout.LayoutParams).setMargins(dp(16), dp(16), dp(16), 0) }
 
     companion object {
-        private const val MAX = 4
+        private const val MAX = Arrangement.MAX
         private const val PICKED = "picked"
 
         fun entry(host: SavedHost, display: String = "") = "${host.address.origin}\n$display"
 
         /** For a new widget, with [host] already chosen. */
-        fun start(activity: Activity, host: SavedHost? = null) =
-            activity.startActivity(Intent(activity, WidgetActivity::class.java).putStringArrayListExtra(PICKED, ArrayList(listOfNotNull(host).map { entry(it) })))
+        fun start(activity: Activity, host: SavedHost? = null) = start(activity, listOfNotNull(host).map { entry(it) }, null)
+
+        /** For a new widget with these screens in these places. */
+        fun start(activity: Activity, screens: List<String>, plan: Part?) = activity.startActivity(Intent(activity, WidgetActivity::class.java)
+            .putStringArrayListExtra(PICKED, ArrayList(screens + listOfNotNull(plan?.let { ScreensWidget.PLAN + Arrangement.write(it) }))))
     }
 }

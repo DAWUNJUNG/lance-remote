@@ -41,8 +41,14 @@ data class HostInfo(val name: String?, val platform: String?, val displays: List
                 val id = cleanId(row.opt("id")) ?: return@mapNotNull null
                 // Windows has no name for a monitor and sends its device path.
                 val name = cleanName(row.opt("name"))?.takeUnless { it == id }.orEmpty()
-                DisplayInfo(id, name, row.optBoolean("primary"), row.optBoolean("isVirtual"))
+                DisplayInfo(id, name, row.optBoolean("primary"), row.optBoolean("isVirtual"), parsePlace(row.optJSONArray("place")))
             }.distinctBy { it.id }
+        }
+
+        private fun parsePlace(numbers: JSONArray?): Arrangement.Box? {
+            if (numbers?.length() != 4) return null
+            val (x, y, width, height) = List(4) { numbers.optInt(it, Int.MIN_VALUE) }
+            return Arrangement.Box(x, y, width, height).takeIf { x in -100_000..100_000 && y in -100_000..100_000 && width in 1..100_000 && height in 1..100_000 }
         }
 
         fun cleanName(value: Any?): String? = (value as? String)

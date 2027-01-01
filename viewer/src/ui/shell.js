@@ -65,7 +65,7 @@ function card(c) {
     <span class="art">${c.os === 'macos' ? I.laptop : I.monitor}</span>
     <span class="grow"><b class="cut">${esc(c.name)}</b><span class="row dim"><i class="dot ${c.auth || c.locked ? 'auth' : 'ok'}"></i><span class="cut">${esc([{ macos: 'macOS', windows: 'Windows', linux: 'Linux', android: 'Android' }[c.os], status].filter(Boolean).join(' · '))}</span></span></span></button>
     ${c.displays.length > 1 ? `<div class="screens">${c.displays.map((d, i) => `<div class="row"><button class="screen" title="${esc(screenName(d, i))}" data-do='${esc(JSON.stringify(['open', c.host, d.id]))}'>${I.monitor}<span class="grow cut">${esc(screenName(d, i))}</span><span>${size(d)}</span></button>${s.tabs.length ? icon(['beside', c.host, d.id], I.plus, `${t('beside')}: ${screenName(d, i)}`) : ''}</div>`).join('')}</div>` : ''}
-    ${c.displays.length > 1 || s.tabs.length ? `<div class="actions">${c.displays.length > 1 ? btn(['openMonitors', c.host], t('openMonitors', { n: c.displays.length }), 'soft') : ''}${s.tabs.length ? btn(['beside', c.host, main.id], t('beside'), 'soft') : ''}</div>` : ''}</section>`;
+    ${c.displays.length > 1 || s.tabs.length ? `<div class="actions">${c.displays.length > 1 ? btn(['openMonitors', c.host], t('openMonitors', { n: c.displays.length }), 'soft') + (c.placed ? btn(['openPlaced', c.host], t('openPlaced'), 'soft') : '') : ''}${s.tabs.length ? btn(['beside', c.host, main.id], t('beside'), 'soft') : ''}</div>` : ''}</section>`;
 }
 
 function blank(pic, title, sub, buttons = '') {
@@ -208,9 +208,11 @@ const hover = (on) => { if (on !== hovering) app.do('hover', (hovering = on)); }
 addEventListener('mousemove', (e) => { if (s?.full) hover(e.clientY < (hovering ? s.top : 3)); });
 document.documentElement.addEventListener('mouseleave', () => s?.full && hover(false));
 
-// Dragging: a divider resizes, a tile's title bar swaps places. The pointer is captured, so the
+// Dragging: a divider resizes, a tile's title bar takes it to a side of another
+// place or of the whole window, or swaps the two in the middle. The pointer is captured, so the
 // moves keep coming here while it is over a remote screen.
 let dragging = null;
+const aim = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'aim', hidden: true }));
 $('stage').addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   const div = e.target.closest('[data-div]');
@@ -232,19 +234,38 @@ $('stage').addEventListener('pointermove', (e) => {
   }
   if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
   d.moved = true;
-  d.to = s.slots.find((p) => e.clientX >= p.x && e.clientX < p.x + p.w && e.clientY >= p.y && e.clientY < p.y + p.h)?.id;
+  const to = s.slots.find((p) => e.clientX >= p.x && e.clientX < p.x + p.w && e.clientY >= p.y && e.clientY < p.y + p.h);
+  const near = (p) => [['left', (e.clientX - p.x) / p.w], ['up', (e.clientY - p.y) / p.h], ['right', 1 - (e.clientX - p.x) / p.w], ['down', 1 - (e.clientY - p.y) / p.h]].sort((a, b) => a[1] - b[1])[0];
+  const all = { x: Math.min(...s.slots.map((p) => p.x)), y: Math.min(...s.slots.map((p) => p.y)) };
+  all.w = Math.max(...s.slots.map((p) => p.x + p.w)) - all.x;
+  all.h = Math.max(...s.slots.map((p) => p.y + p.h)) - all.y;
+  const [edge, far] = near(all);
+  const [side, off] = to ? near(to) : [];
+  const whole = far * (edge === 'left' || edge === 'right' ? all.w : all.h) < 14;
+  d.side = whole ? edge : off < 0.28 ? side : null;
+  d.to = whole ? null : to?.id;
+  // The pictures lie above this page, so a line beside them shows where it will go.
+  const goal = whole ? all : to;
+  aim.hidden = !d.side || d.to === d.from;
+  if (!aim.hidden) {
+    const row = d.side === 'left' || d.side === 'right';
+    const at = { left: goal.x, up: goal.y, right: goal.x + goal.w, down: goal.y + goal.h }[d.side];
+    aim.style.cssText = row ? `left:${at - 3}px;top:${goal.y}px;width:6px;height:${goal.h}px` : `left:${goal.x}px;top:${at - 3}px;width:${goal.w}px;height:6px`;
+  }
   for (const el of $('stage').querySelectorAll('[data-place]')) {
     el.classList.toggle('lift', el.dataset.place === d.from);
-    el.classList.toggle('drop', el.dataset.place === d.to && d.to !== d.from);
+    el.classList.toggle('drop', el.dataset.place === d.to && d.to !== d.from && !d.side);
   }
 });
 const drop = (e) => {
   const d = dragging;
   if (!d) return;
   dragging = null;
+  aim.hidden = true;
   $('stage').shown = null;
   app.do('toScreen'); // a drag may end without a click
-  if (e.type === 'pointerup' && d.moved && d.to && d.to !== d.from) app.do('swap', d.from, d.to);
+  if (e.type === 'pointerup' && d.moved && d.side && d.to !== undefined && d.to !== d.from) app.do('put', d.from, d.to, d.side);
+  else if (e.type === 'pointerup' && d.moved && d.to && d.to !== d.from) app.do('swap', d.from, d.to);
   else draw(s);
 };
 $('stage').addEventListener('pointerup', drop);

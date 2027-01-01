@@ -18,7 +18,7 @@
     </plurals>
     <string name="monitor_number">ディスプレイ %d</string>
     <string name="virtual_monitor">仮想ディスプレイ</string>
-    <string name="open_all_monitors">すべてのディスプレイを開く</string>
+    <string name="open_all_monitors">すべてのディスプレイを同じ大きさで表示</string>
     <string name="rename">名前を変更</string>
     <string name="remove">リストから削除</string>
     <string name="more">その他</string>
@@ -57,7 +57,16 @@
     <string name="computers">パソコン一覧</string>
     <string name="split">分割表示</string>
     <string name="split_one">1 画面</string>
-    <string name="split_two">2 画面</string>
+    <string name="split_hint">上のタブを長押ししたままドラッグすると、画面を好きな場所に置けます。画面の間の短い線をドラッグすると大きさが変わります。</string>
+    <string name="split_beside">左右に 2 画面</string>
+    <string name="split_stacked">上下に 2 画面</string>
+    <string name="split_three">3 画面</string>
+    <string name="split_keep">この配置をウィジェットにする</string>
+    <string name="split_keep_body">ホーム画面から 1 回押すだけで、同じ場所と大きさで開きます</string>
+    <string name="remove_place">この枠をなくす</string>
+    <string name="monitors_placed">すべてのディスプレイを実際の位置で表示</string>
+    <string name="monitors_placed_body">パソコンに置かれている左右上下のとおりに表示します</string>
+    <string name="widget_arrange">画面を長押ししたままドラッグして、好きな場所に置いてください。画面の間の短い線をドラッグすると大きさが変わります。</string>
     <string name="split_four">4 画面</string>
     <string name="fullscreen">全画面</string>
     <string name="exit_fullscreen">メニューを表示</string>
@@ -280,7 +289,7 @@
     <string name="widget_body">1 回のタップで、選んだパソコンとモニターを開きます</string>
     <string name="widget_make">ホーム画面のウィジェットを作成</string>
     <string name="widget_add">ホーム画面に追加</string>
-    <string name="widget_pick">一緒に開く画面を選んでください。選んだ順に開きます。スマートフォンでは 2 つを並べて表示し、残りはタブで開きます。</string>
+    <string name="widget_pick">一緒に開く画面を選んでください。</string>
     <string name="widget_label">ウィジェットの名前</string>
     <string name="widget_last_monitor">最後に見ていたモニター</string>
     <string name="widget_monitor_away">現在つながっていないモニター</string>

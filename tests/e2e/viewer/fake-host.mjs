@@ -10,8 +10,8 @@ const MIME = {
   '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
   '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.webp': 'image/webp',
 };
-const display = (id, name, primary) => ({
-  id, name, primary, width: 1920, height: 1080, pixelWidth: 1920, pixelHeight: 1080, refreshRate: 60, isVirtual: false,
+const display = (id, name, primary, at) => ({
+  id, name, primary, width: 1920, height: 1080, pixelWidth: 1920, pixelHeight: 1080, refreshRate: 60, isVirtual: false, place: [at * 1920, 0, 1920, 1080],
 });
 
 export async function startHost({ webDir, platform = 'windows', displays = 3, frameOptions = 'SAMEORIGIN', statusCode = 0, slots = 8, link = null }) {
@@ -39,7 +39,7 @@ export async function startHost({ webDir, platform = 'windows', displays = 3, fr
     statusCalls: 0,
     deleted: [],
     status: {},
-    displays: ['Left', 'Center', 'Right', 'Side'].slice(0, displays).map((name, i) => display(`d${i + 1}`, name, i === 0)),
+    displays: ['Left', 'Center', 'Right', 'Side'].slice(0, displays).map((name, i) => display(`d${i + 1}`, name, i === 0, i)),
   };
   const pictureOf = (displayId) => {
     const index = host.displays.findIndex((d) => d.id === displayId);

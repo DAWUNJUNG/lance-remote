@@ -45,6 +45,7 @@ function parseDisplays(list) {
   if (!Array.isArray(list)) return [];
   return list.slice(0, 16).filter((d) => isDisplay(d?.id)).map((d) => ({
     id: d.id, name: text(d.name), width: px(d.width), height: px(d.height), primary: d.primary === true,
+    place: Array.isArray(d.place) && d.place.length === 4 && d.place.every((n) => Number.isInteger(n) && Math.abs(n) <= 1e5) && d.place[2] > 0 && d.place[3] > 0 ? d.place : null,
   }));
 }
 

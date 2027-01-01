@@ -18,6 +18,12 @@ void tr_host_write_display_json(tr_jb_t *jb, const tr_display_t *d, bool hdr, tr
     tr_jb_kv_bool(jb, "primary", d->primary);
     tr_jb_kv_bool(jb, "isVirtual", d->headless);
     tr_jb_kv_bool(jb, "hdr", hdr && backend == TR_CAPTURE_BACKEND_PORTAL);
+    tr_jb_kv_arr_begin(jb, "place");
+    tr_jb_int(jb, d->x);
+    tr_jb_int(jb, d->y);
+    tr_jb_int(jb, logical_w > 0 ? logical_w : d->width);
+    tr_jb_int(jb, logical_h > 0 ? logical_h : d->height);
+    tr_jb_arr_end(jb);
     if (!d->headless) {
         tr_jb_kv_arr_begin(jb, "modes");
         tr_jb_arr_end(jb);

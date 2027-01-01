@@ -20,7 +20,7 @@
     </plurals>
     <string name="monitor_number">Monitor %d</string>
     <string name="virtual_monitor">Virtual monitor</string>
-    <string name="open_all_monitors">Open all monitors</string>
+    <string name="open_all_monitors">All monitors, in equal parts</string>
     <string name="rename">Rename</string>
     <string name="remove">Remove from list</string>
     <string name="more">More</string>
@@ -60,7 +60,16 @@
     <string name="computers">Computers</string>
     <string name="split">Split view</string>
     <string name="split_one">One screen</string>
-    <string name="split_two">Two screens</string>
+    <string name="split_hint">To move a screen, hold its tab at the top and drag it to the place you want. To change the sizes, drag the short line between two screens.</string>
+    <string name="split_beside">Two side by side</string>
+    <string name="split_stacked">Two, one above the other</string>
+    <string name="split_three">Three screens</string>
+    <string name="split_keep">Make a widget of this view</string>
+    <string name="split_keep_body">Opens these screens in these places with one tap</string>
+    <string name="remove_place">Remove this space</string>
+    <string name="monitors_placed">All monitors, as they stand on the desk</string>
+    <string name="monitors_placed_body">Left, right, above and below as on that computer</string>
+    <string name="widget_arrange">Hold a screen and drag it where you want it. Drag the short line between two screens to change the sizes.</string>
     <string name="split_four">Four screens</string>
     <string name="fullscreen">Full screen</string>
     <string name="exit_fullscreen">Show menu</string>
@@ -285,7 +294,7 @@
     <string name="widget_body">Opens the computers and monitors you chose with one tap</string>
     <string name="widget_make">Make a Home screen widget</string>
     <string name="widget_add">Add to Home screen</string>
-    <string name="widget_pick">Choose the screens to open together. They open in the order you choose them: two side by side on a phone, the rest as tabs.</string>
+    <string name="widget_pick">Choose the screens to open together.</string>
     <string name="widget_label">Widget name</string>
     <string name="widget_last_monitor">The monitor you looked at last</string>
     <string name="widget_monitor_away">A monitor that cannot be reached right now</string>

@@ -4,6 +4,7 @@ import java.net.InetAddress
 import java.net.Socket
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -54,6 +55,22 @@ class PhoneAskTest {
     private var changes = 0
     private val asks = PhoneAsk({ time }) { changes++ }
 
+    @Test fun nobodyHoldsThePlaceForever() {
+        fun wait(id: String, seconds: Int) = repeat(seconds / 10) { time += 10_000; asks.look(id, "a") }
+        wait(asks.start("a", "A")!!.id, 60)
+        wait(asks.start("a", "A")!!.id, 60) // asked again in between: no more time than before
+        assertNull("a has had its two minutes", asks.start("a", "A"))
+        assertNotNull("now it is b's turn", asks.start("b", "B"))
+        asks.clear()
+        time += PhoneAsk.AFTER_NO
+        assertNotNull(asks.start("a", "A"))
+        asks.clear()
+        // Gone away after a moment and back later: that is no reason to wait.
+        wait(asks.start("a", "A")!!.id, 20)
+        time += PhoneAsk.LONGEST
+        assertNotNull(asks.start("a", "A"))
+    }
+
     @Test fun aYesIsForTheOneThatAskedAndOnlyOnce() {
         val ask = asks.start("a", "desk")!!
         assertTrue(ask.number in 10..99)
@@ -94,6 +111,7 @@ class PhoneAskTest {
         assertNull("nobody answered for long", asks.open)
         asks.answer(ask.id, true)
         assertEquals(PhoneAsk.Answer.NO, asks.look(ask.id, "a"))
+        time += PhoneAsk.AFTER_NO
         val gone = asks.start("a", "desk")!!
         time += PhoneAsk.SILENT
         asks.answer(gone.id, true)

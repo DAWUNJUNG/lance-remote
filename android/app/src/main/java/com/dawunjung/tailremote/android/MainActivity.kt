@@ -115,6 +115,9 @@ class MainActivity : AppCompatActivity(), SessionHost {
         binding.revealButton.setOnClickListener { setFullscreen(false) }
         binding.moreButton.setOnClickListener { showMore() }
         binding.panes.onPaneTouched = { space.activate(it); renderSessions() }
+        binding.panes.onShare = { path, share -> space.share(path, share); showPanes() }
+        binding.panes.mayAdd = { what -> space.panes.any { it === what } || space.panes.size < maxPanes }
+        binding.panes.onDropped = { what, pane, side -> sessions.firstOrNull { it === what }?.let { space.move(it, pane, side); renderSessions() } }
         binding.keyRow.onKeys = ::pressKeys
         binding.keyRow.onLatch = { code, lock -> current?.toggleModifier(code, lock) }
         binding.keyRow.onMarked = { renderKeyRow(binding.keyRow.typing) }
@@ -233,38 +236,49 @@ class MainActivity : AppCompatActivity(), SessionHost {
         outState.putStringArrayList(OPEN, ArrayList(layout()))
     }
 
-    private fun layout() = listOf("${space.panes.size} ${sessions.indexOf(current)}") + sessions.map { "${it.address.origin}\n${it.displayId.orEmpty()}" }
+    private fun layout() = listOf("${space.panes.size} ${sessions.indexOf(current)} ${Arrangement.write(space.plan())}") + sessions.map { "${it.address.origin}\n${it.displayId.orEmpty()}" }
 
-    /** The computers of a [layout] that are still in the list, with their monitors. */
-    fun known(layout: List<String>) = layout.drop(1).mapNotNull { entry ->
+    /** The computers of a [layout] with their monitors; null for one that is not in the list any more. */
+    private fun screens(layout: List<String>) = layout.drop(1).filter { !it.startsWith(ScreensWidget.PLAN) }.map { entry ->
         val (origin, display) = entry.split('\n', limit = 2)
         Settings.hosts.firstOrNull { it.address.origin == origin }?.let { it to display.ifEmpty { null } }
     }
 
+    fun known(layout: List<String>) = screens(layout).filterNotNull()
+
     fun restore(layout: List<String>) {
-        val (panes, active) = layout.firstOrNull()?.split(' ')?.mapNotNull(String::toIntOrNull)?.takeIf { it.size == 2 } ?: return
-        space.split(if (panes == 4 && !largeEnough()) 2 else panes.coerceIn(1, 4))
-        for ((host, display) in known(layout)) space.add(Session(this, this, host.address, display, host.name, host.platform))
+        val words = layout.firstOrNull()?.split(' ', limit = 3) ?: return
+        val (panes, active) = words.take(2).mapNotNull(String::toIntOrNull).takeIf { it.size == 2 } ?: return
+        space.split(panes.coerceIn(1, maxPanes))
+        val all = screens(layout).map { screen -> screen?.let { (host, display) -> Session(this, this, host.address, display, host.name, host.platform).also(space::add) } }
         if (sessions.isEmpty()) return space.split(1)
-        sessions.getOrNull(active)?.let(space::show)
+        words.getOrNull(2)?.let(Arrangement::read)?.let { arrange(it, all) }
+        all.getOrNull(active)?.let(space::show)
         showSessions()
+    }
+
+    /** Without the places of screens that are gone. False when nothing is left of it or this phone cannot run so many. */
+    private fun arrange(plan: Part, all: List<Session?>): Boolean {
+        var left: Part? = plan
+        for (number in Arrangement.numbers(plan)) if (number >= 0 && all.getOrNull(number) == null) left = left?.let { Arrangement.without(it, number) }
+        val rest = left?.takeIf { Arrangement.numbers(it).run { size <= maxPanes && any { number -> number >= 0 } } } ?: return false
+        space.arrange(rest, all)
+        return true
     }
 
     /** A widget on the home screen was pressed: its screens fill the panes, and what else is open stays in the tabs. */
     private fun openWidget(intent: Intent) {
         if (intent.action != ScreensWidget.OPEN) return
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
-        val screens = known(Settings.widget(id).orEmpty())
+        val widget = Settings.widget(id).orEmpty()
+        val screens = screens(widget)
         // Its computers were taken off the list.
-        if (screens.isEmpty()) return startActivity(Intent(this, WidgetActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+        if (screens.all { it == null }) return startActivity(Intent(this, WidgetActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
         space.split(1)
-        val wanted = screens.map { (host, display) ->
-            sessions.firstOrNull { it.address == host.address && (display == null || it.displayId == display) }
-                ?: Session(this, this, host.address, display ?: host.display, host.name, host.platform).also(space::add)
-        }.distinct()
-        // Panes fill with the screens shown last.
-        wanted.reversed().forEach(space::show)
-        space.split(if (wanted.size > 2 && largeEnough()) 4 else minOf(wanted.size, 2), wanted.size)
+        val all = screens.map { screen -> screen?.let { (host, display) -> sessionOf(host, display) } }
+        val plan = widget.firstOrNull { it.startsWith(ScreensWidget.PLAN) }?.let { Arrangement.read(it.removePrefix(ScreensWidget.PLAN)) }
+        // The same screen twice, as when the monitor looked at last is also chosen by itself, has one place.
+        if (plan == null || all.filterNotNull().run { size != distinct().size } || !arrange(plan, all)) all.filterNotNull().distinct().take(maxPanes).let { space.arrange(Arrangement.even(it.size), it) }
         showSessions()
     }
 
@@ -279,7 +293,6 @@ class MainActivity : AppCompatActivity(), SessionHost {
             sessions.forEach(Session::applySettings) // the language
         }
         if (newConfig.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_YES) sessions.forEach { it.keys.releaseAll() }
-        if (space.panes.size == 4 && !largeEnough()) space.split(2)
         // Posted: enableEdgeToEdge resets the bar icons to the theme after every change.
         binding.root.post(::renderSessions)
     }
@@ -317,10 +330,23 @@ class MainActivity : AppCompatActivity(), SessionHost {
         }
     }
 
-    fun openAll(host: SavedHost, displays: List<DisplayInfo>) {
-        val wanted = if (displays.size > 2 && largeEnough()) 4 else 2
-        if (space.panes.size < wanted) space.split(wanted)
-        for (display in displays) open(host, display.id)
+    private fun sessionOf(host: SavedHost, display: String?) =
+        sessions.firstOrNull { it.address == host.address && (display == null || it.displayId == display) }
+            ?: Session(this, this, host.address, display ?: host.display, host.name, host.platform).also(space::add)
+
+    /** Every monitor of a computer, in equal parts or as they stand on its desk. Those without room are in the tabs. */
+    fun openAll(host: SavedHost, displays: List<DisplayInfo>, plan: Part? = null) {
+        val all = displays.map { sessionOf(host, it.id) }
+        if (plan == null || !arrange(plan, all)) all.take(maxPanes).let { space.arrange(Arrangement.even(it.size), it) }
+        Settings.hosts = Settings.hosts.sortedByDescending { it.address == host.address }
+        showSessions()
+    }
+
+    /** The choices for all monitors of one computer. */
+    fun offerAll(sheet: Sheet, host: SavedHost, displays: List<DisplayInfo>) {
+        if (displays.size < 2) return
+        if (displays.size <= maxPanes) Arrangement.likeMonitors(displays.map { it.place })?.let { sheet.row(getString(R.string.monitors_placed), getString(R.string.monitors_placed_body)) { openAll(host, displays, it) } }
+        sheet.row(getString(R.string.open_all_monitors)) { openAll(host, displays) }
     }
 
     fun close(session: Session) {
@@ -355,13 +381,13 @@ class MainActivity : AppCompatActivity(), SessionHost {
         renderSessions()
     }
 
-    fun split(count: Int) {
-        space.split(count)
+    fun split(count: Int, beside: Boolean? = null) {
+        space.split(count, beside = beside)
         renderSessions()
     }
 
-    /** Four panes need room: a tablet, an unfolded phone or a desktop window. */
-    private fun largeEnough() = resources.configuration.let { minOf(it.screenWidthDp, it.screenHeightDp) >= 480 }
+    /** All panes run at once, each with a decoder and a page. */
+    private val maxPanes get() = liveLimit.coerceAtMost(Arrangement.MAX)
 
     private var shownPane: Session? = null
 
@@ -380,7 +406,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
         space.overLimit(liveLimit) { !it.parked }.forEach(Session::park)
         for (session in sessions) session.applyPane(audible = session in visible, active = session === active)
 
-        binding.panes.show(space.panes.mapIndexed { index, session -> session?.view ?: placeholder(index) }, space.active)
+        showPanes()
         if (showing && !binding.panes.isFocused && !keysInBar) active?.webView?.let { if (!it.isFocused) it.requestFocus() }
         renderTabs()
         binding.keyRow.platform = active?.platform
@@ -397,6 +423,8 @@ class MainActivity : AppCompatActivity(), SessionHost {
         if (computers.openCount != sessions.size) computers.openCount = sessions.size
     }
 
+    private fun showPanes() = binding.panes.show(space.panes.mapIndexed { index, session -> session?.view ?: placeholder(index) }, space.active, space.arrangement)
+
     /** Running screens, the visible ones included. Each holds a decoder and a page. */
     private val liveLimit: Int by lazy {
         val manager = getSystemService(ActivityManager::class.java)
@@ -408,10 +436,16 @@ class MainActivity : AppCompatActivity(), SessionHost {
     private fun placeholder(pane: Int): View = placeholders.getOrPut(pane) {
         FrameLayout(this).apply {
             setBackgroundColor(getColor(R.color.stage))
-            addView(MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                setText(R.string.pick_screen)
+            fun button(text: Int, style: Int, action: () -> Unit) = MaterialButton(context, null, style).apply {
+                setText(text)
                 setTextColor(getColor(R.color.on_stage))
-                setOnClickListener { space.activate(pane); showList() }
+                setOnClickListener { action() }
+            }
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                addView(button(R.string.pick_screen, com.google.android.material.R.attr.materialButtonOutlinedStyle) { space.activate(pane); showList() })
+                addView(button(R.string.remove_place, androidx.appcompat.R.attr.borderlessButtonStyle) { space.remove(pane); renderSessions() })
             }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.CENTER))
         }
     }
@@ -441,6 +475,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
                 isSelected = selected
                 contentDescription = "${session.title}, $status"
                 setOnClickListener { space.show(session); renderSessions() }
+                dragsOnLongPress(session)
                 addView(View(context).apply {
                     setBackgroundResource(R.drawable.dot)
                     background.mutate().setTint(getColor(when (status) {
@@ -474,9 +509,22 @@ class MainActivity : AppCompatActivity(), SessionHost {
 
     private fun showSplit() {
         val sheet = Sheet(this, getString(R.string.split))
-        val choices = listOf(1 to R.string.split_one, 2 to R.string.split_two) + if (largeEnough()) listOf(4 to R.string.split_four) else emptyList()
-        for ((count, title) in choices) sheet.row(getString(title), picked = space.panes.size == count) { split(count) }
+        sheet.note(getString(R.string.split_hint))
+        sheet.row(getString(R.string.split_one)) { split(1) }
+        sheet.row(getString(R.string.split_beside)) { split(2, true) }
+        sheet.row(getString(R.string.split_stacked)) { split(2, false) }
+        if (maxPanes > 2) sheet.row(getString(R.string.split_three)) { split(3) }
+        if (maxPanes > 3) sheet.row(getString(R.string.split_four)) { split(4) }
+        current?.let { offerAll(sheet, SavedHost(it.address, it.savedName, it.platform), it.state?.displays.orEmpty()) }
+        if (ScreensWidget.canPlace(this)) sheet.row(getString(R.string.split_keep), getString(R.string.split_keep_body)) { keepAsWidget() }
         sheet.show()
+    }
+
+    /** What is on screen now, for a button on the home screen. */
+    private fun keepAsWidget() {
+        val shown = space.panes.filterNotNull()
+        val plan = Arrangement.without(Arrangement.number(space.arrangement) { pane -> shown.indexOf(space.panes[pane]) }, -1)
+        WidgetActivity.start(this, shown.map { "${it.address.origin}\n${it.displayId?.takeIf { _ -> it.state?.displays?.size != 1 }.orEmpty()}" }, plan)
     }
 
     private fun showMore() {
@@ -488,10 +536,6 @@ class MainActivity : AppCompatActivity(), SessionHost {
             item(R.string.fullscreen) { setFullscreen(true) }
         }
         item(R.string.send_files) { sendTarget = session; filesToSend.launch(arrayOf("*/*")) }
-        val displays = session.state?.displays.orEmpty()
-        if (displays.size > 1) item(R.string.open_all_monitors) {
-            openAll(SavedHost(session.address, session.savedName, session.platform), displays)
-        }
         item(if (session.muted) R.string.unmute else R.string.mute) { session.setMuted(!session.muted, true) }
         if (hasMouse()) item(R.string.capture_mouse) {
             mouse.start()

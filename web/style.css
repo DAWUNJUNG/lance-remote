@@ -1330,6 +1330,13 @@ body.view-mode {
   #keysButton.dockButton { --x: 26px; }
   .dock-typing #mouseButton { --x: -24px; bottom: calc(var(--dock-bottom) + 72px); }
 }
+/* A narrow strip, as an upright monitor beside a wide one: one button above the other. */
+@media (max-width: 160px) {
+  #viewer { --up: calc(max(12px, env(safe-area-inset-bottom)) + 88px); }
+  #mouseButton, #dockKeyboard, #keysButton.dockButton { --x: -24px; }
+  #dockKeyboard { bottom: calc(var(--up) + 52px); }
+  #viewer:not(.dock-typing) #mouseButton { bottom: calc(var(--up) + 104px); }
+}
 /* Touching the picture clicks where the finger is: only the wheel is left to need. */
 #mouseDock.wheel-only::before,
 #mouseDock.wheel-only .mouseKey {

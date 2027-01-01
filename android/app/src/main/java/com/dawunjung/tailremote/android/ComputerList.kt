@@ -220,7 +220,7 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
     /** Every monitor on its own, or all of them side by side. */
     private fun pickDisplay(host: SavedHost, displays: List<DisplayInfo>) {
         val sheet = Sheet(activity, host.name)
-        sheet.row(activity.getString(R.string.open_all_monitors)) { activity.openAll(host, displays) }
+        activity.offerAll(sheet, host, displays)
         displays.forEachIndexed { index, display ->
             sheet.row(activity.getString(R.string.monitor_number, index + 1), if (display.virtual) activity.getString(R.string.virtual_monitor) else display.name.ifEmpty { null }) { activity.open(host, display.id) }
         }

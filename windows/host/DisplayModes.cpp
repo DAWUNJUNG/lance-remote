@@ -62,6 +62,11 @@ bool apply(const Display& d, DEVMODEW mode) {
 }
 } // namespace
 
+void writePlace(MutJsonVal out, const Display& d) {
+    auto place = out.addArr("place");
+    for (const LONG value : {d.bounds.left, d.bounds.top, d.bounds.right - d.bounds.left, d.bounds.bottom - d.bounds.top})
+        place.push(static_cast<int>(value));
+}
 void writeRow(MutJsonVal out, const Display& d) {
     const int w = d.bounds.right - d.bounds.left, h = d.bounds.bottom - d.bounds.top;
     const bool isVirt = vdd::isVirtualOutput(d.name);
@@ -80,6 +85,7 @@ void writeRow(MutJsonVal out, const Display& d) {
        .set("canRestore", saved)
        .set("gpu", d.gpu)
        .set("hdr", d.hdr);
+    writePlace(out, d);
 }
 bool writeChoices(MutJsonVal outArr, const Display& d, std::string* err) {
     DEVMODEW active{};

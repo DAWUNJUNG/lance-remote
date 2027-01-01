@@ -25,6 +25,8 @@ class ScreensWidget : AppWidgetProvider() {
 
     companion object {
         const val OPEN = "com.dawunjung.tailremote.android.OPEN_WIDGET"
+        /** In front of the one line of a widget that says where its screens go; see [Arrangement.write]. */
+        const val PLAN = "=\n"
         private const val PLACED = "com.dawunjung.tailremote.android.WIDGET_PLACED"
         private const val SCREENS = "screens"
 
@@ -53,7 +55,7 @@ class ScreensWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             fun views(layout: Int) = RemoteViews(context.packageName, layout).apply {
                 setTextViewText(R.id.name, widget?.first()?.trim() ?: context.getString(R.string.app_name))
-                setImageViewResource(R.id.icon, if ((widget?.size ?: 0) > 2) R.drawable.ic_split else R.drawable.ic_computer)
+                setImageViewResource(R.id.icon, if ((widget?.count { !it.startsWith(PLAN) } ?: 0) > 2) R.drawable.ic_split else R.drawable.ic_computer)
                 setOnClickPendingIntent(android.R.id.background, open)
             }
             AppWidgetManager.getInstance(context).updateAppWidget(id,

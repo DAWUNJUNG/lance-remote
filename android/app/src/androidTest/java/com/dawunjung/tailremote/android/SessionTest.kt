@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Rect
 import android.os.LocaleList
 import android.os.SystemClock
 import android.view.InputDevice
@@ -263,7 +264,7 @@ class SessionTest {
             until("large screen") { ui { it.resources.configuration.smallestScreenWidthDp >= 600 } }
             until("both computers answered") { device.hasObject(By.textContains("모니터 2개")) }
             press(By.textContains("모니터 2개"))
-            press(By.text("모니터 모두 열기"))
+            press(By.text("모니터 모두 보기 (똑같이 나눠서)"))
             until("both monitors") { office.offers.sorted() == listOf("1", "2") }
             ui { it.split(4) }
             open(shop)
@@ -279,6 +280,67 @@ class SessionTest {
             assertEquals(3, ui { it.sessions.size })
         } finally {
             device.executeShellCommand("wm density reset")
+        }
+    }
+
+    @Test fun screensGoWhereTheyAreDraggedAndAWidgetKeepsThat() {
+        val context = instrumentation.targetContext
+        val app = context.packageName
+        fun session(display: String) = ui { it.sessions.first { session -> session.displayId == display } }
+        fun box(session: Session) = ui { Rect().also { box -> IntArray(2).let { at -> session.view.getLocationOnScreen(at); box.set(at[0], at[1], at[0] + session.view.width, at[1] + session.view.height) } } }
+        until("the computer answered") { device.hasObject(By.textContains("모니터 2개")) }
+        press(By.textContains("모니터 2개"))
+        shot("monitors")
+        press(By.text("모니터 모두 보기 (실제 위치대로)"))
+        until("two pictures", 40) { ui { it.sessions.size } == 2 && ui { it.sessions.toList() }.all(::playing) }
+        val (main, left) = session("1") to session("2")
+        press(By.textContains("사무실 PC · 2"))
+        shot("monitors-placed")
+        assertTrue("as on the desk", box(left).right <= box(main).left)
+        assertEquals("a quarter", box(main).width(), box(left).width() * 3, 12)
+
+        // The line between them, to the middle.
+        val line = box(left).right + 6
+        device.swipe(line, box(left).centerY(), box(left).left + (box(main).right - box(left).left) / 2, box(left).centerY(), 30)
+        until("the same width") { kotlin.math.abs(box(main).width() - box(left).width()) < 40 }
+
+        // By its tab onto the upper side of the other.
+        fun drag(tab: Int, x: Int, y: Int) {
+            val from = ui { IntArray(2).also { at -> (it.findViewById<android.view.ViewGroup>(R.id.tabs).getChildAt(tab)).run { getLocationOnScreen(at); at[0] += height; at[1] += height / 2 } } }
+            device.drag(from[0], from[1], x, y, 60)
+        }
+        val first = ui { it.sessions.indexOf(main) }
+        drag(first, box(left).centerX(), box(left).top + box(left).height() / 8)
+        until("one above the other") { box(main).bottom <= box(left).top && box(main).left == box(left).left }
+        shot("dragged-above")
+        drag(first, box(left).centerX(), box(left).centerY())
+        until("changed places") { box(left).bottom <= box(main).top }
+        assertTrue(playing(main) && playing(left))
+        assertEquals("nobody connected again", listOf("1", "2"), office.offers.sorted())
+
+        press(By.desc("더 보기"))
+        press(By.text("화면 나눠 보기"))
+        shot("split-sheet")
+        press(By.text("지금 배치를 위젯으로 만들기"))
+        assertTrue(device.wait(Until.hasObject(By.text("홈 화면에 추가")), 8_000))
+        shot("widget-arranged")
+        device.pressBack()
+
+        device.executeShellCommand("appwidget grantbind --package $app --user 0")
+        val home = AppWidgetHost(context, 7)
+        val id = home.allocateAppWidgetId()
+        try {
+            assertTrue(AppWidgetManager.getInstance(context).bindAppWidgetIdIfAllowed(id, ComponentName(context, ScreensWidget::class.java)))
+            ui { activity -> activity.sessions.toList().forEach(activity::close) }
+            ScreensWidget.set(context, id, listOf("책상", "${office.address.origin}\n1", "${office.address.origin}\n2", "=\nc700 1 0"))
+            device.executeShellCommand("am start -n $app/${MainActivity::class.java.name} -a ${ScreensWidget.OPEN} --ei ${AppWidgetManager.EXTRA_APPWIDGET_ID} $id")
+            until("both again", 40) { ui { it.sessions.size } == 2 && ui { it.sessions.toList() }.all(::playing) }
+            shot("widget-opened-arranged")
+            assertTrue(box(session("2")).bottom <= box(session("1")).top)
+            assertEquals("seventy percent", box(session("1")).height() * 7, box(session("2")).height() * 3, 40)
+        } finally {
+            home.deleteHost()
+            device.executeShellCommand("appwidget revokebind --package $app --user 0")
         }
     }
 

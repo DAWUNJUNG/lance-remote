@@ -220,7 +220,7 @@ export default function ({ check, open, wire, assert }) {
     assert.equal(states[0].phase, 'connecting');
     const last = states.at(-1);
     assert.deepEqual([last.phase, last.hostName, last.hostPlatform, last.displayId, last.displays.length], ['connected', 'Studio PC', 'windows', 'd1', 3]);
-    assert.deepEqual(last.displays[0], { id: 'd1', name: 'Left', width: 1920, height: 1080, primary: true });
+    assert.deepEqual(last.displays[0], { id: 'd1', name: 'Left', width: 1920, height: 1080, primary: true, place: [0, 0, 1920, 1080] });
 
     const audible = () => page.evaluate(() => document.getElementById('screen').srcObject.getAudioTracks().every((t) => t.enabled));
     assert.equal(await audible(), true);

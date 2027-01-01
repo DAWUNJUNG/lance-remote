@@ -52,9 +52,15 @@ A host is reachable over your tailnet only. Direct mode (plain HTTP in the local
 
 If the upstream TailRemote was installed before: this build keeps Direct mode off until you turn it on again, on the computer itself or with `lance-version direct on`. Do that before you leave if it is your only way in.
 
+## Several screens at once
+
+Put screens where you want them: on Android hold a tab and drag it to a side of another screen, or to the edge for a whole row or column; in the desktop app drag the bar above a screen. Drop it in the middle to change places. Drag the short line between two screens to change their sizes.
+
+A computer with several monitors can show all of them, in equal parts or as they stand on the desk. The real positions need 2.5.105 or later on that computer. Everything is as you left it when you open the app again. An Android phone shows up to six screens at once, fewer if it cannot decode so many.
+
 ## One tap from the Home screen
 
-On Android, press ⋮ beside a computer → Make a Home screen widget, or add the "Open screens" widget from the Home screen. Choose up to four computers and monitors; one tap opens them together. Hold the widget to change the choice later.
+On Android, press ⋮ beside a computer → Make a Home screen widget, or add the "Open screens" widget from the Home screen. Choose up to six computers and monitors and drag them into place; one tap opens them like that. Split view → Make a widget of this view takes what is on screen now. Hold the widget to change it later.
 
 ## Controlling an Android phone
 

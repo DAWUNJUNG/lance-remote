@@ -299,6 +299,37 @@ async function test() {
     await until('back', () => tilesNow().filter((x) => x.view.getVisible()).length === 4);
   });
 
+  await step('a screen goes where its bar is dragged, and monitors stand as on the desk', async () => {
+    const x = S().tabs[0];
+    const was = x.root;
+    const at = (d) => byDisplay(d).view.getBounds();
+    const mouse = (type, x, y) => S().win.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1, modifiers: type === 'mouseMove' ? ['leftButtonDown'] : [] });
+    const drag = async (d, to, name) => {
+      const r = await ui(`(() => { const r = document.querySelector('[data-drag="${byDisplay(d).id}"]').getBoundingClientRect(); return [r.x + 60, r.y + r.height / 2]; })()`);
+      mouse('mouseDown', ...r); mouse('mouseMove', r[0] + 20, r[1] + 8); mouse('mouseMove', ...to);
+      await until('the line', () => ui(`!document.querySelector('#aim').hidden`));
+      if (name) await shot(name);
+      mouse('mouseUp', ...to);
+    };
+    let goal = at('m1');
+    await drag('w1', [goal.x + goal.width - 20, goal.y + goal.height / 2], '4-where-it-goes');
+    await until('right of it', () => at('w1').x > at('m1').x && at('w1').y === at('m1').y && at('w1').height === at('m1').height);
+    goal = S().win.getContentSize();
+    await drag('x1', [goal[0] / 2, goal[1] - 9]);
+    await until('along the whole lower edge', () => at('x1').width > goal[0] - 20 && at('x1').y > at('w1').y);
+    assert.equal(await ui(`document.querySelector('#aim').hidden`), true);
+    x.root = was;
+    await ui(`app.do('openPlaced', 'counter.fake.test')`);
+    await until('a tab of their own', () => S().tabs.length === 2 && S().page === S().tabs[1].id);
+    await until('the left one left, and narrower', () => at('w2').x < at('w1').x && at('w2').y === at('w1').y && Math.abs(at('w2').width / at('w1').width - 1080 / 1920) < 0.02);
+    await shot('5-monitors-placed');
+    // And back, for the steps that follow.
+    S().tabs.pop();
+    x.root = was;
+    await ui(`app.do('go', '${x.id}')`);
+    await connected(4);
+  });
+
   await step('fewer places and then more bring the same screens back', async () => {
     const order = () => L.leaves(S().tabs[0].root).map((l) => l.id);
     const was = order();

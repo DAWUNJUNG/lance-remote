@@ -60,7 +60,7 @@ export function installBridge({ getHost, getDisplay, getCurrent, input, keySetti
       hostName: host?.name,
       hostPlatform: host?.platform,
       displayId: getDisplay()?.id,
-      displays: host?.displays?.map(({ id, name, width, height, primary }) => ({ id, name, width, height, primary: Boolean(primary) })),
+      displays: host?.displays?.map(({ id, name, width, height, primary, place }) => ({ id, name, width, height, primary: Boolean(primary), place })),
       message: connection.hidden ? undefined : $('connectionTitle').textContent,
     };
   }

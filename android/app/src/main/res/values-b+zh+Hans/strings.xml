@@ -18,7 +18,7 @@
     </plurals>
     <string name="monitor_number">显示器 %d</string>
     <string name="virtual_monitor">虚拟显示器</string>
-    <string name="open_all_monitors">打开所有显示器</string>
+    <string name="open_all_monitors">平均分配显示所有显示器</string>
     <string name="rename">重命名</string>
     <string name="remove">从列表中移除</string>
     <string name="more">更多</string>
@@ -57,7 +57,16 @@
     <string name="computers">电脑列表</string>
     <string name="split">分屏显示</string>
     <string name="split_one">一个画面</string>
-    <string name="split_two">两个画面</string>
+    <string name="split_hint">按住上方的标签并拖动，可把画面放到想要的位置。拖动画面之间的短线可调整大小。</string>
+    <string name="split_beside">左右两个画面</string>
+    <string name="split_stacked">上下两个画面</string>
+    <string name="split_three">三个画面</string>
+    <string name="split_keep">把当前布局做成小组件</string>
+    <string name="split_keep_body">在主屏幕点一下，即可按同样的位置和大小打开</string>
+    <string name="remove_place">移除此格</string>
+    <string name="monitors_placed">按实际位置显示所有显示器</string>
+    <string name="monitors_placed_body">与那台电脑上的左右上下位置一致</string>
+    <string name="widget_arrange">按住画面并拖到想要的位置。拖动画面之间的短线可调整大小。</string>
     <string name="split_four">四个画面</string>
     <string name="fullscreen">全屏</string>
     <string name="exit_fullscreen">显示菜单</string>
@@ -280,7 +289,7 @@
     <string name="widget_body">点按一下即可打开所选的电脑和显示器</string>
     <string name="widget_make">创建主屏幕小组件</string>
     <string name="widget_add">添加到主屏幕</string>
-    <string name="widget_pick">请选择要一起打开的屏幕。屏幕按选择的顺序打开：手机上并排显示两个，其余在标签页中打开。</string>
+    <string name="widget_pick">请选择要一起打开的画面。</string>
     <string name="widget_label">小组件名称</string>
     <string name="widget_last_monitor">上次查看的显示器</string>
     <string name="widget_monitor_away">目前无法使用的显示器</string>

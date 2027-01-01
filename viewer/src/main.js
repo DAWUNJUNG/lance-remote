@@ -183,7 +183,7 @@ function render() {
     lang: lang(), bar: kbOf(win).bar, here: Boolean(kbOf(win).bar || (active && (tiles.get(active)?.popout ?? !tiles.has(active)))), name: app.name, platform: process.platform, mac, full: full(), page, settings,
     login: opensAtLogin(), version: app.getVersion(), wayland, notice: noticeOn(), accessLost: accessLost(), bare, top: topInset(),
     keys: { capture: settings.capture, able: capture?.trusted ?? false, refused: capture?.refused ?? false },
-    net: { ...net_, computers: net_.computers.map((c) => ({ ...c, displays: c.displays.map((d) => ({ ...d, name: monitorName(d.name) })) })) }, hostHere, update, toast, undo: Boolean(undo),
+    net: { ...net_, computers: net_.computers.map((c) => ({ ...c, placed: canPlace(c), displays: c.displays.map((d) => ({ ...d, name: monitorName(d.name) })) })) }, hostHere, update, toast, undo: Boolean(undo),
     tabs: tabs.map((x) => ({ id: x.id, name: tabName(x), n: L.leaves(x.root).filter((l) => l.tile).length })),
     slots: slots.map((s) => ({ ...s, ...describe(s.id), active: s.id === active, max: tab().max === s.id })), dividers,
     several: tab() ? L.leaves(tab().root).length > 1 : false, layout: tab() && layoutName(tab().root),
@@ -292,12 +292,20 @@ function take(info) {
   return place;
 }
 
-function newTab(infos) {
+function newTab(infos, places) {
   // All of them are together in one tab already: go there instead of taking that tab apart.
   const at = infos.map(placeOf).map((p) => p && tabOf(p.id));
-  if (at[0] && at.every((x) => x === at[0])) { at[0].max = null; go(at[0].id); return say(t('already')); }
+  // Asked for as on the desk, they leave the others in that tab behind.
+  if (at[0] && at.every((x) => x === at[0]) && (!places || L.leaves(at[0].root).filter((l) => l.tile).length === infos.length)) {
+    const here = infos.map(placeOf);
+    if (places) at[0].root = L.likeMonitors(places, here) ?? at[0].root;
+    at[0].max = null;
+    if (!leafOf(at[0].active)) at[0].active = here[0].id;
+    go(at[0].id);
+    return places ? undefined : say(t('already'));
+  }
   const cells = infos.map(take);
-  const root = cells.length ? L.applyPreset(cells.reduce((a, b) => ({ dir: 'row', ratio: 0.5, a, b })), L.presetFor(cells.length)).root : L.leaf();
+  const root = (places && L.likeMonitors(places, cells)) ?? (cells.length ? L.applyPreset(cells.reduce((a, b) => ({ dir: 'row', ratio: 0.5, a, b })), L.presetFor(cells.length)).root : L.leaf());
   const x = { id: L.leaf().id, root, max: null, active: L.leaves(root)[0].id };
   tabs.push(x);
   go(x.id);
@@ -766,9 +774,17 @@ function popup(items, w, x, y) {
   Menu.buildFromTemplate(items).popup({ window: w, x: Math.round(x), y: Math.round(y), callback: () => { menusOpen--; updateCapture(); } });
 }
 
-const layoutMenu = (x, y) => tab() && popup(Object.keys(L.PRESETS).sort((a, b) => parseInt(a) - parseInt(b)).map((k) => ({
+/** Every monitor of a computer, as they stand on its desk. */
+function openPlaced(host) {
+  const c = computer(host);
+  const all = screensOf(c).slice(0, 9);
+  newTab(all.map((d) => infoOf(c, d)), all.map((d) => d.place));
+}
+const canPlace = (c) => c?.displays.length > 1 && Boolean(L.likeMonitors(c.displays.slice(0, 9).map((d) => d.place), c.displays));
+
+const layoutMenu = (x, y) => tab() && popup([...Object.keys(L.PRESETS).sort((a, b) => parseInt(a) - parseInt(b)).map((k) => ({
   label: t('layout' + k), type: 'checkbox', checked: layoutName(tab().root) === k, click: () => COMMANDS.layout[1](k),
-})), win, x, y);
+})), ...(canPlace(computer(tiles.get(tab().active)?.info.host)) ? [{ type: 'separator' }, { label: t('openPlaced'), click: () => openPlaced(tiles.get(tab().active).info.host) }] : [])], win, x, y);
 
 function tileMenu(id, left, top) {
   const tile = tiles.get(id);
@@ -832,6 +848,7 @@ const is = {
   place: (v) => Boolean(typeof v === 'string' && leafOf(v)), tile: (v) => tiles.has(v), tab: (v) => tabs.some((x) => x.id === v),
   num: Number.isFinite, bool: (v) => typeof v === 'boolean', str: (v) => typeof v === 'string' && v.length < 400,
   up: (v) => Boolean(typeof v === 'string' && computer(v)), preset: (v) => typeof v === 'string' && Object.hasOwn(L.PRESETS, v),
+  goal: (v) => v === null || is.place(v), side: (v) => ['left', 'up', 'right', 'down'].includes(v),
   path: (v) => /^[ab]{0,12}$/.test(v), page: (v) => v === 'home' || v === 'settings' || is.tab(v), any: () => true,
 };
 const openInfo = (host, display) => {
@@ -845,6 +862,7 @@ const COMMANDS = {
   undo: [[], takeBack],
   open: [['up', 'str'], (host, display) => show(openInfo(host, display))],
   openMonitors: [['up'], (host) => newTab(screensOf(computer(host)).slice(0, 9).map((d) => infoOf(computer(host), d)))],
+  openPlaced: [['up'], openPlaced],
   openAll: [[], () => newTab(net_.computers.filter((c) => c.up).flatMap((c) => screensOf(c).map((d) => infoOf(c, d))).slice(0, 9))],
   beside: [['up', 'str'], (host, display) => addBeside(openInfo(host, display))],
   fill: [['place', 'up', 'str'], (id, host, display) => {
@@ -881,6 +899,7 @@ const COMMANDS = {
     focusActive(x);
   }],
   ratio: [['path', 'num'], (p, r) => { if (tab()) { tab().root = L.setRatio(tab().root, p, r); render(); } }],
+  put: [['place', 'goal', 'side'], (id, to, side) => { const x = tabOf(id); if (!to || tabOf(to) === x) { x.root = L.moveLeaf(x.root, id, to, side); setActive(id); } }],
   swap: [['place', 'place'], (a, b) => { const x = tabOf(a); if (x === tabOf(b)) { x.root = L.swapLeaves(x.root, a, b); setActive(a); } }],
   focus: [['place'], (id) => setActive(id)],
   maximize: [['place'], (id) => { const x = tabOf(id); x.max = x.max ? null : id; setActive(id); }],

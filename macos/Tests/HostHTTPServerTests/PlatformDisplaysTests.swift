@@ -22,7 +22,8 @@ final class PlatformDisplaysTests: XCTestCase {
             XCTAssertGreaterThan(row["height"] as? Int ?? 0, 0)
             XCTAssertGreaterThan(row["pixelWidth"] as? Int ?? 0, 0)
             XCTAssertGreaterThan(row["pixelHeight"] as? Int ?? 0, 0)
-            XCTAssertNotNil(displays.resolve(id))
+            let bounds = CGDisplayBounds(try XCTUnwrap(displays.resolve(id)))
+            XCTAssertEqual(row["place"] as? [Int], [bounds.minX, bounds.minY, bounds.width, bounds.height].map { Int($0) })
         }
 
         let unmappedID: CGDirectDisplayID = 0x7FFF_FFFE

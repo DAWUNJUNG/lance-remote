@@ -51,6 +51,40 @@ export function swapLeaves(root, x, y) {
   return lx && ly ? map(root, (l) => (l === lx ? ly : l === ly ? lx : l)) : root;
 }
 
+/** Put a place that is already here on a `side` of another one, or of everything when `to` is null. */
+export function moveLeaf(root, id, to, side) {
+  const it = leaves(root).find((l) => l.id === id);
+  const rest = it && id !== to && removeLeaf(root, id);
+  if (!rest) return root;
+  const dir = side === 'left' || side === 'right' ? 'row' : 'col';
+  const cut = (old) => (side === 'left' || side === 'up' ? split2(dir, it, old) : split2(dir, old, it));
+  return to == null ? cut(rest) : map(rest, (l) => (l.id === to ? cut(l) : l));
+}
+
+/** `cells` as the monitors with these places [x, y, w, h] stand on the desk. Null when one is not
+ *  known, or when they overlap or cannot be told apart by straight cuts. */
+export function likeMonitors(places, cells) {
+  if (!places.length || places.some((p) => !p)) return null;
+  const cut = (those) => {
+    if (those.length === 1) return cells[those[0]];
+    for (const [dir, at] of [['row', 0], ['col', 1]]) {
+      const start = (i) => places[i][at];
+      const end = (i) => places[i][at] + places[i][at + 2];
+      const sorted = those.toSorted((a, b) => start(a) - start(b));
+      for (let n = 1; n < sorted.length; n++) {
+        const line = Math.max(...sorted.slice(0, n).map(end));
+        if (line > start(sorted[n]) + 2) continue; // scaled monitors may overlap by a hair after rounding
+        const a = cut(sorted.slice(0, n));
+        const b = a && cut(sorted.slice(n));
+        const first = start(sorted[0]);
+        if (b) return split2(dir, a, b, Math.min(0.9, Math.max(0.1, (line - first) / (Math.max(...sorted.map(end)) - first))));
+      }
+    }
+    return null;
+  };
+  return cut(places.map((_, i) => i));
+}
+
 /** `path` walks the tree from the root: 'a', 'ba', ''. */
 export function setRatio(node, path, ratio) {
   if (!node.dir) return node;

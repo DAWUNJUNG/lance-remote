@@ -308,6 +308,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
                .set("pixelWidth", w).set("pixelHeight", h)
                .set("refreshRate", d.refreshRate).set("primary", d.primary).set("isVirtual", false)
                .set("gpu", d.gpu).set("hdr", d.hdr);
+            modes::writePlace(row, d);
         }
         payload.set("connections", static_cast<uint64_t>(sessionRows.size()))
                .set("networkError", netError)
