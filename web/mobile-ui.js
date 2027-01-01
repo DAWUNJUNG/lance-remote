@@ -333,6 +333,8 @@ export function installMobileUI({
   }
 
   const KB_DISMISS_DEBOUNCE_MS = 300;
+  const KB_TURN_MS = 1500; // a phone that is turned puts its keyboard away and brings it back
+  let kbTurnedAt = -KB_TURN_MS;
   const KB_CLOSING_MS = 700;
   const unobstructedHeightByWidth = new Map();
   let hadVisibleKeyboard = false;
@@ -411,6 +413,8 @@ export function installMobileUI({
         const prevWidth = kbPage.width;
         const prevBaseline = kbBaselineHeight / kbPage.share;
         kbOpenWidth = currentWidth;
+        kbTurnedAt = performance.now();
+        cancelKbDismissTimer();
         kbPage = wholePage();
         kbMinHeight = currentHeight;
         const known = unobstructedHeightByWidth.get(currentWidth);
@@ -453,7 +457,7 @@ export function installMobileUI({
           if (Math.max(m.kbOffset, shrink) < 75) {
             dismissStaleSoftKeyboard();
           }
-        }, KB_DISMISS_DEBOUNCE_MS);
+        }, Math.max(KB_DISMISS_DEBOUNCE_MS, kbTurnedAt + KB_TURN_MS - performance.now()));
       }
     }
     if (!keyBar.hidden) refreshTouchMode();

@@ -1,6 +1,7 @@
 package com.dawunjung.tailremote.android
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
@@ -23,6 +24,15 @@ import com.google.android.material.snackbar.Snackbar
 class SettingsActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySettingsBinding
     private val updater = Updater(this)
+    private var renewAutoUpdate: (Boolean) -> Unit = {}
+
+    /** On without Android's permission would be a switch that lies. Before Android 12 every update is confirmed. */
+    private fun updatesItself() = Settings.autoUpdate && (Build.VERSION.SDK_INT < 31 || packageManager.canRequestPackageInstalls())
+
+    override fun onResume() {
+        super.onResume()
+        renewAutoUpdate(updatesItself())
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,7 +83,7 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         group(R.string.updates)
-        switch(R.string.auto_update, R.string.auto_update_body, Settings.autoUpdate) {
+        renewAutoUpdate = switch(R.string.auto_update, R.string.auto_update_body, updatesItself()) {
             Settings.autoUpdate = it
             UpdateJob.schedule(this)
             if (it && !packageManager.canRequestPackageInstalls()) updater.allow()
@@ -178,7 +188,7 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun switch(@StringRes title: Int, @StringRes body: Int, on: Boolean, change: (Boolean) -> Unit) {
+    private fun switch(@StringRes title: Int, @StringRes body: Int, on: Boolean, change: (Boolean) -> Unit): (Boolean) -> Unit {
         val switch = MaterialSwitch(this).apply { isChecked = on }
         val view = row(getString(title), getString(body), switch).root
         view.isSelected = on
@@ -187,6 +197,7 @@ class SettingsActivity : AppCompatActivity() {
             view.isSelected = switch.isChecked
             change(switch.isChecked)
         }
+        return { switch.isChecked = it; view.isSelected = it }
     }
 
     private fun button(@StringRes title: Int, body: String, action: () -> Unit) = row(getString(title), body, null).root.setOnClickListener { action() }

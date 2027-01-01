@@ -166,6 +166,12 @@ class MainActivity : AppCompatActivity(), SessionHost {
         wireList()
         computers.list = start.list
         computers.render()
+        with(binding) {
+            for ((button, name) in listOf(listButton to R.string.computers, splitButton to R.string.split, fullscreenButton to R.string.fullscreen, moreButton to R.string.more)) {
+                button.contentDescription = getString(name)
+                button.tooltipText = getString(name)
+            }
+        }
         ViewCompat.requestApplyInsets(binding.root)
     }
 
@@ -468,6 +474,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
             val selected = session === current
             val status = getString(when {
                 session.problem != null -> R.string.status_attention
+                session.parked -> R.string.status_paused
                 session.state?.calm == true -> R.string.status_connected
                 session.state?.phase in listOf(Phase.AUTH, Phase.LOCKED, Phase.FAILED) -> R.string.status_attention
                 else -> R.string.status_connecting
@@ -758,7 +765,8 @@ class MainActivity : AppCompatActivity(), SessionHost {
             }
             return
         }
-        if (web?.isFocused == true) {
+        // Not with the phone's keyboard open, which would close: a phone that is turned loses the focus for a moment too.
+        if (web?.isFocused == true && !binding.keyRow.typing) {
             binding.panes.isFocusableInTouchMode = true
             binding.panes.requestFocus()
         }
@@ -800,6 +808,10 @@ class MainActivity : AppCompatActivity(), SessionHost {
         Settings.capsHangul = chosen.capsHangul
         Settings.typedText = chosen.typedText
         sessions.filter { it !== session }.forEach(Session::applySettings)
+    }
+
+    override fun openDisplay(session: Session, displayId: String) {
+        Settings.hosts.firstOrNull { it.address == session.address }?.let { open(it, displayId) }
     }
 
     override fun openOutside(url: String) {

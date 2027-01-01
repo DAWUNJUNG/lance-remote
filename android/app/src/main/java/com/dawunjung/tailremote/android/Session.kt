@@ -45,6 +45,7 @@ interface SessionHost {
     fun chooseFiles(callback: ValueCallback<Array<android.net.Uri>>, intent: Intent): Boolean
     fun download(session: Session, url: String, disposition: String?, mimeType: String?)
     fun openOutside(url: String)
+    fun openDisplay(session: Session, displayId: String)
     fun readClipboard(session: Session): String?
     fun writeClipboard(session: Session, text: String): Boolean
     val viewerLanguage: String
@@ -86,10 +87,12 @@ class Session(private val host: SessionHost, private val context: android.conten
 
     val keys = HeldKeys { js("window.trViewer&&trViewer.nativeKey(${it.toJson()})") }
 
+    private var parkedMonitor: Int? = null
+
     /** Which monitor this is, where there are several. */
     val monitor: Int?
         get() {
-            val displays = state?.displays.orEmpty()
+            val displays = (state ?: return parkedMonitor).displays.orEmpty()
             return displays.indexOfFirst { it.id == displayId }.takeIf { displays.size > 1 && it >= 0 }?.plus(1)
         }
 
@@ -175,6 +178,7 @@ class Session(private val host: SessionHost, private val context: android.conten
     fun park() {
         val web = webView ?: return
         webView = null
+        parkedMonitor = monitor
         state = null
         editing = false
         keys.releaseAll()
@@ -342,7 +346,11 @@ class Session(private val host: SessionHost, private val context: android.conten
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url.toString()
-            if (WebAssets.isViewerPage(url, address)) return false
+            if (WebAssets.isViewerPage(url, address)) {
+                val display = request.url.takeIf { it.fragment == "tab" && request.isForMainFrame && request.hasGesture() }?.lastPathSegment ?: return false
+                host.openDisplay(this@Session, display)
+                return true
+            }
             if (request.isForMainFrame && request.hasGesture()) host.openOutside(url)
             return true
         }
@@ -358,6 +366,7 @@ class Session(private val host: SessionHost, private val context: android.conten
             view.destroy()
             if (webView !== view) return true
             webView = null
+            parkedMonitor = monitor
             state = null
             val again = SystemClock.elapsedRealtime() - lastCrash < 30_000
             lastCrash = SystemClock.elapsedRealtime()

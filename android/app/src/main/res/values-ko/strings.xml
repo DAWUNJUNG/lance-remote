@@ -87,6 +87,7 @@
     <string name="keys_to_computer">키보드를 원격 컴퓨터에서 써요</string>
     <string name="status_connected">연결됨</string>
     <string name="status_connecting">연결하는 중</string>
+    <string name="status_paused">잠시 멈춤</string>
     <string name="status_attention">확인이 필요해요</string>
     <string name="problem_certificate">보안 인증서를 확인할 수 없어서 연결을 멈췄어요. 주소와 이 기기의 날짜가 맞는지 확인해 주세요.</string>
     <string name="problem_stopped">화면이 멈췄어요. 다시 연결해 주세요.</string>
@@ -151,8 +152,8 @@
     <string name="confirm_title">이 컴퓨터가 맞나요?</string>
     <string name="confirm_body">내가 아는 컴퓨터일 때만 연결해 주세요.</string>
     <string name="connect">연결하기</string>
-    <string name="help">연결이 안 될 때</string>
-    <string name="help_body">해결 방법과 연결 기록을 볼 수 있어요</string>
+    <string name="help">도움말</string>
+    <string name="help_body">손가락으로 쓰는 법, 연결이 안 될 때 해결 방법, 연결 기록</string>
     <string name="help_no_answer">원격 컴퓨터가 응답하지 않아요</string>
     <string-array name="help_no_answer_steps">
         <item>원격 컴퓨터가 꺼졌거나 잠들었는지 봐 주세요. 잠들었다면 키보드나 마우스를 눌러 깨워 주세요. 자주 잠들면 그 컴퓨터의 전원 설정에서 ‘잠자기 안 함’으로 바꿔 주세요.</item>
@@ -312,6 +313,7 @@
     <string name="auto_update_body">앱을 쓰지 않을 때 새 버전을 알아서 설치해요</string>
     <string name="auto_update_allow">앱이 스스로 업데이트하게 해 주세요</string>
     <string name="auto_update_allow_body">다음 화면에서 스위치를 한 번만 켜면 돼요.</string>
+    <string name="auto_update_allow_button">허용하기</string>
     <string name="later">나중에</string>
     <string name="update_installing">설치하고 있어요</string>
     <string name="update_blocked">휴대폰이 설치를 막았어요. GitHub 페이지에서 앱을 다시 내려받아 주세요</string>
@@ -333,7 +335,7 @@
     <string name="phone_edition_body">지금 앱은 다른 기기에 연결하는 데만 쓸 수 있어요. 이 휴대폰도 원격으로 쓰려면 내려받기 페이지에서 이름에 PhoneControl이 들어간 파일을 받아 그대로 덮어 설치해 주세요. 목록은 남아 있어요.\n\n화면을 대신 눌러 주는 권한이 들어 있어서 휴대폰이 설치를 막을 수 있어요.</string>
     <string name="open_downloads">내려받기 페이지 열기</string>
     <string name="watch_on">보기만 하기</string>
-    <string name="watch_off">다시 조작하기</string>
+    <string name="watch_off">다시 조종하기</string>
     <string name="watch_old">이 컴퓨터의 Lance Remote가 2.5.107 이상이어야 쓸 수 있어요.</string>
     <string name="help_gestures">손가락으로 쓰는 법</string>
     <string-array name="help_gestures_steps">

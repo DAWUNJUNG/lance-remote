@@ -315,7 +315,8 @@ export function installPanels({
         }
 
         const link = el('a', null, 'rowIconBtn');
-        link.href = '/display/' + encodeURIComponent(d.id);
+        // The mark tells an app, which has tabs of its own, that this is not the same screen showing another monitor.
+        link.href = '/display/' + encodeURIComponent(d.id) + (nativeShell()?.touch ? '#tab' : '');
         link.target = '_blank';
         link.rel = 'noopener';
         link.title = t('panel.openNewTab');

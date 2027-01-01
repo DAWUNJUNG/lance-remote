@@ -565,8 +565,8 @@ function startViewer() {
       if (!hasPlayedFirstFrame) input.resumeTyping?.();
       if (!hasPlayedFirstFrame) {
         hasPlayedFirstFrame = true;
-        // Said once per computer; an app explains it in its own way.
-        if (touchViewer && !nativeShell() && !isWatching() && (!isPane() || document.hasFocus()) && !readStorage('localStorage', 'tailremote.touchHint')) {
+        // Said once per computer.
+        if (touchViewer && !isWatching() && (!isPane() || document.hasFocus()) && !readStorage('localStorage', 'tailremote.touchHint')) {
           writeStorage('localStorage', 'tailremote.touchHint', '1');
           transfer.showToast(t(prefs?.touch === 'direct' ? 'touch.direct' : 'touch.mouse'), 8000);
         }
@@ -867,6 +867,7 @@ function startViewer() {
     refreshBadges();
     if (prefs) refreshSound();
     refreshPin();
+    refreshTouchMode();
     const activeFS = Boolean(document.fullscreenElement);
     setLabel('full', activeFS ? t('toolbar.exitFullscreen') : t('toolbar.fullscreen'));
     if (panel.open) panels.closePanel();

@@ -83,6 +83,7 @@
     <string name="keys_to_computer">キーボードはリモートのパソコンで使えます</string>
     <string name="status_connected">接続済み</string>
     <string name="status_connecting">接続中</string>
+    <string name="status_paused">一時停止中</string>
     <string name="status_attention">確認が必要です</string>
     <string name="problem_certificate">セキュリティ証明書を確認できないため、接続を中止しました。アドレスとこのデバイスの日付を確認してください。</string>
     <string name="problem_stopped">画面が停止しました。再接続してください。</string>
@@ -142,8 +143,8 @@
     <string name="confirm_title">このパソコンですか？</string>
     <string name="confirm_body">知っているパソコンにだけ接続してください。</string>
     <string name="connect">接続</string>
-    <string name="help">接続できないとき</string>
-    <string name="help_body">解決方法と接続の記録</string>
+    <string name="help">ヘルプ</string>
+    <string name="help_body">指での操作、接続できないときの解決方法、接続の記録</string>
     <string name="help_no_answer">リモートのパソコンが応答しません</string>
     <string-array name="help_no_answer_steps">
         <item>リモートのパソコンの電源が入っていて、スリープしていないか確認してください。</item>
@@ -300,6 +301,7 @@
     <string name="auto_update_body">アプリを使っていないときに新しいバージョンをインストールします</string>
     <string name="auto_update_allow">アプリが自分でアップデートできるようにします</string>
     <string name="auto_update_allow_body">次の画面でスイッチを一度オンにするだけです。</string>
+    <string name="auto_update_allow_button">許可する</string>
     <string name="later">あとで</string>
     <string name="update_installing">インストールしています</string>
     <string name="update_blocked">このスマートフォンがインストールをブロックしました。GitHub のページからもう一度ダウンロードしてください</string>

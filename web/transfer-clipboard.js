@@ -110,7 +110,16 @@ export function installClipboard({
       tellOthers();
       show();
     } else if (performance.now() - toldAt > 2000) {
-      toastWait = setTimeout(() => { tellOthers(); show(); }, 500 + Math.random() * 500);
+      const tell = () => { tellOthers(); show(); };
+      toastWait = setTimeout(() => {
+        // A browser wakes all tabs in the background at the same moment: only one of them gets the lock.
+        if (!navigator.locks) return tell();
+        navigator.locks.request('tailremote-copied' + desktop(), { ifAvailable: true }, (lock) => {
+          if (!lock) return;
+          tell();
+          return new Promise((resolve) => setTimeout(resolve, 1500));
+        });
+      }, 500 + Math.random() * 500);
     }
   }
 

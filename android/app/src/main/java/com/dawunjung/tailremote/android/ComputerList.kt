@@ -130,7 +130,7 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
     /** Android asks for this once; without it every update needs the person. */
     private fun allowUpdates() {
         if (!Settings.autoUpdate || Settings.autoUpdateAsked || Settings.hosts.isEmpty() || Build.VERSION.SDK_INT < 31 || UpdateInstall.canBeQuiet(activity)) return
-        val row = notice(activity.getString(R.string.auto_update_allow), activity.getString(R.string.auto_update_allow_body), R.string.notice_on, false) { updater().allow() }
+        val row = notice(activity.getString(R.string.auto_update_allow), activity.getString(R.string.auto_update_allow_body), R.string.auto_update_allow_button, false) { updater().allow() }
         row.second.isVisible = true
         row.second.setOnClickListener { Settings.autoUpdateAsked = true; render() }
     }

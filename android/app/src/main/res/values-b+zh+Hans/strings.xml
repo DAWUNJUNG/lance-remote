@@ -83,6 +83,7 @@
     <string name="keys_to_computer">键盘现在用于远程电脑</string>
     <string name="status_connected">已连接</string>
     <string name="status_connecting">正在连接</string>
+    <string name="status_paused">已暂停</string>
     <string name="status_attention">需要处理</string>
     <string name="problem_certificate">无法验证安全证书，已停止连接。请检查地址和此设备的日期。</string>
     <string name="problem_stopped">画面已停止。请重新连接。</string>
@@ -142,8 +143,8 @@
     <string name="confirm_title">是这台电脑吗？</string>
     <string name="confirm_body">请只连接自己认识的电脑。</string>
     <string name="connect">连接</string>
-    <string name="help">无法连接时</string>
-    <string name="help_body">解决办法和连接记录</string>
+    <string name="help">帮助</string>
+    <string name="help_body">手指操作方法、无法连接时的解决办法和连接记录</string>
     <string name="help_no_answer">远程电脑没有响应</string>
     <string-array name="help_no_answer_steps">
         <item>请确认远程电脑已开机且没有进入睡眠。</item>
@@ -300,6 +301,7 @@
     <string name="auto_update_body">不使用应用时自动安装新版本</string>
     <string name="auto_update_allow">允许应用自行更新</string>
     <string name="auto_update_allow_body">只需在下一个页面打开一次开关。</string>
+    <string name="auto_update_allow_button">去允许</string>
     <string name="later">以后再说</string>
     <string name="update_installing">正在安装</string>
     <string name="update_blocked">手机阻止了安装。请从 GitHub 页面重新下载应用</string>

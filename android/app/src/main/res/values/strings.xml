@@ -86,6 +86,7 @@
     <string name="keys_to_computer">The keyboard now works on the remote computer</string>
     <string name="status_connected">Connected</string>
     <string name="status_connecting">Connecting</string>
+    <string name="status_paused">Paused</string>
     <string name="status_attention">Needs attention</string>
     <string name="problem_certificate">We stopped because the security certificate couldn’t be verified. Check the address and the date on this device.</string>
     <string name="problem_stopped">The screen stopped. Reconnect to continue.</string>
@@ -146,8 +147,8 @@
     <string name="confirm_title">Is this your computer?</string>
     <string name="confirm_body">Only connect to a computer you know.</string>
     <string name="connect">Connect</string>
-    <string name="help">Can’t connect?</string>
-    <string name="help_body">Fixes to try, and the connection log</string>
+    <string name="help">Help</string>
+    <string name="help_body">How fingers work, fixes to try, and the connection log</string>
     <string name="help_no_answer">The remote computer doesn’t answer</string>
     <string-array name="help_no_answer_steps">
         <item>Check that the remote computer is on and not asleep.</item>
@@ -305,6 +306,7 @@
     <string name="auto_update_body">New versions install while you aren’t using the app</string>
     <string name="auto_update_allow">Let the app update itself</string>
     <string name="auto_update_allow_body">Turn on one switch on the next screen. You only do this once.</string>
+    <string name="auto_update_allow_button">Allow</string>
     <string name="later">Later</string>
     <string name="update_installing">Installing</string>
     <string name="update_blocked">This phone blocked the install. Download the app again from its page on GitHub</string>
