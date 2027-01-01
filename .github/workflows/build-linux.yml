@@ -40,6 +40,7 @@ jobs:
           - { image: 'ubuntu:22.04', suffix: _compat, cmake: -DTAILREMOTE_DEB_COMPAT=ON, script: --compat, ctest: -E ^test_peers_auth$ }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
       - name: Install build and test dependencies
         run: |
           apt-get update
@@ -79,6 +80,7 @@ jobs:
         arch: [x86_64, aarch64]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
       - name: Install build and test dependencies
         run: |
           # A mirror that crawls is left for the next one, instead of holding everything up for half an hour.
@@ -115,6 +117,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
       - name: Install build and test dependencies
         run: |
           pacman -Syu --noconfirm --needed \

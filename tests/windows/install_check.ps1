@@ -103,4 +103,19 @@ Check ((RunSetup '/S', '--uninstall') -eq 0) 'uninstalls'
 Start-Sleep 3
 Check (-not (Get-Service 'Lance Remote' -ErrorAction SilentlyContinue)) 'the service is gone'
 Check (-not (Test-Path (Join-Path $dir 'LanceRemote.exe'))) 'the program is gone'
+
+# Everybody may make this folder before the first installation: another account's must decide nothing.
+if (Test-Path $data) { Remove-Item $data -Recurse -Force }
+New-Item -ItemType Directory $data | Out-Null
+'{"planted":true}' | Set-Content (Join-Path $data 'settings.json')
+icacls $data /grant 'Everyone:(OI)(CI)F' /T /Q | Out-Null
+icacls $data /setowner 'NT AUTHORITY\NETWORK SERVICE' /T /Q | Out-Null
+Check ((RunSetup '/S') -eq 0) 'setup installs over a folder of another account'
+Start-Sleep 3
+$acl = Get-Acl $data
+Check (@(Get-ChildItem $env:ProgramData -Filter 'TailRemote.untrusted-*' -Directory).Count -eq 1) 'that folder is put aside'
+Check ("$($acl.Owner)" -match 'Administrators|SYSTEM' -and -not ($acl.Access | Where-Object { "$($_.IdentityReference)" -match 'Everyone|NETWORK SERVICE' })) "the new one is private: $($acl.Owner)"
+$text = Get-Content (Join-Path $data 'settings.json') -Raw -ErrorAction SilentlyContinue
+Check ($text -notmatch 'planted') 'its settings are not taken over'
+Check ((RunSetup '/S', '--uninstall') -eq 0) 'uninstalls again'
 exit 0 # not the code of the refused start above

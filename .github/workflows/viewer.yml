@@ -35,6 +35,7 @@ jobs:
     env: { ZIG: zig-x86_64-linux-0.17.1, ZIG_SHA256: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
       - name: Install zig
         working-directory: ${{ runner.temp }}
         run: |
@@ -63,6 +64,7 @@ jobs:
           - { name: Linux arm64, runner: ubuntu-24.04-arm, updates: appimage deb, args: --linux --arm64, app: /opt/Lance Remote Viewer/lance-remote-viewer, test: /opt/viewer-test/lance-remote-viewer, screen: 'xvfb-run -a -s "-screen 0 1600x1000x24" sh -c ''openbox & sleep 1; exec "$@"'' x' }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
       # Built here, so that Windows and Linux never wait for a macOS runner.
       - if: runner.os == 'macOS'
         run: node native/build.mjs mac

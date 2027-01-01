@@ -100,6 +100,29 @@ std::vector<BYTE> savedServiceUserSid() {
     return sid;
 }
 
+std::vector<BYTE> interactiveUserSid();
+std::vector<BYTE> authorizedUserSidBytes();
+bool isTrustedSid(PSID sid, const std::vector<BYTE>& authorizedUserSid);
+
+// Everybody may create folders in ProgramData. One that another account made before this program was
+// installed says nothing about who may control this computer.
+bool ownedByStranger(const std::wstring& path) {
+    HANDLE file = CreateFileW(path.c_str(), READ_CONTROL, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                              nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        const DWORD error = GetLastError();
+        return error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND;
+    }
+    PSID owner = nullptr;
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    const bool known = GetSecurityInfo(file, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION,
+                                       &owner, nullptr, nullptr, nullptr, &sd) == ERROR_SUCCESS;
+    CloseHandle(file);
+    struct SdGuard { PSECURITY_DESCRIPTOR p; ~SdGuard() { if (p) LocalFree(p); } } guard{sd};
+    return !known || !(isTrustedSid(owner, authorizedUserSidBytes()) || isTrustedSid(owner, interactiveUserSid()) ||
+                       isTrustedSid(owner, savedServiceUserSid()));
+}
+
 std::vector<BYTE> settingsAclUserSid(const std::wstring& path) {
     HANDLE file = CreateFileW(path.c_str(), READ_CONTROL, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                               nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
@@ -114,6 +137,7 @@ std::vector<BYTE> settingsAclUserSid(const std::wstring& path) {
     CloseHandle(file);
     struct SdGuard { PSECURITY_DESCRIPTOR p; ~SdGuard() { if (p) LocalFree(p); } } guard{sd};
     if (!valid || !dacl) return {};
+    if (ownedByStranger(path)) return {};
     constexpr DWORD modify = FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE | DELETE;
     for (DWORD i = 0; i < dacl->AceCount; ++i) {
         void* entry = nullptr;
@@ -331,7 +355,17 @@ bool createPrivateDirectory(const std::wstring& dir) {
     return CreateDirectoryW(dir.c_str(), &sa) || GetLastError() == ERROR_ALREADY_EXISTS;
 }
 
+// A new ACL would not take away the handles its maker may still hold, so the whole folder goes aside.
+bool setStrangersAside(const std::wstring& path) {
+    if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES || !ownedByStranger(path)) return true;
+    return MoveFileExW(path.c_str(), (path + L".untrusted-" + std::to_wstring(GetTickCount64())).c_str(), 0) != FALSE;
+}
+
 bool ensurePrivateMachineDirAcl(const std::wstring& dir, const std::wstring& filePath, bool checkRead = false) {
+    if (isRunningAsSystem() || isRunningAsAdmins()) {
+        if (!setStrangersAside(dir) || !createPrivateDirectory(dir)) return false;
+        if (!filePath.empty() && !setStrangersAside(filePath)) return false;
+    }
     if (!securePathHandle(dir, true, checkRead)) {
         return false;
     }

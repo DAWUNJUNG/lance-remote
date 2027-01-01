@@ -11,8 +11,8 @@ set(MBEDTLS_CONFIG_FILE ${TAILRTC}/third_party/mbedtls_tailrtc_config.h CACHE FI
 add_compile_options(-Oz -ffunction-sections -fdata-sections -fvisibility=hidden)
 add_compile_definitions(TAILRTC_DTLS_SERVER_ONLY=1)
 FetchContent_Declare(mbedtls
-    URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.4/mbedtls-3.6.4.tar.bz2
-    URL_HASH SHA256=ec35b18a6c593cf98c3e30db8b98ff93e8940a8c4e690e66b41dfc011d678110
+    URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2
+    URL_HASH SHA256=bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b
     EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(mbedtls)
 

@@ -89,8 +89,14 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
         // A phone that can be controlled answers by itself, with the name its owner gave it.
         val found = coroutineScope {
             HostClient.peers(host.address).map { peer ->
-                async { if (peer.address.isPhone && peer.online) HostClient.status(peer.address)?.let { peer.copy(name = it.name ?: peer.name, available = true) } ?: peer else peer }
-            }.awaitAll()
+                async {
+                    when {
+                        !peer.address.isPhone || !peer.online -> peer
+                        Tailscale.isThisPhone(peer.address.host) -> null
+                        else -> HostClient.status(peer.address)?.let { peer.copy(name = it.name ?: peer.name, available = true) } ?: peer
+                    }
+                }
+            }.awaitAll().filterNotNull()
         }
         if (found.isNotEmpty()) {
             peers = (peers + found).associateBy { it.address }.values.toList()

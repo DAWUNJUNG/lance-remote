@@ -6,6 +6,9 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.core.net.toUri
 import java.net.InetAddress
+import java.net.NetworkInterface
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** What the phone itself can tell about Tailscale: installed or not, and whether its VPN is up. */
 object Tailscale {
@@ -51,6 +54,11 @@ object Tailscale {
      * is up: then that answers for its names, and no Wi-Fi can give one answer here and another to the connection.
      */
     fun leadsInside(host: String) = BuildConfig.PHONE_DOOR.isNotEmpty() || state(app) == State.ON && runCatching { InetAddress.getAllByName(host) }.getOrNull()?.takeIf { it.isNotEmpty() }?.all(::isTailscale) == true
+
+    /** Whether a name of the tailnet is this phone itself, which its computers list like any other. */
+    suspend fun isThisPhone(host: String) = withContext(Dispatchers.IO) {
+        runCatching { InetAddress.getAllByName(host).any { NetworkInterface.getByInetAddress(it) != null } }.getOrDefault(false)
+    }
 
     fun open(context: Context) {
         val intent = context.packageManager.getLaunchIntentForPackage(PACKAGE)

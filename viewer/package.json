@@ -22,5 +22,10 @@
     "test": "node --test \"test/*.test.js\"",
     "e2e": "node test/e2e/run.mjs",
     "dist": "electron-builder --config electron-builder.yml"
+  },
+  "overrides": {
+    "tar": "^8.2.1",
+    "semver@7": "^7.8.6",
+    "minimatch@10": "^11.0.8"
   }
 }
