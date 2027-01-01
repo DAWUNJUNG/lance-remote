@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-APP = ROOT / 'macos/.build/Lance Version.app'
+APP = ROOT / 'macos/.build/Lance Remote.app'
 
 
 def run(*args):
@@ -31,7 +31,7 @@ class PackageCompressionTest(unittest.TestCase):
         self.assertTrue(images, 'release.sh made no image')
         for image in images:
             run('hdiutil', 'verify', str(image))
-            with tempfile.TemporaryDirectory(prefix='lance-version-package-test-') as mount:
+            with tempfile.TemporaryDirectory(prefix='lance-remote-package-test-') as mount:
                 run('hdiutil', 'attach', '-readonly', '-nobrowse', '-mountpoint', mount, str(image))
                 try:
                     self.assertEqual(app_files(APP), app_files(Path(mount) / APP.name))

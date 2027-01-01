@@ -64,8 +64,8 @@ extension UpdaterMenuTests {
 
         // macOS would drop the permissions of an ad-hoc signed app, and with them the remote screen.
         let adHoc = try createAppBundle(
-            at: fixtureRoot.appendingPathComponent("AdHoc/Lance Version.app", isDirectory: true), version: "2.0.0", adHocSign: true)
-        let losing = makeTestUpdater(executableURL: adHoc.appendingPathComponent("Contents/MacOS/LanceVersion"), now: { clock.value })
+            at: fixtureRoot.appendingPathComponent("AdHoc/Lance Remote.app", isDirectory: true), version: "2.0.0", adHocSign: true)
+        let losing = makeTestUpdater(executableURL: adHoc.appendingPathComponent("Contents/MacOS/LanceRemote"), now: { clock.value })
         await losing.checkForUpdates(manual: false, showAlerts: false)
         losing.installIfIdle(connections: 1, autoUpdate: true)
         clock.value += 3600
@@ -80,15 +80,15 @@ extension UpdaterMenuTests {
         let fm = FileManager.default
         let realAppsDir = fixtureRoot.appendingPathComponent("RealApps", isDirectory: true)
         let realApp = try createAppBundle(
-            at: realAppsDir.appendingPathComponent("Lance Version.app", isDirectory: true),
+            at: realAppsDir.appendingPathComponent("Lance Remote.app", isDirectory: true),
             version: "2.0.0"
         )
-        let realExec = realApp.appendingPathComponent("Contents/MacOS/LanceVersion")
+        let realExec = realApp.appendingPathComponent("Contents/MacOS/LanceRemote")
         let brewBin = fixtureRoot.appendingPathComponent("homebrew/bin", isDirectory: true)
         try fm.createDirectory(at: brewBin, withIntermediateDirectories: true)
 
-        // Direct symlink from homebrew/bin/lance-version -> RealApps/Lance Version.app/Contents/MacOS/LanceVersion
-        let directLink = brewBin.appendingPathComponent("lance-version")
+        // Direct symlink from homebrew/bin/lance-remote -> RealApps/Lance Remote.app/Contents/MacOS/LanceRemote
+        let directLink = brewBin.appendingPathComponent("lance-remote")
         try fm.createSymbolicLink(at: directLink, withDestinationURL: realExec)
 
         // Chained symlink
@@ -98,7 +98,7 @@ extension UpdaterMenuTests {
         // Symlinked .app parent directory
         let linkedAppsDir = fixtureRoot.appendingPathComponent("LinkedApps", isDirectory: true)
         try fm.createSymbolicLink(at: linkedAppsDir, withDestinationURL: realAppsDir)
-        let viaLinkedApp = linkedAppsDir.appendingPathComponent("Lance Version.app/Contents/MacOS/LanceVersion")
+        let viaLinkedApp = linkedAppsDir.appendingPathComponent("Lance Remote.app/Contents/MacOS/LanceRemote")
 
         let expectedCanonicalApp = try XCTUnwrap(InstalledAppBundle.resolve(executableURL: realExec))
         for candidate in [directLink, chainedLink, viaLinkedApp] {
@@ -131,7 +131,7 @@ extension UpdaterMenuTests {
         let fm = FileManager.default
         let brewBin = fixtureRoot.appendingPathComponent("ordinary/homebrew/bin", isDirectory: true)
         try fm.createDirectory(at: brewBin, withIntermediateDirectories: true)
-        let standaloneExec = brewBin.appendingPathComponent("lance-version")
+        let standaloneExec = brewBin.appendingPathComponent("lance-remote")
         let brewSentinel = brewBin.appendingPathComponent("brew")
         let gitSentinel = brewBin.appendingPathComponent("git")
         try Data("#!/bin/sh\nexit 0\n".utf8).write(to: standaloneExec)
@@ -163,12 +163,12 @@ extension UpdaterMenuTests {
         let fakeRelease = UpdateRelease(
             version: "99.0.0",
             notes: "",
-            urls: [URL(string: "https://github.com/DAWUNJUNG/lance-version/releases/download/v99.0.0/LanceVersion-99.0.0.zip")!],
+            urls: [URL(string: "https://github.com/DAWUNJUNG/lance-version/releases/download/v99.0.0/LanceRemote-99.0.0.zip")!],
             sha256: String(repeating: "a", count: 64)
         )
         standaloneUpdater.install(release: fakeRelease)
         if case .error = standaloneUpdater.state {} else {
-            XCTFail("Expected .error when installing outside valid Lance Version.app, got \(standaloneUpdater.state)")
+            XCTFail("Expected .error when installing outside valid Lance Remote.app, got \(standaloneUpdater.state)")
         }
         XCTAssertFalse(networkHit.value)
         XCTAssertEqual(try String(contentsOf: brewSentinel, encoding: .utf8), "brew-sentinel")
@@ -189,8 +189,8 @@ extension UpdaterMenuTests {
 
         let traversalExec = try createAppBundle(
             at: fixtureRoot.appendingPathComponent("TraversalExec.app", isDirectory: true),
-            executableName: "../MacOS/LanceVersion",
-            actualExecutableName: "LanceVersion"
+            executableName: "../MacOS/LanceRemote",
+            actualExecutableName: "LanceRemote"
         )
         XCTAssertNil(InstalledAppBundle.validate(appBundleURL: traversalExec))
 
@@ -220,7 +220,7 @@ extension UpdaterMenuTests {
         let symlinkedApp = fixtureRoot.appendingPathComponent("Symlinked.app")
         try fm.createSymbolicLink(
             at: symlinkedApp,
-            withDestinationURL: fixtureRoot.appendingPathComponent("Applications/Lance Version.app")
+            withDestinationURL: fixtureRoot.appendingPathComponent("Applications/Lance Remote.app")
         )
         XCTAssertNil(InstalledAppBundle.validate(appBundleURL: symlinkedApp))
     }
@@ -237,8 +237,8 @@ extension UpdaterMenuTests {
         try Data("brew-ok".utf8).write(to: brewSentinel)
         try Data("git-ok".utf8).write(to: gitSentinel)
 
-        let stage1 = fixtureRoot.appendingPathComponent("LanceVersion-Update-\(UUID().uuidString)", isDirectory: true)
-        let newApp1 = try createAppBundle(at: stage1.appendingPathComponent("Lance Version.app", isDirectory: true), version: "2.1.0")
+        let stage1 = fixtureRoot.appendingPathComponent("LanceRemote-Update-\(UUID().uuidString)", isDirectory: true)
+        let newApp1 = try createAppBundle(at: stage1.appendingPathComponent("Lance Remote.app", isDirectory: true), version: "2.1.0")
         let proc1 = try AppUpdater.launchSwapHelper(
             newAppURL: newApp1,
             targetAppURL: brewBin,
@@ -252,17 +252,17 @@ extension UpdaterMenuTests {
         XCTAssertEqual(try String(contentsOf: gitSentinel, encoding: .utf8), "git-ok")
         XCTAssertFalse(fm.fileExists(atPath: stage1.path))
         let parentEntries = try fm.contentsOfDirectory(atPath: brewBin.deletingLastPathComponent().path)
-        XCTAssertFalse(parentEntries.contains { $0.hasPrefix(".LanceVersion-update-") })
+        XCTAssertFalse(parentEntries.contains { $0.hasPrefix(".LanceRemote-update-") })
 
         // 2. Symlinked .app target
         let realTarget = try createAppBundle(
             at: fixtureRoot.appendingPathComponent("swap-symlink/Real.app", isDirectory: true),
             version: "2.0.0"
         )
-        let symlinkTarget = fixtureRoot.appendingPathComponent("swap-symlink/Lance Version.app")
+        let symlinkTarget = fixtureRoot.appendingPathComponent("swap-symlink/Lance Remote.app")
         try fm.createSymbolicLink(at: symlinkTarget, withDestinationURL: realTarget)
-        let stage2 = fixtureRoot.appendingPathComponent("LanceVersion-Update-\(UUID().uuidString)", isDirectory: true)
-        let newApp2 = try createAppBundle(at: stage2.appendingPathComponent("Lance Version.app", isDirectory: true), version: "2.1.0")
+        let stage2 = fixtureRoot.appendingPathComponent("LanceRemote-Update-\(UUID().uuidString)", isDirectory: true)
+        let newApp2 = try createAppBundle(at: stage2.appendingPathComponent("Lance Remote.app", isDirectory: true), version: "2.1.0")
         let proc2 = try AppUpdater.launchSwapHelper(
             newAppURL: newApp2,
             targetAppURL: symlinkTarget,
@@ -281,8 +281,8 @@ extension UpdaterMenuTests {
             version: "2.0.0",
             bundleID: "com.example.not-tailremote"
         )
-        let stage3 = fixtureRoot.appendingPathComponent("LanceVersion-Update-\(UUID().uuidString)", isDirectory: true)
-        let newApp3 = try createAppBundle(at: stage3.appendingPathComponent("Lance Version.app", isDirectory: true), version: "2.1.0")
+        let stage3 = fixtureRoot.appendingPathComponent("LanceRemote-Update-\(UUID().uuidString)", isDirectory: true)
+        let newApp3 = try createAppBundle(at: stage3.appendingPathComponent("Lance Remote.app", isDirectory: true), version: "2.1.0")
         let proc3 = try AppUpdater.launchSwapHelper(
             newAppURL: newApp3,
             targetAppURL: otherApp,
@@ -302,18 +302,18 @@ extension UpdaterMenuTests {
 
         // Successful replacement preserving sibling homebrew/bin and CLI symlink
         let appsDir = fixtureRoot.appendingPathComponent("swap-ok/Applications", isDirectory: true)
-        let targetApp = try createAppBundle(at: appsDir.appendingPathComponent("Lance Version.app", isDirectory: true), version: "2.0.0")
+        let targetApp = try createAppBundle(at: appsDir.appendingPathComponent("Lance Remote.app", isDirectory: true), version: "2.0.0")
         let brewBin = fixtureRoot.appendingPathComponent("swap-ok/homebrew/bin", isDirectory: true)
         try fm.createDirectory(at: brewBin, withIntermediateDirectories: true)
         let brewSentinel = brewBin.appendingPathComponent("brew")
         try Data("brew-preserved".utf8).write(to: brewSentinel)
-        let cliSymlink = brewBin.appendingPathComponent("lance-version")
-        try fm.createSymbolicLink(at: cliSymlink, withDestinationURL: targetApp.appendingPathComponent("Contents/MacOS/LanceVersion"))
+        let cliSymlink = brewBin.appendingPathComponent("lance-remote")
+        try fm.createSymbolicLink(at: cliSymlink, withDestinationURL: targetApp.appendingPathComponent("Contents/MacOS/LanceRemote"))
 
-        let stageSuccess = fixtureRoot.appendingPathComponent("LanceVersion-Update-\(UUID().uuidString)", isDirectory: true)
-        let newAppSuccess = try createAppBundle(at: stageSuccess.appendingPathComponent("Lance Version.app", isDirectory: true), version: "2.1.0")
+        let stageSuccess = fixtureRoot.appendingPathComponent("LanceRemote-Update-\(UUID().uuidString)", isDirectory: true)
+        let newAppSuccess = try createAppBundle(at: stageSuccess.appendingPathComponent("Lance Remote.app", isDirectory: true), version: "2.1.0")
 
-        let left = appsDir.appendingPathComponent(".LanceVersion-update-\(deadPID)/Lance Version.app", isDirectory: true)
+        let left = appsDir.appendingPathComponent(".LanceRemote-update-\(deadPID)/Lance Remote.app", isDirectory: true)
         try fm.createDirectory(at: left, withIntermediateDirectories: true) // from an update that a power cut ended
 
         let okProc = try AppUpdater.launchSwapHelper(
@@ -332,15 +332,15 @@ extension UpdaterMenuTests {
         XCTAssertEqual(try String(contentsOf: brewSentinel, encoding: .utf8), "brew-preserved")
         XCTAssertFalse(fm.fileExists(atPath: stageSuccess.path))
         let remainingAfterSuccess = try fm.contentsOfDirectory(atPath: appsDir.path)
-        XCTAssertFalse(remainingAfterSuccess.contains { $0 != "Lance Version.app" })
+        XCTAssertFalse(remainingAfterSuccess.contains { $0 != "Lance Remote.app" })
 
         XCTAssertFalse(fm.fileExists(atPath: failedUpdateFile.path))
 
         // Rollback when relaunch fails (/usr/bin/false)
         let rollbackDir = fixtureRoot.appendingPathComponent("swap-rollback/Applications", isDirectory: true)
-        let rollbackTarget = try createAppBundle(at: rollbackDir.appendingPathComponent("Lance Version.app", isDirectory: true), version: "2.0.0")
-        let stageFail = fixtureRoot.appendingPathComponent("LanceVersion-Update-\(UUID().uuidString)", isDirectory: true)
-        let newAppFail = try createAppBundle(at: stageFail.appendingPathComponent("Lance Version.app", isDirectory: true), version: "2.1.0")
+        let rollbackTarget = try createAppBundle(at: rollbackDir.appendingPathComponent("Lance Remote.app", isDirectory: true), version: "2.0.0")
+        let stageFail = fixtureRoot.appendingPathComponent("LanceRemote-Update-\(UUID().uuidString)", isDirectory: true)
+        let newAppFail = try createAppBundle(at: stageFail.appendingPathComponent("Lance Remote.app", isDirectory: true), version: "2.1.0")
 
         let failProc = try AppUpdater.launchSwapHelper(
             newAppURL: newAppFail,
@@ -356,13 +356,13 @@ extension UpdaterMenuTests {
         XCTAssertEqual(InstalledAppBundle.validate(appBundleURL: rollbackTarget)?.version, "2.0.0")
         XCTAssertFalse(fm.fileExists(atPath: stageFail.path))
         let remainingAfterRollback = try fm.contentsOfDirectory(atPath: rollbackDir.path)
-        XCTAssertFalse(remainingAfterRollback.contains { $0 != "Lance Version.app" })
+        XCTAssertFalse(remainingAfterRollback.contains { $0 != "Lance Remote.app" })
 
         // Failed copy onto target volume must leave target untouched, clean up partial staging, and relaunch intact target
         let copyFailDir = fixtureRoot.appendingPathComponent("swap-copyfail/Applications", isDirectory: true)
-        let copyFailTarget = try createAppBundle(at: copyFailDir.appendingPathComponent("Lance Version.app", isDirectory: true), version: "2.0.0")
-        let stageCopyFail = fixtureRoot.appendingPathComponent("LanceVersion-Update-\(UUID().uuidString)", isDirectory: true)
-        let newAppCopyFail = try createAppBundle(at: stageCopyFail.appendingPathComponent("Lance Version.app", isDirectory: true), version: "2.1.0")
+        let copyFailTarget = try createAppBundle(at: copyFailDir.appendingPathComponent("Lance Remote.app", isDirectory: true), version: "2.0.0")
+        let stageCopyFail = fixtureRoot.appendingPathComponent("LanceRemote-Update-\(UUID().uuidString)", isDirectory: true)
+        let newAppCopyFail = try createAppBundle(at: stageCopyFail.appendingPathComponent("Lance Remote.app", isDirectory: true), version: "2.1.0")
         let unreadableFile = newAppCopyFail.appendingPathComponent("Contents/unreadable.bin")
         try Data("secret".utf8).write(to: unreadableFile)
         try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: unreadableFile.path)
@@ -386,7 +386,7 @@ extension UpdaterMenuTests {
         XCTAssertEqual(try String(contentsOf: relaunchMarker, encoding: .utf8), copyFailTarget.path)
         XCTAssertFalse(fm.fileExists(atPath: stageCopyFail.path))
         let remainingAfterCopyFail = try fm.contentsOfDirectory(atPath: copyFailDir.path)
-        XCTAssertFalse(remainingAfterCopyFail.contains { $0 != "Lance Version.app" })
+        XCTAssertFalse(remainingAfterCopyFail.contains { $0 != "Lance Remote.app" })
     }
 
     private var relaunchPort: UInt16 { UInt16(20000 + ProcessInfo.processInfo.processIdentifier % 20000) }
@@ -424,7 +424,7 @@ extension UpdaterMenuTests {
         let script = fixtureRoot.appendingPathComponent("relaunch-\(UUID().uuidString).sh")
         try Data("""
         #!/bin/sh
-        exe="$1/Contents/MacOS/LanceVersion"
+        exe="$1/Contents/MacOS/LanceRemote"
         version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$1/Contents/Info.plist")
         echo "$version" >>"\(fixtureRoot.path)/relaunched"
         /bin/cp "\(host)" "$exe"
@@ -439,9 +439,9 @@ extension UpdaterMenuTests {
 
     func testSwapHelperOpensTheNewVersionAgainWhenMacOSRefusesOnce() throws {
         let apps = fixtureRoot.appendingPathComponent("swap-refused/Applications", isDirectory: true)
-        let target = try createAppBundle(at: apps.appendingPathComponent("Lance Version.app", isDirectory: true), version: "2.0.0")
-        let stage = fixtureRoot.appendingPathComponent("LanceVersion-Update-\(UUID().uuidString)", isDirectory: true)
-        let next = try createAppBundle(at: stage.appendingPathComponent("Lance Version.app", isDirectory: true), version: "2.1.0")
+        let target = try createAppBundle(at: apps.appendingPathComponent("Lance Remote.app", isDirectory: true), version: "2.0.0")
+        let stage = fixtureRoot.appendingPathComponent("LanceRemote-Update-\(UUID().uuidString)", isDirectory: true)
+        let next = try createAppBundle(at: stage.appendingPathComponent("Lance Remote.app", isDirectory: true), version: "2.1.0")
         let refusing = fixtureRoot.appendingPathComponent("refusing.sh")
         try Data("#!/bin/sh\n/bin/mkdir \"$0.once\" 2>/dev/null && exit 1\nexec \"\(try answeringRelauncher())\" \"$1\"\n".utf8).write(to: refusing)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: refusing.path)
@@ -459,9 +459,9 @@ extension UpdaterMenuTests {
         let deadPID = try exitedPID()
         for (name, broken) in [("exits", "true"), ("hangs", "\"$exe\" \(relaunchPort + 1) >/dev/null 2>&1 &")] {
             let apps = fixtureRoot.appendingPathComponent("swap-\(name)/Applications", isDirectory: true)
-            let target = try createAppBundle(at: apps.appendingPathComponent("Lance Version.app", isDirectory: true), version: "2.0.0")
-            let stage = fixtureRoot.appendingPathComponent("LanceVersion-Update-\(UUID().uuidString)", isDirectory: true)
-            let next = try createAppBundle(at: stage.appendingPathComponent("Lance Version.app", isDirectory: true), version: "2.1.0")
+            let target = try createAppBundle(at: apps.appendingPathComponent("Lance Remote.app", isDirectory: true), version: "2.0.0")
+            let stage = fixtureRoot.appendingPathComponent("LanceRemote-Update-\(UUID().uuidString)", isDirectory: true)
+            let next = try createAppBundle(at: stage.appendingPathComponent("Lance Remote.app", isDirectory: true), version: "2.1.0")
             try? fm.removeItem(at: failedUpdateFile)
             try? fm.removeItem(at: fixtureRoot.appendingPathComponent("relaunched"))
 
@@ -475,7 +475,7 @@ extension UpdaterMenuTests {
             XCTAssertEqual(withoutApp, 0, name)
             XCTAssertNotEqual(swap.terminationStatus, 0, name)
             XCTAssertEqual(InstalledAppBundle.validate(appBundleURL: target)?.version, "2.0.0", name)
-            XCTAssertEqual(try fm.contentsOfDirectory(atPath: apps.path), ["Lance Version.app"], name)
+            XCTAssertEqual(try fm.contentsOfDirectory(atPath: apps.path), ["Lance Remote.app"], name)
             XCTAssertEqual(try String(contentsOf: failedUpdateFile, encoding: .utf8), "2.1.0", name)
             XCTAssertEqual(try String(contentsOf: fixtureRoot.appendingPathComponent("relaunched"), encoding: .utf8), "2.1.0\n2.0.0\n", name)
             XCTAssertFalse(fm.fileExists(atPath: stage.path), name)
@@ -514,7 +514,7 @@ extension UpdaterMenuTests {
     func testVerifyAndStageUpdateAcceptsSignedNewerAppAndRejectsInvalidArchive() throws {
         let fm = FileManager.default
         let installedAppURL = try createAppBundle(
-            at: fixtureRoot.appendingPathComponent("archive-test/Installed/Lance Version.app", isDirectory: true),
+            at: fixtureRoot.appendingPathComponent("archive-test/Installed/Lance Remote.app", isDirectory: true),
             version: "2.0.0",
             adHocSign: true
         )
@@ -522,7 +522,7 @@ extension UpdaterMenuTests {
 
         // Valid ad-hoc signed 2.1.0 archive
         let validApp = try createAppBundle(
-            at: fixtureRoot.appendingPathComponent("archive-test/ValidSrc/Lance Version.app", isDirectory: true),
+            at: fixtureRoot.appendingPathComponent("archive-test/ValidSrc/Lance Remote.app", isDirectory: true),
             version: "2.1.0",
             adHocSign: true
         )
@@ -545,7 +545,7 @@ extension UpdaterMenuTests {
 
         // Wrong bundle ID archive must be rejected
         let wrongIDApp = try createAppBundle(
-            at: fixtureRoot.appendingPathComponent("archive-test/WrongIDSrc/Lance Version.app", isDirectory: true),
+            at: fixtureRoot.appendingPathComponent("archive-test/WrongIDSrc/Lance Remote.app", isDirectory: true),
             version: "2.1.0",
             bundleID: "com.example.imposter",
             adHocSign: true
@@ -558,13 +558,13 @@ extension UpdaterMenuTests {
         // Symlinked .app inside archive must be rejected
         let symlinkSrcDir = fixtureRoot.appendingPathComponent("archive-test/SymlinkSrc", isDirectory: true)
         try fm.createDirectory(at: symlinkSrcDir, withIntermediateDirectories: true)
-        let symlinkedApp = symlinkSrcDir.appendingPathComponent("Lance Version.app")
+        let symlinkedApp = symlinkSrcDir.appendingPathComponent("Lance Remote.app")
         try fm.createSymbolicLink(at: symlinkedApp, withDestinationURL: validApp)
         let symlinkZip = fixtureRoot.appendingPathComponent("archive-test/symlink.zip")
         let zipProc = Process()
         zipProc.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
         zipProc.currentDirectoryURL = symlinkSrcDir
-        zipProc.arguments = ["-y", symlinkZip.path, "Lance Version.app"]
+        zipProc.arguments = ["-y", symlinkZip.path, "Lance Remote.app"]
         try zipProc.run()
         zipProc.waitUntilExit()
         XCTAssertEqual(zipProc.terminationStatus, 0, "Expected zip -y to preserve symlink entry")

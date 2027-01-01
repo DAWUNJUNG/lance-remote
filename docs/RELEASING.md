@@ -47,8 +47,8 @@ Without an Apple certificate macOS ties a background helper to its exact bytes. 
 A `Developer ID Application` certificate would also remove Gatekeeper's warning at the first installation:
 
 ```sh
-xcrun notarytool store-credentials lance-version --apple-id <your-apple-id> --team-id <YOUR_TEAM_ID> --password <app-specific-password>
-NOTARY_PROFILE=lance-version ./macos/release.sh
+xcrun notarytool store-credentials lance-remote --apple-id <your-apple-id> --team-id <YOUR_TEAM_ID> --password <app-specific-password>
+NOTARY_PROFILE=lance-remote ./macos/release.sh
 ```
 
 It is another certificate, so `signingRequirement` must change with it.
@@ -57,4 +57,4 @@ It is another certificate, so `signingRequirement` must change with it.
 
 Put this into the notes of the first release, as well as what changed:
 
-> **Windows and Linux: Direct mode is off after a switch from the upstream TailRemote.** Upstream turns Direct mode (LAN / VPN, plain HTTP on port 7444) on by itself when Tailscale is missing and saves that, in the settings both builds use. This build keeps it off until you turn it on here, and the “LAN / VPN” card of the panel says so. If you reach the computer only through Direct mode, turn it on again after the switch, on the computer itself or with `lance-version direct on`, before you rely on it from outside.
+> **Windows and Linux: Direct mode is off after a switch from the upstream TailRemote.** Upstream turns Direct mode (LAN / VPN, plain HTTP on port 7444) on by itself when Tailscale is missing and saves that, in the settings both builds use. This build keeps it off until you turn it on here, and the “LAN / VPN” card of the panel says so. If you reach the computer only through Direct mode, turn it on again after the switch, on the computer itself or with `lance-remote direct on`, before you rely on it from outside.

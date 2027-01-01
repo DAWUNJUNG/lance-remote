@@ -103,7 +103,7 @@ class Updater(private val activity: AppCompatActivity, private val onFound: () -
 
     private suspend fun fetch(release: Release, progress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
         val folder = File(activity.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
-        val apk = File(folder, "LanceVersion-Android-${release.version}.apk")
+        val apk = File(folder, "LanceRemote-Android-${release.version}.apk")
         val connection = HostClient.open(release.url, 30_000, redirects = true)
         try {
             if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")

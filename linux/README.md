@@ -5,22 +5,22 @@ the backend itself; `TAILREMOTE_BACKEND=x11` or `=wayland` overrides that.
 
 ## Install
 
-Take the package from the [latest release](https://github.com/DAWUNJUNG/lance-version/releases/latest)
+Take the package from the [latest release](https://github.com/DAWUNJUNG/lance-remote/releases/latest)
 and check it against `SHA256SUMS`.
 
 | System | File |
 | :--- | :--- |
-| Ubuntu 24.04+, Debian 13+ | `lance-version-host_VERSION_{amd64,arm64}.deb` |
-| Ubuntu 22.04, Debian 12 | `lance-version-host_VERSION_{amd64,arm64}_compat.deb` |
-| RHEL / Rocky / Alma 9+, Fedora | `lance-version-host-VERSION-1.{x86_64,aarch64}.rpm` |
+| Ubuntu 24.04+, Debian 13+ | `lance-remote-host_VERSION_{amd64,arm64}.deb` |
+| Ubuntu 22.04, Debian 12 | `lance-remote-host_VERSION_{amd64,arm64}_compat.deb` |
+| RHEL / Rocky / Alma 9+, Fedora | `lance-remote-host-VERSION-1.{x86_64,aarch64}.rpm` |
 | Arch / Omarchy | `.pkg.tar.zst` (x86_64) |
 
 ```sh
-sudo apt install ./lance-version-host_*.deb        # Debian, Ubuntu
-sudo dnf install ./lance-version-host-*.rpm        # RHEL family, Fedora
+sudo apt install ./lance-remote-host_*.deb        # Debian, Ubuntu
+sudo dnf install ./lance-remote-host-*.rpm        # RHEL family, Fedora
 
-systemctl --user enable --now lance-version-host.service    # as your desktop user, not root
-lance-version status
+systemctl --user enable --now lance-remote-host.service    # as your desktop user, not root
+lance-remote status
 ```
 
 The package does not install beside the upstream `tailremote` or the `tailremotex11` package, which
@@ -39,7 +39,7 @@ Rocky and Alma, OpenH264 comes with EPEL:
   `https://<machine>.<tailnet>.ts.net:7443` to your tailnet only. If something else already uses local
   port 7442 or Serve port 7443, the host reports it and does not take it over.
 - **LAN / VPN (Direct)**: plain HTTP on port 7444, protected by a token. It is **off** and the port is
-  closed until you run `lance-version direct on`. Use it only on a network you trust.
+  closed until you run `lance-remote direct on`. Use it only on a network you trust.
 
 ### Firewall
 
@@ -81,8 +81,8 @@ A desktop belongs to a login session, so what can be shown depends on that sessi
 sudo apt install xvfb xfwm4 xterm dbus-x11             # Debian, Ubuntu
 sudo dnf install xorg-x11-server-Xvfb xfwm4 xterm      # Fedora, RHEL family (xfwm4 is in EPEL)
 
-systemctl --user disable --now lance-version-host.service
-systemctl --user enable --now lance-version-headless.service
+systemctl --user disable --now lance-remote-host.service
+systemctl --user enable --now lance-remote-headless.service
 sudo loginctl enable-linger $USER      # start at boot, before any login
 ```
 
@@ -107,7 +107,7 @@ More about X11, XRDP and virtual desktops: [docs/X11.md](../docs/X11.md).
 
 ## Updates
 
-`lance-version update` (or the button in the viewer, which opens a terminal on the host) reads the release
+`lance-remote update` (or the button in the viewer, which opens a terminal on the host) reads the release
 manifest, checks its signature, downloads the package, checks its SHA-256 and installs it with the
 system's package manager. That step asks for your sudo password.
 
@@ -115,22 +115,22 @@ To let it happen by itself, turn on the system timer. Every few hours it does th
 while nobody is connected, and restarts the host afterwards:
 
 ```sh
-sudo systemctl enable --now lance-version-autoupdate.timer    # off again: disable --now
-journalctl -u lance-version-autoupdate                        # what it did
+sudo systemctl enable --now lance-remote-autoupdate.timer    # off again: disable --now
+journalctl -u lance-remote-autoupdate                        # what it did
 ```
 
 Do not count on it with GNOME on RHEL 9 or Ubuntu 22.04 (Wayland): after every restart of the host their
 portal asks on the computer's own screen before it shares the desktop again, which nobody can answer from
-afar. The timer therefore updates nothing there; run `lance-version update` while somebody is at the computer,
+afar. The timer therefore updates nothing there; run `lance-remote update` while somebody is at the computer,
 or use an X11 session.
 
 If a download, a signature or the installation fails, the running version stays. If the new version does
 not answer within a minute, the previous one is installed again from its own signed release, and the viewer
 says so. The timer does not try such a version twice, and it updates nothing when the running version's
-package is not among the releases. Both packages are kept in `/var/lib/lance-version/update` meanwhile, so an
+package is not among the releases. Both packages are kept in `/var/lib/lance-remote/update` meanwhile, so an
 update that a power cut or a full disk interrupts is finished or undone at the next start of the computer
-(`journalctl -u lance-version-update-finish`). A version that was installed while nobody was logged in is
-checked when a host starts. The work happens in a system service (`journalctl -u lance-version-update`),
+(`journalctl -u lance-remote-update-finish`). A version that was installed while nobody was logged in is
+checked when a host starts. The work happens in a system service (`journalctl -u lance-remote-update`),
 so it also finishes when the terminal it started from ends with the host.
 
 ## Support

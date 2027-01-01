@@ -25,16 +25,16 @@ extension AppLanguage {
             "menu.language": "Language",
             "menu.languageAuto": "Automatic (macOS language)",
             "direct.noInterface": "No active network connection",
-            "direct.firewallHelp": "Click Allow when macOS asks whether Lance Version may accept incoming connections.",
+            "direct.firewallHelp": "Click Allow when macOS asks whether Lance Remote may accept incoming connections.",
             "devices.errorTitle": "Could not load devices",
             "update.checkFailedTitle": "Update check failed",
             "alert.openFailed": "Could not open {name}",
             "alert.checkTailscale": "Check that both devices are connected to Tailscale.",
             "alert.launchAtLoginFailed": "Could not update Launch at Login",
             "alert.remoteUnlockFailed": "Could not update Remote Unlock",
-            "alert.launchAtLoginSummary": "macOS could not update the login item for Lance Version.",
+            "alert.launchAtLoginSummary": "macOS could not update the login item for Lance Remote.",
             "alert.remoteUnlockSummary": "macOS could not update the Remote Unlock background service.",
-            "alert.loginItemRequiresApproval": "Enable Lance Version under Allow in the Background (or Background App Activity) in System Settings → General → Login Items & Extensions, then try again.",
+            "alert.loginItemRequiresApproval": "Enable Lance Remote under Allow in the Background (or Background App Activity) in System Settings → General → Login Items & Extensions, then try again.",
             "ai.directFailed": "Direct network couldn’t start on this port.",
             "ai.tailscaleFailed": "Tailscale connection hit an unexpected issue.",
             "tailscale.tunRequired": "Tailscale requires TUN mode (userspace unsupported).",
@@ -44,16 +44,16 @@ extension AppLanguage {
             "menu.language": "언어",
             "menu.languageAuto": "자동 (macOS 언어)",
             "direct.noInterface": "연결된 네트워크가 없어요",
-            "direct.firewallHelp": "Lance Version으로 들어오는 연결을 허용할지 macOS가 물으면 ‘허용’을 눌러 주세요.",
+            "direct.firewallHelp": "Lance Remote로 들어오는 연결을 허용할지 macOS가 물으면 ‘허용’을 눌러 주세요.",
             "devices.errorTitle": "기기 목록을 불러오지 못했어요",
             "update.checkFailedTitle": "업데이트를 확인하지 못했어요",
             "alert.openFailed": "{name}에 연결하지 못했어요",
             "alert.checkTailscale": "두 기기가 모두 Tailscale에 연결되어 있는지 확인해 주세요.",
             "alert.launchAtLoginFailed": "로그인 시 실행을 바꾸지 못했어요",
             "alert.remoteUnlockFailed": "원격 잠금 해제를 켜려면 허용이 필요해요",
-            "alert.launchAtLoginSummary": "macOS가 Lance Version의 로그인 항목을 바꾸지 못했어요.",
+            "alert.launchAtLoginSummary": "macOS가 Lance Remote의 로그인 항목을 바꾸지 못했어요.",
             "alert.remoteUnlockSummary": "macOS가 원격 잠금 해제 도우미를 바꾸지 못했어요.",
-            "alert.loginItemRequiresApproval": "시스템 설정 → 일반 → 로그인 항목 및 확장 프로그램의 ‘앱 백그라운드 활동’에서 Lance Version을 켠 다음, 다시 눌러 주세요.",
+            "alert.loginItemRequiresApproval": "시스템 설정 → 일반 → 로그인 항목 및 확장 프로그램의 ‘앱 백그라운드 활동’에서 Lance Remote를 켠 다음, 다시 눌러 주세요.",
             "ai.directFailed": "이 포트로 직접 연결을 시작하지 못했어요.",
             "ai.tailscaleFailed": "Tailscale 연결에 문제가 생겼어요.",
             "tailscale.tunRequired": "Tailscale을 TUN 방식으로 실행해야 해요. (userspace 방식은 쓸 수 없어요.)",
@@ -63,16 +63,16 @@ extension AppLanguage {
             "menu.language": "言語",
             "menu.languageAuto": "自動 (macOS の言語)",
             "direct.noInterface": "ネットワークに接続されていません",
-            "direct.firewallHelp": "Lance Version への受信接続を許可するか macOS に聞かれたら、「許可」を押してください。",
+            "direct.firewallHelp": "Lance Remote への受信接続を許可するか macOS に聞かれたら、「許可」を押してください。",
             "devices.errorTitle": "デバイスを読み込めませんでした",
             "update.checkFailedTitle": "アップデートを確認できませんでした",
             "alert.openFailed": "{name} に接続できませんでした",
             "alert.checkTailscale": "両方のデバイスが Tailscale に接続されているか確認してください。",
             "alert.launchAtLoginFailed": "「ログイン時に起動」を変更できませんでした",
             "alert.remoteUnlockFailed": "リモートロック解除を使うには許可が必要です",
-            "alert.launchAtLoginSummary": "macOS が Lance Version のログイン項目を変更できませんでした。",
+            "alert.launchAtLoginSummary": "macOS が Lance Remote のログイン項目を変更できませんでした。",
             "alert.remoteUnlockSummary": "macOS がリモートロック解除のバックグラウンドサービスを変更できませんでした。",
-            "alert.loginItemRequiresApproval": "システム設定 → 一般 → ログイン項目と機能拡張の「アプリのバックグラウンドでのアクティビティ」で Lance Version をオンにしてから、もう一度お試しください。",
+            "alert.loginItemRequiresApproval": "システム設定 → 一般 → ログイン項目と機能拡張の「アプリのバックグラウンドでのアクティビティ」で Lance Remote をオンにしてから、もう一度お試しください。",
             "ai.directFailed": "このポートで直接接続を開始できませんでした。",
             "ai.tailscaleFailed": "Tailscale の接続で問題が発生しました。",
             "tailscale.tunRequired": "Tailscale は TUN モードで実行する必要があります (userspace モードは使えません)。",
@@ -82,16 +82,16 @@ extension AppLanguage {
             "menu.language": "语言",
             "menu.languageAuto": "自动（跟随 macOS）",
             "direct.noInterface": "没有可用的网络连接",
-            "direct.firewallHelp": "当 macOS 询问是否允许 Lance Version 接受传入连接时，请点击“允许”。",
+            "direct.firewallHelp": "当 macOS 询问是否允许 Lance Remote 接受传入连接时，请点击“允许”。",
             "devices.errorTitle": "无法加载设备",
             "update.checkFailedTitle": "检查更新失败",
             "alert.openFailed": "无法连接到 {name}",
             "alert.checkTailscale": "请确认两台设备都已连接到 Tailscale。",
             "alert.launchAtLoginFailed": "无法更改“开机自启”",
             "alert.remoteUnlockFailed": "远程解锁需要先允许",
-            "alert.launchAtLoginSummary": "macOS 无法更改 Lance Version 的登录项。",
+            "alert.launchAtLoginSummary": "macOS 无法更改 Lance Remote 的登录项。",
             "alert.remoteUnlockSummary": "macOS 无法更改远程解锁的后台服务。",
-            "alert.loginItemRequiresApproval": "请在“系统设置 → 通用 → 登录项与扩展”的“App 后台活动”中打开 Lance Version，然后重试。",
+            "alert.loginItemRequiresApproval": "请在“系统设置 → 通用 → 登录项与扩展”的“App 后台活动”中打开 Lance Remote，然后重试。",
             "ai.directFailed": "无法在此端口启动直接连接。",
             "ai.tailscaleFailed": "Tailscale 连接出现问题。",
             "tailscale.tunRequired": "Tailscale 需要以 TUN 模式运行（不支持 userspace 模式）。",
@@ -101,16 +101,16 @@ extension AppLanguage {
             "menu.language": "語言",
             "menu.languageAuto": "自動（跟隨 macOS）",
             "direct.noInterface": "沒有可用的網路連線",
-            "direct.firewallHelp": "當 macOS 詢問是否允許 Lance Version 接受傳入連線時，請按「允許」。",
+            "direct.firewallHelp": "當 macOS 詢問是否允許 Lance Remote 接受傳入連線時，請按「允許」。",
             "devices.errorTitle": "無法載入裝置",
             "update.checkFailedTitle": "檢查更新失敗",
             "alert.openFailed": "無法連線到 {name}",
             "alert.checkTailscale": "請確認兩台裝置都已連線到 Tailscale。",
             "alert.launchAtLoginFailed": "無法更改「登入時啟動」",
             "alert.remoteUnlockFailed": "遠端解鎖需要先允許",
-            "alert.launchAtLoginSummary": "macOS 無法更改 Lance Version 的登入項目。",
+            "alert.launchAtLoginSummary": "macOS 無法更改 Lance Remote 的登入項目。",
             "alert.remoteUnlockSummary": "macOS 無法更改遠端解鎖的背景服務。",
-            "alert.loginItemRequiresApproval": "請在「系統設定 → 一般 → 登入項目與延伸功能」的「App 背景活動」中開啟 Lance Version，然後再試一次。",
+            "alert.loginItemRequiresApproval": "請在「系統設定 → 一般 → 登入項目與延伸功能」的「App 背景活動」中開啟 Lance Remote，然後再試一次。",
             "ai.directFailed": "無法在此連接埠啟動直接連線。",
             "ai.tailscaleFailed": "Tailscale 連線發生問題。",
             "tailscale.tunRequired": "Tailscale 需要以 TUN 模式執行（不支援 userspace 模式）。",
@@ -215,8 +215,8 @@ extension AppLanguage {
 
     private static let rawTables: [(String, String)] = [
         ("en", """
-        Lance Version · Local
-        Lance Version · {count} connected
+        Lance Remote · Local
+        Lance Remote · {count} connected
         Looking for desktops…
         No other desktops online
         {name} · Controlling this Mac
@@ -225,7 +225,7 @@ extension AppLanguage {
         Connect to Tailscale
         Check for Updates…
         Update Available (v{version})…
-        Quit Lance Version
+        Quit Lance Remote
         Quit
         {count} connected
         Ready
@@ -259,7 +259,7 @@ extension AppLanguage {
         My Devices
         Looking for your other devices…
         No other devices yet
-        Open Lance Version on another computer to connect in one click, or scan the QR code above from your phone.
+        Open Lance Remote on another computer to connect in one click, or scan the QR code above from your phone.
         Controlling this Mac
         Online
         Offline
@@ -273,7 +273,7 @@ extension AppLanguage {
         Verifying update…
         Installing & restarting…
         You’re up to date
-        Lance Version {version} is currently the newest version available.
+        Lance Remote {version} is currently the newest version available.
         OK
         Update Available (v{version})
         Update Now
@@ -293,8 +293,8 @@ extension AppLanguage {
         Version {version} did not start, so the previous version was put back.
         """),
         ("zh-Hans", """
-        Lance Version · 仅本地
-        Lance Version · {count} 个连接
+        Lance Remote · 仅本地
+        Lance Remote · {count} 个连接
         正在查找设备…
         暂无其他在线设备
         {name} · 正在控制此 Mac
@@ -303,7 +303,7 @@ extension AppLanguage {
         连接 Tailscale
         检查更新…
         发现新版本 (v{version})…
-        退出 Lance Version
+        退出 Lance Remote
         退出
         {count} 个连接
         就绪
@@ -337,7 +337,7 @@ extension AppLanguage {
         我的设备
         正在查找其他设备…
         暂无其他设备
-        在另一台电脑打开 Lance Version 即可一键连接，或用手机扫描上方二维码。
+        在另一台电脑打开 Lance Remote 即可一键连接，或用手机扫描上方二维码。
         正在控制此 Mac
         在线
         离线
@@ -351,7 +351,7 @@ extension AppLanguage {
         正在校验安装包…
         正在安装并重启…
         已是最新版本
-        Lance Version {version} 已是当前最新版本。
+        Lance Remote {version} 已是当前最新版本。
         好
         发现新版本 (v{version})
         立即更新
@@ -371,8 +371,8 @@ extension AppLanguage {
         版本 {version} 无法启动，已恢复到之前的版本。
         """),
         ("zh-Hant", """
-        Lance Version · 僅本機
-        Lance Version · {count} 個已連線
+        Lance Remote · 僅本機
+        Lance Remote · {count} 個已連線
         正在搜尋裝置…
         暫無其他線上裝置
         {name} · 正在控制此 Mac
@@ -381,7 +381,7 @@ extension AppLanguage {
         連線至 Tailscale
         檢查更新…
         有新版本可用 (v{version})…
-        結束 Lance Version
+        結束 Lance Remote
         結束
         {count} 個已連線
         就緒
@@ -415,7 +415,7 @@ extension AppLanguage {
         我的裝置
         正在搜尋其他裝置…
         尚無其他裝置
-        在另一台電腦開啟 Lance Version 即可一鍵連線，或用手機掃描上方 QR 碼。
+        在另一台電腦開啟 Lance Remote 即可一鍵連線，或用手機掃描上方 QR 碼。
         正在控制此 Mac
         線上
         離線
@@ -429,7 +429,7 @@ extension AppLanguage {
         正在驗證更新…
         正在安裝並重新啟動…
         已是最新版本
-        Lance Version {version} 已是目前最新版本。
+        Lance Remote {version} 已是目前最新版本。
         好
         有新版本可用 (v{version})
         立即更新
@@ -449,8 +449,8 @@ extension AppLanguage {
         版本 {version} 無法啟動，已還原為先前的版本。
         """),
         ("ja", """
-        Lance Version · ローカル
-        Lance Version · {count} 件接続中
+        Lance Remote · ローカル
+        Lance Remote · {count} 件接続中
         デバイスを検索中…
         他にオンラインのデスクトップはありません
         {name} · この Mac を操作中
@@ -459,7 +459,7 @@ extension AppLanguage {
         Tailscale に接続
         アップデートを確認…
         アップデートあり (v{version})…
-        Lance Version を終了
+        Lance Remote を終了
         終了
         {count} 件接続中
         準備完了
@@ -493,7 +493,7 @@ extension AppLanguage {
         マイデバイス
         他のデバイスを検索中…
         他のデバイスはありません
-        別のコンピューターで Lance Version を開いてワンクリックで接続するか、スマホで上の QR コードを読み取ってください。
+        別のコンピューターで Lance Remote を開いてワンクリックで接続するか、スマホで上の QR コードを読み取ってください。
         この Mac を操作中
         オンライン
         オフライン
@@ -507,7 +507,7 @@ extension AppLanguage {
         アップデートを検証中…
         インストールして再起動中…
         最新バージョンです
-        Lance Version {version} は現在最新です。
+        Lance Remote {version} は現在最新です。
         OK
         アップデートあり (v{version})
         今すぐアップデート
@@ -527,8 +527,8 @@ extension AppLanguage {
         バージョン {version} が起動しなかったため、以前のバージョンに戻しました。
         """),
         ("ko", """
-        Lance Version · 이 Mac만
-        Lance Version · {count}개 연결됨
+        Lance Remote · 이 Mac만
+        Lance Remote · {count}개 연결됨
         다른 컴퓨터를 찾고 있어요…
         켜져 있는 다른 컴퓨터가 없어요
         {name} · 이 Mac을 보고 있어요
@@ -537,7 +537,7 @@ extension AppLanguage {
         Tailscale에 연결
         업데이트 확인…
         새 버전이 있어요 (v{version})…
-        Lance Version 종료
+        Lance Remote 종료
         종료
         {count}개 연결됨
         준비됨
@@ -571,7 +571,7 @@ extension AppLanguage {
         내 기기
         내 다른 기기를 찾고 있어요…
         아직 다른 기기가 없어요
-        다른 컴퓨터에서 Lance Version을 열면 한 번 눌러 연결할 수 있어요. 휴대폰은 위의 QR 코드를 찍어 주세요.
+        다른 컴퓨터에서 Lance Remote를 열면 한 번 눌러 연결할 수 있어요. 휴대폰은 위의 QR 코드를 찍어 주세요.
         이 Mac을 보고 있어요
         켜져 있음
         꺼져 있음
@@ -585,7 +585,7 @@ extension AppLanguage {
         업데이트 확인 중…
         설치하고 다시 여는 중…
         최신 버전이에요
-        지금 쓰는 Lance Version {version}이 가장 새 버전이에요.
+        지금 쓰는 Lance Remote {version}이 가장 새 버전이에요.
         확인
         새 버전이 있어요 (v{version})
         지금 업데이트
@@ -605,8 +605,8 @@ extension AppLanguage {
         {version} 버전이 실행되지 않아 이전 버전으로 되돌렸어요.
         """),
         ("de", """
-        Lance Version · Lokal
-        Lance Version · {count} verbunden
+        Lance Remote · Lokal
+        Lance Remote · {count} verbunden
         Suche nach Desktops…
         Keine weiteren Desktops online
         {name} · Steuert diesen Mac
@@ -615,7 +615,7 @@ extension AppLanguage {
         Mit Tailscale verbinden
         Nach Updates suchen…
         Update verfügbar (v{version})…
-        Lance Version beenden
+        Lance Remote beenden
         Beenden
         {count} verbunden
         Bereit
@@ -649,7 +649,7 @@ extension AppLanguage {
         Meine Geräte
         Suche nach anderen Geräten…
         Noch keine anderen Geräte
-        Öffne Lance Version auf einem anderen Computer oder scanne oben den QR-Code.
+        Öffne Lance Remote auf einem anderen Computer oder scanne oben den QR-Code.
         Steuert diesen Mac
         Online
         Offline
@@ -663,7 +663,7 @@ extension AppLanguage {
         Update wird überprüft…
         Wird installiert & neu gestartet…
         Auf dem neuesten Stand
-        Lance Version {version} ist die neueste Version.
+        Lance Remote {version} ist die neueste Version.
         OK
         Update verfügbar (v{version})
         Jetzt aktualisieren
@@ -683,8 +683,8 @@ extension AppLanguage {
         Version {version} ist nicht gestartet, daher wurde die vorherige Version wiederhergestellt.
         """),
         ("fr", """
-        Lance Version · Local
-        Lance Version · {count} connecté(s)
+        Lance Remote · Local
+        Lance Remote · {count} connecté(s)
         Recherche d’appareils…
         Aucun autre bureau en ligne
         {name} · Contrôle ce Mac
@@ -693,7 +693,7 @@ extension AppLanguage {
         Se connecter à Tailscale
         Rechercher des mises à jour…
         Mise à jour disponible (v{version})…
-        Quitter Lance Version
+        Quitter Lance Remote
         Quitter
         {count} connecté(s)
         Prêt
@@ -727,7 +727,7 @@ extension AppLanguage {
         Mes appareils
         Recherche d’autres appareils…
         Aucun autre appareil
-        Ouvrez Lance Version sur un autre ordinateur ou scannez le QR code ci-dessus.
+        Ouvrez Lance Remote sur un autre ordinateur ou scannez le QR code ci-dessus.
         Contrôle ce Mac
         En ligne
         Hors ligne
@@ -741,7 +741,7 @@ extension AppLanguage {
         Vérification…
         Installation et redémarrage…
         À jour
-        Lance Version {version} est la dernière version disponible.
+        Lance Remote {version} est la dernière version disponible.
         OK
         Mise à jour disponible (v{version})
         Mettre à jour
@@ -761,8 +761,8 @@ extension AppLanguage {
         La version {version} n’a pas démarré ; la version précédente a été rétablie.
         """),
         ("es", """
-        Lance Version · Local
-        Lance Version · {count} conectado(s)
+        Lance Remote · Local
+        Lance Remote · {count} conectado(s)
         Buscando equipos…
         No hay otros escritorios en línea
         {name} · Controlando este Mac
@@ -771,7 +771,7 @@ extension AppLanguage {
         Conectar a Tailscale
         Buscar actualizaciones…
         Actualización disponible (v{version})…
-        Salir de Lance Version
+        Salir de Lance Remote
         Salir
         {count} conectado(s)
         Listo
@@ -805,7 +805,7 @@ extension AppLanguage {
         Mis dispositivos
         Buscando otros dispositivos…
         Aún no hay otros dispositivos
-        Abre Lance Version en otro equipo o escanea el código QR de arriba con tu teléfono.
+        Abre Lance Remote en otro equipo o escanea el código QR de arriba con tu teléfono.
         Controlando este Mac
         En línea
         Sin conexión
@@ -819,7 +819,7 @@ extension AppLanguage {
         Verificando actualización…
         Instalando y reiniciando…
         Estás al día
-        Lance Version {version} es la versión más reciente.
+        Lance Remote {version} es la versión más reciente.
         Aceptar
         Actualización disponible (v{version})
         Actualizar ahora
@@ -839,8 +839,8 @@ extension AppLanguage {
         La versión {version} no se inició, así que se restauró la versión anterior.
         """),
         ("pt", """
-        Lance Version · Local
-        Lance Version · {count} conectado(s)
+        Lance Remote · Local
+        Lance Remote · {count} conectado(s)
         Procurando computadores…
         Nenhum outro desktop online
         {name} · Controlando este Mac
@@ -849,7 +849,7 @@ extension AppLanguage {
         Conectar ao Tailscale
         Verificar atualizações…
         Atualização disponível (v{version})…
-        Encerrar Lance Version
+        Encerrar Lance Remote
         Sair
         {count} conectado(s)
         Pronto
@@ -883,7 +883,7 @@ extension AppLanguage {
         Meus dispositivos
         Procurando outros dispositivos…
         Ainda não há outros dispositivos
-        Abra o Lance Version em outro computador para conectar com um clique, ou escaneie o código QR acima.
+        Abra o Lance Remote em outro computador para conectar com um clique, ou escaneie o código QR acima.
         Controlando este Mac
         Online
         Offline
@@ -897,7 +897,7 @@ extension AppLanguage {
         Verificando atualização…
         Instalando e reiniciando…
         Tudo atualizado
-        Lance Version {version} já é a versão mais recente.
+        Lance Remote {version} já é a versão mais recente.
         OK
         Atualização disponível (v{version})
         Atualizar agora

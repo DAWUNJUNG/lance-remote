@@ -7,8 +7,8 @@ set -euo pipefail # so never "| grep -q": it stops reading at once, and the writ
 old=$1 release=$2 version=$3
 root=$(cd "$(dirname "$0")/../.." && pwd)
 tls=$(mktemp -d)
-app="/Applications/Lance Version.app"
-bin=$app/Contents/MacOS/LanceVersion
+app="/Applications/Lance Remote.app"
+bin=$app/Contents/MacOS/LanceRemote
 installed() { /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null || true; }
 answers() { curl -s -o /dev/null http://127.0.0.1:17581/; }
 wait_for() { for _ in $(seq "${WAIT:-60}"); do "$@" && return; sleep 1; done; echo "FAIL: timed out: $*"; exit 1; }
@@ -32,13 +32,13 @@ requirement=$(codesign -d -r- "$app" 2>/dev/null | sed -n 's/^.*designated => //
 cp "$release/latest.json" "$tls/latest.json"
 
 # A signed update that does not run: the older app has to come back and say so.
-broken=$tls/broken bad="$tls/app/Lance Version.app" arch=$(lipo -archs "$bin")
+broken=$tls/broken bad="$tls/app/Lance Remote.app" arch=$(lipo -archs "$bin")
 mkdir "$broken" "$tls/app"
 ditto "$app" "$bad"
 /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.0.1' "$bad/Contents/Info.plist"
-echo 'int main(void) { return 0; }' | cc -arch "$arch" -x c -o "$bad/Contents/MacOS/LanceVersion" -
+echo 'int main(void) { return 0; }' | cc -arch "$arch" -x c -o "$bad/Contents/MacOS/LanceRemote" -
 codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$bad"
-ditto -c -k --norsrc --noextattr --keepParent "$bad" "$broken/LanceVersion-1.0.1-$arch.zip"
+ditto -c -k --norsrc --noextattr --keepParent "$bad" "$broken/LanceRemote-1.0.1-$arch.zip"
 node "$root/scripts/generate-latest-json.mjs" --version 1.0.1 --artifacts-dir "$broken" --allow-missing
 cp "$broken"/*.zip "$broken/latest.json" "$release/"
 "$bin" update
@@ -62,7 +62,7 @@ new_requirement=$(codesign -d -r- "$app" 2>/dev/null | sed -n 's/^.*designated =
 [[ "$requirement" == *"certificate leaf"* && "$new_requirement" == "$requirement" ]] || { echo "FAIL: $requirement became $new_requirement"; exit 1; }
 codesign --verify -R="$requirement" "$app"
 echo "PASS: the identity that permissions are tied to stays the same: $requirement"
-swap_done() { ! ls -d "$(dirname "$app")"/.LanceVersion-update-* >/dev/null 2>&1; } # the older app goes once the new one has answered
+swap_done() { ! ls -d "$(dirname "$app")"/.LanceRemote-update-* >/dev/null 2>&1; } # the older app goes once the new one has answered
 wait_for swap_done
 answers || { echo "FAIL: no answer"; exit 1; }
 running() { pgrep -f "$bin" >/dev/null; }
@@ -70,7 +70,7 @@ wait_for running
 echo "PASS: updated $before -> $(installed) and the new app answers"
 
 host() { pgrep -f "^$bin( |\$)"; }
-watcher() { pgrep -f lance-version-restart; }
+watcher() { pgrep -f lance-remote-restart; }
 gone() { ! answers; }
 pkill -KILL -f "^$bin( |\$)"; wait_for gone
 wait_for answers

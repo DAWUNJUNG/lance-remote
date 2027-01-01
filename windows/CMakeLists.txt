@@ -181,18 +181,18 @@ add_executable(TailRemote WIN32
   installer/LzmaBcj.c
   installer/TarUnpack.c
 )
-tv_add_version_rc(TailRemote "Lance Version" "Lance Version" "LanceVersion.exe")
-set_target_properties(TailRemote PROPERTIES OUTPUT_NAME "LanceVersion")
+tv_add_version_rc(TailRemote "Lance Remote" "Lance Remote" "LanceRemote.exe")
+set_target_properties(TailRemote PROPERTIES OUTPUT_NAME "LanceRemote")
 target_include_directories(TailRemote PRIVATE host panel installer ../shared)
 target_link_libraries(TailRemote PRIVATE host comctl32 d2d1 dwrite uiautomationcore userenv)
 
 add_executable(tailremote-cli host/cli/CliMain.c)
-tv_add_version_rc(tailremote-cli "Lance Version CLI" "lance-version" "lance-version.com")
+tv_add_version_rc(tailremote-cli "Lance Remote CLI" "lance-remote" "lance-remote.com")
 target_compile_definitions(tailremote-cli PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 target_compile_options(tailremote-cli PRIVATE /GS- /utf-8)
 target_link_options(tailremote-cli PRIVATE /NODEFAULTLIB /ENTRY:mainCRTStartup /SUBSYSTEM:CONSOLE)
 target_link_libraries(tailremote-cli PRIVATE kernel32)
-set_target_properties(tailremote-cli PROPERTIES OUTPUT_NAME "lance-version" SUFFIX ".com")
+set_target_properties(tailremote-cli PROPERTIES OUTPUT_NAME "lance-remote" SUFFIX ".com")
 
 add_custom_target(sync_web ALL
   COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:TailRemote>/Web"
@@ -200,7 +200,7 @@ add_custom_target(sync_web ALL
     "${CMAKE_CURRENT_SOURCE_DIR}/../web" "$<TARGET_FILE_DIR:TailRemote>/Web")
 
 add_executable(TailRemote.Setup WIN32 Packaging/Icon.rc installer/SetupBootstrap.c installer/LzmaBcj.c installer/TarUnpack.c installer/app.manifest)
-tv_add_version_rc(TailRemote.Setup "Lance Version Setup" "Lance Version Setup" "LanceVersion-Setup.exe")
+tv_add_version_rc(TailRemote.Setup "Lance Remote Setup" "Lance Remote Setup" "LanceRemote-Setup.exe")
 target_compile_options(TailRemote.Setup PRIVATE /O1 /GS- /utf-8)
 target_compile_definitions(TailRemote.Setup PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 target_link_options(TailRemote.Setup PRIVATE /NODEFAULTLIB /ENTRY:wWinMainCRTStartup /SUBSYSTEM:WINDOWS /OPT:REF /OPT:ICF=10 /INCREMENTAL:NO)

@@ -53,7 +53,7 @@ jobs:
           ./gradlew assembleRelease --no-configuration-cache -PappVersion="$VERSION"
           rm -f "$RUNNER_TEMP/release.jks"
           mkdir -p "$RUNNER_TEMP/apk"
-          mv app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/apk/LanceVersion-Android-$VERSION.apk"
+          mv app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/apk/LanceRemote-Android-$VERSION.apk"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: android-apk, path: '${{ runner.temp }}/apk/*.apk', if-no-files-found: error }
 

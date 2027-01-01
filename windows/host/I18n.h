@@ -70,7 +70,7 @@ enum class Key {
     UpdateCheckMenu,
     UpdateAvailableTitle,
     UpdateUpToDateTitle,
-    UpdateUpToDateBodyFmt, // "You're up to date! Lance Version {version} is the latest version."
+    UpdateUpToDateBodyFmt, // "You're up to date! Lance Remote {version} is the latest version."
     UpdateDownloading,
     UpdateVerifying,
     UpdateInstalling,

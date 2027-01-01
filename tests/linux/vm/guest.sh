@@ -16,15 +16,15 @@ package() { # package <version> [program]: prints the package path
     if debian; then
         local deb_arch; deb_arch=$(dpkg --print-architecture)
         bash ~/src/linux/packaging/deb/build-deb.sh --binary "$binary" --version "$1" --arch "$deb_arch" --out-dir ~/dist >/dev/null
-        echo ~/dist/lance-version-host_"$1"_"$deb_arch".deb
+        echo ~/dist/lance-remote-host_"$1"_"$deb_arch".deb
     else
         bash ~/src/linux/packaging/rpm/build-rpm.sh --binary "$binary" --version "$1" --arch "$arch" --out-dir ~/dist >/dev/null
-        echo ~/dist/lance-version-host-"$1"-1."$arch".rpm
+        echo ~/dist/lance-remote-host-"$1"-1."$arch".rpm
     fi
 }
 install_package() { # this very file, whatever version is there
     if debian; then sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 apt-get -o DPkg::Lock::Timeout=300 install -y -qq --allow-downgrades --reinstall "$1" >/dev/null
-    elif rpm -q lance-version-host >/dev/null; then sudo rpm -U --oldpackage --replacepkgs "$1"
+    elif rpm -q lance-remote-host >/dev/null; then sudo rpm -U --oldpackage --replacepkgs "$1"
     else sudo dnf -q -y install "$1"; fi
     systemctl --user daemon-reload; sudo systemctl daemon-reload
 }
@@ -34,10 +34,10 @@ status() {
 }
 wait_status() {
     for _ in $(seq 40); do status 2>/dev/null && return; sleep 1; done
-    echo "The host does not answer"; journalctl --user -u 'lance-version-*' -n 20 --no-pager; exit 1
+    echo "The host does not answer"; journalctl --user -u 'lance-remote-*' -n 20 --no-pager; exit 1
 }
 only() { # run exactly this user service, also after the next start
-    systemctl --user disable --now lance-version-host lance-version-headless 2>/dev/null || true
+    systemctl --user disable --now lance-remote-host lance-remote-headless 2>/dev/null || true
     systemctl --user enable "$1" 2>/dev/null
 }
 login_session() { # the desktop that logs in by itself: xfce, gnome or gnome-xorg
@@ -94,15 +94,15 @@ build)
     debian || { sudo systemctl stop firewalld; trap 'sudo systemctl start firewalld' EXIT; } # test_mdns listens on eth0
     ctest --test-dir ~/build -j2 --timeout 180 --output-on-failure | tail -8
     install_package "$(package "${1:-2.5.100}")"
-    lance-version --version
+    lance-remote --version
     ;;
-headless) only lance-version-headless; systemctl --user start lance-version-headless; wait_status ;;
+headless) only lance-remote-headless; systemctl --user start lance-remote-headless; wait_status ;;
 x11)
-    only lance-version-host
+    only lance-remote-host
     if debian; then login_session xfce; else login_session gnome-xorg; fi ;;
-gnome) only lance-version-host; login_session gnome ;;
+gnome) only lance-remote-host; login_session gnome ;;
 sway)
-    only lance-version-host
+    only lance-remote-host
     pkill -x sway || true; sleep 1
     printf '%s\n' 'output HEADLESS-1 resolution 1920x1080' 'output HEADLESS-1 bg #225588 solid_color' \
         "exec stdbuf -oL wev > $out/wev.log 2>&1" 'for_window [app_id="wev"] fullscreen enable' >~/sway.conf
@@ -115,11 +115,11 @@ sway)
     # the way a sway login hands its session to user services
     systemctl --user unset-environment DISPLAY XAUTHORITY
     systemctl --user import-environment SWAYSOCK WAYLAND_DISPLAY XDG_SESSION_TYPE XDG_CURRENT_DESKTOP
-    systemctl --user restart lance-version-host
+    systemctl --user restart lance-remote-host
     wait_status
     ;;
 status)
-    wait_status; lance-version status | sed -n 1,8p
+    wait_status; lance-remote status | sed -n 1,8p
     for file in ~/src/web/i18n-*.js; do
         curl -sf -o /dev/null -H "X-TailRemote-Local: $(cat ~/.config/tailremote/local.key)" "http://127.0.0.1:7442/$(basename "$file")" ||
             { echo "not served: $file"; exit 1; }
@@ -172,6 +172,6 @@ clipboard) # copy and paste both ways between a viewer and a browser on the head
         -e TAILREMOTE_SETTINGS_PATH=/cfg/settings.json -e TAILREMOTE_TEST_HOST=1 -v ~/.config/tailremote:/cfg:ro -v "$(cd "$vm/../../.." && pwd):/src:ro" \
         localhost/tr-client python3 -B /src/tests/linux/vm/clipboard.py http://127.0.0.1:7442 ;;
 update) . "$vm/update.sh" ;; # update [interrupted]
-slow) systemctl --user restart lance-version-host; wait_status; bash "$vm/slow.sh" "$@" ;; # the installed version, not one from before
+slow) systemctl --user restart lance-remote-host; wait_status; bash "$vm/slow.sh" "$@" ;; # the installed version, not one from before
 *) "$step" "$@" ;;
 esac

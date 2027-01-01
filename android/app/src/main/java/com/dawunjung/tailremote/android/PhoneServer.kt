@@ -163,7 +163,7 @@ class PhoneServer(
     internal fun answer(request: Request): Response {
         val host = request.headers["host"] ?: return error(400, "Host required.")
         if (!knownName(host)) return error(403, "Unknown host name.")
-        if (request.method != "GET" && request.headers["origin"] != "http://$host") return error(403, "Open this action from Lance Version.")
+        if (request.method != "GET" && request.headers["origin"] != "http://$host") return error(403, "Open this action from Lance Remote.")
         val path = request.path
         if (request.method == "GET" && (path.startsWith("/T/") || path.startsWith("/t/"))) {
             val right = access.check(request.from, path.substring(3)) == PhoneAccess.Answer.YES

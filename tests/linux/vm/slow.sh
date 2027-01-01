@@ -9,7 +9,7 @@ ns() { sudo ip netns exec viewer "$@"; }
 cleanup() {
     sudo ip link del trslow0 2>/dev/null || true
     sudo ip netns del viewer 2>/dev/null || true
-    lance-version direct off >/dev/null || true
+    lance-remote direct off >/dev/null || true
 }
 cleanup; trap cleanup EXIT
 sudo ip netns add viewer
@@ -23,8 +23,8 @@ limit() { # limit <device> <kbit/s>, in the namespace of $1
 }
 sudo podman image exists tr-client || podman save tr-client | sudo podman load -q
 sudo modprobe sch_netem
-lance-version direct on >/dev/null
-token=$(lance-version direct token | grep -oE '[A-Z0-9]{6}' | tail -1)
+lance-remote direct on >/dev/null
+token=$(lance-remote direct token | grep -oE '[A-Z0-9]{6}' | tail -1)
 for rate in "${@:-60 100 300}"; do for kbit in $rate; do
     limit trslow0 "$kbit" sudo; limit trslow1 "$kbit" sudo ip netns exec viewer
     printf '%s kbit/s, %s, %s packets: ' "$kbit" "$delay" "$packets"

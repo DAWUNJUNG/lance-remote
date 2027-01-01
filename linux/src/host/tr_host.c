@@ -359,9 +359,9 @@ static uint64_t run_update_check(tr_host_t *host, uint64_t now) {
     if (notify_ver[0]) {
         char body[192];
         snprintf(body, sizeof(body),
-                 "Lance Version v%s is available. Click Update in the Lance Version panel to upgrade.",
+                 "Lance Remote v%s is available. Click Update in the Lance Remote panel to upgrade.",
                  notify_ver);
-        (void)tr_omarchy_notify("Lance Version update available", body);
+        (void)tr_omarchy_notify("Lance Remote update available", body);
     }
     return now + 6ULL * 3600ULL * 1000ULL;
 }
@@ -621,7 +621,7 @@ int tr_host_start(tr_host_t *host) {
 
     char note[384];
     snprintf(note, sizeof(note), "Listening at %s", host->url);
-    tr_omarchy_notify("Lance Version ready", note);
+    tr_omarchy_notify("Lance Remote ready", note);
     return 0;
 }
 

@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
   - name: Linux guide
-    url: https://github.com/DAWUNJUNG/lance-version/blob/main/linux/README.md
+    url: https://github.com/DAWUNJUNG/lance-remote/blob/main/linux/README.md
     about: Packages, firewall, headless machines and known limits
   - name: Report a security vulnerability privately
-    url: https://github.com/DAWUNJUNG/lance-version/security/advisories/new
+    url: https://github.com/DAWUNJUNG/lance-remote/security/advisories/new
     about: Do not post security vulnerabilities in public issues

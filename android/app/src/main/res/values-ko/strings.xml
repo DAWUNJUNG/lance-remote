@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Lance Version</string>
+    <string name="app_name">Lance Remote</string>
     <string name="language_code">ko</string>
 
     <!-- 컴퓨터 목록 -->
@@ -8,7 +8,7 @@
     <string name="refresh">새로고침</string>
     <string name="settings">설정</string>
     <string name="empty_title">첫 컴퓨터를 연결해 볼까요?</string>
-    <string name="empty_body">원격 컴퓨터에서 Lance Version을 열고 QR 코드를 찍어 주세요. Tailscale에는 두 기기 모두 같은 계정으로 로그인해야 해요.</string>
+    <string name="empty_body">원격 컴퓨터에서 Lance Remote를 열고 QR 코드를 찍어 주세요. Tailscale에는 두 기기 모두 같은 계정으로 로그인해야 해요.</string>
     <string name="found_title">같은 Tailscale에서 찾은 컴퓨터</string>
     <string name="state_checking">확인하고 있어요</string>
     <string name="state_ready">켜짐</string>
@@ -156,9 +156,9 @@
     <string name="help_no_answer">원격 컴퓨터가 응답하지 않아요</string>
     <string-array name="help_no_answer_steps">
         <item>원격 컴퓨터가 꺼졌거나 잠들었는지 봐 주세요. 잠들었다면 키보드나 마우스를 눌러 깨워 주세요. 자주 잠들면 그 컴퓨터의 전원 설정에서 ‘잠자기 안 함’으로 바꿔 주세요.</item>
-        <item>그 컴퓨터에서 Lance Version이 실행 중인지 확인해 주세요.</item>
+        <item>그 컴퓨터에서 Lance Remote가 실행 중인지 확인해 주세요.</item>
         <item>그 컴퓨터의 Tailscale이 켜져 있고, 이 기기와 같은 계정인지 확인해 주세요.</item>
-        <item>그래도 안 되면 그 컴퓨터의 Lance Version을 껐다가 다시 켜 주세요.</item>
+        <item>그래도 안 되면 그 컴퓨터의 Lance Remote를 껐다가 다시 켜 주세요.</item>
     </string-array>
     <string name="help_tailscale">Tailscale이 꺼지거나 연결되지 않아요</string>
     <string-array name="help_tailscale_steps">
@@ -181,7 +181,7 @@
     <string-array name="help_certificate_steps">
         <item>이 기기의 날짜와 시간이 자동으로 맞춰지게 해 주세요.</item>
         <item>주소가 .ts.net으로 끝나는 전체 이름인지 확인해 주세요.</item>
-        <item>원격 컴퓨터의 Lance Version을 다시 켜면 인증서를 새로 받아요.</item>
+        <item>원격 컴퓨터의 Lance Remote를 다시 켜면 인증서를 새로 받아요.</item>
     </string-array>
     <string name="diagnosis_offline">지금 이 기기가 인터넷에 연결돼 있지 않아요.</string>
     <string name="diagnosis_missing">이 기기에 Tailscale 앱이 없어요. 먼저 설치해 주세요.</string>
@@ -253,10 +253,10 @@
     <string name="send_link">설치 주소 보내기</string>
     <string name="open_wifi">와이파이 설정 열기</string>
     <string name="open_date">날짜와 시간 설정 열기</string>
-    <string name="help_not_installed">원격 컴퓨터에 Lance Version을 아직 설치하지 않았어요</string>
+    <string name="help_not_installed">원격 컴퓨터에 Lance Remote를 아직 설치하지 않았어요</string>
     <string-array name="help_not_installed_steps">
         <item>아래 버튼으로 설치 주소를 원격 컴퓨터에 보내 주세요. 메일이나 메신저로 나에게 보내면 편해요.</item>
-        <item>그 컴퓨터에서 주소를 열어 Lance Version을 내려받고 설치해 주세요.</item>
+        <item>그 컴퓨터에서 주소를 열어 Lance Remote를 내려받고 설치해 주세요.</item>
         <item>설치가 끝나면 그 컴퓨터 화면에 나오는 QR 코드를 찍어 주세요.</item>
     </string-array>
 
@@ -266,8 +266,8 @@
     <string name="phone_allow">이 휴대폰을 조종할 수 있게 하기</string>
     <string name="phone_allow_body">다른 기기에서 화면 전체를 보고 누르고 입력할 수 있어요. 휴대폰을 손에 든 것과 같아요. Tailscale로만, 아래 접속 코드가 있어야 연결돼요.</string>
     <string name="phone_old_android">Android 13 이상에서 쓸 수 있어요. 이 휴대폰에서 다른 기기에 연결하는 건 그대로 돼요.</string>
-    <string name="phone_access">접근성에서 Lance Version 켜기</string>
-    <string name="phone_access_body">화면을 보여 주고 대신 누르려면 필요해요. 설정을 열고, ‘다운로드한 앱’이나 ‘설치된 앱’에서 Lance Version을 찾아 켜 주세요.</string>
+    <string name="phone_access">접근성에서 Lance Remote 켜기</string>
+    <string name="phone_access_body">화면을 보여 주고 대신 누르려면 필요해요. 설정을 열고, ‘다운로드한 앱’이나 ‘설치된 앱’에서 Lance Remote를 찾아 켜 주세요.</string>
     <string name="phone_restricted">스위치가 회색이라 안 눌리나요?</string>
     <string name="phone_restricted_body">스위치를 한 번 눌러 본 다음, 여기서 앱 정보를 열어 주세요. 오른쪽 위 ⋮에서 ‘제한된 설정 허용’을 고르고 다시 켜면 돼요.</string>
     <string name="phone_battery">쉬고 있을 때도 연결되게 하기</string>

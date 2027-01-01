@@ -53,7 +53,7 @@ jobs:
         run: |
           $cache = "$env:RUNNER_TEMP\TailRemoteBuild"
           $out = (& ./windows/build.ps1 -Architecture ${{ matrix.arch }} -Version $env:VERSION -Cache $cache -UnitTests -HttpTests | Select-Object -Last 1)
-          if (-not (Test-Path -LiteralPath (Join-Path $out 'LanceVersion.exe'))) { throw "LanceVersion.exe not found in $out" }
+          if (-not (Test-Path -LiteralPath (Join-Path $out 'LanceRemote.exe'))) { throw "LanceRemote.exe not found in $out" }
           "out=$out" >> $env:GITHUB_OUTPUT
           "cache=$cache" >> $env:GITHUB_OUTPUT
       - name: Unit tests
@@ -67,13 +67,13 @@ jobs:
       - name: Package
         run: |
           ./windows/release.ps1 -Architecture ${{ matrix.arch }} -Version $env:VERSION -Cache '${{ steps.build.outputs.cache }}' -SkipBuild
-          $base = "dist/LanceVersion-$env:VERSION-windows-${{ matrix.arch }}"
+          $base = "dist/LanceRemote-$env:VERSION-windows-${{ matrix.arch }}"
           python windows/tests/verify_packaged_release.py "$base-setup.exe" "$base.zip"
           if ($LASTEXITCODE -ne 0) { throw 'Package verification failed' }
       - name: Panel rendering
-        run: ./tests/gui/windows_panel_render.ps1 -ExePath (Join-Path '${{ steps.build.outputs.out }}' 'LanceVersion.exe') -CaptureDirectory "$env:RUNNER_TEMP\panel"
+        run: ./tests/gui/windows_panel_render.ps1 -ExePath (Join-Path '${{ steps.build.outputs.out }}' 'LanceRemote.exe') -CaptureDirectory "$env:RUNNER_TEMP\panel"
       - name: Install, run as a service, sit beside another build, uninstall
-        run: ./tests/windows/install_check.ps1 -Setup "dist/LanceVersion-$env:VERSION-windows-${{ matrix.arch }}-setup.exe"
+        run: ./tests/windows/install_check.ps1 -Setup "dist/LanceRemote-$env:VERSION-windows-${{ matrix.arch }}-setup.exe"
       - name: Update an older version through the signed manifest
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
@@ -82,7 +82,7 @@ jobs:
           ./windows/release.ps1 -Architecture ${{ matrix.arch }} -Version 1.0.0 -Cache "$env:RUNNER_TEMP\old" -OutputDir "$env:RUNNER_TEMP\olddist"
           node scripts/generate-latest-json.mjs --version $env:VERSION --artifacts-dir dist --allow-missing
           if ($LASTEXITCODE -ne 0) { throw 'manifest failed' }
-          ./tests/windows/update_check.ps1 -OldSetup "$env:RUNNER_TEMP\olddist\LanceVersion-1.0.0-windows-${{ matrix.arch }}-setup.exe" -Release (Resolve-Path dist).Path
+          ./tests/windows/update_check.ps1 -OldSetup "$env:RUNNER_TEMP\olddist\LanceRemote-1.0.0-windows-${{ matrix.arch }}-setup.exe" -Release (Resolve-Path dist).Path
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: host-windows-${{ matrix.arch }}

@@ -109,7 +109,7 @@ bool launchAsShellUser(const std::wstring &app, const wchar_t *args, const std::
 } // namespace
 
 void startHost(const std::wstring &installDir, bool openPanel) {
-    const auto app = tv::fs::join(installDir, L"LanceVersion.exe");
+    const auto app = tv::fs::join(installDir, L"LanceRemote.exe");
     if (!tv::fs::exists(app)) return;
     const wchar_t *args = openPanel ? L"" : L"--tray";
     if (isRunningAsSystem()) launchTrayInActiveUserSession(app, installDir, openPanel);
@@ -212,7 +212,7 @@ std::optional<int> runInstallerWorkerOrSilent(const InstallerLaunchArgs &args, c
         std::wstring err;
         uint32_t code = 0;
         bool installSvc = args.silentRemoteUnlock.value_or(isServiceInstalled());
-        const bool isUpdate = tv::fs::exists(tv::fs::join(installDir, L"LanceVersion.exe"));
+        const bool isUpdate = tv::fs::exists(tv::fs::join(installDir, L"LanceRemote.exe"));
         auto launch = [&] { startHost(installDir, args.openPanelAfterSilent); };
         bool ok = args.uninstall ? performUninstall(err, &code)
                                  : performInstall(installDir, installSvc, false, err, &code, launch);

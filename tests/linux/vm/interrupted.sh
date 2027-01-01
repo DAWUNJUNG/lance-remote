@@ -1,7 +1,7 @@
 # shellcheck shell=bash disable=SC2154
 # Part of update.sh. Cuts updates short, as a power cut does, and fills the disk. Afterwards there always has to
 # be a host that answers, and the next good version has to install.
-finish=lance-version-update-finish.service state=/var/lib/lance-version third=$rel/v2.5.103
+finish=lance-remote-update-finish.service state=/var/lib/lance-remote third=$rel/v2.5.103
 trap 'cleanup; sudo rm -f /fill-tr-test /fill-tr-test2 "$state/update/pending"' EXIT
 mkdir -p "$third"; cp "$(package 2.5.103)" "$third"; manifest ~/throwaway.pem '' 2.5.103 "$third"
 cat >~/broken/hang.c <<'C'
@@ -18,7 +18,7 @@ offer() { # offer <package of 2.5.102>
 }
 fresh() {
     sudo systemctl stop "$finish" 2>/dev/null || true
-    sudo rm -f "$state/failed-update" "$state/update/pending" /usr/bin/lance-version[.\;]* # rpm leaves a file behind
+    sudo rm -f "$state/failed-update" "$state/update/pending" /usr/bin/lance-remote[.\;]* # rpm leaves a file behind
     install_package "$old"; systemctl --user reset-failed "$service" 2>/dev/null || true; systemctl --user restart "$service"
     wait_status >/dev/null
 }
@@ -26,7 +26,7 @@ until_true() { # until_true <seconds> <command>...
     local end=$((SECONDS + $1)); shift
     until "$@"; do ((SECONDS < end)) || return 1; sleep 0.002; done
 }
-package_files() { if debian; then dpkg -L lance-version-host; else rpm -ql lance-version-host; fi; }
+package_files() { if debian; then dpkg -L lance-remote-host; else rpm -ql lance-remote-host; fi; }
 power_cut() { # nothing gets to end properly; then the computer starts again
     sudo systemctl kill -s KILL --kill-whom=all "$unit" "$finish" 2>/dev/null || true
     systemctl --user kill -s KILL --kill-whom=all "$service" 2>/dev/null || true
@@ -40,7 +40,7 @@ power_cut() { # nothing gets to end properly; then the computer starts again
     ! sudo test -e "$state/update/pending" || sudo systemctl start --no-block "$finish"
 }
 installed() { # as the package manager sees it
-    if debian; then dpkg-query -W -f '${Version} ${db:Status-Abbrev}\n' lance-version-host; else rpm -q --qf '%{VERSION} ii \n' lance-version-host; fi
+    if debian; then dpkg-query -W -f '${Version} ${db:Status-Abbrev}\n' lance-remote-host; else rpm -q --qf '%{VERSION} ii \n' lance-remote-host; fi
 }
 settled() { # settled <version>: installed whole, answers, nothing left to do
     [[ $(installed) == "$1 ii " && $(version 2>/dev/null) == "$1" ]] && status >/dev/null 2>&1 && ! sudo test -e "$state/update"
@@ -56,7 +56,7 @@ settles() { # settles <what> <version>
     wait_status >/dev/null; settled_soon 2.5.103 || fail "$1: the next good version: $(installed)"
     echo "PASS $1: $2, and the next good version installs"
 }
-unpacking() { compgen -G '/usr/bin/lance-version[.;]*' >/dev/null; }
+unpacking() { compgen -G '/usr/bin/lance-remote[.;]*' >/dev/null; }
 waits_for_answer() { [[ $(installed) == "2.5.102 ii " ]] && sudo grep -q check "$state/update/pending" 2>/dev/null; }
 
 fresh; offer "$new"

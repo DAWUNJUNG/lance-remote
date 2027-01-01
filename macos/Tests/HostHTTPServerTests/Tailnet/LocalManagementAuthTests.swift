@@ -8,7 +8,7 @@ final class LocalManagementAuthTests: XCTestCase {
 
     override func setUp() async throws {
         root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("LanceVersion-local-auth-\(UUID().uuidString)")
+            .appendingPathComponent("LanceRemote-local-auth-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }
 

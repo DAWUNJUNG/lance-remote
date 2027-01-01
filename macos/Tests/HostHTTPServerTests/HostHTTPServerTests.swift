@@ -27,7 +27,7 @@ final class HostHTTPServerTests: XCTestCase {
     private let index = Data("<!doctype html><title>HTTP contract fixture</title>".utf8)
 
     override func setUp() async throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("LanceVersion-contract-\(UUID())")
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("LanceRemote-contract-\(UUID())")
         uploads = root.appendingPathComponent("uploads")
         try FileManager.default.createDirectory(at: uploads, withIntermediateDirectories: true)
         let webRoot = root.appendingPathComponent("Web")

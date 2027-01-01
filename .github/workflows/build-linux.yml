@@ -162,7 +162,7 @@ jobs:
           else
             dnf install -y --setopt=install_weak_deps=False --setopt=minrate=200k --setopt=timeout=10 "./$pkg"
           fi
-          lance-version --version | tee /tmp/version
+          lance-remote --version | tee /tmp/version
           grep -F "$VERSION" /tmp/version
-          ldd /usr/bin/lance-version > /tmp/libs
+          ldd /usr/bin/lance-remote > /tmp/libs
           ! grep "not found" /tmp/libs

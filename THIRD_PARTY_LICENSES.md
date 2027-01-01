@@ -1,6 +1,6 @@
 # Third-Party Licenses
 
-Lance Version, a modified fork of [TailRemote](https://github.com/LewisOrton/tailremote), is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** (see [LICENSE](LICENSE)).
+Lance Remote, a modified fork of [TailRemote](https://github.com/LewisOrton/tailremote), is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** (see [LICENSE](LICENSE)).
 
 It links against the following third-party open-source libraries:
 

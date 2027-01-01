@@ -7,11 +7,11 @@
     <key>CFBundleIdentifier</key>
     <string>com.dawunjung.tailremote</string>
     <key>CFBundleExecutable</key>
-    <string>LanceVersion</string>
+    <string>LanceRemote</string>
     <key>CFBundleName</key>
-    <string>Lance Version</string>
+    <string>Lance Remote</string>
     <key>CFBundleDisplayName</key>
-    <string>Lance Version</string>
+    <string>Lance Remote</string>
     <key>CFBundleIconFile</key>
     <string>TailRemote.icns</string>
     <key>CFBundlePackageType</key>
@@ -27,7 +27,7 @@
     <key>LSUIElement</key>
     <true/>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Lance Version connects your browser to this Mac over your Tailscale network.</string>
+    <string>Lance Remote connects your browser to this Mac over your Tailscale network.</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>Stream this Mac’s system audio when the viewer turns sound on.</string>
 </dict>

@@ -141,7 +141,7 @@ final class MediaEngine {
             if activity == nil {
                 activity = ProcessInfo.processInfo.beginActivity(
                     options: [.userInitiated, .latencyCritical],
-                    reason: "Active Lance Version remote desktop session"
+                    reason: "Active Lance Remote remote desktop session"
                 )
             }
         }

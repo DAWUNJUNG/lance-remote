@@ -1,7 +1,7 @@
 // A module, because hosts serve no .md or .txt and the packaged viewers have no other place to show it.
-export const LICENSES = `Lance Version, an unofficial, modified fork of TailRemote. Not affiliated with its author.
+export const LICENSES = `Lance Remote, an unofficial, modified fork of TailRemote. Not affiliated with its author.
 GNU Affero General Public License v3.0, without any warranty.
-Source and full licence: https://github.com/DAWUNJUNG/lance-version
+Source and full licence: https://github.com/DAWUNJUNG/lance-remote
 
 Based on:
 https://github.com/LewisOrton/tailremote

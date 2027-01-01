@@ -11,7 +11,7 @@ export default function (tools) {
 }
 function inLanguage({ check, open, shot, connected, assert }, { lang, locale, name: LANGUAGE, font, foreign, notes }) {
   const DISPLAYS = ['Built-in Display', 'Virtual Display', 'Display 3', 'DELL U2723QE'];
-  const NAMES = 'Studio PC|DELL U2723QE|Lance Version Viewer|Lance Version|Tailscale|GitHub|Spotlight|Mission Control|Retina|LAN|VPN|QR|AI|HDR|Mbps|MB|KB|PrtSc|Win|Super|Space|Enter|Tab|Esc|Ctrl|Alt|Shift|Del|Caps Lock|Home|End|PgUp|PgDn|Ins|Fn|root|macOS|Mac|ms|px|libvpx|VP8|H\\.?26[45]|ExternalDecoder|SimpleEncoderAdapter|FFmpeg|VideoToolbox|OpenH264|v?\\d[\\d.]*' + (lang === 'ko' ? '' : '|fps');
+  const NAMES = 'Studio PC|DELL U2723QE|Lance Remote Viewer|Lance Remote|Tailscale|GitHub|Spotlight|Mission Control|Retina|LAN|VPN|QR|AI|HDR|Mbps|MB|KB|PrtSc|Win|Super|Space|Enter|Tab|Esc|Ctrl|Alt|Shift|Del|Caps Lock|Home|End|PgUp|PgDn|Ins|Fn|root|macOS|Mac|ms|px|libvpx|VP8|H\\.?26[45]|ExternalDecoder|SimpleEncoderAdapter|FFmpeg|VideoToolbox|OpenH264|v?\\d[\\d.]*' + (lang === 'ko' ? '' : '|fps');
   /** Every text that can be seen, heard or shown by the pointer; and those broken or cut off. */
   const look = (frame) => frame.evaluate(([names, foreign]) => {
     const english = new Set(); const cut = new Set();

@@ -1,9 +1,9 @@
-pkgname=lance-version-host
+pkgname=lance-remote-host
 pkgver=2.5.1
 pkgrel=1
 pkgdesc="Native Linux remote desktop host over Tailscale for X11 and Wayland (unofficial fork)"
 arch=('x86_64' 'aarch64')
-url="https://github.com/DAWUNJUNG/lance-version"
+url="https://github.com/DAWUNJUNG/lance-remote"
 license=('AGPL-3.0-only')
 depends=('wayland' 'libpipewire' 'libei' 'wl-clipboard' 'curl' 'openssl' 'libx11' 'libxext' 'libxfixes' 'libxdamage' 'libxrandr' 'libxtst' 'libxss' 'xclip')
 makedepends=('cmake' 'ninja' 'gcc' 'pkgconf' 'wayland-protocols' 'libdrm' 'python' 'nodejs')
@@ -19,8 +19,8 @@ optdepends=(
     'tailscale: Tailnet HTTPS access'
     'x264: software H.264 encoder fallback'
 )
-install=lance-version-host.install
-conflicts=('tailremote' 'tailremotex11')
+install=lance-remote-host.install
+conflicts=('tailremote' 'tailremotex11' 'lance-version-host')
 options=('!debug')
 
 build() {
@@ -42,30 +42,30 @@ check() {
 
 package() {
     local root="${TAILREMOTE_SRC_DIR:-${startdir}/../../..}"
-    install -Dm755 "${srcdir}/build/tailremote" "${pkgdir}/usr/bin/lance-version"
+    install -Dm755 "${srcdir}/build/tailremote" "${pkgdir}/usr/bin/lance-remote"
     strip --strip-all -R .comment -R .note.gnu.gold-version -R .note.ABI-tag \
-        "${pkgdir}/usr/bin/lance-version"
-    install -Dm644 "${root}/linux/packaging/lance-version-host.service" \
-        "${pkgdir}/usr/lib/systemd/user/lance-version-host.service"
-    install -Dm644 "${root}/linux/packaging/lance-version-headless.service" \
-        "${pkgdir}/usr/lib/systemd/user/lance-version-headless.service"
+        "${pkgdir}/usr/bin/lance-remote"
+    install -Dm644 "${root}/linux/packaging/lance-remote-host.service" \
+        "${pkgdir}/usr/lib/systemd/user/lance-remote-host.service"
+    install -Dm644 "${root}/linux/packaging/lance-remote-headless.service" \
+        "${pkgdir}/usr/lib/systemd/user/lance-remote-headless.service"
     install -Dm644 -t "${pkgdir}/usr/lib/systemd/system" \
-        "${root}/linux/packaging/lance-version-autoupdate.service" "${root}/linux/packaging/lance-version-autoupdate.timer" \
-        "${root}/linux/packaging/lance-version-update-finish.service"
+        "${root}/linux/packaging/lance-remote-autoupdate.service" "${root}/linux/packaging/lance-remote-autoupdate.timer" \
+        "${root}/linux/packaging/lance-remote-update-finish.service"
     install -Dm755 "${root}/linux/packaging/session-start.sh" \
-        "${pkgdir}/usr/share/lance-version/session-start.sh"
-    install -Dm644 "${root}/linux/packaging/lance-version-autostart.desktop" \
-        "${pkgdir}/etc/xdg/autostart/lance-version-host.desktop"
-    install -Dm755 "${root}/linux/packaging/waybar-lance-version.sh" \
-        "${pkgdir}/usr/share/lance-version/waybar-lance-version.sh"
-    install -Dm644 "${root}/linux/packaging/lance-version.desktop" \
-        "${pkgdir}/usr/share/applications/lance-version.desktop"
-    install -dm755 "${pkgdir}/usr/share/lance-version/web"
-    cp -a "${root}/web/." "${pkgdir}/usr/share/lance-version/web/"
-    python3 "${root}/scripts/minify-web.py" "${pkgdir}/usr/share/lance-version/web"
+        "${pkgdir}/usr/share/lance-remote/session-start.sh"
+    install -Dm644 "${root}/linux/packaging/lance-remote-autostart.desktop" \
+        "${pkgdir}/etc/xdg/autostart/lance-remote-host.desktop"
+    install -Dm755 "${root}/linux/packaging/waybar-lance-remote.sh" \
+        "${pkgdir}/usr/share/lance-remote/waybar-lance-remote.sh"
+    install -Dm644 "${root}/linux/packaging/lance-remote.desktop" \
+        "${pkgdir}/usr/share/applications/lance-remote.desktop"
+    install -dm755 "${pkgdir}/usr/share/lance-remote/web"
+    cp -a "${root}/web/." "${pkgdir}/usr/share/lance-remote/web/"
+    python3 "${root}/scripts/minify-web.py" "${pkgdir}/usr/share/lance-remote/web"
     install -dm755 "${pkgdir}/usr/share/icons/hicolor/scalable/apps"
-    ln -s /usr/share/lance-version/web/icon.svg \
-        "${pkgdir}/usr/share/icons/hicolor/scalable/apps/lance-version.svg"
+    ln -s /usr/share/lance-remote/web/icon.svg \
+        "${pkgdir}/usr/share/icons/hicolor/scalable/apps/lance-remote.svg"
     install -dm755 "${pkgdir}/usr/share/licenses/${pkgname}"
     ln -sf /usr/share/licenses/spdx/AGPL-3.0-only.txt \
         "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"

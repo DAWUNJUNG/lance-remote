@@ -186,8 +186,8 @@ static void action_ai_fix(tr_wl_panel_t *p) {
                                                       : "not connected";
     char prompt[1024];
     snprintf(prompt, sizeof(prompt),
-             "Help me troubleshoot Lance Version on %s (host: %s). "
-             "Status: Tailscale=%s; lance-version host=%s%s%s. "
+             "Help me troubleshoot Lance Remote on %s (host: %s). "
+             "Status: Tailscale=%s; lance-remote host=%s%s%s. "
              "Please help get Tailscale (tailscale up / serve), hardware video encoding "
              "(NVENC / VA-API), and Wayland screen capture working cleanly.",
              platform_label,
@@ -266,7 +266,7 @@ void tr_panel_relayout(tr_wl_panel_t *p) {
 
 static void action_toggle_direct(tr_wl_panel_t *p) {
     if (!p->state.host_running || p->state.host_port == 0) {
-        tr_panel_show_toast(p, "Start Lance Version host to enable Direct Network", 2200);
+        tr_panel_show_toast(p, "Start Lance Remote host to enable Direct Network", 2200);
         return;
     }
     p->state.port_editing = false;
@@ -319,7 +319,7 @@ void tr_panel_action_commit_port_edit(tr_wl_panel_t *p) {
         return;
     }
     if (!p->state.host_running || p->state.host_port == 0) {
-        tr_panel_show_toast(p, "Lance Version host is not running", 2000);
+        tr_panel_show_toast(p, "Lance Remote host is not running", 2000);
         return;
     }
     char payload[48];
@@ -346,7 +346,7 @@ static void action_cycle_direct_addr(tr_wl_panel_t *p) {
 
 static void action_rotate_direct_token(tr_wl_panel_t *p) {
     if (!p->state.host_running || p->state.host_port == 0) {
-        tr_panel_show_toast(p, "Lance Version host is not running", 2000);
+        tr_panel_show_toast(p, "Lance Remote host is not running", 2000);
         return;
     }
     char err[128] = {0};
@@ -481,7 +481,7 @@ static void *update_launch_worker(void *arg) {
             snprintf(toast, sizeof(toast), "Opening terminal to update...");
         } else if (!tr_update_platform_key()) {
             snprintf(toast, sizeof(toast), "No update command available");
-        } else if (tr_omarchy_copy_text("lance-version update")) {
+        } else if (tr_omarchy_copy_text("lance-remote update")) {
             snprintf(toast, sizeof(toast), "Copied update command");
         } else {
             snprintf(toast, sizeof(toast), "Install wl-clipboard to copy");
@@ -660,7 +660,7 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
         break;
     case TR_HIT_FOOTER_VERSION: {
         char msg[96];
-        snprintf(msg, sizeof(msg), "Lance Version v%s — Up to date",
+        snprintf(msg, sizeof(msg), "Lance Remote v%s — Up to date",
                  p->state.version[0] ? p->state.version : TAILREMOTE_VERSION);
         tr_panel_show_toast(p, msg, 1800);
         break;

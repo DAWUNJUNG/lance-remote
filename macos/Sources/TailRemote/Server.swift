@@ -266,7 +266,7 @@ actor HostHTTPServer {
             do { try await newServer.run { request in await self.httpResponseDirect(to: request) } }
             catch is CancellationError { }
             catch {
-                NSLog("Lance Version Direct HTTP: %@", error.localizedDescription)
+                NSLog("Lance Remote Direct HTTP: %@", error.localizedDescription)
             }
         }
         do {
@@ -337,7 +337,7 @@ actor HostHTTPServer {
         if !local && !remoteAvailable {
             if request.path.hasPrefix("/api/") && request.method != "GET",
                !originMatches(headers["origin"], expected: origin) {
-                return .error("Open this action from Lance Version.", status: 403)
+                return .error("Open this action from Lance Remote.", status: 403)
             }
             return .error(
                 TSAccess.AccessError.reconnecting.errorDescription ?? "Tailscale is reconnecting...",
@@ -491,7 +491,7 @@ actor HostHTTPServer {
     func response(to request: HTTPRequest, local: Bool, direct: Bool, origin: String, clientIP: String?, hostHeader: String?, inlineStatus: Bool = true) async -> HostResponse {
         if request.path == "/api/files/upload" && request.method == "POST" {
             guard originMatches(request.headers["origin"], expected: origin) else {
-                return .error("Open this action from Lance Version.", status: 403)
+                return .error("Open this action from Lance Remote.", status: 403)
             }
             return await handleFileUpload(request)
         }
@@ -500,7 +500,7 @@ actor HostHTTPServer {
         }
         if request.path.hasPrefix("/api/") {
             if request.method != "GET" && !originMatches(request.headers["origin"], expected: origin) {
-                return .error("Open this action from Lance Version.", status: 403)
+                return .error("Open this action from Lance Remote.", status: 403)
             }
             // JSON can encode each clipboard byte as a six-byte Unicode escape.
             let maxBytes = request.path == "/api/clipboard" ? (12 * 1024 * 1024 + 4096) : (512 * 1024)

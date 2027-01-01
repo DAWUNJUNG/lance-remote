@@ -1,9 +1,9 @@
 # For a machine without a graphical login: a private Xvfb desktop, started with the user manager.
 # Run `loginctl enable-linger` once so that it also starts at boot, before anybody logs in.
 [Unit]
-Description=Lance Version Host (virtual desktop, no monitor or graphical login)
-Documentation=https://github.com/DAWUNJUNG/lance-version
-Conflicts=lance-version-host.service
+Description=Lance Remote Host (virtual desktop, no monitor or graphical login)
+Documentation=https://github.com/DAWUNJUNG/lance-remote
+Conflicts=lance-remote-host.service
 StartLimitIntervalSec=60
 StartLimitBurst=10
 
@@ -12,7 +12,7 @@ Type=simple
 Environment=TAILREMOTE_BACKEND=x11
 UnsetEnvironment=DISPLAY WAYLAND_DISPLAY XAUTHORITY
 EnvironmentFile=-%h/.config/tailremote/host.env
-ExecStart=/usr/bin/lance-version up --headless $TAILREMOTE_UP_ARGS
+ExecStart=/usr/bin/lance-remote up --headless $TAILREMOTE_UP_ARGS
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=5

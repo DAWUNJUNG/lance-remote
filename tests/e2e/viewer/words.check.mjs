@@ -16,7 +16,7 @@ export default function ({ check, open, wire, shot, assert }) {
     server.answers['/api/auth'] = { status: 401, body: { error: 'Invalid access token.' } };
     await page.reload();
     await shows(page, 'connectionTitle', /^접속 코드를 입력해 주세요$/);
-    assert.match(await text(page, 'connectionSub'), /Lance Version 창 › LAN \/ VPN/);
+    assert.match(await text(page, 'connectionSub'), /Lance Remote 창 › LAN \/ VPN/);
     assert.equal(await text(page, 'authError'), '');
     const first = page.locator('#authToken');
     const cells = () => first.evaluate((el) => ({ red: el.closest('form').classList.contains('invalid'), invalid: el.getAttribute('aria-invalid') }));

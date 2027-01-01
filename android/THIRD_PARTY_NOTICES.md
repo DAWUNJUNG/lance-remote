@@ -1,7 +1,7 @@
-Lance Version for Android
+Lance Remote for Android
 Part of a modified, unofficial fork of TailRemote.
 GNU Affero General Public License v3.0, without any warranty.
-Source and full licence: https://github.com/DAWUNJUNG/lance-version
+Source and full licence: https://github.com/DAWUNJUNG/lance-remote
 
 Based on:
 https://github.com/LewisOrton/tailremote

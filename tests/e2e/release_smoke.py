@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Cross-platform pre-release E2E smoke gate for Lance Version.
+"""Cross-platform pre-release E2E smoke gate for Lance Remote.
 
-Verifies release-blocking invariants against a running Lance Version host
+Verifies release-blocking invariants against a running Lance Remote host
 using Headless Chrome over CDP (zero third-party Python dependencies):
 
   1. Page & Assets  - no console, page or HTTP errors with browser storage blocked
@@ -17,7 +17,7 @@ using Headless Chrome over CDP (zero third-party Python dependencies):
                       keeps the stage cursor visible (embedded or CSS != none)
   4b. Video Cadence - 2.0s 1px 0x01 mouse oscillation while sampling rVFC
                       presentationTime deltas (presented >= 15, max_gap <= 500ms)
-  5. CLI 0-JSON     - `lance-version status` exits 0 with human-readable output
+  5. CLI 0-JSON     - `lance-remote status` exits 0 with human-readable output
                       (local host or `--cli <path>`)
   6. Virtual /mode  - Phone-aspect virtual display `/mode` request succeeds
                       without dropping the session (capability-guarded)
@@ -630,7 +630,7 @@ def run_smoke(args: argparse.Namespace) -> list[CheckResult]:
 
 
 def run_cli_smoke(args: argparse.Namespace) -> CheckResult:
-    """Verify `lance-version status` outputs human-readable text (never raw JSON)."""
+    """Verify `lance-remote status` outputs human-readable text (never raw JSON)."""
     if not args.cli and not is_loopback_url(args.url):
         return CheckResult(
             "5. CLI 0-JSON",
@@ -640,9 +640,9 @@ def run_cli_smoke(args: argparse.Namespace) -> CheckResult:
             status_label="SKIP",
         )
 
-    cli_path = args.cli or shutil.which("lance-version")
+    cli_path = args.cli or shutil.which("lance-remote")
     if not cli_path:
-        return CheckResult("5. CLI 0-JSON", False, "lance-version binary not found on PATH (pass --cli)")
+        return CheckResult("5. CLI 0-JSON", False, "lance-remote binary not found on PATH (pass --cli)")
 
     try:
         proc = subprocess.run(
@@ -678,7 +678,7 @@ def run_cli_smoke(args: argparse.Namespace) -> CheckResult:
 
 def print_summary(url: str, results: list[CheckResult], elapsed_s: float, expected_checks: int) -> None:
     print()
-    print(f"Lance Version Pre-Release E2E Smoke Gate ({url}) [{elapsed_s:.2f}s]")
+    print(f"Lance Remote Pre-Release E2E Smoke Gate ({url}) [{elapsed_s:.2f}s]")
     print("-" * 92)
     print(f"{'CHECK':<22} {'STATUS':<8} DETAILS")
     print("-" * 92)
@@ -697,12 +697,12 @@ def print_summary(url: str, results: list[CheckResult], elapsed_s: float, expect
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Lance Version pre-release E2E smoke gate")
+    parser = argparse.ArgumentParser(description="Lance Remote pre-release E2E smoke gate")
     parser.add_argument("--url", required=True, help="Viewer URL (e.g. http://127.0.0.1:17581 or https://<host>.ts.net:7443)")
     parser.add_argument("--skip-audio-tone", action="store_true", help="Skip playing the 440Hz tone (e.g. remote host without audio playback)")
     parser.add_argument("--clipboard", action="store_true", help="Run optional Check 7 (/api/clipboard roundtrip and preservation; mutates host clipboard)")
     parser.add_argument("--tone-cmd", default=None, help="Custom shell command to play a 440Hz tone on the host (e.g. over SSH)")
-    parser.add_argument("--cli", default=None, help="Explicit path to the lance-version command binary for Check 5")
+    parser.add_argument("--cli", default=None, help="Explicit path to the lance-remote command binary for Check 5")
     parser.add_argument("--chrome", default=None, help="Explicit path to Chrome/Chromium executable")
     parser.add_argument("--timeout", type=float, default=20.0, help="Connection/page timeout in seconds (default: 20)")
     parser.add_argument("--headed", action="store_true", help="Run Chrome with a visible window for debugging")

@@ -151,17 +151,17 @@ static void test_manifest_parsing(void) {
         "  \"platforms\": {"
         "    \"linux-arch-x86_64\": {"
         "      \"version\": \"2.2.0\","
-        "      \"urls\": [\"https://github.com/DAWUNJUNG/lance-version/releases/download/v2.2.0/lance-version-2.2.0-1-x86_64.pkg.tar.zst\"],"
+        "      \"urls\": [\"https://github.com/DAWUNJUNG/lance-version/releases/download/v2.2.0/lance-remote-2.2.0-1-x86_64.pkg.tar.zst\"],"
         "      \"sha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789ABCDEF\""
         "    },"
         "    \"linux-deb-amd64\": {"
         "      \"version\": \"2.2.0\","
-        "      \"urls\": [\"https://github.com/DAWUNJUNG/lance-version/releases/download/v2.2.0/lance-version_2.2.0_amd64.deb\"],"
+        "      \"urls\": [\"https://github.com/DAWUNJUNG/lance-version/releases/download/v2.2.0/lance-remote_2.2.0_amd64.deb\"],"
         "      \"sha256\": \"fedcba9876543210\""
         "    },"
         "    \"linux-deb-arm64\": {"
         "      \"version\": \"2.2.1\","
-        "      \"urls\": [\"https://github.com/DAWUNJUNG/lance-version/releases/download/v2.2.1/lance-version_2.2.1_arm64.deb\"],"
+        "      \"urls\": [\"https://github.com/DAWUNJUNG/lance-version/releases/download/v2.2.1/lance-remote_2.2.1_arm64.deb\"],"
         "      \"sha256\": \"1122334455667788\""
         "    }"
         "  }"
@@ -179,19 +179,19 @@ static void test_manifest_parsing(void) {
     CHECK(strcmp(info.latest, "2.2.0") == 0);
     CHECK(strcmp(info.notes, "Linux update notifications and bug fixes.") == 0);
     CHECK(strcmp(info.release_url, "https://github.com/DAWUNJUNG/lance-version/releases/tag/v2.2.0") == 0);
-    CHECK(strcmp(info.pkg_url, "https://github.com/DAWUNJUNG/lance-version/releases/download/v2.2.0/lance-version-2.2.0-1-x86_64.pkg.tar.zst") == 0);
+    CHECK(strcmp(info.pkg_url, "https://github.com/DAWUNJUNG/lance-version/releases/download/v2.2.0/lance-remote-2.2.0-1-x86_64.pkg.tar.zst") == 0);
     CHECK(strcmp(info.sha256, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef") == 0);
 
     CHECK(tr_update_parse_manifest_for_platform(full_json, strlen(full_json), "2.1.0", "linux-deb-amd64", &info));
     CHECK(info.available == true);
     CHECK(strcmp(info.latest, "2.2.0") == 0);
-    CHECK(strcmp(info.pkg_url, "https://github.com/DAWUNJUNG/lance-version/releases/download/v2.2.0/lance-version_2.2.0_amd64.deb") == 0);
+    CHECK(strcmp(info.pkg_url, "https://github.com/DAWUNJUNG/lance-version/releases/download/v2.2.0/lance-remote_2.2.0_amd64.deb") == 0);
     CHECK(info.sha256[0] == '\0');
 
     CHECK(tr_update_parse_manifest_for_platform(full_json, strlen(full_json), "2.2.0", "linux-deb-arm64", &info));
     CHECK(info.available == true);
     CHECK(strcmp(info.latest, "2.2.1") == 0);
-    CHECK(strcmp(info.pkg_url, "https://github.com/DAWUNJUNG/lance-version/releases/download/v2.2.1/lance-version_2.2.1_arm64.deb") == 0);
+    CHECK(strcmp(info.pkg_url, "https://github.com/DAWUNJUNG/lance-version/releases/download/v2.2.1/lance-remote_2.2.1_arm64.deb") == 0);
 
     /* Up-to-date and downgrade cases */
     CHECK(tr_update_parse_manifest_for_platform(full_json, strlen(full_json), "2.2.0", "linux-arch-x86_64", &info));
@@ -238,14 +238,14 @@ static void check_command(const char *platform, const char *file, const char *ex
     char url[320], expected[768], cmd[1024];
     snprintf(url, sizeof(url), TR_UPDATE_DOWNLOAD_PREFIX "v2.6.1/%s", file);
     CHECK(tr_update_format_download("2.6.1", url, sha, platform, "/tmp/d", cmd, sizeof(cmd)));
-    snprintf(expected, sizeof(expected), "f='/tmp/d/lance-version-2.6.1.%s'; curl -fsSL -o \"$f\" '%s' && printf '%%s  %%s\\n' "
+    snprintf(expected, sizeof(expected), "f='/tmp/d/lance-remote-2.6.1.%s'; curl -fsSL -o \"$f\" '%s' && printf '%%s  %%s\\n' "
              "'0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' \"$f\" | sha256sum -c -", ext, url);
     CHECK(strcmp(cmd, expected) == 0);
     CHECK(tr_update_format_install("2.6.1", platform, "/tmp/d", false, cmd, sizeof(cmd)));
-    snprintf(expected, sizeof(expected), "%s '/tmp/d/lance-version-2.6.1.%s'", install, ext);
+    snprintf(expected, sizeof(expected), "%s '/tmp/d/lance-remote-2.6.1.%s'", install, ext);
     CHECK(strcmp(cmd, expected) == 0);
     CHECK(tr_update_format_install("2.6.1", platform, "/tmp/d", true, cmd, sizeof(cmd)));
-    snprintf(expected, sizeof(expected), "%s '/tmp/d/lance-version-2.6.1.%s'", back, ext);
+    snprintf(expected, sizeof(expected), "%s '/tmp/d/lance-remote-2.6.1.%s'", back, ext);
     CHECK(strcmp(cmd, expected) == 0);
     CHECK(!tr_update_format_install("2.6.1;id", platform, "/tmp/d", false, cmd, sizeof(cmd)) && !cmd[0]);
     CHECK(!tr_update_format_install("2.6.1", "linux-zypp-x86_64", "/tmp/d", false, cmd, sizeof(cmd)) && !cmd[0]);
@@ -279,13 +279,13 @@ static void test_command_formatting(void) {
             "apt-get -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confold install -y"
     static const char apt[] = APT, apt_back[] = APT " --allow-downgrades --reinstall";
     static const char rpm_back[] =
-        "find /etc/xdg/autostart/lance-version-host.desktop -empty -delete; rpm -U --oldpackage --replacepkgs";
-    check_command("linux-arch-x86_64", "lance-version-host-2.6.1-1-x86_64.pkg.tar.zst", "pkg.tar.zst", "pacman -U --noconfirm", "pacman -U --noconfirm");
-    check_command("linux-deb-amd64", "lance-version-host_2.6.1_amd64.deb", "deb", apt, apt_back);
-    check_command("linux-deb-arm64", "lance-version-host_2.6.1_arm64.deb", "deb", apt, apt_back);
-    check_command("linux-deb-arm64-compat", "lance-version-host_2.6.1_arm64_compat.deb", "deb", apt, apt_back);
-    check_command("linux-rpm-x86_64", "lance-version-host-2.6.1-1.x86_64.rpm", "rpm", "dnf install -y", rpm_back);
-    check_command("linux-rpm-aarch64", "lance-version-host-2.6.1-1.aarch64.rpm", "rpm", "dnf install -y", rpm_back);
+        "find /etc/xdg/autostart/lance-remote-host.desktop -empty -delete; rpm -U --oldpackage --replacepkgs";
+    check_command("linux-arch-x86_64", "lance-remote-host-2.6.1-1-x86_64.pkg.tar.zst", "pkg.tar.zst", "pacman -U --noconfirm", "pacman -U --noconfirm");
+    check_command("linux-deb-amd64", "lance-remote-host_2.6.1_amd64.deb", "deb", apt, apt_back);
+    check_command("linux-deb-arm64", "lance-remote-host_2.6.1_arm64.deb", "deb", apt, apt_back);
+    check_command("linux-deb-arm64-compat", "lance-remote-host_2.6.1_arm64_compat.deb", "deb", apt, apt_back);
+    check_command("linux-rpm-x86_64", "lance-remote-host-2.6.1-1.x86_64.rpm", "rpm", "dnf install -y", rpm_back);
+    check_command("linux-rpm-aarch64", "lance-remote-host-2.6.1-1.aarch64.rpm", "rpm", "dnf install -y", rpm_back);
 }
 
 typedef struct {
@@ -363,9 +363,9 @@ static void *manifest_server_thread(void *arg) {
         "{\"version\":\"9.9.9\",\"notes\":\"Web update test\",\"platforms\":{"
         "\"linux-rpm-x86_64\":{\"version\":\"9.9.9\",\"urls\":[\"https://github.com/DAWUNJUNG/lance-version/releases/download/v9.9.9/a.rpm\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},"
         "\"linux-rpm-aarch64\":{\"version\":\"9.9.9\",\"urls\":[\"https://github.com/DAWUNJUNG/lance-version/releases/download/v9.9.9/a.rpm\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},"
-        "\"linux-arch-x86_64\":{\"version\":\"9.9.9\",\"urls\":[\"https://github.com/DAWUNJUNG/lance-version/releases/download/v9.9.9/lance-version-9.9.9-1-x86_64.pkg.tar.zst\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},"
-        "\"linux-deb-amd64" TR_DEB_SUFFIX "\":{\"version\":\"9.9.9\",\"urls\":[\"https://github.com/DAWUNJUNG/lance-version/releases/download/v9.9.9/lance-version_9.9.9_amd64.deb\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},"
-        "\"linux-deb-arm64" TR_DEB_SUFFIX "\":{\"version\":\"9.9.9\",\"urls\":[\"https://github.com/DAWUNJUNG/lance-version/releases/download/v9.9.9/lance-version_9.9.9_arm64.deb\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}}}";
+        "\"linux-arch-x86_64\":{\"version\":\"9.9.9\",\"urls\":[\"https://github.com/DAWUNJUNG/lance-version/releases/download/v9.9.9/lance-remote-9.9.9-1-x86_64.pkg.tar.zst\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},"
+        "\"linux-deb-amd64" TR_DEB_SUFFIX "\":{\"version\":\"9.9.9\",\"urls\":[\"https://github.com/DAWUNJUNG/lance-version/releases/download/v9.9.9/lance-remote_9.9.9_amd64.deb\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},"
+        "\"linux-deb-arm64" TR_DEB_SUFFIX "\":{\"version\":\"9.9.9\",\"urls\":[\"https://github.com/DAWUNJUNG/lance-version/releases/download/v9.9.9/lance-remote_9.9.9_arm64.deb\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}}}";
     while (!atomic_load(&ctx->stop)) {
         struct pollfd pfd = { .fd = ctx->srv_fd, .events = POLLIN, .revents = 0 };
         if (poll(&pfd, 1, 50) <= 0) continue;

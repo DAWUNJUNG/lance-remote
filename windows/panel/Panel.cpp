@@ -90,7 +90,7 @@ static void syncPeerNameTooltip(int idx) {
 }
 
 void openTroubleshootingDocs() {
-    openUrl(L"https://github.com/DAWUNJUNG/lance-version/blob/main/SKILL.md");
+    openUrl(L"https://github.com/DAWUNJUNG/lance-remote/blob/main/SKILL.md");
 }
 
 static int hitControl(POINT pt) {
@@ -487,7 +487,7 @@ int runPanel(HINSTANCE instance, std::wstring_view argStr, int show) {
     RECT work{};
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
     auto w = CreateWindowExW(
-        0, mainClass, L"Lance Version",
+        0, mainClass, L"Lance Remote",
         WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, std::min<int>(initW, work.right - work.left),
         std::min<int>(initH, work.bottom - work.top), nullptr, nullptr, instance, nullptr);

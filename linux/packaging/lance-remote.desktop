@@ -1,13 +1,13 @@
 [Desktop Entry]
 Type=Application
-Name=Lance Version
+Name=Lance Remote
 Comment=Zero-client remote desktop over Tailscale
 Comment[ko]=Tailscale로 연결하는 원격 화면
 Comment[ja]=Tailscale で使うリモートデスクトップ
 Comment[zh_CN]=通过 Tailscale 使用的远程桌面
 Comment[zh_TW]=透過 Tailscale 使用的遠端桌面
-Exec=/usr/bin/lance-version panel
-Icon=lance-version
-StartupWMClass=lance-version
+Exec=/usr/bin/lance-remote panel
+Icon=lance-remote
+StartupWMClass=lance-remote
 Terminal=false
 Categories=Network;RemoteAccess;

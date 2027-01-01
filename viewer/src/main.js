@@ -34,7 +34,9 @@ const NOTICE = 44;
 const NARROW = 900; // as in shell.css
 const MENU_BAR = 52; // menu bar (24) and the title bar macOS slides in below it (28), as measured on macOS 15
 
-app.setName('Lance Version Viewer');
+app.setName('Lance Remote Viewer');
+// Settings, sign-ins and arrangements stay where the app kept them under its name up to 2.5.105.
+if (path.basename(app.getPath('userData')) === 'Lance Remote Viewer') app.setPath('userData', path.join(app.getPath('appData'), 'Lance Version Viewer'));
 if (win32) app.setAppUserModelId('com.dawunjung.tailremote.viewer');
 // Without this every connection announces throw-away .local names on the network, for which macOS
 // asks a permission. Our hosts are reached over the tailnet, where such names do not resolve.
@@ -610,8 +612,9 @@ const screensOf = (c) => (c.displays.length ? c.displays : [{ id: 'main', name: 
 
 // --- This computer as a host -------------------------------------------------------------
 
-const HOST_PATHS = mac ? ['/Applications/Lance Version.app', path.join(app.getPath('home'), 'Applications/Lance Version.app')]
-  : win32 ? [path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Lance Version')] : ['/usr/bin/lance-version'];
+// A Mac host that updated itself keeps the file name it was installed with.
+const HOST_PATHS = mac ? ['Lance Remote.app', 'Lance Version.app'].flatMap((name) => [path.join('/Applications', name), path.join(app.getPath('home'), 'Applications', name)])
+  : win32 ? [path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Lance Remote')] : ['/usr/bin/lance-remote'];
 
 async function checkHostHere() {
   const ts = await readTailscale();
@@ -623,7 +626,7 @@ async function checkHostHere() {
 function openHost() {
   const p = HOST_PATHS.find(existsSync);
   if (mac && p) shell.openPath(p);
-  else if (win32 && p) shell.openPath(path.join(p, 'LanceVersion.exe'));
+  else if (win32 && p) shell.openPath(path.join(p, 'LanceRemote.exe'));
   else if (p) spawn(p, ['panel'], { detached: true, stdio: 'ignore' }).unref();
 }
 
@@ -658,16 +661,16 @@ const bundle = () => {
   const dir = path.resolve(process.execPath, '../../..');
   try { accessSync(path.dirname(dir), constants.W_OK); return dir; } catch { return null; }
 };
-const beside = (name) => path.join(path.dirname(bundle()), `.lance-version-viewer-${name}.app`);
+const beside = (name) => path.join(path.dirname(bundle()), `.lance-remote-viewer-${name}.app`);
 const selfInstalls = () => win32 || Boolean(process.env.APPIMAGE || bundle());
 const run = promisify(execFile);
 
 /** Copy the app out of a disk image to a place next to the running one. */
 async function unpack(dmg, dest) {
   rmSync(dest, { recursive: true, force: true });
-  const mount = mkdtempSync(path.join(os.tmpdir(), 'lance-version-'));
+  const mount = mkdtempSync(path.join(os.tmpdir(), 'lance-remote-'));
   await run('/usr/bin/hdiutil', ['attach', dmg, '-nobrowse', '-noautoopen', '-readonly', '-mountpoint', mount]);
-  try { await run('/usr/bin/ditto', [path.join(mount, 'Lance Version Viewer.app'), dest]); } finally {
+  try { await run('/usr/bin/ditto', [path.join(mount, 'Lance Remote Viewer.app'), dest]); } finally {
     await run('/usr/bin/hdiutil', ['detach', mount, '-force']).catch(() => {});
     rmSync(mount, { recursive: true, force: true });
   }
@@ -943,7 +946,7 @@ const COMMANDS = {
 };
 
 // Linux has no login item API in Electron: use the desktop's own autostart folder.
-const autostart = () => path.join(process.env.XDG_CONFIG_HOME || path.join(app.getPath('home'), '.config'), 'autostart/lance-version-viewer.desktop');
+const autostart = () => path.join(process.env.XDG_CONFIG_HOME || path.join(app.getPath('home'), '.config'), 'autostart/lance-remote-viewer.desktop');
 const opensAtLogin = () => {
   if (process.platform !== 'linux') return app.getLoginItemSettings().openAtLogin;
   try { return !/^Hidden=true$/m.test(readFileSync(autostart(), 'utf8')); } catch { return false; }
@@ -951,7 +954,7 @@ const opensAtLogin = () => {
 function setLogin(on) {
   if (process.platform !== 'linux') return app.setLoginItemSettings({ openAtLogin: on });
   mkdirSync(path.dirname(autostart()), { recursive: true });
-  writeFileSync(autostart(), `[Desktop Entry]\nType=Application\nName=Lance Version Viewer\nExec="${process.env.APPIMAGE ?? process.execPath}"\nHidden=${!on}\n`);
+  writeFileSync(autostart(), `[Desktop Entry]\nType=Application\nName=Lance Remote Viewer\nExec="${process.env.APPIMAGE ?? process.execPath}"\nHidden=${!on}\n`);
 }
 
 function setHover(w, on) {

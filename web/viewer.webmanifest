@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Lance Version",
-  "short_name": "Lance Version",
+  "name": "Lance Remote",
+  "short_name": "Lance Remote",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

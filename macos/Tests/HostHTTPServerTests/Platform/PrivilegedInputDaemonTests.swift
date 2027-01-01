@@ -302,9 +302,9 @@ final class PrivilegedInputDaemonTests: XCTestCase {
     func testIsBinaryReplacedDetectsAtomicReplaceUnchangedMissingAndSignatureGate() throws {
         let fm = FileManager.default
         let tempRoot = fm.temporaryDirectory.appendingPathComponent("tr-daemon-id-\(UUID().uuidString)")
-        let contentsDir = tempRoot.appendingPathComponent("Lance Version.app/Contents")
+        let contentsDir = tempRoot.appendingPathComponent("Lance Remote.app/Contents")
         let macosDir = contentsDir.appendingPathComponent("MacOS")
-        let execURL = macosDir.appendingPathComponent("LanceVersion")
+        let execURL = macosDir.appendingPathComponent("LanceRemote")
         let plistURL = contentsDir.appendingPathComponent("Info.plist")
         try fm.createDirectory(at: macosDir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: tempRoot) }

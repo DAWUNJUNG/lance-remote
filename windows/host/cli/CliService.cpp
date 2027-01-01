@@ -13,7 +13,7 @@ namespace {
 
 bool launchAppDetached(const wchar_t* arg) {
     auto dir = executableDirectory();
-    auto exe = fs::join(dir, L"LanceVersion.exe");
+    auto exe = fs::join(dir, L"LanceRemote.exe");
     if (!fs::exists(exe)) return false;
     std::wstring cmd = L"\"" + exe + L"\"";
     if (arg && *arg) {
@@ -50,9 +50,9 @@ void ensureTrayRunning() {
 bool stopWindowsServiceIfRunning(bool& attempted, std::string& errOut) {
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (!scm) return false;
-    SC_HANDLE svc = OpenServiceW(scm, L"Lance Version", SERVICE_QUERY_STATUS | SERVICE_STOP);
+    SC_HANDLE svc = OpenServiceW(scm, L"Lance Remote", SERVICE_QUERY_STATUS | SERVICE_STOP);
     bool canStop = (svc != nullptr);
-    if (!svc) svc = OpenServiceW(scm, L"Lance Version", SERVICE_QUERY_STATUS);
+    if (!svc) svc = OpenServiceW(scm, L"Lance Remote", SERVICE_QUERY_STATUS);
     if (!svc) {
         CloseServiceHandle(scm);
         return false;
@@ -81,7 +81,7 @@ bool stopWindowsServiceIfRunning(bool& attempted, std::string& errOut) {
         sei.fMask = SEE_MASK_NOCLOSEPROCESS;
         sei.lpVerb = L"runas";
         sei.lpFile = scExe.c_str();
-        sei.lpParameters = L"stop \"Lance Version\"";
+        sei.lpParameters = L"stop \"Lance Remote\"";
         sei.nShow = SW_HIDE;
         if (ShellExecuteExW(&sei)) {
             if (sei.hProcess) {
@@ -90,7 +90,7 @@ bool stopWindowsServiceIfRunning(bool& attempted, std::string& errOut) {
             }
             stopRequested = true;
         } else {
-            errOut = "Lance Version is running as a Windows service. Run from an elevated terminal or approve UAC to stop it.";
+            errOut = "Lance Remote is running as a Windows service. Run from an elevated terminal or approve UAC to stop it.";
         }
     }
     bool stopped = false;
@@ -105,7 +105,7 @@ bool stopWindowsServiceIfRunning(bool& attempted, std::string& errOut) {
             Sleep(200);
         }
         if (!stopped && errOut.empty())
-            errOut = "Timed out waiting for Lance Version Windows service to stop.";
+            errOut = "Timed out waiting for Lance Remote Windows service to stop.";
     }
     CloseServiceHandle(svc);
     CloseServiceHandle(scm);
@@ -121,18 +121,18 @@ int runStart() {
         return emitStatus(*status, false);
     }
 
-    auto exe = fs::join(executableDirectory(), L"LanceVersion.exe");
+    auto exe = fs::join(executableDirectory(), L"LanceRemote.exe");
     if (!fs::exists(exe)) {
-        return fail("Could not locate LanceVersion.exe");
+        return fail("Could not locate LanceRemote.exe");
     }
     if (serviceManaged()) {
         auto sr = ensureServiceRunning(true);
         if (sr.status == ServiceStartStatus::Cancelled || sr.status == ServiceStartStatus::Failed) {
-            return fail(sr.error.empty() ? "Could not start the Lance Version service." : sr.error);
+            return fail(sr.error.empty() ? "Could not start the Lance Remote service." : sr.error);
         }
     }
     if (!launchTrayDetached()) {
-        return fail("Could not launch LanceVersion.exe");
+        return fail("Could not launch LanceRemote.exe");
     }
 
     std::optional<JsonDoc> lastStatus;
@@ -145,7 +145,7 @@ int runStart() {
         Sleep(250);
     }
     if (lastStatus) return emitStatus(*lastStatus, false);
-    return fail("Timed out waiting for Lance Version host on 127.0.0.1:17581.");
+    return fail("Timed out waiting for Lance Remote host on 127.0.0.1:17581.");
 }
 
 int runStop() {
@@ -171,7 +171,7 @@ int runStop() {
         }
         stopped = 1;
     }
-    say(stdout, stopped > 0 ? "Stopped Lance Version.\n" : "Lance Version is not running.\n");
+    say(stdout, stopped > 0 ? "Stopped Lance Remote.\n" : "Lance Remote is not running.\n");
     std::fflush(stdout);
     return 0;
 }

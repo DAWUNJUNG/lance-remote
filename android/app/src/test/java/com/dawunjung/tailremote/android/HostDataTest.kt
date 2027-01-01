@@ -49,7 +49,7 @@ class HostDataTest {
             """{"op":"clipboardWrite","id":1,"text":"${"a".repeat(BridgeMessage.MAX_CLIPBOARD + 1)}"}""")) assertNull(BridgeMessage.parse(bad))
     }
 
-    private fun manifest(version: String = "2.7.0", url: String = "https://github.com/DAWUNJUNG/lance-version/releases/download/v2.7.0/LanceVersion-Android-2.7.0.apk", sha: String = "a".repeat(64)) =
+    private fun manifest(version: String = "2.7.0", url: String = "https://github.com/DAWUNJUNG/lance-version/releases/download/v2.7.0/LanceRemote-Android-2.7.0.apk", sha: String = "a".repeat(64)) =
         """{"version":"$version","platforms":{"android":{"version":"$version","urls":["$url"],"sha256":"$sha"}}}"""
 
     @Test fun offersOnlyNewerReleasesFromThisRepository() {

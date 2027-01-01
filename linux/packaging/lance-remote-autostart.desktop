@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Lance Remote Host
+Comment=Start the enabled Lance Remote user service in this session
+Comment[ko]=로그인할 때 Lance Remote 시작하기
+Comment[ja]=ログイン時に Lance Remote を起動
+Comment[zh_CN]=登录时启动 Lance Remote
+Comment[zh_TW]=登入時啟動 Lance Remote
+Exec=/usr/share/lance-remote/session-start.sh
+Icon=lance-remote
+NoDisplay=true

@@ -93,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == AEKeyword(keyAELaunchedAsLogInItem)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = Self.makeStatusBarIcon()
-        statusItem.button?.toolTip = "Lance Version"
+        statusItem.button?.toolTip = "Lance Remote"
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -148,7 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             do { try await server.run() }
             catch {
                 reportStartupFailure(error)
-                NSLog("Lance Version HTTP: %@", startupError ?? "")
+                NSLog("Lance Remote HTTP: %@", startupError ?? "")
             }
         }
         let presentation = Task { @MainActor [weak self] in
@@ -192,7 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if self.host.directConfig.enabled {
                     self.host.updateDirect(enabled: true) { [weak self] result in
                         if case .failure(let error) = result {
-                            NSLog("Lance Version Direct Network: %@", error.localizedDescription)
+                            NSLog("Lance Remote Direct Network: %@", error.localizedDescription)
                         } else {
                             self?.mainWindow?.model.refreshLocal()
                         }
@@ -327,7 +327,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             host.access = nil
             host.networkError = error.localizedDescription
             if logErrors {
-                NSLog("Lance Version Tailscale: %@", error.localizedDescription)
+                NSLog("Lance Remote Tailscale: %@", error.localizedDescription)
             }
         }
         mainWindow?.model.refreshLocal()
@@ -552,7 +552,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private static func matchesViewerTitle(_ title: String, prefixes: [String]) -> Bool {
         let lower = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard lower.contains("lance version") else { return false }
+        guard lower.contains("lance remote") else { return false }
         return prefixes.contains { lower.hasPrefix($0) }
     }
 
@@ -837,7 +837,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "Lance Version"
+        image.accessibilityDescription = "Lance Remote"
         return image
     }
 }

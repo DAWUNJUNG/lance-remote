@@ -10,14 +10,15 @@
 namespace tv {
 namespace {
 
-std::wstring installedExecutable(HKEY root) {
+std::wstring installedExecutable(HKEY root, const wchar_t* key = L"Software\\TailRemote",
+                                 const wchar_t* exe = L"TailRemote.exe") {
     wchar_t dir[MAX_PATH]{};
     DWORD size = sizeof(dir);
-    if (RegGetValueW(root, L"Software\\TailRemote", L"InstallLocation", RRF_RT_REG_SZ, nullptr, dir, &size) !=
+    if (RegGetValueW(root, key, L"InstallLocation", RRF_RT_REG_SZ, nullptr, dir, &size) !=
             ERROR_SUCCESS || !dir[0]) {
         return {};
     }
-    return fs::join(dir, L"TailRemote.exe");
+    return fs::join(dir, exe);
 }
 
 std::wstring trayExecutable() {
@@ -82,6 +83,9 @@ std::wstring otherBuildPath() {
                             installedExecutable(HKEY_CURRENT_USER), trayExecutable()}) {
         if (isOtherBuild(exe)) return exe;
     }
+    // The name of this build up to 2.5.105.
+    const auto old = installedExecutable(HKEY_LOCAL_MACHINE, L"Software\\Lance Version", L"LanceVersion.exe");
+    if (!old.empty() && fs::exists(old)) return old;
     return {};
 }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs the Android app on the phone at the USB cable, as soon as the phone allows it.
-#   scripts/phone-install.sh LanceVersion-Android-X.Y.Z.apk
+#   scripts/phone-install.sh LanceRemote-Android-X.Y.Z.apk
 # Installs over an existing app and keeps its settings; it never uninstalls anything.
 set -euo pipefail
 
@@ -12,7 +12,7 @@ language=${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}
 [[ $(uname) != Darwin ]] || language=$(defaults read -g AppleLanguages 2>/dev/null | awk -F'"' 'NF > 1 { print $2; exit }') || true
 tell() { if [[ $language == ko* ]]; then echo "$2"; else echo "$1"; fi; }
 
-[[ -f $apk ]] || { tell "Usage: $0 LanceVersion-Android-X.Y.Z.apk" "사용법: $0 LanceVersion-Android-버전.apk"; exit 2; }
+[[ -f $apk ]] || { tell "Usage: $0 LanceRemote-Android-X.Y.Z.apk" "사용법: $0 LanceRemote-Android-버전.apk"; exit 2; }
 adb=$(command -v adb || true)
 for sdk in "${ANDROID_HOME:-}" "$HOME/Library/Android/sdk" "$HOME/Android/Sdk"; do
   [[ -n $adb || ! -x $sdk/platform-tools/adb ]] || adb=$sdk/platform-tools/adb

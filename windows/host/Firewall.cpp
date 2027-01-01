@@ -16,9 +16,9 @@ namespace {
 
 using Microsoft::WRL::ComPtr;
 
-constexpr wchar_t kLegacyRuleName[] = L"Lance Version";
-constexpr wchar_t kUdpRuleName[] = L"Lance Version (UDP)";
-constexpr wchar_t kTcpRuleName[] = L"Lance Version (TCP)";
+constexpr wchar_t kLegacyRuleName[] = L"Lance Remote";
+constexpr wchar_t kUdpRuleName[] = L"Lance Remote (UDP)";
+constexpr wchar_t kTcpRuleName[] = L"Lance Remote (TCP)";
 constexpr long kAllProfiles =
     NET_FW_PROFILE2_DOMAIN | NET_FW_PROFILE2_PRIVATE | NET_FW_PROFILE2_PUBLIC;
 

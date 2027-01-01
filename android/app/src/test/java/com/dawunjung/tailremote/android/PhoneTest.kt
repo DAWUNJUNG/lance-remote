@@ -310,8 +310,8 @@ class PhoneNodesTest {
             assertEquals("", PhoneNodes.message(listOf(fake)))
             assertEquals("the real one in front of it", "${ui}key7", PhoneNodes.key(listOf(fake) + plain, "7", words)?.id)
         }
-        val shade = listOf(Node(inside = listOf(Node(text = "Lance Version", packageName = "com.dawunjung.tailremote.android"), Node(text = "Lance Version"), Node("android:id/button1", "Buy", isClickable = true, packageName = evil))))
-        assertNull(PhoneNodes.consent(shade, "Lance Version"))
+        val shade = listOf(Node(inside = listOf(Node(text = "Lance Remote", packageName = "com.dawunjung.tailremote.android"), Node(text = "Lance Remote"), Node("android:id/button1", "Buy", isClickable = true, packageName = evil))))
+        assertNull(PhoneNodes.consent(shade, "Lance Remote"))
     }
 
     @Test fun noPadNoPress() {
@@ -330,8 +330,8 @@ class PhoneNodesTest {
 
     @Test fun agreesOnlyToItsOwnQuestion() {
         fun dialog(app: String) = listOf(Node(inside = listOf(Node("android:id/alertTitle", "Share your screen with $app?"), key("android:id/button2", "Cancel"), key("android:id/button1", "Share screen"))))
-        assertEquals("Share screen", PhoneNodes.consent(dialog("Lance Version"), "Lance Version")?.text)
-        assertNull(PhoneNodes.consent(dialog("Something else"), "Lance Version"))
+        assertEquals("Share screen", PhoneNodes.consent(dialog("Lance Remote"), "Lance Remote")?.text)
+        assertNull(PhoneNodes.consent(dialog("Something else"), "Lance Remote"))
     }
 }
 

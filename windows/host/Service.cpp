@@ -20,9 +20,9 @@
 
 namespace tv {
 namespace {
-constexpr wchar_t kServiceName[] = L"Lance Version";
-constexpr wchar_t kServiceDisplay[] = L"Lance Version";
-constexpr wchar_t kServiceDesc[] = L"Allows Lance Version to stream and unlock the Windows lock screen and UAC prompts.";
+constexpr wchar_t kServiceName[] = L"Lance Remote";
+constexpr wchar_t kServiceDisplay[] = L"Lance Remote";
+constexpr wchar_t kServiceDesc[] = L"Allows Lance Remote to stream and unlock the Windows lock screen and UAC prompts.";
 constexpr wchar_t kServiceDeps[] = L"Tcpip\0";
 static_assert(sizeof(kServiceDeps) == 7 * sizeof(wchar_t));
 constexpr wchar_t kStopEventName[] = L"Global\\TailRemote.ServiceStop";
@@ -103,7 +103,7 @@ HANDLE launchHostInSession(DWORD sessionId) {
         return nullptr;
 
     std::wstring dir = executableDirectory();
-    std::wstring cmd = L"\"" + fs::join(dir, L"LanceVersion.exe") + L"\" --host";
+    std::wstring cmd = L"\"" + fs::join(dir, L"LanceRemote.exe") + L"\" --host";
     wchar_t desktop[] = L"winsta0\\default";
     STARTUPINFOW si{};
     si.cb = sizeof(si);
@@ -120,10 +120,10 @@ HANDLE launchHostInSession(DWORD sessionId) {
 void logChildExit(DWORD pid, DWORD sessionId, bool hasExitCode, DWORD exitCode, DWORD queryErr) {
     wchar_t buf[256]{};
     if (hasExitCode) {
-        swprintf_s(buf, L"Lance Version host child (pid=%lu, session=%lu) exited unexpectedly with code 0x%08lX (%lu)",
+        swprintf_s(buf, L"Lance Remote host child (pid=%lu, session=%lu) exited unexpectedly with code 0x%08lX (%lu)",
                    pid, sessionId, exitCode, exitCode);
     } else {
-        swprintf_s(buf, L"Lance Version host child (pid=%lu, session=%lu) exited unexpectedly (GetExitCodeProcess failed: %lu)",
+        swprintf_s(buf, L"Lance Remote host child (pid=%lu, session=%lu) exited unexpectedly (GetExitCodeProcess failed: %lu)",
                    pid, sessionId, queryErr);
     }
     std::wstring dbg = std::wstring(buf) + L"\n";
@@ -224,7 +224,7 @@ DWORD WINAPI finishInterruptedInstall(void*) {
     if (ok) {
         ScHandle scm{OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT)};
         ScHandle svc{scm ? OpenServiceW(scm, kServiceName, SERVICE_CHANGE_CONFIG) : nullptr};
-        const auto command = L"\"" + fs::join(dir, L"LanceVersion.exe") + L"\" --service";
+        const auto command = L"\"" + fs::join(dir, L"LanceRemote.exe") + L"\" --service";
         if (svc) ChangeServiceConfigW(svc, SERVICE_NO_CHANGE, SERVICE_NO_CHANGE, SERVICE_NO_CHANGE, command.c_str(),
                                       nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
     }
@@ -249,7 +249,7 @@ VOID WINAPI serviceMain(DWORD, LPWSTR*) {
     }
 
     reportStatus(SERVICE_RUNNING);
-    ensureFirewallRules(fs::join(executableDirectory(), L"LanceVersion.exe"));
+    ensureFirewallRules(fs::join(executableDirectory(), L"LanceRemote.exe"));
     WinHandle recovery{CreateThread(nullptr, 0, finishInterruptedInstall, nullptr, 0, nullptr)};
     WinHandle sasEvt{ensureSoftwareSasPolicy() ? createSystemOnlyEvent(kSasEventName) : nullptr};
 
@@ -475,7 +475,7 @@ bool serviceManaged() {
 
 int installService(bool restart) {
     const std::wstring exeDir = executableDirectory();
-    const std::wstring exePath = fs::join(exeDir, L"LanceVersion.exe");
+    const std::wstring exePath = fs::join(exeDir, L"LanceRemote.exe");
     if (!fs::isTrustedServiceExecutable(exePath)) {
         std::fprintf(stderr, "Refusing to install service from an unprotected path.\n");
         return static_cast<int>(packSetupError(SetupStage::ServiceConfig, ERROR_ACCESS_DENIED));
@@ -619,7 +619,7 @@ int startService() {
 }
 
 int requestStartService() {
-    auto exe = fs::join(executableDirectory(), L"LanceVersion.exe");
+    auto exe = fs::join(executableDirectory(), L"LanceRemote.exe");
     if (!fs::exists(exe)) return 1;
     ScopedStaCom com;
     SHELLEXECUTEINFOW sei{sizeof(sei)};
@@ -660,12 +660,12 @@ ServiceStartResult ensureServiceRunning(bool allowElevation, const std::atomic_b
         if (GetLastError() == ERROR_SERVICE_DOES_NOT_EXIST) {
             return {ServiceStartStatus::NotManaged, ""};
         }
-        return {ServiceStartStatus::Failed, "Could not query the Lance Version service."};
+        return {ServiceStartStatus::Failed, "Could not query the Lance Remote service."};
     }
 
     SERVICE_STATUS_PROCESS ssp{};
     if (!queryServiceStatus(svc, ssp)) {
-        return {ServiceStartStatus::Failed, "Could not query the Lance Version service status."};
+        return {ServiceStartStatus::Failed, "Could not query the Lance Remote service status."};
     }
     if (ssp.dwCurrentState == SERVICE_RUNNING) {
         return {ServiceStartStatus::AlreadyRunning, ""};
@@ -682,7 +682,7 @@ ServiceStartResult ensureServiceRunning(bool allowElevation, const std::atomic_b
     }
 
     if (!queryServiceStatus(svc, ssp)) {
-        return {ServiceStartStatus::Failed, "Could not query the Lance Version service status."};
+        return {ServiceStartStatus::Failed, "Could not query the Lance Remote service status."};
     }
     if (ssp.dwCurrentState == SERVICE_RUNNING) {
         return {ServiceStartStatus::AlreadyRunning, ""};
@@ -694,7 +694,7 @@ ServiceStartResult ensureServiceRunning(bool allowElevation, const std::atomic_b
         }
         if (isCancelled(cancel)) return {ServiceStartStatus::Cancelled, ""};
         if (lastState != SERVICE_STOPPED) {
-            return {ServiceStartStatus::Failed, "Timed out waiting for the Lance Version service to start."};
+            return {ServiceStartStatus::Failed, "Timed out waiting for the Lance Remote service to start."};
         }
         ssp.dwCurrentState = SERVICE_STOPPED;
     }
@@ -705,7 +705,7 @@ ServiceStartResult ensureServiceRunning(bool allowElevation, const std::atomic_b
         DWORD state = ssp.dwCurrentState;
         if (!waitWhileServiceState(svc, SERVICE_STOP_PENDING, 5000, cancel, state)) {
             if (isCancelled(cancel)) return {ServiceStartStatus::Cancelled, ""};
-            return {ServiceStartStatus::Failed, "Timed out waiting for the Lance Version service to stop."};
+            return {ServiceStartStatus::Failed, "Timed out waiting for the Lance Remote service to stop."};
         }
         if (state == SERVICE_RUNNING) {
             return {ServiceStartStatus::AlreadyRunning, ""};
@@ -719,26 +719,26 @@ ServiceStartResult ensureServiceRunning(bool allowElevation, const std::atomic_b
             if (err == ERROR_ACCESS_DENIED) {
                 needElevation = true;
             } else if (err != ERROR_SERVICE_ALREADY_RUNNING) {
-                return {ServiceStartStatus::Failed, "Could not start the Lance Version service."};
+                return {ServiceStartStatus::Failed, "Could not start the Lance Remote service."};
             }
         }
     }
 
     if (needElevation) {
         if (!allowElevation) {
-            return {ServiceStartStatus::Failed, "Administrator privileges are required to start the Lance Version service."};
+            return {ServiceStartStatus::Failed, "Administrator privileges are required to start the Lance Remote service."};
         }
         auto dir = executableDirectory();
-        auto exe = fs::join(dir, L"LanceVersion.exe");
+        auto exe = fs::join(dir, L"LanceRemote.exe");
         if (!fs::exists(exe)) {
-            return {ServiceStartStatus::Failed, "Could not locate LanceVersion.exe."};
+            return {ServiceStartStatus::Failed, "Could not locate LanceRemote.exe."};
         }
         std::wstring cmd = L"\"" + exe + L"\" --request-start-service";
         STARTUPINFOW si{sizeof(si)};
         PROCESS_INFORMATION pi{};
         if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE,
                             CREATE_NO_WINDOW, nullptr, dir.c_str(), &si, &pi)) {
-            return {ServiceStartStatus::Failed, "Could not start the Lance Version service (administrator privileges required)."};
+            return {ServiceStartStatus::Failed, "Could not start the Lance Remote service (administrator privileges required)."};
         }
         CloseHandle(pi.hThread);
         WinHandle proc{pi.hProcess};
@@ -746,28 +746,28 @@ ServiceStartResult ensureServiceRunning(bool allowElevation, const std::atomic_b
             const DWORD wait = WaitForSingleObject(proc, 100);
             if (wait == WAIT_OBJECT_0) break;
             if (wait != WAIT_TIMEOUT) {
-                return {ServiceStartStatus::Failed, "Could not start the Lance Version service."};
+                return {ServiceStartStatus::Failed, "Could not start the Lance Remote service."};
             }
             if (isCancelled(cancel)) return {ServiceStartStatus::Cancelled, ""};
         }
         DWORD exitCode = 1;
         if (!GetExitCodeProcess(proc, &exitCode)) {
-            return {ServiceStartStatus::Failed, "Could not start the Lance Version service."};
+            return {ServiceStartStatus::Failed, "Could not start the Lance Remote service."};
         }
         if (exitCode == 2) {
-            return {ServiceStartStatus::Cancelled, "Administrator approval was cancelled while starting the Lance Version service."};
+            return {ServiceStartStatus::Cancelled, "Administrator approval was cancelled while starting the Lance Remote service."};
         }
         if (exitCode == 3) {
-            return {ServiceStartStatus::Failed, "Timed out waiting for the Lance Version service to start."};
+            return {ServiceStartStatus::Failed, "Timed out waiting for the Lance Remote service to start."};
         }
         if (exitCode != 0) {
-            return {ServiceStartStatus::Failed, "Could not start the Lance Version service (administrator privileges required)."};
+            return {ServiceStartStatus::Failed, "Could not start the Lance Remote service (administrator privileges required)."};
         }
     }
 
     if (!waitForServiceRunning(svc, 10000, cancel)) {
         if (isCancelled(cancel)) return {ServiceStartStatus::Cancelled, ""};
-        return {ServiceStartStatus::Failed, "Timed out waiting for the Lance Version service to start."};
+        return {ServiceStartStatus::Failed, "Timed out waiting for the Lance Remote service to start."};
     }
     return {ServiceStartStatus::Started, ""};
 }

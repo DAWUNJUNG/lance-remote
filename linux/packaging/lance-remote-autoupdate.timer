@@ -1,0 +1,11 @@
+# Off unless you turn it on: sudo systemctl enable --now lance-remote-autoupdate.timer
+[Unit]
+Description=Look for a Lance Remote update every few hours
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=3h
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target

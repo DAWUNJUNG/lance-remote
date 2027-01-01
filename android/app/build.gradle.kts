@@ -33,6 +33,7 @@ android {
         targetSdk = 36
         versionCode = versionParts[0] * 1_000_000 + versionParts[1] * 1_000 + versionParts[2]
         versionName = appVersion
+        // The repository's first name, see shared/update_trust.h.
         buildConfigField("String", "RELEASES", "\"https://github.com/DAWUNJUNG/lance-version/releases\"")
         buildConfigField("String", "UPDATE_KEY", "\"fRN5QJKO9UKBT0Q3J4rcqFbVE7h3aYNYtYhpv+EQLGA=\"")
         buildConfigField("String", "PHONE_DOOR", "\"\"")
@@ -144,7 +145,7 @@ abstract class TestCertificate : DefaultTask() {
         val common = listOf("-storetype", "PKCS12", "-keystore", store.path, "-storepass", "fake-host", "-alias", "fake-host")
         exec.exec {
             commandLine(listOf(keytool, "-genkeypair", "-keyalg", "RSA", "-keysize", "2048", "-validity", "365",
-                "-dname", "CN=Lance Version test host", "-ext", "SAN=dns:localhost,ip:127.0.0.1", "-ext", "BC=ca:true") + common)
+                "-dname", "CN=Lance Remote test host", "-ext", "SAN=dns:localhost,ip:127.0.0.1", "-ext", "BC=ca:true") + common)
         }
         exec.exec {
             commandLine(listOf(keytool, "-exportcert", "-rfc", "-file", File(raw, "fake_host.pem").path) + common)

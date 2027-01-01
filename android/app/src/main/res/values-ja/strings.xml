@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Lance Version</string>
+    <string name="app_name">Lance Remote</string>
     <string name="language_code">ja</string>
 
     <string name="add_computer">パソコンを追加</string>
     <string name="refresh">再読み込み</string>
     <string name="settings">設定</string>
     <string name="empty_title">最初のパソコンに接続しましょう</string>
-    <string name="empty_body">リモートのパソコンで Lance Version を開き、QR コードを読み取ってください。Tailscale には両方のデバイスで同じアカウントでログインしてください。</string>
+    <string name="empty_body">リモートのパソコンで Lance Remote を開き、QR コードを読み取ってください。Tailscale には両方のデバイスで同じアカウントでログインしてください。</string>
     <string name="found_title">同じ Tailscale で見つかったパソコン</string>
     <string name="state_checking">確認中</string>
     <string name="state_ready">オンライン</string>
@@ -147,9 +147,9 @@
     <string name="help_no_answer">リモートのパソコンが応答しません</string>
     <string-array name="help_no_answer_steps">
         <item>リモートのパソコンの電源が入っていて、スリープしていないか確認してください。</item>
-        <item>そのパソコンで Lance Version が動いているか確認してください。</item>
+        <item>そのパソコンで Lance Remote が動いているか確認してください。</item>
         <item>そのパソコンの Tailscale がオンで、このデバイスと同じアカウントか確認してください。</item>
-        <item>それでも接続できないときは、そのパソコンの Lance Version を終了して、もう一度開いてください。</item>
+        <item>それでも接続できないときは、そのパソコンの Lance Remote を終了して、もう一度開いてください。</item>
     </string-array>
     <string name="help_tailscale">Tailscale がオフになる、または接続できません</string>
     <string-array name="help_tailscale_steps">
@@ -172,7 +172,7 @@
     <string-array name="help_certificate_steps">
         <item>このデバイスの日付と時刻を自動設定にしてください。</item>
         <item>アドレスが .ts.net で終わる正式な名前か確認してください。</item>
-        <item>リモートのパソコンで Lance Version を再起動すると、証明書が新しくなります。</item>
+        <item>リモートのパソコンで Lance Remote を再起動すると、証明書が新しくなります。</item>
     </string-array>
     <string name="diagnosis_offline">このデバイスは今、インターネットに接続されていません。</string>
     <string name="diagnosis_missing">このデバイスに Tailscale アプリがありません。先にインストールしてください。</string>
@@ -241,10 +241,10 @@
     <string name="send_link">インストール用リンクを送る</string>
     <string name="open_wifi">Wi-Fi の設定を開く</string>
     <string name="open_date">日付と時刻の設定を開く</string>
-    <string name="help_not_installed">リモートのパソコンに Lance Version がまだ入っていません</string>
+    <string name="help_not_installed">リモートのパソコンに Lance Remote がまだ入っていません</string>
     <string-array name="help_not_installed_steps">
         <item>下のボタンで、インストール用リンクをリモートのパソコンに送ってください。自分宛てのメールが便利です。</item>
-        <item>そのパソコンでリンクを開き、Lance Version をダウンロードしてインストールしてください。</item>
+        <item>そのパソコンでリンクを開き、Lance Remote をダウンロードしてインストールしてください。</item>
         <item>インストールが終わったら、パソコンの画面に出る QR コードを読み取ってください。</item>
     </string-array>
 
@@ -254,8 +254,8 @@
     <string name="phone_allow">このスマートフォンの操作を許可する</string>
     <string name="phone_allow_body">ほかのデバイスから画面全体を見て、タップや入力ができます。手に持っているのと同じです。Tailscale経由で、下のアクセスコードがある場合だけ接続できます。</string>
     <string name="phone_old_android">Android 13以降で使えます。このスマートフォンからほかのデバイスへの接続は、これまでどおりできます。</string>
-    <string name="phone_access">ユーザー補助でLance Versionをオンにする</string>
-    <string name="phone_access_body">画面を表示し、代わりにタップするために必要です。設定を開き、「ダウンロードしたアプリ」または「インストール済みアプリ」からLance Versionを探してオンにしてください。</string>
+    <string name="phone_access">ユーザー補助でLance Remoteをオンにする</string>
+    <string name="phone_access_body">画面を表示し、代わりにタップするために必要です。設定を開き、「ダウンロードしたアプリ」または「インストール済みアプリ」からLance Remoteを探してオンにしてください。</string>
     <string name="phone_restricted">スイッチがグレーで押せない場合</string>
     <string name="phone_restricted_body">一度スイッチを押してから、ここでアプリ情報を開いてください。右上の⋮で「制限付き設定を許可」を選び、もう一度オンにします。</string>
     <string name="phone_battery">スリープ中も接続できるようにする</string>

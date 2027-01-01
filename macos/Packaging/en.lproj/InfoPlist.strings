@@ -1,2 +1,2 @@
-"NSLocalNetworkUsageDescription" = "Lance Version connects your browser to this Mac over your Tailscale network.";
+"NSLocalNetworkUsageDescription" = "Lance Remote connects your browser to this Mac over your Tailscale network.";
 "NSAudioCaptureUsageDescription" = "Stream this Mac’s system audio when the viewer turns sound on.";

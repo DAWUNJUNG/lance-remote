@@ -93,7 +93,7 @@ final class PeersAuthTests: XCTestCase {
     }
 
     func testPeersEndpointAuthBoundaries() async throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("LanceVersion-peers-auth-\(UUID())")
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("LanceRemote-peers-auth-\(UUID())")
         let webRoot = root.appendingPathComponent("web")
         try FileManager.default.createDirectory(at: webRoot, withIntermediateDirectories: true)
         try Data("<html></html>".utf8).write(to: webRoot.appendingPathComponent("index.html"))
@@ -284,7 +284,7 @@ final class PeersAuthTests: XCTestCase {
     }
 
     func testConcurrentDiscoveryPreservesEachCallersRecentPeersAndNodes() async throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("LanceVersion-peer-discovery-\(UUID())")
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("LanceRemote-peer-discovery-\(UUID())")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let cache = root.appendingPathComponent("settings.json")
         let probing = try XCTUnwrap(TSAccess.Node(dictionary: [
@@ -326,7 +326,7 @@ final class PeersAuthTests: XCTestCase {
     }
 
     func testPeersRefreshQueryBypassesFiveSecondCache() async throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("LanceVersion-peers-refresh-\(UUID())")
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("LanceRemote-peers-refresh-\(UUID())")
         let webRoot = root.appendingPathComponent("web")
         try FileManager.default.createDirectory(at: webRoot, withIntermediateDirectories: true)
         try Data("<html></html>".utf8).write(to: webRoot.appendingPathComponent("index.html"))

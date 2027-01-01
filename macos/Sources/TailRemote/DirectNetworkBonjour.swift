@@ -245,6 +245,6 @@ final class DirectNetworkAdvertiser: NSObject, NetServiceDelegate, @unchecked Se
     }
 
     func netService(_ sender: NetService, didNotPublish errorDict: [String: NSNumber]) {
-        NSLog("Lance Version Bonjour: failed to publish %@", errorDict.description)
+        NSLog("Lance Remote Bonjour: failed to publish %@", errorDict.description)
     }
 }

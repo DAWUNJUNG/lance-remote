@@ -1,7 +1,0 @@
-[Unit]
-Description=Update Lance Version while nobody is connected
-Documentation=https://github.com/DAWUNJUNG/lance-version
-
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/lance-version update --unattended

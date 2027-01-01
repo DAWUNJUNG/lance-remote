@@ -26,16 +26,16 @@ static const char *const tr_text_table[][5] = {
      "メモリが足りません。",
      "内存不足。",
      "記憶體不足。"},
-    {"Lance Version is not running.",
-     "Lance Version이 실행되고 있지 않아요.",
-     "Lance Version は起動していません。",
-     "Lance Version 未在运行。",
-     "Lance Version 未在執行。"},
-    {"Lance Version is not running. Run `lance-version start` first.", "Lance Version이 실행되고 있지 않아요. 먼저 `lance-version start`를 실행해 주세요."},
-    {"Lance Version is not running. Run `lance-version start`.", "Lance Version이 실행되고 있지 않아요. `lance-version start`를 실행해 주세요."},
-    {"Stopped Lance Version.", "Lance Version을 껐어요."},
-    {"Timed out waiting for Lance Version host on {}.", "Lance Version이 {}에서 응답하지 않아요."},
-    {"Timed out waiting for Lance Version host to update Direct Network settings.", "Lance Version이 응답하지 않아 직접 연결 설정을 바꾸지 못했어요."},
+    {"Lance Remote is not running.",
+     "Lance Remote가 실행되고 있지 않아요.",
+     "Lance Remote は起動していません。",
+     "Lance Remote 未在运行。",
+     "Lance Remote 未在執行。"},
+    {"Lance Remote is not running. Run `lance-remote start` first.", "Lance Remote가 실행되고 있지 않아요. 먼저 `lance-remote start`를 실행해 주세요."},
+    {"Lance Remote is not running. Run `lance-remote start`.", "Lance Remote가 실행되고 있지 않아요. `lance-remote start`를 실행해 주세요."},
+    {"Stopped Lance Remote.", "Lance Remote를 껐어요."},
+    {"Timed out waiting for Lance Remote host on {}.", "Lance Remote가 {}에서 응답하지 않아요."},
+    {"Timed out waiting for Lance Remote host to update Direct Network settings.", "Lance Remote가 응답하지 않아 직접 연결 설정을 바꾸지 못했어요."},
     {"Up to date.", "최신 버전이에요."},
     {"Up to date ({}).", "최신 버전이에요. ({})"},
     {"Updating {} -> {}...", "{} 버전을 {} 버전으로 업데이트하고 있어요…"},
@@ -152,7 +152,7 @@ static const char *const tr_text_table[][5] = {
      "{} からスリープ解除の信号を送りました。({})",
      "已通过 {} 发送唤醒信号。({})",
      "已透過 {} 傳送喚醒訊號。({})"},
-    {"No cached MAC address found for '{}'. Run `lance-version status` while the peer is online first, or pass a MAC address (XX:XX:XX:XX:XX:XX).", "'{}'의 MAC 주소를 아직 몰라요. 그 컴퓨터가 켜져 있을 때 `lance-version status`를 한 번 실행하거나, MAC 주소(XX:XX:XX:XX:XX:XX)를 직접 넣어 주세요."},
+    {"No cached MAC address found for '{}'. Run `lance-remote status` while the peer is online first, or pass a MAC address (XX:XX:XX:XX:XX:XX).", "'{}'의 MAC 주소를 아직 몰라요. 그 컴퓨터가 켜져 있을 때 `lance-remote status`를 한 번 실행하거나, MAC 주소(XX:XX:XX:XX:XX:XX)를 직접 넣어 주세요."},
     {"No cached MAC address found for '{}'.",
      "'{}'의 MAC 주소를 아직 몰라요. 그 컴퓨터가 한 번 켜져 있어야 알 수 있어요.",
      "「{}」の MAC アドレスがまだわかりません。一度オンラインになると記録されます。",
@@ -163,11 +163,11 @@ static const char *const tr_text_table[][5] = {
      "このデバイスのスリープ解除に使えるネットワーク情報がありません。",
      "没有可用于唤醒此设备的网络信息。",
      "沒有可用於喚醒此裝置的網路資訊。"},
-    {"Not on {} and no online Lance Version peer on that LAN is available to relay Wake-on-LAN.",
-     "{} 네트워크에 Lance Version이 켜진 컴퓨터가 없어서 깨울 수 없어요.",
-     "{} のネットワークに Lance Version がオンラインのパソコンがないため、スリープを解除できません。",
-     "{} 网络中没有在线的 Lance Version 电脑，无法唤醒。",
-     "{} 網路中沒有線上的 Lance Version 電腦，無法喚醒。"},
+    {"Not on {} and no online Lance Remote peer on that LAN is available to relay Wake-on-LAN.",
+     "{} 네트워크에 Lance Remote가 켜진 컴퓨터가 없어서 깨울 수 없어요.",
+     "{} のネットワークに Lance Remote がオンラインのパソコンがないため、スリープを解除できません。",
+     "{} 网络中没有在线的 Lance Remote 电脑，无法唤醒。",
+     "{} 網路中沒有線上的 Lance Remote 電腦，無法喚醒。"},
     {"Could not send Wake-on-LAN packet.",
      "깨우기 신호를 보내지 못했어요.",
      "スリープ解除の信号を送れませんでした。",
@@ -399,11 +399,11 @@ static const char *const tr_text_table[][5] = {
      "リクエストを読み取れませんでした。",
      "无法读取请求。",
      "無法讀取要求。"},
-    {"Open this action from Lance Version.",
-     "Lance Version 창에서 해 주세요.",
-     "Lance Version のウィンドウで操作してください。",
-     "请在 Lance Version 窗口中操作。",
-     "請在 Lance Version 視窗中操作。"},
+    {"Open this action from Lance Remote.",
+     "Lance Remote 창에서 해 주세요.",
+     "Lance Remote のウィンドウで操作してください。",
+     "请在 Lance Remote 窗口中操作。",
+     "請在 Lance Remote 視窗中操作。"},
     {"Could not switch display",
      "화면을 바꾸지 못했어요.",
      "画面を切り替えられませんでした。",
@@ -446,26 +446,26 @@ static const char *const tr_text_table[][5] = {
      "喚醒失敗"},
 
     /* --- Linux: window and notifications --- */
-    {"Lance Version ready",
-     "Lance Version을 쓸 수 있어요",
-     "Lance Version を使えます",
-     "Lance Version 已就绪",
-     "Lance Version 已就緒"},
+    {"Lance Remote ready",
+     "Lance Remote를 쓸 수 있어요",
+     "Lance Remote を使えます",
+     "Lance Remote 已就绪",
+     "Lance Remote 已就緒"},
     {"Listening at {}",
      "연결할 주소: {}",
      "接続先アドレス：{}",
      "连接地址：{}",
      "連線位址：{}"},
-    {"Lance Version update available",
-     "Lance Version 새 버전이 있어요",
-     "Lance Version の更新があります",
-     "Lance Version 有新版本",
-     "Lance Version 有新版本"},
-    {"Lance Version v{} is available. Click Update in the Lance Version panel to upgrade.",
-     "v{} 버전이 나왔어요. Lance Version 창에서 업데이트를 눌러 주세요.",
-     "Lance Version v{} が出ました。Lance Version のウィンドウで更新を押してください。",
-     "Lance Version v{} 已发布。请在 Lance Version 窗口中点击更新。",
-     "Lance Version v{} 已推出。請在 Lance Version 視窗中按更新。"},
+    {"Lance Remote update available",
+     "Lance Remote 새 버전이 있어요",
+     "Lance Remote の更新があります",
+     "Lance Remote 有新版本",
+     "Lance Remote 有新版本"},
+    {"Lance Remote v{} is available. Click Update in the Lance Remote panel to upgrade.",
+     "v{} 버전이 나왔어요. Lance Remote 창에서 업데이트를 눌러 주세요.",
+     "Lance Remote v{} が出ました。Lance Remote のウィンドウで更新を押してください。",
+     "Lance Remote v{} 已发布。请在 Lance Remote 窗口中点击更新。",
+     "Lance Remote v{} 已推出。請在 Lance Remote 視窗中按更新。"},
     {"Share This Device",
      "이 컴퓨터 공유",
      "このパソコンを共有",
@@ -556,7 +556,7 @@ static const char *const tr_text_table[][5] = {
      "デバイスを検索中…",
      "正在查找设备…",
      "正在搜尋裝置…"},
-    {"No Lance Version devices found",
+    {"No Lance Remote devices found",
      "아직 다른 기기가 없어요",
      "他のデバイスはありません",
      "暂无其他设备",
@@ -646,7 +646,7 @@ static const char *const tr_text_table[][5] = {
      "今すぐ更新",
      "立即更新",
      "立即更新"},
-    {"A new version of Lance Version is ready to install.",
+    {"A new version of Lance Remote is ready to install.",
      "새 버전을 설치할 수 있어요.",
      "新しいバージョンをインストールできます。",
      "新版本可以安装了。",
@@ -701,16 +701,16 @@ static const char *const tr_text_table[][5] = {
      "ダイレクト接続のリンクがまだありません",
      "暂无直连链接",
      "暫無直連連結"},
-    {"Start Lance Version host to enable Direct Network",
-     "Lance Version을 먼저 실행해 주세요",
-     "先に Lance Version を起動してください",
-     "请先启动 Lance Version",
-     "請先啟動 Lance Version"},
-    {"Lance Version host is not running",
-     "Lance Version이 실행되고 있지 않아요",
-     "Lance Version は起動していません",
-     "Lance Version 未在运行",
-     "Lance Version 未在執行"},
+    {"Start Lance Remote host to enable Direct Network",
+     "Lance Remote를 먼저 실행해 주세요",
+     "先に Lance Remote を起動してください",
+     "请先启动 Lance Remote",
+     "請先啟動 Lance Remote"},
+    {"Lance Remote host is not running",
+     "Lance Remote가 실행되고 있지 않아요",
+     "Lance Remote は起動していません",
+     "Lance Remote 未在运行",
+     "Lance Remote 未在執行"},
     {"Failed to update Direct Network",
      "직접 연결 설정을 바꾸지 못했어요",
      "ダイレクト接続の設定を変更できませんでした",
@@ -771,11 +771,11 @@ static const char *const tr_text_table[][5] = {
      "更新を始められませんでした",
      "无法开始更新",
      "無法開始更新"},
-    {"Lance Version v{} \xE2\x80\x94 Up to date",
-     "Lance Version v{} \xE2\x80\x94 최신 버전이에요",
-     "Lance Version v{} — 最新バージョンです",
-     "Lance Version v{} — 已是最新版本",
-     "Lance Version v{} — 已是最新版本"},
+    {"Lance Remote v{} \xE2\x80\x94 Up to date",
+     "Lance Remote v{} \xE2\x80\x94 최신 버전이에요",
+     "Lance Remote v{} — 最新バージョンです",
+     "Lance Remote v{} — 已是最新版本",
+     "Lance Remote v{} — 已是最新版本"},
     {"Devices refreshed",
      "기기 목록을 새로 읽었어요",
      "デバイス一覧を更新しました",
@@ -789,7 +789,7 @@ static const char *const tr_text_table[][5] = {
     {"Cannot render preview: libcairo.so.2 is not installed.", "libcairo.so.2가 설치되어 있지 않아 미리보기를 만들 수 없어요."},
     {"Could not connect to Wayland display (is WAYLAND_DISPLAY set?).", "Wayland 화면에 연결하지 못했어요. WAYLAND_DISPLAY가 설정되어 있는지 확인해 주세요."},
     {"Wayland compositor missing required globals (compositor/shm/xdg_wm_base).", "이 Wayland 환경에서는 창을 열 수 없어요. (compositor/shm/xdg_wm_base 없음)"},
-    {"Lance Version Hub UI requires libcairo.so.2 (install cairo + pango).", "창을 열려면 libcairo.so.2가 필요해요. cairo와 pango를 설치해 주세요."},
+    {"Lance Remote Hub UI requires libcairo.so.2 (install cairo + pango).", "창을 열려면 libcairo.so.2가 필요해요. cairo와 pango를 설치해 주세요."},
 
     {"Automatic",
      "자동",
@@ -798,14 +798,14 @@ static const char *const tr_text_table[][5] = {
      "自動"},
 
     /* --- Linux: commands --- */
-    {"Usage: lance-version direct on [--port N] | off | rotate-token | port <N> | status | token", "사용법: lance-version direct on [--port N] | off | rotate-token | port <N> | status | token"},
+    {"Usage: lance-remote direct on [--port N] | off | rotate-token | port <N> | status | token", "사용법: lance-remote direct on [--port N] | off | rotate-token | port <N> | status | token"},
     {"          Anyone on the local network or VPN who has the link below can control this computer, and\n"
-     "          the link travels unencrypted. Not needed with Tailscale: `lance-version direct off`.",
+     "          the link travels unencrypted. Not needed with Tailscale: `lance-remote direct off`.",
      "          같은 네트워크나 VPN에서 아래 링크를 아는 사람은 누구나 이 컴퓨터를 조작할 수 있고,\n"
-     "          링크는 암호화되지 않은 채로 오가요. Tailscale을 쓰면 필요 없어요: `lance-version direct off`"},
+     "          링크는 암호화되지 않은 채로 오가요. Tailscale을 쓰면 필요 없어요: `lance-remote direct off`"},
     {"Token:    {}", "토큰:     {}"},
-    {"No Direct Network token configured. Run `lance-version direct on` first.", "접속 코드가 아직 없어요. 먼저 `lance-version direct on`을 실행해 주세요."},
-    {"Could not communicate with local Lance Version host.", "이 컴퓨터의 Lance Version과 통신하지 못했어요."},
+    {"No Direct Network token configured. Run `lance-remote direct on` first.", "접속 코드가 아직 없어요. 먼저 `lance-remote direct on`을 실행해 주세요."},
+    {"Could not communicate with local Lance Remote host.", "이 컴퓨터의 Lance Remote와 통신하지 못했어요."},
     {"NetworkError: {}", "네트워크 오류: {}"},
     {"  Viewers connect over Tailscale. Install it: {}", "  다른 기기에서 연결하려면 Tailscale이 필요해요. 설치: {}"},
     {"Viewers connect over Tailscale. Install it: {}", "다른 기기에서 연결하려면 Tailscale이 필요해요. 설치: {}"},
@@ -826,7 +826,7 @@ static const char *const tr_text_table[][5] = {
     {"Logs:       {}", "기록:       {}"},
     {"Sessions:", "연결:"},
     {"Hints:", "참고:"},
-    {"systemctl is not available. Start the host directly with `lance-version up`.", "systemctl이 없어요. `lance-version up`으로 바로 실행해 주세요."},
+    {"systemctl is not available. Start the host directly with `lance-remote up`.", "systemctl이 없어요. `lance-remote up`으로 바로 실행해 주세요."},
     {"Updated to {}. No host service runs now, so it is checked at the next start.", "{} 버전으로 업데이트했어요. 지금은 실행 중이 아니어서 다음에 시작할 때 확인해요."},
     {"Updated to {}.", "{} 버전으로 업데이트했어요."},
     {"Error: Version {} {} and version {} could not be put back yet.", "오류: {} 버전{} {} 버전으로도 아직 되돌리지 못했어요."},
@@ -837,8 +837,8 @@ static const char *const tr_text_table[][5] = {
     {"was not usable", "을 쓸 수 없어서"},
     {"Error: Version {} does not answer and version {} could not be put back.", "오류: {} 버전이 응답하지 않고, {} 버전으로 되돌리지도 못했어요."},
     {"Could not create a folder for the download.", "새 버전을 받을 폴더를 만들지 못했어요."},
-    {"A viewer is connected or the host does not answer. Trying again later.", "누가 연결해 있거나 Lance Version이 응답하지 않아요. 나중에 다시 해 볼게요."},
-    {"After a restart this desktop asks on its own screen before it is shared again. Not updating by itself. Run `lance-version update` while somebody is at this computer.", "이 컴퓨터는 다시 시작한 뒤 화면 공유를 허용할지 직접 물어봐요. 그래서 혼자서는 업데이트하지 않아요. 컴퓨터 앞에 있을 때 `lance-version update`를 실행해 주세요."},
+    {"A viewer is connected or the host does not answer. Trying again later.", "누가 연결해 있거나 Lance Remote가 응답하지 않아요. 나중에 다시 해 볼게요."},
+    {"After a restart this desktop asks on its own screen before it is shared again. Not updating by itself. Run `lance-remote update` while somebody is at this computer.", "이 컴퓨터는 다시 시작한 뒤 화면 공유를 허용할지 직접 물어봐요. 그래서 혼자서는 업데이트하지 않아요. 컴퓨터 앞에 있을 때 `lance-remote update`를 실행해 주세요."},
     {"Version {} did not start last time. Not installing it again by itself.", "{} 버전이 지난번에 시작되지 않았어요. 혼자서는 다시 설치하지 않아요."},
     {"Not enough free space: an update needs 128 MB, so that it can also be undone. Nothing was changed.", "남은 공간이 부족해요. 문제가 생기면 되돌릴 수 있도록 128 MB가 필요해요. 바뀐 것은 없어요."},
     {"The package of the running version is not available, so a broken update could not be undone. Not updating by itself.", "지금 버전의 설치 파일을 구할 수 없어서, 문제가 생겨도 되돌릴 수 없어요. 혼자서는 업데이트하지 않아요."},
@@ -846,7 +846,7 @@ static const char *const tr_text_table[][5] = {
     {"Somebody connected meanwhile. Trying again later.", "그사이 누가 연결했어요. 나중에 다시 해 볼게요."},
     {"Could not prepare the way back. Nothing was changed.", "되돌릴 준비를 하지 못했어요. 바뀐 것은 없어요."},
     {"The installation failed.", "설치하지 못했어요."},
-    {"Only for system services. Use: lance-version update", "시스템 서비스만 쓸 수 있어요. `lance-version update`를 실행해 주세요."},
+    {"Only for system services. Use: lance-remote update", "시스템 서비스만 쓸 수 있어요. `lance-remote update`를 실행해 주세요."},
     {"Another update is running.", "다른 업데이트가 진행 중이에요."},
     {"Current:  {}", "지금 버전: {}"},
     {"Latest:   {}", "새 버전:   {}"},
@@ -856,37 +856,37 @@ static const char *const tr_text_table[][5] = {
     {"Automatic updates are not available on this distribution. Download v{} from {}", "이 배포판에서는 자동으로 업데이트할 수 없어요. v{} 받기: {}"},
     {"Note: the package of version {} is not available. If the update does not start, it cannot be undone.", "참고: {} 버전의 설치 파일을 구할 수 없어요. 새 버전이 시작되지 않아도 되돌릴 수 없어요."},
     {"Note: this desktop then asks on its own screen before it is shared again. Go on only if somebody is there to allow it.", "참고: 업데이트한 뒤 이 컴퓨터가 화면 공유를 허용할지 직접 물어봐요. 허용해 줄 사람이 앞에 있을 때만 계속하세요."},
-    {"The host restarts at the end, which closes the connections to it for a moment.", "마지막에 Lance Version이 다시 시작하면서 연결이 잠깐 끊겨요."},
+    {"The host restarts at the end, which closes the connections to it for a moment.", "마지막에 Lance Remote가 다시 시작하면서 연결이 잠깐 끊겨요."},
     {"Could not find the program.", "프로그램을 찾지 못했어요."},
     {"Error: The update failed. Details: {}", "오류: 업데이트하지 못했어요. 자세히 보기: {}"},
-    {"Failed to initialize Lance Version host", "Lance Version을 시작할 준비를 하지 못했어요."},
-    {"Port {} is already used by a running Lance Version host. It was left alone. Stop it first, or start this one with --port and --https-port.", "이미 실행 중인 Lance Version이 {}번 포트를 쓰고 있어서 그대로 두었어요. 먼저 끄거나, --port와 --https-port로 다른 포트를 골라 주세요."},
+    {"Failed to initialize Lance Remote host", "Lance Remote를 시작할 준비를 하지 못했어요."},
+    {"Port {} is already used by a running Lance Remote host. It was left alone. Stop it first, or start this one with --port and --https-port.", "이미 실행 중인 Lance Remote가 {}번 포트를 쓰고 있어서 그대로 두었어요. 먼저 끄거나, --port와 --https-port로 다른 포트를 골라 주세요."},
     {"Failed to start HTTP server on port {}. Is another program using it?", "{}번 포트를 열지 못했어요. 다른 프로그램이 쓰고 있는지 확인해 주세요."},
-    {"Lance Version {} running", "Lance Version {} 실행 중"},
+    {"Lance Remote {} running", "Lance Remote {} 실행 중"},
     {"  Local HTTP: {}", "  이 컴퓨터 주소: {}"},
     {"  Viewer URL: {}", "  연결할 주소: {}"},
     {"  Auth Token: {}", "  접속 코드: {}"},
     {"Press Ctrl+C to stop.", "끄려면 Ctrl+C를 누르세요."},
-    {"Shutting down Lance Version...", "Lance Version을 끄고 있어요…"},
-    {"Lance Version {} (Linux / X11 / Wayland native host)\n\n"
+    {"Shutting down Lance Remote...", "Lance Remote를 끄고 있어요…"},
+    {"Lance Remote {} (Linux / X11 / Wayland native host)\n\n"
      "Usage:\n"
-     "  lance-version                         Open the native Wayland Hub UI (or 'up' when headless)\n"
-     "  lance-version start                   Start lance-version-host.service and wait until ready\n"
-     "  lance-version stop                    Stop the running Lance Version host\n"
-     "  lance-version status                  Show host status, URL, displays, and diagnostics\n"
-     "  lance-version direct on [--port N]    Enable Direct Network (LAN / VPN) listener\n"
-     "  lance-version direct off              Disable Direct Network listener\n"
-     "  lance-version direct rotate-token     Generate a new Direct Network access token\n"
-     "  lance-version direct port <N>         Set Direct Network listener port\n"
-     "  lance-version direct status           Show Direct Network status and share URLs\n"
-     "  lance-version direct token            Print the Direct Network access token\n"
-     "  lance-version update [--check]        Check for updates and install if available\n"
-     "  lance-version wake <peer|mac> [--broadcast <ip>]\n"
+     "  lance-remote                         Open the native Wayland Hub UI (or 'up' when headless)\n"
+     "  lance-remote start                   Start lance-remote-host.service and wait until ready\n"
+     "  lance-remote stop                    Stop the running Lance Remote host\n"
+     "  lance-remote status                  Show host status, URL, displays, and diagnostics\n"
+     "  lance-remote direct on [--port N]    Enable Direct Network (LAN / VPN) listener\n"
+     "  lance-remote direct off              Disable Direct Network listener\n"
+     "  lance-remote direct rotate-token     Generate a new Direct Network access token\n"
+     "  lance-remote direct port <N>         Set Direct Network listener port\n"
+     "  lance-remote direct status           Show Direct Network status and share URLs\n"
+     "  lance-remote direct token            Print the Direct Network access token\n"
+     "  lance-remote update [--check]        Check for updates and install if available\n"
+     "  lance-remote wake <peer|mac> [--broadcast <ip>]\n"
      "                                     Send Wake-on-LAN packet to an offline peer or MAC\n"
-     "  lance-version panel [options]         Open the native Wayland / Omarchy Hub UI\n"
-     "  lance-version up [options]            Run the Lance Version host server in the foreground\n"
-     "  lance-version --version, -v           Print version\n"
-     "  lance-version --help, -h              Show this help\n\n"
+     "  lance-remote panel [options]         Open the native Wayland / Omarchy Hub UI\n"
+     "  lance-remote up [options]            Run the Lance Remote host server in the foreground\n"
+     "  lance-remote --version, -v           Print version\n"
+     "  lance-remote --help, -h              Show this help\n\n"
      "Options for 'panel':\n"
      "  --port <N>                         Local host HTTP port to query (default: 7442)\n"
      "  --theme <colors.toml>              Override Omarchy theme palette file\n"
@@ -901,26 +901,26 @@ static const char *const tr_text_table[][5] = {
      "  --token <TOKEN>                    Custom token for --direct mode\n"
      "  --no-serve                         Do not run 'tailscale serve --bg'\n"
      "  --allow-local                      Allow WebRTC offers from 127.0.0.1 (testing)\n\n"
-     "Troubleshooting & agent guide: https://github.com/DAWUNJUNG/lance-version/blob/main/SKILL.md",
-     "Lance Version {} (Linux / X11 / Wayland)\n\n"
+     "Troubleshooting & agent guide: https://github.com/DAWUNJUNG/lance-remote/blob/main/SKILL.md",
+     "Lance Remote {} (Linux / X11 / Wayland)\n\n"
      "사용법:\n"
-     "  lance-version                         창 열기 (화면이 없으면 'up'과 같아요)\n"
-     "  lance-version start                   lance-version-host.service를 시작하고 준비될 때까지 기다리기\n"
-     "  lance-version stop                    실행 중인 Lance Version 끄기\n"
-     "  lance-version status                  상태, 주소, 화면, 진단 정보 보기\n"
-     "  lance-version direct on [--port N]    직접 연결 켜기 (같은 네트워크 / VPN)\n"
-     "  lance-version direct off              직접 연결 끄기\n"
-     "  lance-version direct rotate-token     접속 코드 새로 만들기\n"
-     "  lance-version direct port <N>         직접 연결 포트 정하기\n"
-     "  lance-version direct status           직접 연결 상태와 공유 주소 보기\n"
-     "  lance-version direct token            접속 코드 보기\n"
-     "  lance-version update [--check]        새 버전이 있으면 업데이트하기 (--check: 확인만)\n"
-     "  lance-version wake <기기|MAC> [--broadcast <ip>]\n"
+     "  lance-remote                         창 열기 (화면이 없으면 'up'과 같아요)\n"
+     "  lance-remote start                   lance-remote-host.service를 시작하고 준비될 때까지 기다리기\n"
+     "  lance-remote stop                    실행 중인 Lance Remote 끄기\n"
+     "  lance-remote status                  상태, 주소, 화면, 진단 정보 보기\n"
+     "  lance-remote direct on [--port N]    직접 연결 켜기 (같은 네트워크 / VPN)\n"
+     "  lance-remote direct off              직접 연결 끄기\n"
+     "  lance-remote direct rotate-token     접속 코드 새로 만들기\n"
+     "  lance-remote direct port <N>         직접 연결 포트 정하기\n"
+     "  lance-remote direct status           직접 연결 상태와 공유 주소 보기\n"
+     "  lance-remote direct token            접속 코드 보기\n"
+     "  lance-remote update [--check]        새 버전이 있으면 업데이트하기 (--check: 확인만)\n"
+     "  lance-remote wake <기기|MAC> [--broadcast <ip>]\n"
      "                                        꺼진 컴퓨터 깨우기\n"
-     "  lance-version panel [옵션]            창 열기\n"
-     "  lance-version up [옵션]               이 터미널에서 Lance Version 실행하기\n"
-     "  lance-version --version, -v           버전 보기\n"
-     "  lance-version --help, -h              이 도움말 보기\n\n"
+     "  lance-remote panel [옵션]            창 열기\n"
+     "  lance-remote up [옵션]               이 터미널에서 Lance Remote 실행하기\n"
+     "  lance-remote --version, -v           버전 보기\n"
+     "  lance-remote --help, -h              이 도움말 보기\n\n"
      "'panel' 옵션:\n"
      "  --port <N>                            이 컴퓨터의 HTTP 포트 (기본: 7442)\n"
      "  --theme <colors.toml>                 Omarchy 색 파일 바꾸기\n"
@@ -935,25 +935,25 @@ static const char *const tr_text_table[][5] = {
      "  --token <TOKEN>                       --direct에서 쓸 접속 코드\n"
      "  --no-serve                            'tailscale serve --bg'를 실행하지 않기\n"
      "  --allow-local                         127.0.0.1에서 오는 연결 허용 (시험용)\n\n"
-     "문제 해결 안내: https://github.com/DAWUNJUNG/lance-version/blob/main/SKILL.md"},
+     "문제 해결 안내: https://github.com/DAWUNJUNG/lance-remote/blob/main/SKILL.md"},
 
     /* --- Windows: commands --- */
-    {"Timed out waiting for Lance Version host to check for updates.", "Lance Version이 응답하지 않아 업데이트를 확인하지 못했어요."},
-    {"Timed out waiting for Lance Version host to start update.", "Lance Version이 응답하지 않아 업데이트를 시작하지 못했어요."},
-    {"Could not communicate with Lance Version host (WinHTTP error {}).", "Lance Version과 통신하지 못했어요. (WinHTTP 오류 {})"},
+    {"Timed out waiting for Lance Remote host to check for updates.", "Lance Remote가 응답하지 않아 업데이트를 확인하지 못했어요."},
+    {"Timed out waiting for Lance Remote host to start update.", "Lance Remote가 응답하지 않아 업데이트를 시작하지 못했어요."},
+    {"Could not communicate with Lance Remote host (WinHTTP error {}).", "Lance Remote와 통신하지 못했어요. (WinHTTP 오류 {})"},
     {"Could not start update.", "업데이트를 시작하지 못했어요."},
     {"Display:  removed", "화면:     가상 모니터를 없앴어요"},
     {"Display:  {}", "화면:     {}"},
     {"Unknown display action `{}`. Expected `add` or `remove`.", "display 뒤에는 `add`나 `remove`만 쓸 수 있어요. (넣은 값: {})"},
     {"Invalid display dimension. Expected an integer between 640 and 32768.", "화면 크기는 640~32768 사이의 숫자로 넣어 주세요."},
-    {"Could not locate LanceVersion.exe", "LanceVersion.exe를 찾지 못했어요."},
-    {"Could not locate LanceVersion.exe.", "LanceVersion.exe를 찾지 못했어요."},
-    {"Could not launch LanceVersion.exe", "LanceVersion.exe를 실행하지 못했어요."},
-    {"Unknown command `{}`. Run `lance-version --help` for usage.", "모르는 명령이에요: {}. `lance-version --help`로 사용법을 볼 수 있어요."},
-    {"Lance Version is running as a Windows service. Run from an elevated terminal or approve UAC to stop it.", "Lance Version이 Windows 서비스로 실행되고 있어요. 관리자 터미널에서 실행하거나, 확인 창에서 '예'를 눌러야 끌 수 있어요."},
-    {"Timed out waiting for Lance Version Windows service to stop.", "Lance Version 서비스가 꺼지지 않아요."},
+    {"Could not locate LanceRemote.exe", "LanceRemote.exe를 찾지 못했어요."},
+    {"Could not locate LanceRemote.exe.", "LanceRemote.exe를 찾지 못했어요."},
+    {"Could not launch LanceRemote.exe", "LanceRemote.exe를 실행하지 못했어요."},
+    {"Unknown command `{}`. Run `lance-remote --help` for usage.", "모르는 명령이에요: {}. `lance-remote --help`로 사용법을 볼 수 있어요."},
+    {"Lance Remote is running as a Windows service. Run from an elevated terminal or approve UAC to stop it.", "Lance Remote가 Windows 서비스로 실행되고 있어요. 관리자 터미널에서 실행하거나, 확인 창에서 '예'를 눌러야 끌 수 있어요."},
+    {"Timed out waiting for Lance Remote Windows service to stop.", "Lance Remote 서비스가 꺼지지 않아요."},
     {"Device:   {}", "컴퓨터:   {}"},
-    {"Version:  {} ({} available; run `lance-version update`)", "버전:     {} (새 버전 {}: `lance-version update`)"},
+    {"Version:  {} ({} available; run `lance-remote update`)", "버전:     {} (새 버전 {}: `lance-remote update`)"},
     {"Version:  {}", "버전:     {}"},
     {"Update:   {}", "업데이트: {}"},
     {"Host:     {}", "시스템:   {}"},
@@ -974,76 +974,76 @@ static const char *const tr_text_table[][5] = {
     {"Help:     {}", "도움말:   {}"},
     {"No active display detected. Connect or enable a display to share this PC.", "켜진 화면이 없어요. 이 컴퓨터를 공유하려면 화면을 연결하거나 켜 주세요."},
     {"Virtual Display Driver is disabled in Device Manager. Enable it under Display adapters to add a virtual display.", "가상 모니터 드라이버가 꺼져 있어요. 장치 관리자의 디스플레이 어댑터에서 켜 주세요."},
-    {"Lance Version - Remote desktop over Tailscale\n"
+    {"Lance Remote - Remote desktop over Tailscale\n"
      "\n"
      "Usage:\n"
-     "  lance-version                         Open the Lance Version desktop window\n"
-     "  lance-version start [--headless]      Launch host in background and wait until ready\n"
-     "  lance-version stop                    Stop the running Lance Version host\n"
-     "  lance-version status                  Show host status, URL, displays, and online peers\n"
-     "  lance-version url                     Print this device's HTTPS remote desktop URL\n"
-     "  lance-version update                  Check for updates and install if available\n"
-     "  lance-version direct on [--port N]    Enable Direct Network (LAN / VPN) listener\n"
-     "  lance-version direct off              Disable Direct Network listener\n"
-     "  lance-version direct rotate-token     Generate a new Direct Network passcode\n"
-     "  lance-version display add [--width W] [--height H] [--hidpi]\n"
+     "  lance-remote                         Open the Lance Remote desktop window\n"
+     "  lance-remote start [--headless]      Launch host in background and wait until ready\n"
+     "  lance-remote stop                    Stop the running Lance Remote host\n"
+     "  lance-remote status                  Show host status, URL, displays, and online peers\n"
+     "  lance-remote url                     Print this device's HTTPS remote desktop URL\n"
+     "  lance-remote update                  Check for updates and install if available\n"
+     "  lance-remote direct on [--port N]    Enable Direct Network (LAN / VPN) listener\n"
+     "  lance-remote direct off              Disable Direct Network listener\n"
+     "  lance-remote direct rotate-token     Generate a new Direct Network passcode\n"
+     "  lance-remote display add [--width W] [--height H] [--hidpi]\n"
      "                                     Create or resize the virtual display\n"
-     "  lance-version display remove          Remove the virtual display\n"
-     "  lance-version wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC\n"
-     "  lance-version --help                  Show this help message\n"
+     "  lance-remote display remove          Remove the virtual display\n"
+     "  lance-remote wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC\n"
+     "  lance-remote --help                  Show this help message\n"
      "\n"
-     "Troubleshooting & agent guide: https://github.com/DAWUNJUNG/lance-version/blob/main/SKILL.md",
-     "Lance Version - Tailscale로 연결하는 원격 화면\n"
+     "Troubleshooting & agent guide: https://github.com/DAWUNJUNG/lance-remote/blob/main/SKILL.md",
+     "Lance Remote - Tailscale로 연결하는 원격 화면\n"
      "\n"
      "사용법:\n"
-     "  lance-version                         창 열기\n"
-     "  lance-version start [--headless]      실행하고 준비될 때까지 기다리기\n"
-     "  lance-version stop                    실행 중인 Lance Version 끄기\n"
-     "  lance-version status                  상태, 주소, 화면, 켜져 있는 내 기기 보기\n"
-     "  lance-version url                     이 컴퓨터에 연결할 주소 보기\n"
-     "  lance-version update                  새 버전이 있으면 업데이트하기\n"
-     "  lance-version direct on [--port N]    직접 연결 켜기 (같은 네트워크 / VPN)\n"
-     "  lance-version direct off              직접 연결 끄기\n"
-     "  lance-version direct rotate-token     접속 코드 새로 만들기\n"
-     "  lance-version display add [--width W] [--height H] [--hidpi]\n"
+     "  lance-remote                         창 열기\n"
+     "  lance-remote start [--headless]      실행하고 준비될 때까지 기다리기\n"
+     "  lance-remote stop                    실행 중인 Lance Remote 끄기\n"
+     "  lance-remote status                  상태, 주소, 화면, 켜져 있는 내 기기 보기\n"
+     "  lance-remote url                     이 컴퓨터에 연결할 주소 보기\n"
+     "  lance-remote update                  새 버전이 있으면 업데이트하기\n"
+     "  lance-remote direct on [--port N]    직접 연결 켜기 (같은 네트워크 / VPN)\n"
+     "  lance-remote direct off              직접 연결 끄기\n"
+     "  lance-remote direct rotate-token     접속 코드 새로 만들기\n"
+     "  lance-remote display add [--width W] [--height H] [--hidpi]\n"
      "                                        가상 모니터 만들기, 크기 바꾸기\n"
-     "  lance-version display remove          가상 모니터 없애기\n"
-     "  lance-version wake <기기|MAC>         꺼진 컴퓨터 깨우기\n"
-     "  lance-version --help                  이 도움말 보기\n"
+     "  lance-remote display remove          가상 모니터 없애기\n"
+     "  lance-remote wake <기기|MAC>         꺼진 컴퓨터 깨우기\n"
+     "  lance-remote --help                  이 도움말 보기\n"
      "\n"
-     "문제 해결 안내: https://github.com/DAWUNJUNG/lance-version/blob/main/SKILL.md"},
+     "문제 해결 안내: https://github.com/DAWUNJUNG/lance-remote/blob/main/SKILL.md"},
 
     /* --- Windows: windows and setup --- */
     {"TailRemote or another build of this program is on this PC:\r\n{}\r\n\r\nBoth use the same settings and port, so only one can be used. Close or uninstall it first. If it was installed after this build, run this build's setup again afterwards.",
-     "이 컴퓨터에 TailRemote나 다른 판이 있어요:\r\n{}\r\n\r\n같은 설정과 포트를 써서 하나만 쓸 수 있어요. 먼저 끄거나 제거해 주세요. Lance Version보다 나중에 설치했다면, 제거한 뒤 Lance Version을 다시 설치해 주세요.",
-     "このパソコンに TailRemote または別のビルドがあります：\r\n{}\r\n\r\n同じ設定とポートを使うため、使えるのはどちらか一つです。先に終了するかアンインストールしてください。Lance Version より後に入れた場合は、アンインストールしてから Lance Version をもう一度インストールしてください。",
-     "这台电脑上有 TailRemote 或其他版本：\r\n{}\r\n\r\n两者使用相同的设置和端口，只能使用其中一个。请先将其关闭或卸载。如果它是在 Lance Version 之后安装的，卸载后请重新安装 Lance Version。",
-     "這台電腦上有 TailRemote 或其他版本：\r\n{}\r\n\r\n兩者使用相同的設定和連接埠，只能使用其中一個。請先將其關閉或解除安裝。如果它是在 Lance Version 之後安裝的，解除安裝後請重新安裝 Lance Version。"},
-    {"Another Lance Version build is on this PC. Uninstall it first; nothing was changed.",
+     "이 컴퓨터에 TailRemote나 다른 판이 있어요:\r\n{}\r\n\r\n같은 설정과 포트를 써서 하나만 쓸 수 있어요. 먼저 끄거나 제거해 주세요. Lance Remote보다 나중에 설치했다면, 제거한 뒤 Lance Remote를 다시 설치해 주세요.",
+     "このパソコンに TailRemote または別のビルドがあります：\r\n{}\r\n\r\n同じ設定とポートを使うため、使えるのはどちらか一つです。先に終了するかアンインストールしてください。Lance Remote より後に入れた場合は、アンインストールしてから Lance Remote をもう一度インストールしてください。",
+     "这台电脑上有 TailRemote 或其他版本：\r\n{}\r\n\r\n两者使用相同的设置和端口，只能使用其中一个。请先将其关闭或卸载。如果它是在 Lance Remote 之后安装的，卸载后请重新安装 Lance Remote。",
+     "這台電腦上有 TailRemote 或其他版本：\r\n{}\r\n\r\n兩者使用相同的設定和連接埠，只能使用其中一個。請先將其關閉或解除安裝。如果它是在 Lance Remote 之後安裝的，解除安裝後請重新安裝 Lance Remote。"},
+    {"Another Lance Remote build is on this PC. Uninstall it first; nothing was changed.",
      "이 컴퓨터에 TailRemote나 다른 판이 있어요. 먼저 제거해 주세요. 바뀐 것은 없어요.",
      "このパソコンに別のビルドがあります。先にアンインストールしてください。何も変更していません。",
      "这台电脑上有其他版本。请先将其卸载。未做任何更改。",
      "這台電腦上有其他版本。請先將其解除安裝。未做任何變更。"},
-    {"Allows Lance Version to stream and unlock the Windows lock screen and UAC prompts.",
+    {"Allows Lance Remote to stream and unlock the Windows lock screen and UAC prompts.",
      "Windows가 잠겨 있거나 관리자 확인 창이 떠 있을 때도 원격으로 보고 누를 수 있게 해요.",
      "Windows のロック画面や管理者の確認画面でも、リモートで表示・操作できるようにします。",
      "允许在 Windows 锁屏和管理员权限弹窗中远程显示画面并操作。",
      "允許在 Windows 鎖定畫面和系統管理員提示中遠端顯示畫面並操作。"},
-    {"Lance Version Remote Desktop",
-     "Lance Version 원격 화면",
-     "Lance Version リモートデスクトップ",
-     "Lance Version 远程桌面",
-     "Lance Version 遠端桌面"},
-    {"Lance Version Setup",
-     "Lance Version 설치",
-     "Lance Version セットアップ",
-     "Lance Version 安装程序",
-     "Lance Version 安裝程式"},
-    {"Lance Version port is already in use",
-     "다른 프로그램이 Lance Version의 포트를 쓰고 있어요.",
-     "Lance Version のポートをほかのアプリが使用しています。",
-     "Lance Version 的端口已被其他程序占用。",
-     "Lance Version 的連接埠已被其他程式使用。"},
+    {"Lance Remote Remote Desktop",
+     "Lance Remote 원격 화면",
+     "Lance Remote リモートデスクトップ",
+     "Lance Remote 远程桌面",
+     "Lance Remote 遠端桌面"},
+    {"Lance Remote Setup",
+     "Lance Remote 설치",
+     "Lance Remote セットアップ",
+     "Lance Remote 安装程序",
+     "Lance Remote 安裝程式"},
+    {"Lance Remote port is already in use",
+     "다른 프로그램이 Lance Remote의 포트를 쓰고 있어요.",
+     "Lance Remote のポートをほかのアプリが使用しています。",
+     "Lance Remote 的端口已被其他程序占用。",
+     "Lance Remote 的連接埠已被其他程式使用。"},
     {"Missing Web assets",
      "프로그램 파일이 일부 없어요. 다시 설치해 주세요.",
      "プログラムのファイルが足りません。もう一度インストールしてください。",
@@ -1090,25 +1090,25 @@ static const char *const tr_text_table[][5] = {
      "无法关闭“开机自启”。",
      "無法關閉「登入時啟動」。"},
     {"Host unavailable",
-     "Lance Version이 응답하지 않아요.",
-     "Lance Version から応答がありません。",
-     "Lance Version 没有响应。",
-     "Lance Version 沒有回應。"},
-    {"Lance Version host did not respond.",
-     "Lance Version이 응답하지 않아요.",
-     "Lance Version から応答がありません。",
-     "Lance Version 没有响应。",
-     "Lance Version 沒有回應。"},
+     "Lance Remote가 응답하지 않아요.",
+     "Lance Remote から応答がありません。",
+     "Lance Remote 没有响应。",
+     "Lance Remote 沒有回應。"},
+    {"Lance Remote host did not respond.",
+     "Lance Remote가 응답하지 않아요.",
+     "Lance Remote から応答がありません。",
+     "Lance Remote 没有响应。",
+     "Lance Remote 沒有回應。"},
     {"Host update check failed.",
      "업데이트를 확인하지 못했어요.",
      "更新を確認できませんでした。",
      "无法检查更新。",
      "無法檢查更新。"},
-    {"Lost connection to Lance Version host during update.",
-     "업데이트하는 동안 Lance Version과 연결이 끊겼어요.",
-     "更新中に Lance Version との接続が切れました。",
-     "更新时与 Lance Version 的连接中断。",
-     "更新時與 Lance Version 的連線中斷。"},
+    {"Lost connection to Lance Remote host during update.",
+     "업데이트하는 동안 Lance Remote와 연결이 끊겼어요.",
+     "更新中に Lance Remote との接続が切れました。",
+     "更新时与 Lance Remote 的连接中断。",
+     "更新時與 Lance Remote 的連線中斷。"},
     {"Update failed.",
      "업데이트하지 못했어요.",
      "更新できませんでした。",
@@ -1129,46 +1129,46 @@ static const char *const tr_text_table[][5] = {
      "Windows のサービス管理に接続できませんでした。",
      "无法连接 Windows 服务管理器。",
      "無法連線至 Windows 服務管理員。"},
-    {"Could not query the Lance Version service.",
-     "Lance Version 서비스의 상태를 읽지 못했어요.",
-     "Lance Version サービスの状態を読み取れませんでした。",
-     "无法读取 Lance Version 服务的状态。",
-     "無法讀取 Lance Version 服務的狀態。"},
-    {"Could not query the Lance Version service status.",
-     "Lance Version 서비스의 상태를 읽지 못했어요.",
-     "Lance Version サービスの状態を読み取れませんでした。",
-     "无法读取 Lance Version 服务的状态。",
-     "無法讀取 Lance Version 服務的狀態。"},
-    {"Timed out waiting for the Lance Version service to start.",
-     "Lance Version 서비스가 시작되지 않아요.",
-     "Lance Version サービスが起動しません。",
-     "Lance Version 服务未能启动。",
-     "Lance Version 服務未能啟動。"},
-    {"Timed out waiting for the Lance Version service to stop.",
-     "Lance Version 서비스가 꺼지지 않아요.",
-     "Lance Version サービスが停止しません。",
-     "Lance Version 服务未能停止。",
-     "Lance Version 服務未能停止。"},
-    {"Could not start the Lance Version service.",
-     "Lance Version 서비스를 시작하지 못했어요.",
-     "Lance Version サービスを起動できませんでした。",
-     "无法启动 Lance Version 服务。",
-     "無法啟動 Lance Version 服務。"},
-    {"Could not start the Lance Version service (administrator privileges required).",
-     "Lance Version 서비스를 시작하려면 관리자 권한이 필요해요.",
-     "Lance Version サービスの起動には管理者権限が必要です。",
-     "启动 Lance Version 服务需要管理员权限。",
-     "啟動 Lance Version 服務需要系統管理員權限。"},
-    {"Administrator privileges are required to start the Lance Version service.",
-     "Lance Version 서비스를 시작하려면 관리자 권한이 필요해요.",
-     "Lance Version サービスの起動には管理者権限が必要です。",
-     "启动 Lance Version 服务需要管理员权限。",
-     "啟動 Lance Version 服務需要系統管理員權限。"},
-    {"Administrator approval was cancelled while starting the Lance Version service.",
-     "확인 창에서 취소해서 Lance Version 서비스를 시작하지 못했어요.",
-     "確認画面でキャンセルされたため、Lance Version サービスを起動できませんでした。",
-     "确认窗口被取消，因此未能启动 Lance Version 服务。",
-     "確認視窗被取消，因此未能啟動 Lance Version 服務。"},
+    {"Could not query the Lance Remote service.",
+     "Lance Remote 서비스의 상태를 읽지 못했어요.",
+     "Lance Remote サービスの状態を読み取れませんでした。",
+     "无法读取 Lance Remote 服务的状态。",
+     "無法讀取 Lance Remote 服務的狀態。"},
+    {"Could not query the Lance Remote service status.",
+     "Lance Remote 서비스의 상태를 읽지 못했어요.",
+     "Lance Remote サービスの状態を読み取れませんでした。",
+     "无法读取 Lance Remote 服务的状态。",
+     "無法讀取 Lance Remote 服務的狀態。"},
+    {"Timed out waiting for the Lance Remote service to start.",
+     "Lance Remote 서비스가 시작되지 않아요.",
+     "Lance Remote サービスが起動しません。",
+     "Lance Remote 服务未能启动。",
+     "Lance Remote 服務未能啟動。"},
+    {"Timed out waiting for the Lance Remote service to stop.",
+     "Lance Remote 서비스가 꺼지지 않아요.",
+     "Lance Remote サービスが停止しません。",
+     "Lance Remote 服务未能停止。",
+     "Lance Remote 服務未能停止。"},
+    {"Could not start the Lance Remote service.",
+     "Lance Remote 서비스를 시작하지 못했어요.",
+     "Lance Remote サービスを起動できませんでした。",
+     "无法启动 Lance Remote 服务。",
+     "無法啟動 Lance Remote 服務。"},
+    {"Could not start the Lance Remote service (administrator privileges required).",
+     "Lance Remote 서비스를 시작하려면 관리자 권한이 필요해요.",
+     "Lance Remote サービスの起動には管理者権限が必要です。",
+     "启动 Lance Remote 服务需要管理员权限。",
+     "啟動 Lance Remote 服務需要系統管理員權限。"},
+    {"Administrator privileges are required to start the Lance Remote service.",
+     "Lance Remote 서비스를 시작하려면 관리자 권한이 필요해요.",
+     "Lance Remote サービスの起動には管理者権限が必要です。",
+     "启动 Lance Remote 服务需要管理员权限。",
+     "啟動 Lance Remote 服務需要系統管理員權限。"},
+    {"Administrator approval was cancelled while starting the Lance Remote service.",
+     "확인 창에서 취소해서 Lance Remote 서비스를 시작하지 못했어요.",
+     "確認画面でキャンセルされたため、Lance Remote サービスを起動できませんでした。",
+     "确认窗口被取消，因此未能启动 Lance Remote 服务。",
+     "確認視窗被取消，因此未能啟動 Lance Remote 服務。"},
     {"Administrator privileges required.",
      "관리자 권한이 필요해요.",
      "管理者権限が必要です。",
@@ -1214,11 +1214,11 @@ static const char *const tr_text_table[][5] = {
      "選んだものはフォルダではありません。",
      "所选项目不是文件夹。",
      "所選項目不是資料夾。"},
-    {"Selected folder is not empty. Choose an empty folder or the existing Lance Version folder.",
-     "고른 폴더가 비어 있지 않아요. 빈 폴더나 지금 쓰는 Lance Version 폴더를 골라 주세요.",
-     "選んだフォルダは空ではありません。空のフォルダか、今の Lance Version のフォルダを選んでください。",
-     "所选文件夹不为空。请选择空文件夹或现有的 Lance Version 文件夹。",
-     "所選資料夾不是空的。請選擇空資料夾或現有的 Lance Version 資料夾。"},
+    {"Selected folder is not empty. Choose an empty folder or the existing Lance Remote folder.",
+     "고른 폴더가 비어 있지 않아요. 빈 폴더나 지금 쓰는 Lance Remote 폴더를 골라 주세요.",
+     "選んだフォルダは空ではありません。空のフォルダか、今の Lance Remote のフォルダを選んでください。",
+     "所选文件夹不为空。请选择空文件夹或现有的 Lance Remote 文件夹。",
+     "所選資料夾不是空的。請選擇空資料夾或現有的 Lance Remote 資料夾。"},
     {"Could not unpack the installer files.",
      "설치 파일을 풀지 못했어요.",
      "インストールファイルを展開できませんでした。",
@@ -1249,21 +1249,21 @@ static const char *const tr_text_table[][5] = {
      "インストール先のフォルダを準備できませんでした。",
      "无法准备安装文件夹。",
      "無法準備安裝資料夾。"},
-    {"Could not copy all files. Close Lance Version and try again.",
-     "파일을 다 복사하지 못했어요. Lance Version을 끄고 다시 해 주세요.",
-     "一部のファイルをコピーできませんでした。Lance Version を終了して、もう一度お試しください。",
-     "部分文件无法复制。请关闭 Lance Version 后重试。",
-     "部分檔案無法複製。請關閉 Lance Version 後再試一次。"},
-    {"Lance Version was installed, but Remote Unlock could not be set up.",
-     "Lance Version은 설치했지만 원격 잠금 해제는 켜지 못했어요.",
-     "Lance Version をインストールしましたが、リモートロック解除を設定できませんでした。",
-     "Lance Version 已安装，但无法设置远程解锁。",
-     "Lance Version 已安裝，但無法設定遠端解鎖。"},
-    {"Lance Version was installed, but Remote Unlock could not start.",
-     "Lance Version은 설치했지만 원격 잠금 해제가 시작되지 않았어요.",
-     "Lance Version をインストールしましたが、リモートロック解除を起動できませんでした。",
-     "Lance Version 已安装，但远程解锁未能启动。",
-     "Lance Version 已安裝，但遠端解鎖未能啟動。"},
+    {"Could not copy all files. Close Lance Remote and try again.",
+     "파일을 다 복사하지 못했어요. Lance Remote를 끄고 다시 해 주세요.",
+     "一部のファイルをコピーできませんでした。Lance Remote を終了して、もう一度お試しください。",
+     "部分文件无法复制。请关闭 Lance Remote 后重试。",
+     "部分檔案無法複製。請關閉 Lance Remote 後再試一次。"},
+    {"Lance Remote was installed, but Remote Unlock could not be set up.",
+     "Lance Remote는 설치했지만 원격 잠금 해제는 켜지 못했어요.",
+     "Lance Remote をインストールしましたが、リモートロック解除を設定できませんでした。",
+     "Lance Remote 已安装，但无法设置远程解锁。",
+     "Lance Remote 已安裝，但無法設定遠端解鎖。"},
+    {"Lance Remote was installed, but Remote Unlock could not start.",
+     "Lance Remote는 설치했지만 원격 잠금 해제가 시작되지 않았어요.",
+     "Lance Remote をインストールしましたが、リモートロック解除を起動できませんでした。",
+     "Lance Remote 已安装，但远程解锁未能启动。",
+     "Lance Remote 已安裝，但遠端解鎖未能啟動。"},
     {"Could not remove Remote Unlock.",
      "원격 잠금 해제를 끄지 못했어요.",
      "リモートロック解除をオフにできませんでした。",
@@ -1274,7 +1274,7 @@ static const char *const tr_text_table[][5] = {
      "新しいバージョンが起動しなかったため、以前のバージョンに戻しました。",
      "新版本无法启动，已恢复到之前的版本。",
      "新版本無法啟動，已還原為先前的版本。"},
-    {"Another Lance Version setup is still running. Try again in a few minutes.",
+    {"Another Lance Remote setup is still running. Try again in a few minutes.",
      "다른 설치가 아직 진행 중이에요. 몇 분 뒤에 다시 해 주세요.",
      "別のインストールが進行中です。数分後にもう一度お試しください。",
      "另一个安装程序仍在运行。请几分钟后重试。",
@@ -1384,11 +1384,11 @@ static const char *const tr_text_table[][5] = {
      "ドライバーはインストールしましたが、仮想ディスプレイが見つかりません。",
      "驱动已安装，但未检测到虚拟显示器。",
      "驅動程式已安裝，但未偵測到虛擬顯示器。"},
-    {"LanceVersion.exe not found next to panel.",
-     "LanceVersion.exe를 찾지 못했어요.",
-     "LanceVersion.exe が見つかりません。",
-     "找不到 LanceVersion.exe。",
-     "找不到 LanceVersion.exe。"},
+    {"LanceRemote.exe not found next to panel.",
+     "LanceRemote.exe를 찾지 못했어요.",
+     "LanceRemote.exe が見つかりません。",
+     "找不到 LanceRemote.exe。",
+     "找不到 LanceRemote.exe。"},
     {"Failed to launch elevated driver installer (error {}).",
      "드라이버 설치를 시작하지 못했어요. (오류 {})",
      "ドライバーのインストールを始められませんでした。(エラー {})",
@@ -1446,7 +1446,7 @@ static const char *const tr_text_table[][5] = {
      "サーバーがリクエストを処理できませんでした。(HTTP {})",
      "服务器无法处理请求。(HTTP {})",
      "伺服器無法處理要求。(HTTP {})"},
-    {"Direct:   {} (port {}; starts on next `lance-version start`)", "직접 연결: {} (포트 {}, 다음에 `lance-version start`를 실행하면 시작해요)"},
+    {"Direct:   {} (port {}; starts on next `lance-remote start`)", "직접 연결: {} (포트 {}, 다음에 `lance-remote start`를 실행하면 시작해요)"},
     {"Direct:   {} (port {})", "직접 연결: {} (포트 {})"},
     {"Could not start {}: {}", "시작하지 못했어요 ({}): {}"},
     {"Could not start {}.", "시작하지 못했어요. ({})"},

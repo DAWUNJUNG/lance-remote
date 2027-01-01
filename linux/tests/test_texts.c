@@ -57,7 +57,7 @@ int main(void) {
     }
     check("ja", "Tailscale command failed: Tailscale isn't installed.",
           "Tailscale のコマンドを実行できませんでした：Tailscale がインストールされていません。");
-    check("zh-Hant", "Usage: lance-version", NULL);
+    check("zh-Hant", "Usage: lance-remote", NULL);
     check("en", "Ready", NULL);
     check("de", "Ready", NULL);
     check("ko", "Displays:   none\n", "화면:       없음\n");

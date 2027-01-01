@@ -310,7 +310,7 @@ test('probing never throws and never follows redirects', async () => {
 test('updates: only newer versions, only our release downloads, checksum enforced', async () => {
   assert.ok(U.newer('2.10.0', '2.9.9') && !U.newer('2.5.1', '2.5.1') && !U.newer('2.5.0', '2.5.1') && !U.newer('x', '1.0.0'));
   const sha256 = '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824'; // "hello"
-  const good = `${U.REPO}/releases/download/v3.0.0/LanceVersion-Viewer-3.0.0-mac-arm64.dmg`;
+  const good = `${U.REPO}/releases/download/v3.0.0/LanceRemote-Viewer-3.0.0-mac-arm64.dmg`;
   const m = (urls, o = {}) => ({ platforms: { k: { version: '3.0.0', urls, sha256, ...o } } });
   assert.equal(U.pick(m(['https://evil.example/x.dmg', good]), ['nope', 'k']).url, good);
   assert.equal(U.pick(m([`${U.REPO}/releases/download/../../../../evil/x.dmg`]), ['k']), null);
@@ -337,7 +337,7 @@ test('every language has the same sentences, in its own letters', async () => {
   for (const [lang, said] of [['ko', '가상 모니터'], ['en', 'Virtual monitor']]) { await setLocale(lang); assert.equal(localizeDisplayName('Virtual Display'), said, 'main.js calls these'); }
   assert.deepEqual(Object.keys(dicts).filter((l) => !SUPPORTED_LOCALES.includes(l)), [], 'the page speaks them too');
   assert.deepEqual(Object.keys(LANGUAGES), Object.keys(dicts));
-  const names = /Lance Version|Tailscale|Chromium|AGPL-3\.0|Applications|office-pc|Windows|Mac|CapsLock|Ctrl|Alt|Shift|Tab|Space|Esc|IP|OK|\{\w+\}/g;
+  const names = /Lance Remote|Tailscale|Chromium|AGPL-3\.0|Applications|office-pc|Windows|Mac|CapsLock|Ctrl|Alt|Shift|Tab|Space|Esc|IP|OK|\{\w+\}/g;
   // Letters of the language, and those that give away another one.
   const own = { ko: /[가-힣]/, ja: /[ぁ-んァ-ヶ一-鿿]/, 'zh-Hans': /[一-鿿]/, 'zh-Hant': /[一-鿿]/ };
   const foreign = { en: /[^\x00-\x7f·…⌘’−]/, ko: /[ぁ-んァ-ヶ一-鿿]/, ja: /[가-힣电脑设开关连这显应过请]/, 'zh-Hans': /[가-힣ぁ-んァ-ヶ電腦設開關連這顯應過請]/, 'zh-Hant': /[가-힣ぁ-んァ-ヶ电脑设开关连这显应过请]/ };

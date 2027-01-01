@@ -39,7 +39,7 @@ trap cleanup EXIT HUP INT TERM
 # Exercise spaces, percent, '#', shell metacharacters, Unicode and a newline.
 name='file % # ; 日本語
 second-line.txt'
-printf 'Isolated Lance Version XDND test\n' > "$work/$name"
+printf 'Isolated Lance Remote XDND test\n' > "$work/$name"
 thunar "$work/destination" > "$work/thunar.log" 2>&1 &
 pid=$!
 sleep 3

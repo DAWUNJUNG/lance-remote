@@ -56,11 +56,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: macOS arm64, runner: macos-15, updates: mac, args: --mac --arm64, app: dist/mac-arm64/Lance Version Viewer.app/Contents/MacOS/Lance Version Viewer, test: dist/test/mac-arm64/Lance Version Viewer.app/Contents/MacOS/Lance Version Viewer }
-          - { name: macOS x64, runner: macos-15-intel, updates: mac, args: --mac --x64, app: dist/mac/Lance Version Viewer.app/Contents/MacOS/Lance Version Viewer, test: dist/test/mac/Lance Version Viewer.app/Contents/MacOS/Lance Version Viewer }
-          - { name: Windows, runner: windows-latest, updates: nsis, args: --win --x64 --arm64, app: dist/win-unpacked/Lance Version Viewer.exe, test: dist/test/win-unpacked/Lance Version Viewer.exe }
-          - { name: Linux x64, runner: ubuntu-latest, updates: appimage deb, args: --linux --x64, app: /opt/Lance Version Viewer/lance-version-viewer, test: /opt/viewer-test/lance-version-viewer, screen: 'xvfb-run -a -s "-screen 0 1600x1000x24" sh -c ''openbox & sleep 1; exec "$@"'' x' }
-          - { name: Linux arm64, runner: ubuntu-24.04-arm, updates: appimage deb, args: --linux --arm64, app: /opt/Lance Version Viewer/lance-version-viewer, test: /opt/viewer-test/lance-version-viewer, screen: 'xvfb-run -a -s "-screen 0 1600x1000x24" sh -c ''openbox & sleep 1; exec "$@"'' x' }
+          - { name: macOS arm64, runner: macos-15, updates: mac, args: --mac --arm64, app: dist/mac-arm64/Lance Remote Viewer.app/Contents/MacOS/Lance Remote Viewer, test: dist/test/mac-arm64/Lance Remote Viewer.app/Contents/MacOS/Lance Remote Viewer }
+          - { name: macOS x64, runner: macos-15-intel, updates: mac, args: --mac --x64, app: dist/mac/Lance Remote Viewer.app/Contents/MacOS/Lance Remote Viewer, test: dist/test/mac/Lance Remote Viewer.app/Contents/MacOS/Lance Remote Viewer }
+          - { name: Windows, runner: windows-latest, updates: nsis, args: --win --x64 --arm64, app: dist/win-unpacked/Lance Remote Viewer.exe, test: dist/test/win-unpacked/Lance Remote Viewer.exe }
+          - { name: Linux x64, runner: ubuntu-latest, updates: appimage deb, args: --linux --x64, app: /opt/Lance Remote Viewer/lance-remote-viewer, test: /opt/viewer-test/lance-remote-viewer, screen: 'xvfb-run -a -s "-screen 0 1600x1000x24" sh -c ''openbox & sleep 1; exec "$@"'' x' }
+          - { name: Linux arm64, runner: ubuntu-24.04-arm, updates: appimage deb, args: --linux --arm64, app: /opt/Lance Remote Viewer/lance-remote-viewer, test: /opt/viewer-test/lance-remote-viewer, screen: 'xvfb-run -a -s "-screen 0 1600x1000x24" sh -c ''openbox & sleep 1; exec "$@"'' x' }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # Built here, so that Windows and Linux never wait for a macOS runner.
@@ -115,7 +115,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD/dist:/dist:ro" rockylinux/rockylinux:9 sh -ec '
             dnf install -y -q --setopt=minrate=200k --setopt=timeout=10 /dist/*.rpm
-            ldd "/opt/Lance Version Viewer/lance-version-viewer" > /tmp/libs; cat /tmp/libs
+            ldd "/opt/Lance Remote Viewer/lance-remote-viewer" > /tmp/libs; cat /tmp/libs
             ! grep "not found" /tmp/libs'
       - name: The built app, with a real keyboard and mouse
         if: ${{ !cancelled() }}
@@ -133,7 +133,7 @@ jobs:
         with:
           name: viewer-${{ matrix.name }}
           path: |
-            viewer/dist/LanceVersion-Viewer-*.*
+            viewer/dist/LanceRemote-Viewer-*.*
           if-no-files-found: error
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

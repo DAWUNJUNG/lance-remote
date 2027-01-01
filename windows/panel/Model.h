@@ -81,7 +81,7 @@ inline bool serviceInstalled() {
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (!scm)
         return false;
-    SC_HANDLE svc = OpenServiceW(scm, L"Lance Version", SERVICE_QUERY_STATUS);
+    SC_HANDLE svc = OpenServiceW(scm, L"Lance Remote", SERVICE_QUERY_STATUS);
     bool ok = false;
     if (svc) {
         SERVICE_STATUS_PROCESS ssp{};
@@ -284,7 +284,7 @@ inline WakeCallResult wakePeer(const std::string &peerKey) {
     opts.maxBytes = 32768;
     auto resp = tv::http::requestDirect(L"127.0.0.1", apiPort(), opts, 2000, 2000, 3000, 12000);
     if (!resp.transportOk) {
-        res.error = "Lance Version host did not respond.";
+        res.error = "Lance Remote host did not respond.";
         return res;
     }
     auto doc = tv::JsonDoc::parse(resp.body);

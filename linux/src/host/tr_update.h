@@ -19,7 +19,7 @@ extern "C" {
 #endif
 
 #define TR_UPDATE_DEFAULT_URL TR_UPDATE_MANIFEST_URL
-#define TR_UPDATE_STATE_DIR "/var/lib/lance-version"
+#define TR_UPDATE_STATE_DIR "/var/lib/lance-remote"
 
 typedef struct {
     bool available;
@@ -76,7 +76,7 @@ bool tr_update_format_install(const char *version, const char *platform_key, con
 bool tr_update_build_terminal_argv(const char *term, const char *cmd, const char *script,
                                    const char *argv_out[8]);
 
-/* Launch a native terminal running `lance-version update`. Returns false if unsupported or no terminal is available. */
+/* Launch a native terminal running `lance-remote update`. Returns false if unsupported or no terminal is available. */
 bool tr_update_launch_terminal(const char *latest_version, const char *pkg_url,
                                const char *sha256);
 

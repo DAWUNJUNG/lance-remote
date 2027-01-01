@@ -120,7 +120,7 @@ int emitStatus(const JsonDoc& statusDoc, bool includePeers) {
     say(stdout, "Device:   %s\n", status.str("name", "This PC").c_str());
     if (!version.empty()) {
         if (!availableVersion.empty() && availableVersion != version) {
-            say(stdout, "Version:  %s (%s available; run `lance-version update`)\n",
+            say(stdout, "Version:  %s (%s available; run `lance-remote update`)\n",
                          version.c_str(), availableVersion.c_str());
         } else {
             say(stdout, "Version:  %s\n", version.c_str());
@@ -311,7 +311,7 @@ int emitStatus(const JsonDoc& statusDoc, bool includePeers) {
         }
     }
     if (!actions.empty() || !hints.empty()) {
-        say(stdout, "\nHelp:     https://github.com/DAWUNJUNG/lance-version/blob/main/SKILL.md\n");
+        say(stdout, "\nHelp:     https://github.com/DAWUNJUNG/lance-remote/blob/main/SKILL.md\n");
     }
     std::fflush(stdout);
     return 0;
@@ -332,7 +332,7 @@ int runStatus() {
                 say(stderr, "  - %s\n", line.c_str());
             }
         }
-        say(stderr, "\nAction required:\n  - Lance Version is not running. Run `lance-version start`.\n");
+        say(stderr, "\nAction required:\n  - Lance Remote is not running. Run `lance-remote start`.\n");
         std::fflush(stderr);
         return 1;
     }

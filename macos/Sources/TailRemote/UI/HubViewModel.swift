@@ -480,7 +480,7 @@ final class HubViewModel {
                     self.directError = self.host.directError
                 }
             case .failure(let error):
-                NSLog("Lance Version Direct Network: %@", error.localizedDescription)
+                NSLog("Lance Remote Direct Network: %@", error.localizedDescription)
                 self.directError = error.localizedDescription
             }
             self.drainDirectEnabled()
@@ -490,7 +490,7 @@ final class HubViewModel {
     func rotateDirectToken() {
         host.updateDirect(rotateToken: true) { [weak self] result in
             if case .failure(let error) = result {
-                NSLog("Lance Version Direct Network: %@", error.localizedDescription)
+                NSLog("Lance Remote Direct Network: %@", error.localizedDescription)
             }
             self?.refreshLocal()
         }
@@ -568,7 +568,7 @@ final class HubViewModel {
         case remoteUnlock
 
         var logLabel: String {
-            self == .launchAtLogin ? "Lance Version login item" : "Lance Version daemon"
+            self == .launchAtLogin ? "Lance Remote login item" : "Lance Remote daemon"
         }
         var alertTag: String {
             self == .launchAtLogin ? "launch-at-login-error" : "remote-unlock-error"
@@ -746,7 +746,7 @@ final class HubViewModel {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: work)
                 case .failure(let error):
                     let raw = error.localizedDescription
-                    let key = (raw.contains("no online Lance Version peer") || raw.contains("Not on "))
+                    let key = (raw.contains("no online Lance Remote peer") || raw.contains("Not on "))
                         ? "devices.wakeNoRelay"
                         : "devices.wakeFailed"
                     let msg = AppLanguage.shared.t(key)

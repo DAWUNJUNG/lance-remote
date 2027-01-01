@@ -1,8 +1,8 @@
-# Lance Version
+# Lance Remote
 
 English · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-Lance Version, an unofficial modified fork of [TailRemote](https://github.com/LewisOrton/tailremote).
+Lance Remote, an unofficial modified fork of [TailRemote](https://github.com/LewisOrton/tailremote).
 
 Self-hosted remote desktop over [Tailscale](https://tailscale.com), for macOS, Windows,
 Debian/Ubuntu and RHEL/Fedora hosts, with desktop and Android viewer apps. An Android phone can be controlled too.
@@ -18,26 +18,26 @@ What this fork adds is described in [DESIGN.md](DESIGN.md).
 
 ## Install
 
-Every computer and phone needs [Tailscale](https://tailscale.com/download), signed in to the same tailnet. All files are under [Releases](https://github.com/DAWUNJUNG/lance-version/releases).
+Every computer and phone needs [Tailscale](https://tailscale.com/download), signed in to the same tailnet. All files are under [Releases](https://github.com/DAWUNJUNG/lance-remote/releases).
 
 **On the computer you want to control:**
 
 | System | File |
 | --- | --- |
-| macOS 13+ | `LanceVersion-<version>-arm64.dmg` (Apple silicon) or `-x86_64.dmg` (Intel) |
-| Windows 10/11 | `LanceVersion-<version>-windows-x64-setup.exe` or `-arm64-setup.exe` |
-| Debian 12+, Ubuntu 22.04+ | `lance-version-host_<version>_amd64.deb` or `_arm64.deb`; Ubuntu 22.04 and Debian 12 need the `_compat.deb` |
-| RHEL, Rocky, Alma 9+, Fedora | `lance-version-host-<version>-1.x86_64.rpm` or `.aarch64.rpm`; details in [linux/README.md](linux/README.md) |
-| Android 13+ | `LanceVersion-Android-<version>.apk`, then Settings → Control this phone; see [below](#controlling-an-android-phone) |
+| macOS 13+ | `LanceRemote-<version>-arm64.dmg` (Apple silicon) or `-x86_64.dmg` (Intel) |
+| Windows 10/11 | `LanceRemote-<version>-windows-x64-setup.exe` or `-arm64-setup.exe` |
+| Debian 12+, Ubuntu 22.04+ | `lance-remote-host_<version>_amd64.deb` or `_arm64.deb`; Ubuntu 22.04 and Debian 12 need the `_compat.deb` |
+| RHEL, Rocky, Alma 9+, Fedora | `lance-remote-host-<version>-1.x86_64.rpm` or `.aarch64.rpm`; details in [linux/README.md](linux/README.md) |
+| Android 13+ | `LanceRemote-Android-<version>.apk`, then Settings → Control this phone; see [below](#controlling-an-android-phone) |
 
 **On the computer or phone you control it from:**
 
 | System | File |
 | --- | --- |
-| macOS | `LanceVersion-Viewer-<version>-mac-arm64.dmg` (Apple silicon) or `-x64.dmg` (Intel) |
-| Windows | `LanceVersion-Viewer-<version>-win-<arch>.exe` |
-| Linux | `LanceVersion-Viewer-<version>-linux-<arch>.deb` or `.rpm`. The AppImage is for other systems: on Ubuntu it runs without the browser sandbox ([why](viewer/README.md)) |
-| Android 9+ | `LanceVersion-Android-<version>.apk` |
+| macOS | `LanceRemote-Viewer-<version>-mac-arm64.dmg` (Apple silicon) or `-x64.dmg` (Intel) |
+| Windows | `LanceRemote-Viewer-<version>-win-<arch>.exe` |
+| Linux | `LanceRemote-Viewer-<version>-linux-<arch>.deb` or `.rpm`. The AppImage is for other systems: on Ubuntu it runs without the browser sandbox ([why](viewer/README.md)) |
+| Android 9+ | `LanceRemote-Android-<version>.apk` |
 | iPhone, iPad, anything else | open the address of the host in a browser |
 
 There is no commercial certificate behind these builds, so the first installation shows a warning:
@@ -50,7 +50,7 @@ Later updates come from this repository's releases and are only installed when t
 
 A host is reachable over your tailnet only. Direct mode (plain HTTP in the local network, with an access token) is off unless you turn it on.
 
-If the upstream TailRemote was installed before: this build keeps Direct mode off until you turn it on again, on the computer itself or with `lance-version direct on`. Do that before you leave if it is your only way in.
+If the upstream TailRemote was installed before: this build keeps Direct mode off until you turn it on again, on the computer itself or with `lance-remote direct on`. Do that before you leave if it is your only way in.
 
 ## Several screens at once
 
@@ -64,9 +64,9 @@ On Android, press ⋮ beside a computer → Make a Home screen widget, or add th
 
 ## Controlling an Android phone
 
-Off until you turn it on. In the app open Settings → Control this phone, flip the switch, allow Lance Version under Android's Accessibility settings and allow its notifications. Then pick the phone in the list on your other device and press "Ask the phone". The phone shows who asks and a number; if the other device shows the same number, press "Allow" on the phone. That is needed once per device.
+Off until you turn it on. In the app open Settings → Control this phone, flip the switch, allow Lance Remote under Android's Accessibility settings and allow its notifications. Then pick the phone in the list on your other device and press "Ask the phone". The phone shows who asks and a number; if the other device shows the same number, press "Allow" on the phone. That is needed once per device.
 
-A phone finds other phones through a Mac with Lance Version that is in its list. Without one, scan the QR code under Settings → Control this phone, or open the link shown there. The link holds the access code: whoever has it and is in your tailnet can use the phone. A new code ends the old link and every permission given before.
+A phone finds other phones through a Mac with Lance Remote that is in its list. Without one, scan the QR code under Settings → Control this phone, or open the link shown there. The link holds the access code: whoever has it and is in your tailnet can use the phone. A new code ends the old link and every permission given before.
 
 | | |
 | --- | --- |
@@ -90,7 +90,7 @@ Tailscale has to run on the phone. Open the link only while Tailscale is on. Old
 
 ## Contributing
 
-Report faults and ideas as an [issue](https://github.com/DAWUNJUNG/lance-version/issues). This repository takes no pull requests.
+Report faults and ideas as an [issue](https://github.com/DAWUNJUNG/lance-remote/issues). This repository takes no pull requests.
 
 ## License
 

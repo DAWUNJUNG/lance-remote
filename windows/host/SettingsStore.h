@@ -15,12 +15,12 @@ inline constexpr size_t kLocalKeyHexLen = kLocalKeyBytes * 2;
 bool isValidDeviceId(std::string_view id);
 std::string loadOrCreateDeviceId();
 
-// Thread-safe read of %LOCALAPPDATA%\Lance Version\settings.json (returns {} on missing/corrupt).
+// Thread-safe read of %LOCALAPPDATA%\Lance Remote\settings.json (returns {} on missing/corrupt).
 JsonDoc read();
 bool preserveServiceUser();
 bool restoreServiceUserAccess();
 
-// Thread-safe atomic read-modify-write of %LOCALAPPDATA%\Lance Version\settings.json.
+// Thread-safe atomic read-modify-write of %LOCALAPPDATA%\Lance Remote\settings.json.
 // Holds a process-wide mutex across read -> mutate -> atomic temp-file replace.
 bool update(const std::function<void(MutJsonVal)>& mutate, std::string* err = nullptr);
 

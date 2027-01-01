@@ -26,7 +26,7 @@
 #define TAILREMOTE_VERSION "2.0.0"
 #endif
 
-static const char *const k_service_name = "lance-version-host.service";
+static const char *const k_service_name = "lance-remote-host.service";
 
 static void sleep_ms(int ms) {
     struct timespec ts = { ms / 1000, (long)(ms % 1000) * 1000000L };
@@ -54,7 +54,7 @@ int tr_cli_cmd_start(int argc, char **argv) {
     uint16_t port = tr_cli_host_port();
     for (int i = 0; i < argc; ++i) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
-            printf("Usage: lance-version start\n");
+            printf("Usage: lance-remote start\n");
             return 0;
         }
         char msg[160];
@@ -70,7 +70,7 @@ int tr_cli_cmd_start(int argc, char **argv) {
     }
 
     if (!tr_proc_find_in_path("systemctl")) {
-        return tr_cli_fail("systemctl is not available. Start the host directly with `lance-version up`.");
+        return tr_cli_fail("systemctl is not available. Start the host directly with `lance-remote up`.");
     }
 
     const char *sd_argv[] = { "systemctl", "--user", "start", k_service_name, NULL };
@@ -112,7 +112,7 @@ int tr_cli_cmd_start(int argc, char **argv) {
     }
 
     char msg[128];
-    snprintf(msg, sizeof(msg), "Timed out waiting for Lance Version host on 127.0.0.1:%u.", (unsigned)port);
+    snprintf(msg, sizeof(msg), "Timed out waiting for Lance Remote host on 127.0.0.1:%u.", (unsigned)port);
     return tr_cli_fail(msg);
 }
 
@@ -154,8 +154,8 @@ static bool pid_matches_tailremote_exe(int pid_num, const struct stat *self_exe_
 
     const char *slash = strrchr(link_buf, '/');
     const char *base = slash ? slash + 1 : link_buf;
-    return strcmp(base, "lance-version") == 0 ||
-           strcmp(base, "lance-version (deleted)") == 0;
+    return strcmp(base, "lance-remote") == 0 ||
+           strcmp(base, "lance-remote (deleted)") == 0;
 }
 
 static bool proc_has_wayland_display(int pid_num) {
@@ -293,7 +293,7 @@ int tr_cli_cmd_stop(int argc, char **argv) {
     uint16_t port = tr_cli_host_port();
     for (int i = 0; i < argc; ++i) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
-            printf("Usage: lance-version stop [--port <N>]\n");
+            printf("Usage: lance-remote stop [--port <N>]\n");
             return 0;
         }
         if (strcmp(argv[i], "--port") == 0) {
@@ -334,7 +334,7 @@ int tr_cli_cmd_stop(int argc, char **argv) {
         stopped = true;
     }
 
-    printf("%s\n", stopped ? "Stopped Lance Version." : "Lance Version is not running.");
+    printf("%s\n", stopped ? "Stopped Lance Remote." : "Lance Remote is not running.");
     return 0;
 }
 
@@ -411,12 +411,12 @@ static int for_each_user(const char *what) {
 #define RESERVE_FILE UPDATE_DIR "/reserve"
 #define PENDING_FILE UPDATE_DIR "/pending"
 #define UPDATE_SPACE (64 * 1024 * 1024)
-#define FINISH_UNIT "lance-version-update-finish.service"
+#define FINISH_UNIT "lance-remote-update-finish.service"
 
 /* Lists the services in one of these states (`a|b`) for restart_hosts. */
 static bool a_service_is(const char *states) {
     char cmd[512];
-    snprintf(cmd, sizeof(cmd), "for n in lance-version-host lance-version-headless; do "
+    snprintf(cmd, sizeof(cmd), "for n in lance-remote-host lance-remote-headless; do "
                                "case $($s is-active $n) in %s) echo \"$m $n\" >>" RUNNING_FILE ";; esac; done", states);
     unlink(RUNNING_FILE);
     for_each_user(cmd);
@@ -427,7 +427,7 @@ static bool a_service_is(const char *states) {
 static bool a_service_should_run(void) { return a_service_is("active|activating|failed"); }
 
 static void restart_hosts(void) {
-    for_each_user("$s daemon-reload; ! $s is-enabled -q lance-version-host || $s reenable -q lance-version-host");
+    for_each_user("$s daemon-reload; ! $s is-enabled -q lance-remote-host || $s reenable -q lance-remote-host");
     run_shell_command_sync("while read -r m n; do for v in reset-failed restart; do "
                            "systemctl --user --machine=\"$m\" $v \"$n\" </dev/null; done; done <" RUNNING_FILE);
 }
@@ -445,7 +445,7 @@ static bool host_answers(const char *version) {
 }
 
 /* An update that has begun: INSTALL may have stopped half way, CHECK waits for the new version to answer,
- * UNDO is on its way back. lance-version-update-finish.service goes on from here. */
+ * UNDO is on its way back. lance-remote-update-finish.service goes on from here. */
 typedef struct {
     char old[64], new[64], stage[16];
 } pending_t;
@@ -486,10 +486,10 @@ static bool run_install(const char *version, bool back) {
 
 /* The computer started with empty files, and systemd takes an empty unit for a masked one. */
 static void start_what_was_empty(void) {
-    run_shell_command_sync("systemctl daemon-reload; ! systemctl is-enabled -q lance-version-autoupdate.timer || "
-                           "systemctl start lance-version-autoupdate.timer");
-    for_each_user("$s daemon-reload; ! $s is-enabled -q lance-version-headless || $s start lance-version-headless; "
-                  "! $s is-enabled -q lance-version-host || ! $s show-environment | grep -q DISPLAY= || $s start lance-version-host");
+    run_shell_command_sync("systemctl daemon-reload; ! systemctl is-enabled -q lance-remote-autoupdate.timer || "
+                           "systemctl start lance-remote-autoupdate.timer");
+    for_each_user("$s daemon-reload; ! $s is-enabled -q lance-remote-headless || $s start lance-remote-headless; "
+                  "! $s is-enabled -q lance-remote-host || ! $s show-environment | grep -q DISPLAY= || $s start lance-remote-host");
 }
 
 static int undo_update(pending_t *p, const char *why) {
@@ -528,7 +528,7 @@ static int undo_silent_version(pending_t *p) {
 /* Not one that cannot even tell its version: that may be the broken new one. */
 static bool another_version_is_installed(const pending_t *p) {
     char cmd[256];
-    snprintf(cmd, sizeof(cmd), "v=$(timeout 10 /usr/bin/lance-version --version) && case \"$v\" in 'lance-version %s '*) false ;; esac", p->new);
+    snprintf(cmd, sizeof(cmd), "v=$(timeout 10 /usr/bin/lance-remote --version) && case \"$v\" in 'lance-remote %s '*) false ;; esac", p->new);
     return run_shell_command_sync(cmd) == 0;
 }
 
@@ -576,7 +576,7 @@ static int lock_updates(void) {
     return -1;
 }
 
-/* lance-version-update-finish.service, enabled as long as an update is pending */
+/* lance-remote-update-finish.service, enabled as long as an update is pending */
 static int finish_update(void) {
     for (;; sleep_ms(30000)) {
         const int lock = lock_updates();
@@ -621,7 +621,7 @@ static int install_update(const tr_update_info_t *next, bool unattended) {
     }
     if (unattended && host == HOST_ASKS) {
         tr_cli_fail("After a restart this desktop asks on its own screen before it is shared again. Not updating by itself. "
-                    "Run `lance-version update` while somebody is at this computer.");
+                    "Run `lance-remote update` while somebody is at this computer.");
         goto done;
     }
     if (unattended && tr_update_failed_before(next->latest)) {
@@ -654,7 +654,7 @@ static int install_update(const tr_update_info_t *next, bool unattended) {
         goto done;
     }
     snprintf(p.new, sizeof(p.new), "%s", next->latest);
-    snprintf(get, sizeof(get), "cp /proc/%d/exe " UPDATE_DIR "/lance-version", (int)getpid());
+    snprintf(get, sizeof(get), "cp /proc/%d/exe " UPDATE_DIR "/lance-remote", (int)getpid());
     if (back && ((!unchecked && run_shell_command_sync(get) != 0) || !save_pending(&p, "install") ||
                  /* a copy, because the package's own file is replaced as well */
                  run_shell_command_sync("cp /usr/lib/systemd/system/" FINISH_UNIT " /etc/systemd/system/ && "
@@ -689,7 +689,7 @@ int tr_cli_cmd_update(int argc, char **argv) {
     bool check_only = false, unattended = false, as_root = false;
     for (int i = 0; i < argc; ++i) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
-            printf("Usage: lance-version update [--check]\n");
+            printf("Usage: lance-remote update [--check]\n");
             return 0;
         }
         if (strcmp(argv[i], "--check") == 0) {
@@ -706,7 +706,7 @@ int tr_cli_cmd_update(int argc, char **argv) {
         snprintf(msg, sizeof(msg), "Unknown option: %s", argv[i]);
         return tr_cli_fail(msg);
     }
-    if (as_root && geteuid() != 0) return tr_cli_fail("Only for system services. Use: lance-version update");
+    if (as_root && geteuid() != 0) return tr_cli_fail("Only for system services. Use: lance-remote update");
     if (as_root) {
         if (lock_updates() < 0) return tr_cli_fail("Another update is running.");
         pending_t p;
@@ -714,7 +714,7 @@ int tr_cli_cmd_update(int argc, char **argv) {
             settle_update(&p);
             if (!read_pending(&p)) { /* this program may have been replaced */
                 fflush(stdout);
-                execl("/usr/bin/lance-version", "lance-version", "update", unattended ? "--unattended" : "--install", (char *)NULL);
+                execl("/usr/bin/lance-remote", "lance-remote", "update", unattended ? "--unattended" : "--install", (char *)NULL);
                 return 1;
             }
         }
@@ -741,7 +741,7 @@ int tr_cli_cmd_update(int argc, char **argv) {
             printf("Release:  %s\n", info.release_url);
         }
         if (has_cmd) {
-            printf("Command:  lance-version update\n");
+            printf("Command:  lance-remote update\n");
         } else {
             printf("Note:     Automatic updates are not available on this distribution. Download the latest release from GitHub.\n");
         }
@@ -778,14 +778,14 @@ int tr_cli_cmd_update(int argc, char **argv) {
     self[n] = '\0';
     setenv("SELF", self, 1);
     int rc = run_shell_command_sync(
-        "sudo sh -c 'systemd-run --quiet --wait --collect --unit=lance-version-update \"$@\"; r=$?; "
-        "journalctl -q -o cat --no-pager -n 2 _SYSTEMD_UNIT=lance-version-update.service; exit $r' sh "
+        "sudo sh -c 'systemd-run --quiet --wait --collect --unit=lance-remote-update \"$@\"; r=$?; "
+        "journalctl -q -o cat --no-pager -n 2 _SYSTEMD_UNIT=lance-remote-update.service; exit $r' sh "
         "${TAILREMOTE_UPDATE_URL:+\"--setenv=TAILREMOTE_UPDATE_URL=$TAILREMOTE_UPDATE_URL\"} "
         "${TAILREMOTE_UPDATE_PUBKEY:+\"--setenv=TAILREMOTE_UPDATE_PUBKEY=$TAILREMOTE_UPDATE_PUBKEY\"} "
         "${TAILREMOTE_HOST_PORT:+\"--setenv=TAILREMOTE_HOST_PORT=$TAILREMOTE_HOST_PORT\"} "
         "-- \"$SELF\" update --install");
     if (rc != 0) {
-        fprintf(stderr, "Error: The update failed. Details: sudo journalctl -u lance-version-update\n");
+        fprintf(stderr, "Error: The update failed. Details: sudo journalctl -u lance-remote-update\n");
         return 1;
     }
     return 0;

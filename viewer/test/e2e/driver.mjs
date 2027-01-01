@@ -900,7 +900,7 @@ async function test() {
       } else await until('ready to restart', () => S().update.phase === 'ready');
     } finally { net.fetch = real; }
     if (process.platform === 'linux') {
-      const entry = path.join(work, 'config/autostart/lance-version-viewer.desktop');
+      const entry = path.join(work, 'config/autostart/lance-remote-viewer.desktop');
       await ui(`app.do('login', true)`);
       await until('starts at login', () => existsSync(entry) && /^Hidden=false$/m.test(readFileSync(entry, 'utf8')));
       await ui(`app.do('login', false)`);

@@ -61,7 +61,7 @@ bool verifyPortablePayloadDirectory(const std::wstring& rootDir,
     if (rootDir.empty() || fs::isPathOrAncestorReparsePoint(rootDir) || fs::hasReparsePointInTree(rootDir)) {
         return false;
     }
-    const auto hostExe = fs::join(rootDir, L"LanceVersion.exe");
+    const auto hostExe = fs::join(rootDir, L"LanceRemote.exe");
     if (!fs::isRegularFile(hostExe) || fs::isReparsePoint(hostExe)) return false;
 
     bool allValid = true;
@@ -115,12 +115,12 @@ bool extractZipWithTar(const std::wstring& zipPath, const std::wstring& destDir,
 }
 
 std::wstring locateExtractedRoot(const std::wstring& stageDir) {
-    if (fs::exists(fs::join(stageDir, L"LanceVersion.exe"))) return stageDir;
-    auto nested = fs::join(stageDir, L"Lance Version");
-    if (fs::exists(fs::join(nested, L"LanceVersion.exe"))) return nested;
+    if (fs::exists(fs::join(stageDir, L"LanceRemote.exe"))) return stageDir;
+    auto nested = fs::join(stageDir, L"Lance Remote");
+    if (fs::exists(fs::join(nested, L"LanceRemote.exe"))) return nested;
     std::wstring found;
     fs::forEachDirEntry(stageDir, [&](const fs::DirEntry& entry) {
-        if (entry.isDirectory() && fs::exists(fs::join(entry.path, L"LanceVersion.exe"))) {
+        if (entry.isDirectory() && fs::exists(fs::join(entry.path, L"LanceRemote.exe"))) {
             found = entry.path;
             return false;
         }
@@ -155,7 +155,7 @@ void stopProgramsIn(const std::wstring& targetDir, DWORD timeoutMs) {
             if (Process32FirstW(snap, &pe)) {
                 do {
                     if (pe.th32ProcessID == selfPid) continue;
-                    if (_wcsicmp(pe.szExeFile, L"LanceVersion.exe") != 0 &&
+                    if (_wcsicmp(pe.szExeFile, L"LanceRemote.exe") != 0 &&
                         _wcsicmp(pe.szExeFile, L"TailRemote.Panel.exe") != 0)
                         continue;
                     HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | (force ? PROCESS_TERMINATE : 0), FALSE,
@@ -182,7 +182,7 @@ void stopProgramsIn(const std::wstring& targetDir, DWORD timeoutMs) {
 bool serviceRunning() {
     bool running = false;
     if (SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT)) {
-        if (SC_HANDLE svc = OpenServiceW(scm, L"Lance Version", SERVICE_QUERY_STATUS)) {
+        if (SC_HANDLE svc = OpenServiceW(scm, L"Lance Remote", SERVICE_QUERY_STATUS)) {
             SERVICE_STATUS status{};
             running = QueryServiceStatus(svc, &status) && status.dwCurrentState != SERVICE_STOPPED;
             CloseServiceHandle(svc);
@@ -446,8 +446,8 @@ ApplyResult downloadAndApplyUpdate(const UpdateInfo& info,
         return res;
     }
     const std::wstring filename = info.isSetup
-        ? (L"LanceVersion-" + i18n::toWide(info.version) + L"-setup.exe")
-        : (L"LanceVersion-" + i18n::toWide(info.version) + L"-portable.zip");
+        ? (L"LanceRemote-" + i18n::toWide(info.version) + L"-setup.exe")
+        : (L"LanceRemote-" + i18n::toWide(info.version) + L"-portable.zip");
     const auto downloadPath = fs::join(updateDir, filename);
 
     if (onStage) onStage(ApplyStage::Downloading);
@@ -552,7 +552,7 @@ ApplyResult downloadAndApplyUpdate(const UpdateInfo& info,
     const auto sourceRoot = locateExtractedRoot(stageDir);
     if (sourceRoot.empty()) {
         fs::removeAll(updateDir);
-        res.error = "Extracted archive does not contain LanceVersion.exe";
+        res.error = "Extracted archive does not contain LanceRemote.exe";
         return res;
     }
     if (!verifyPortablePayloadDirectory(sourceRoot, requireSignature, installedSelf)) {
@@ -564,8 +564,8 @@ ApplyResult downloadAndApplyUpdate(const UpdateInfo& info,
     noteAttempt();
     if (onStage) onStage(ApplyStage::Installing);
     const auto targetDir = detail::selfExecutableDir();
-    const auto hostExe = fs::join(targetDir, L"LanceVersion.exe");
-    const auto helperExe = fs::join(updateDir, L"LanceVersion-updater.exe");
+    const auto hostExe = fs::join(targetDir, L"LanceRemote.exe");
+    const auto helperExe = fs::join(updateDir, L"LanceRemote-updater.exe");
     if (!fs::copyFileNoReparse(hostExe, helperExe)) {
         fs::removeAll(updateDir);
         res.error = "Could not prepare update helper";
@@ -612,7 +612,7 @@ unsigned long answeringHost(const std::wstring& exe) {
     wchar_t path[1024]{};
     DWORD length = ARRAYSIZE(path);
     const bool ours = QueryFullProcessImageNameW(process, 0, path, &length) &&
-                      (exe.empty() ? _wcsicmp(std::wstring(fs::filename(path)).c_str(), L"LanceVersion.exe") == 0
+                      (exe.empty() ? _wcsicmp(std::wstring(fs::filename(path)).c_str(), L"LanceRemote.exe") == 0
                                    : detail::pathsEquivalent(path, exe));
     CloseHandle(process);
     if (!ours) return 0;
@@ -667,7 +667,7 @@ int finishInterruptedUpdate() {
     const bool elevated = fs::isCurrentProcessElevated(), harden = fs::isTrustedServiceDirectory(dir);
     const bool ok = (elevated || !harden) && fs::copyTreePatiently(copy, dir, harden && elevated);
     const auto& from = ok ? dir : copy;
-    ShellExecuteW(nullptr, L"open", fs::join(from, L"LanceVersion.exe").c_str(), L"--tray", from.c_str(), SW_SHOWNORMAL);
+    ShellExecuteW(nullptr, L"open", fs::join(from, L"LanceRemote.exe").c_str(), L"--tray", from.c_str(), SW_SHOWNORMAL);
     return ok ? 0 : 1;
 }
 
@@ -691,7 +691,7 @@ int runApplyUpdate(const std::vector<std::wstring>& args) {
         return 1;
     }
 
-    const auto hostExe = fs::join(targetDir, L"LanceVersion.exe");
+    const auto hostExe = fs::join(targetDir, L"LanceRemote.exe");
     const bool answered = answeringHost(hostExe) != 0;
     const bool service = serviceRunning();
     const bool harden = fs::isCurrentProcessElevated() && fs::isTrustedServiceDirectory(targetDir);
@@ -707,7 +707,7 @@ int runApplyUpdate(const std::vector<std::wstring>& args) {
     if (ok) {
         // The old version runs until its copy is ready. Then the service runs from the copy, or the next
         // logon starts it, so that an update cut short here never leaves the computer without a host.
-        fs::InstallRollback previous(targetDir, harden, logonRecoveryPending(fs::join(targetDir + fs::kPreviousSuffix, L"LanceVersion.exe"), false));
+        fs::InstallRollback previous(targetDir, harden, logonRecoveryPending(fs::join(targetDir + fs::kPreviousSuffix, L"LanceRemote.exe"), false));
         ok = previous.ready();
         if (ok) {
             auto stop = [&] {

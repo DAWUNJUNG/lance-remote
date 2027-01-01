@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Headless Chromium runtime smoke test for Lance Version's minified web UI.
+"""Headless Chromium runtime smoke test for Lance Remote's minified web UI.
 
 Zero third-party Python dependencies. Stages and minifies web/ into a temp
 directory using scripts/minify-web.py, serves it on 127.0.0.1:0 with mock

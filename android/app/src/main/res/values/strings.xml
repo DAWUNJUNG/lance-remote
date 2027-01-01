@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en">
-    <string name="app_name">Lance Version</string>
+    <string name="app_name">Lance Remote</string>
     <!-- Which of these files the screen shows, in the names of web/i18n.js: the page and the release notes follow it. -->
     <string name="language_code">en</string>
 
@@ -8,7 +8,7 @@
     <string name="refresh">Refresh</string>
     <string name="settings">Settings</string>
     <string name="empty_title">Connect your first computer</string>
-    <string name="empty_body">Open Lance Version on the remote computer to see a QR code and an address. Sign in to Tailscale with the same account on both. After the first one, we’ll look for the others.</string>
+    <string name="empty_body">Open Lance Remote on the remote computer to see a QR code and an address. Sign in to Tailscale with the same account on both. After the first one, we’ll look for the others.</string>
     <string name="found_title">Found on the same Tailscale network</string>
     <string name="state_checking">Checking</string>
     <string name="state_ready">Ready</string>
@@ -151,9 +151,9 @@
     <string name="help_no_answer">The remote computer doesn’t answer</string>
     <string-array name="help_no_answer_steps">
         <item>Check that the remote computer is on and not asleep.</item>
-        <item>Check that Lance Version is running on it.</item>
+        <item>Check that Lance Remote is running on it.</item>
         <item>Check that Tailscale is on there, with the same account as this device.</item>
-        <item>If it still doesn’t work, quit Lance Version on the computer and open it again.</item>
+        <item>If it still doesn’t work, quit Lance Remote on the computer and open it again.</item>
     </string-array>
     <string name="help_tailscale">Tailscale turns off or won’t connect</string>
     <string-array name="help_tailscale_steps">
@@ -176,7 +176,7 @@
     <string-array name="help_certificate_steps">
         <item>Let this device set its date and time automatically.</item>
         <item>Check that the address is the full name ending in .ts.net.</item>
-        <item>Restart Lance Version on the remote computer to get a new certificate.</item>
+        <item>Restart Lance Remote on the remote computer to get a new certificate.</item>
     </string-array>
     <string name="diagnosis_offline">This device has no internet connection right now.</string>
     <string name="diagnosis_missing">This device doesn’t have the Tailscale app. Install it first.</string>
@@ -246,10 +246,10 @@
     <string name="send_link">Send the install link</string>
     <string name="open_wifi">Open Wi-Fi settings</string>
     <string name="open_date">Open date and time settings</string>
-    <string name="help_not_installed">Lance Version is not on the remote computer yet</string>
+    <string name="help_not_installed">Lance Remote is not on the remote computer yet</string>
     <string-array name="help_not_installed_steps">
         <item>Send the install link to the remote computer with the button below, for example by e-mail to yourself.</item>
-        <item>Open the link on the computer, then download and install Lance Version.</item>
+        <item>Open the link on the computer, then download and install Lance Remote.</item>
         <item>When it is installed, scan the QR code on the computer’s screen.</item>
     </string-array>
 
@@ -259,8 +259,8 @@
     <string name="phone_allow">Allow this phone to be controlled</string>
     <string name="phone_allow_body">Your other devices see the whole screen and can tap and type, just as if they held the phone. It works only through Tailscale and only with the access code below.</string>
     <string name="phone_old_android">This needs Android 13 or newer. You can still connect to other devices from here.</string>
-    <string name="phone_access">Turn on Lance Version in Accessibility</string>
-    <string name="phone_access_body">Android needs this to show the screen and to tap for you. Open the settings, find Lance Version under the downloaded or installed apps and turn it on.</string>
+    <string name="phone_access">Turn on Lance Remote in Accessibility</string>
+    <string name="phone_access_body">Android needs this to show the screen and to tap for you. Open the settings, find Lance Remote under the downloaded or installed apps and turn it on.</string>
     <string name="phone_restricted">Is that switch greyed out?</string>
     <string name="phone_restricted_body">Try the switch once, then open the app info here. Tap ⋮ at the top right, choose “Allow restricted settings”, and turn it on again.</string>
     <string name="phone_battery">Keep it reachable while the phone rests</string>

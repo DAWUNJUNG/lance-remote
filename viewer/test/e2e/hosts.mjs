@@ -1,4 +1,4 @@
-// Fake Lance Version hosts behind one TLS port, plus what `tailscale status` says about them.
+// Fake Lance Remote hosts behind one TLS port, plus what `tailscale status` says about them.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, X509Certificate } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

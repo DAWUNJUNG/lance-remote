@@ -1,0 +1,12 @@
+# `lance-remote update` enables this before it changes anything, and disables it when the new version answers.
+[Unit]
+Description=Finish or undo a Lance Remote update that was cut short or not checked yet
+Documentation=https://github.com/DAWUNJUNG/lance-remote
+ConditionPathExists=/var/lib/lance-remote/update/pending
+
+[Service]
+# The version from before the update. Through the shell, because SELinux keeps systemd itself from files in /var.
+ExecStart=/bin/sh -c 'exec /var/lib/lance-remote/update/lance-remote update --finish'
+
+[Install]
+WantedBy=multi-user.target

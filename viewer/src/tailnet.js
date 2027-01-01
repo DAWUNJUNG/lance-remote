@@ -60,7 +60,7 @@ export async function readTailscale() {
   });
 }
 
-/** Ask one computer whether it runs a Lance Version host. Certificates are always checked. A phone is asked who it is. */
+/** Ask one computer whether it runs a Lance Remote host. Certificates are always checked. A phone is asked who it is. */
 export async function probe(host, fetcher, timeout = 6000) {
   try {
     const res = await fetcher(`${originOf(host)}/api/${isPhone(host) ? 'device' : 'status'}`, {

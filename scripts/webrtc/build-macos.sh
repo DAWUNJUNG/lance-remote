@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build a slim macOS WebRTC.xcframework (arm64) for Lance Version from official WebRTC M158 source.
+# Build a slim macOS WebRTC.xcframework (arm64) for Lance Remote from official WebRTC M158 source.
 # Strips unused software video codecs (AV1/VP8/VP9/OpenH264), Metal/OpenGL renderers,
 # camera capturers, and default codec factories while keeping VideoToolbox H.264/H.265,
 # Opus audio, ICE/DTLS/SRTP/SCTP DataChannel, and BWE intact.

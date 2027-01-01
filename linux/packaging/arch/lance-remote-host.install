@@ -1,0 +1,25 @@
+post_install() {
+    case "${LC_ALL:-${LC_MESSAGES:-$LANG}}" in
+    ko*)
+        printf '==> 시작하기: systemctl --user enable --now lance-remote-host.service\n'
+        printf '==> 방화벽을 쓰고 있다면 Lance Remote를 허용해 주세요: tailscale0의 tcp:7443과 WebRTC UDP (직접 연결은 그 TCP 포트와 WebRTC UDP)\n'
+        ;;
+    *)
+        printf '==> Enable the user service with: systemctl --user enable --now lance-remote-host.service\n'
+        printf '==> If a host firewall is active, allow Lance Remote traffic: tcp:7443 + ephemeral WebRTC UDP on tailscale0 (or Direct-mode TCP + WebRTC UDP).\n'
+        ;;
+    esac
+}
+
+post_upgrade() {
+    case "${LC_ALL:-${LC_MESSAGES:-$LANG}}" in
+    ko*)
+        printf '==> 다시 시작하기: systemctl --user daemon-reload && systemctl --user restart lance-remote-host.service\n'
+        printf '==> 이전 버전에서 자동 시작을 켜 두었다면: systemctl --user reenable lance-remote-host.service\n'
+        ;;
+    *)
+        printf '==> Reload and restart the user service with: systemctl --user daemon-reload && systemctl --user restart lance-remote-host.service\n'
+        printf '==> If auto-start was enabled on an earlier version, refresh symlinks with: systemctl --user reenable lance-remote-host.service\n'
+        ;;
+    esac
+}

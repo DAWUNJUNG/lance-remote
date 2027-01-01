@@ -1,6 +1,7 @@
 import { createHash, verify } from 'node:crypto';
 import { text } from './guard.js';
 
+// The repository's first name, see shared/update_trust.h.
 export const REPO = 'https://github.com/DAWUNJUNG/lance-version';
 export const MANIFEST = `${REPO}/releases/latest/download/latest.json`;
 const DOWNLOADS = `${REPO}/releases/download/`;

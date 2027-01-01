@@ -69,7 +69,7 @@ if [[ "$configuration" == "release" ]]; then
 fi
 swift build -c "$configuration" --arch "$arch" --product TailRemote "${build_flags[@]}"
 products=$(swift build -c "$configuration" --arch "$arch" --show-bin-path)
-app="$PWD/.build/Lance Version.app"
+app="$PWD/.build/Lance Remote.app"
 
 rm -rf "$app/Contents/Frameworks"
 mkdir -p "$app/Contents/"{MacOS,Resources,Library/LaunchDaemons}
@@ -82,14 +82,14 @@ cp Packaging/TailRemote.icns ../LICENSE ../THIRD_PARTY_LICENSES.md "$app/Content
 cp -R Packaging/*.lproj "$app/Contents/Resources/"
 rm -f "$app/Contents/Library/LaunchDaemons/"*
 cp Packaging/com.dawunjung.tailremote.unlock.plist "$app/Contents/Library/LaunchDaemons/"
-cp "$products/TailRemote" "$app/Contents/MacOS/LanceVersion"
+cp "$products/TailRemote" "$app/Contents/MacOS/LanceRemote"
 rsync -a --delete ../web/ "$app/Contents/Resources/Web/"
 
 if [[ "$configuration" == "release" ]]; then
     # Served dynamically (180x180 PNG cached from TailRemote.icns) by Server.swift.
     rm -f "$app/Contents/Resources/Web/icon-180.png"
     python3 ../scripts/minify-web.py "$app/Contents/Resources/Web"
-    strip -N "$app/Contents/MacOS/LanceVersion"
+    strip -N "$app/Contents/MacOS/LanceRemote"
 fi
 
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
@@ -97,7 +97,7 @@ if [[ -n "${SIGN_IDENTITY:-}" ]]; then
 else
     identities=$(security find-identity -v -p codesigning)
     identity=""
-    for installed in "$HOME/Applications/Lance Version.app" "/Applications/Lance Version.app"; do
+    for installed in "$HOME/Applications/Lance Remote.app" "/Applications/Lance Remote.app"; do
         if [[ -d "$installed" ]]; then
             installed_auth=$(codesign -dvv "$installed" 2>&1 | awk -F= '/^Authority=/{print $2; exit}')
             if [[ -n "$installed_auth" ]] && grep -Fq "\"$installed_auth\"" <<< "$identities"; then
@@ -128,7 +128,7 @@ fi
 # version carries the same file, and only a build with another certificate makes its own. See docs/RELEASING.md.
 helper="$app/Contents/MacOS/LanceVersionUnlock"
 rm -f "$helper"
-cp "$app/Contents/MacOS/LanceVersion" "$helper"
+cp "$app/Contents/MacOS/LanceRemote" "$helper"
 codesign "${sign_flags[@]}" --identifier com.dawunjung.tailremote "$helper"
 kept="Packaging/UnlockHelper/LanceVersionUnlock-$arch"
 requirement=$(codesign -d -r- "$helper" 2>/dev/null | sed -n 's/^.*designated => //p')

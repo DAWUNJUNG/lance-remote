@@ -6,10 +6,10 @@ namespace tv {
 inline constexpr wchar_t kBuildCompany[] = L"DAWUNJUNG";
 
 // Folder, shortcut, service and registry entries of this build.
-inline constexpr wchar_t kInstallName[] = L"Lance Version";
-inline constexpr wchar_t kInstallKey[] = L"Software\\Lance Version";
+inline constexpr wchar_t kInstallName[] = L"Lance Remote";
+inline constexpr wchar_t kInstallKey[] = L"Software\\Lance Remote";
 inline constexpr wchar_t kUninstallKey[] =
-    L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Lance Version";
+    L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Lance Remote";
 
 // Program of our registered service, or of the one with that name; empty when there is none.
 std::wstring serviceExecutable(const wchar_t* service = kInstallName);

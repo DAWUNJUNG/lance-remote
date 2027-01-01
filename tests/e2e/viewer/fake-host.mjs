@@ -1,4 +1,4 @@
-// A Lance Version host small enough to read: static files with the macOS host's rules (flat names,
+// A Lance Remote host small enough to read: static files with the macOS host's rules (flat names,
 // known extensions only), the JSON API, and a WebRTC peer that lives in the page and records
 // every input frame in window.__wire.
 import { createReadStream, existsSync } from 'node:fs';

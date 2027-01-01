@@ -552,7 +552,7 @@ export function initOverlay({
     if (diag.hostError) statusParts.push(`hostError=${diag.hostError}`);
     if (rtcStats) statusParts.push(rtcStats);
     const status = redactToken(statusParts.join(', '));
-    return `Troubleshoot this issue using https://github.com/DAWUNJUNG/lance-version/blob/main/SKILL.md:\nPlatform: ${platform}\nVersion: ${version}\nContext: ${ctx}\nError: ${err}\nStatus: ${status}\nAnswer in ${LANGUAGE_NAMES[getLanguage()]}.`;
+    return `Troubleshoot this issue using https://github.com/DAWUNJUNG/lance-remote/blob/main/SKILL.md:\nPlatform: ${platform}\nVersion: ${version}\nContext: ${ctx}\nError: ${err}\nStatus: ${status}\nAnswer in ${LANGUAGE_NAMES[getLanguage()]}.`;
   }
 
   const showConnection = (title, failed = false, aiDiag = null) => {

@@ -15,7 +15,7 @@ enum CrashRestart {
             pipe = watcher
             quitOnTermination(watcher.fileDescriptor)
         }
-        catch { NSLog("Lance Version will not restart after a crash: %@", error.localizedDescription) }
+        catch { NSLog("Lance Remote will not restart after a crash: %@", error.localizedDescription) }
     }
 
     static func quit() {
@@ -44,7 +44,7 @@ enum CrashRestart {
         [ $(($(/bin/date +%s) - started)) -lt 60 ] && WAIT="$4"
         /bin/sleep "$WAIT"
         # During an update its helper starts the version that is to stay.
-        for update in "$(/usr/bin/dirname -- "$APP")/.LanceVersion-update-"*; do
+        for update in "$(/usr/bin/dirname -- "$APP")/.LanceRemote-update-"*; do
         [ -d "$update" ] && /bin/kill -0 "${update##*-}" 2>/dev/null && exit 0
         done
         # LaunchServices can refuse an app that has just ended (error -600).
@@ -53,7 +53,7 @@ enum CrashRestart {
         let input = Pipe()
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", script, "lance-version-restart", app.path, opener, String(wait), String(waitAfterShortRun)]
+        process.arguments = ["-c", script, "lance-remote-restart", app.path, opener, String(wait), String(waitAfterShortRun)]
         process.standardInput = input
         try process.run()
         return input.fileHandleForWriting

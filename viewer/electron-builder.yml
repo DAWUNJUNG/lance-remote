@@ -1,7 +1,7 @@
 appId: com.dawunjung.tailremote.viewer
-productName: Lance Version Viewer
-copyright: AGPL-3.0-only. See the source at https://github.com/DAWUNJUNG/lance-version
-artifactName: LanceVersion-Viewer-${version}-${os}-${arch}.${ext}
+productName: Lance Remote Viewer
+copyright: AGPL-3.0-only. See the source at https://github.com/DAWUNJUNG/lance-remote
+artifactName: LanceRemote-Viewer-${version}-${os}-${arch}.${ext}
 files:
   - src/**
   - package.json
@@ -49,12 +49,12 @@ nsis:
   buildUniversalInstaller: false
   # The first is for everyone else.
   installerLanguages: [en_US, ko_KR, ja_JP, zh_CN, zh_TW]
-  uninstallDisplayName: Lance Version Viewer
+  uninstallDisplayName: Lance Remote Viewer
 linux:
   icon: build/icon-tight.png
-  executableName: lance-version-viewer
+  executableName: lance-remote-viewer
   category: Network
-  maintainer: Lance Version contributors <noreply@users.noreply.github.com>
+  maintainer: Lance Remote contributors <noreply@users.noreply.github.com>
   synopsis: Watch and control several computers at once over Tailscale
   syncDesktopName: true
   target: [AppImage, deb, rpm]

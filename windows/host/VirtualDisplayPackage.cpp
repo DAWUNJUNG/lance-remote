@@ -330,10 +330,10 @@ InstallResult downloadAndInstallDriver(HWND parentHwnd,
     if (onStage) onStage("installing");
     wchar_t selfPath[MAX_PATH]{};
     GetModuleFileNameW(nullptr, selfPath, MAX_PATH);
-    auto hostExe = fs::join(fs::parentPath(selfPath), L"LanceVersion.exe");
+    auto hostExe = fs::join(fs::parentPath(selfPath), L"LanceRemote.exe");
     if (!fs::exists(hostExe)) {
         fs::removeAll(prep.workDir);
-        res.error = "LanceVersion.exe not found next to panel.";
+        res.error = "LanceRemote.exe not found next to panel.";
         return res;
     }
 

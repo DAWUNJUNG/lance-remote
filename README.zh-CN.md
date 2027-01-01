@@ -1,4 +1,4 @@
-# Lance Version
+# Lance Remote
 
 [English](README.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · 简体中文
 
@@ -9,15 +9,15 @@
 ## 安装
 
 1. 在所有电脑和手机上安装 [Tailscale](https://tailscale.com/download)，并用同一账号登录。
-2. 从 [Releases](https://github.com/DAWUNJUNG/lance-version/releases) 下载下表中的文件并安装。**远程电脑**是要从别处控制的电脑，**此设备**是手边使用的电脑或手机。
+2. 从 [Releases](https://github.com/DAWUNJUNG/lance-remote/releases) 下载下表中的文件并安装。**远程电脑**是要从别处控制的电脑，**此设备**是手边使用的电脑或手机。
 
 | 系统 | 远程电脑 | 此设备 |
 | --- | --- | --- |
-| macOS 13+ | `LanceVersion-<version>-arm64.dmg` / `-x86_64.dmg` | `LanceVersion-Viewer-<version>-mac-arm64.dmg` / `-x64.dmg` |
-| Windows 10/11 | `LanceVersion-<version>-windows-x64-setup.exe` / `-arm64-setup.exe` | `LanceVersion-Viewer-<version>-win-<arch>.exe` |
-| Debian, Ubuntu | `lance-version-host_<version>_<arch>.deb`（Ubuntu 22.04 和 Debian 12 请用 `_compat.deb`） | `LanceVersion-Viewer-<version>-linux-<arch>.deb` |
-| RHEL, Rocky, Alma, Fedora | `lance-version-host-<version>-1.<arch>.rpm` | `LanceVersion-Viewer-<version>-linux-<arch>.rpm` |
-| Android | `LanceVersion-Android-<version>.apk`（Android 13+） | `LanceVersion-Android-<version>.apk`（Android 9+） |
+| macOS 13+ | `LanceRemote-<version>-arm64.dmg` / `-x86_64.dmg` | `LanceRemote-Viewer-<version>-mac-arm64.dmg` / `-x64.dmg` |
+| Windows 10/11 | `LanceRemote-<version>-windows-x64-setup.exe` / `-arm64-setup.exe` | `LanceRemote-Viewer-<version>-win-<arch>.exe` |
+| Debian, Ubuntu | `lance-remote-host_<version>_<arch>.deb`（Ubuntu 22.04 和 Debian 12 请用 `_compat.deb`） | `LanceRemote-Viewer-<version>-linux-<arch>.deb` |
+| RHEL, Rocky, Alma, Fedora | `lance-remote-host-<version>-1.<arch>.rpm` | `LanceRemote-Viewer-<version>-linux-<arch>.rpm` |
+| Android | `LanceRemote-Android-<version>.apk`（Android 13+） | `LanceRemote-Android-<version>.apk`（Android 9+） |
 | iPhone, iPad | – | 在浏览器中打开远程电脑的地址 |
 
 Mac 文件：Apple 芯片选 `arm64`，Intel 选 `x86_64` 或 `x64`。
@@ -26,14 +26,14 @@ Mac 文件：Apple 芯片选 `arm64`，Intel 选 `x86_64` 或 `x64`。
 
 ## 首次连接
 
-1. 在远程电脑上启动 Lance Version。如果是 Mac，请允许录屏和辅助功能。
-2. 在此设备上启动 Lance Version Viewer，然后选择远程电脑。在手机上，请扫描远程电脑 Lance Version 窗口中的二维码。如果此设备是 Mac，只需允许辅助功能。
+1. 在远程电脑上启动 Lance Remote。如果是 Mac，请允许录屏和辅助功能。
+2. 在此设备上启动 Lance Remote Viewer，然后选择远程电脑。在手机上，请扫描远程电脑 Lance Remote 窗口中的二维码。如果此设备是 Mac，只需允许辅助功能。
 
 默认情况下，只有同一 Tailscale 网络中的设备才能连接到远程电脑。
 
 ## 远程控制 Android 手机
 
-默认关闭。在手机的 Lance Version 中打开“设置”→“远程控制此手机”，打开开关，并在 Android 的无障碍和通知设置中允许 Lance Version。然后在另一台设备上打开显示的链接，或扫描二维码。链接中包含访问码，请勿发送给他人。
+默认关闭。在手机的 Lance Remote 中打开“设置”→“远程控制此手机”，打开开关，并在 Android 的无障碍和通知设置中允许 Lance Remote。然后在另一台设备上打开显示的链接，或扫描二维码。链接中包含访问码，请勿发送给他人。
 
 - 可以查看屏幕、点击、滑动和输入文字，包括韩文。
 - 按一次“允许共享屏幕”后，画面会变得流畅。在此之前，每秒约三张画面。
@@ -51,7 +51,7 @@ Mac 文件：Apple 芯片选 `arm64`，Intel 选 `x86_64` 或 `x64`。
 
 ## 反馈
 
-如有问题或建议，请提交 [Issue](https://github.com/DAWUNJUNG/lance-version/issues)。本仓库不接受 Pull Request。
+如有问题或建议，请提交 [Issue](https://github.com/DAWUNJUNG/lance-remote/issues)。本仓库不接受 Pull Request。
 
 ## 许可证
 

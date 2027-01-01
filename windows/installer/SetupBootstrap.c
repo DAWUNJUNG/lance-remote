@@ -132,24 +132,24 @@ static const wchar_t *skip_argv0(const wchar_t *cmd) {
 static void fail_msg(const wchar_t *msg, int silent) {
     const LANGID id = GetUserDefaultUILanguage();
     const WORD sub = SUBLANGID(id);
-    const wchar_t *title = L"Lance Version Setup";
+    const wchar_t *title = L"Lance Remote Setup";
     if (silent) return;
     switch (PRIMARYLANGID(id)) {
     case LANG_KOREAN:
         msg = L"설치 프로그램을 시작하지 못했어요. 파일을 다시 받아 주세요.";
-        title = L"Lance Version 설치";
+        title = L"Lance Remote 설치";
         break;
     case LANG_JAPANESE:
         msg = L"セットアップを開始できませんでした。ファイルをもう一度ダウンロードしてください。";
-        title = L"Lance Version セットアップ";
+        title = L"Lance Remote セットアップ";
         break;
     case LANG_CHINESE:
         if (sub == SUBLANG_CHINESE_TRADITIONAL || sub == SUBLANG_CHINESE_HONGKONG || sub == SUBLANG_CHINESE_MACAU) {
             msg = L"無法啟動安裝程式。請重新下載檔案。";
-            title = L"Lance Version 安裝程式";
+            title = L"Lance Remote 安裝程式";
         } else {
             msg = L"无法启动安装程序。请重新下载文件。";
-            title = L"Lance Version 安装程序";
+            title = L"Lance Remote 安装程序";
         }
         break;
     }
@@ -297,19 +297,19 @@ void WINAPI wWinMainCRTStartup(void) {
     static wchar_t payloadDir[640];
     payloadDir[0] = 0;
     wcat_checked(payloadDir, 640, stageDir);
-    wcat_checked(payloadDir, 640, L"\\Lance Version");
+    wcat_checked(payloadDir, 640, L"\\Lance Remote");
 
     static wchar_t exePath[700];
     exePath[0] = 0;
     wcat_checked(exePath, 700, payloadDir);
-    wcat_checked(exePath, 700, L"\\LanceVersion.exe");
+    wcat_checked(exePath, 700, L"\\LanceRemote.exe");
 
     if (GetFileAttributesW(exePath) == INVALID_FILE_ATTRIBUTES) {
         payloadDir[0] = 0;
         wcat_checked(payloadDir, 640, stageDir);
         exePath[0] = 0;
         wcat_checked(exePath, 700, payloadDir);
-        wcat_checked(exePath, 700, L"\\LanceVersion.exe");
+        wcat_checked(exePath, 700, L"\\LanceRemote.exe");
     }
 
     size_t extraLen = extraArgs ? wlen(extraArgs) : 0;
@@ -347,7 +347,7 @@ void WINAPI wWinMainCRTStartup(void) {
             CloseHandle(pi.hThread);
             CloseHandle(pi.hProcess);
         } else {
-            fail_msg(L"Could not launch Lance Version installer.", silent);
+            fail_msg(L"Could not launch Lance Remote installer.", silent);
         }
     }
 

@@ -105,13 +105,13 @@ final class UpdaterMenuTests: XCTestCase {
         }
         initialWindowIDs = Set(NSApp.windows.map { ObjectIdentifier($0) })
         fixtureRoot = FileManager.default.temporaryDirectory
-            .appendingPathComponent("LanceVersion-UpdaterTests-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("LanceRemote-UpdaterTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: fixtureRoot, withIntermediateDirectories: true)
         let defaultApp = try createAppBundle(
-            at: fixtureRoot.appendingPathComponent("Applications/Lance Version.app", isDirectory: true),
+            at: fixtureRoot.appendingPathComponent("Applications/Lance Remote.app", isDirectory: true),
             version: "2.0.0"
         )
-        defaultExecutableURL = defaultApp.appendingPathComponent("Contents/MacOS/LanceVersion")
+        defaultExecutableURL = defaultApp.appendingPathComponent("Contents/MacOS/LanceRemote")
         let execURL = defaultExecutableURL!
         updater = AppUpdater(
             updatePublicKey: Self.testPublicKey,
@@ -152,7 +152,7 @@ final class UpdaterMenuTests: XCTestCase {
         version: String? = "2.0.0",
         bundleID: String = InstalledAppBundle.expectedBundleIdentifier,
         packageType: String = InstalledAppBundle.expectedPackageType,
-        executableName: String = "LanceVersion",
+        executableName: String = "LanceRemote",
         actualExecutableName: String? = nil,
         adHocSign: Bool = false
     ) throws -> URL {
@@ -491,11 +491,11 @@ final class UpdaterMenuTests: XCTestCase {
     }
 
     func testArm64XzOTASelectedOnMacOS14PlusAndFallsBackToZipOnMacOS13() throws {
-        let zipURL = "https://github.com/DAWUNJUNG/lance-version/releases/download/v1/LanceVersion-2.4.0-arm64.zip"
+        let zipURL = "https://github.com/DAWUNJUNG/lance-version/releases/download/v1/LanceRemote-2.4.0-arm64.zip"
         let zipSha = String(repeating: "a", count: 64)
-        let xzURL = "https://github.com/DAWUNJUNG/lance-version/releases/download/v1/LanceVersion-2.4.0-arm64.tar.xz"
+        let xzURL = "https://github.com/DAWUNJUNG/lance-version/releases/download/v1/LanceRemote-2.4.0-arm64.tar.xz"
         let xzSha = String(repeating: "b", count: 64)
-        let xzArm64URL = "https://github.com/DAWUNJUNG/lance-version/releases/download/v1/LanceVersion-2.4.0-arm64-bcj.tar.xz"
+        let xzArm64URL = "https://github.com/DAWUNJUNG/lance-version/releases/download/v1/LanceRemote-2.4.0-arm64-bcj.tar.xz"
         let xzArm64Sha = String(repeating: "c", count: 64)
 
         let arm64OnlyPayload: [String: Any] = [

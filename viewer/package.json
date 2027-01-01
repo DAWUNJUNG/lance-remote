@@ -1,17 +1,17 @@
 {
-  "name": "lance-version-viewer",
-  "productName": "Lance Version Viewer",
+  "name": "lance-remote-viewer",
+  "productName": "Lance Remote Viewer",
   "version": "2.5.1",
   "private": true,
   "description": "Watch and control several computers at once over Tailscale",
-  "homepage": "https://github.com/DAWUNJUNG/lance-version",
-  "author": "Lance Version contributors <noreply@users.noreply.github.com>",
+  "homepage": "https://github.com/DAWUNJUNG/lance-remote",
+  "author": "Lance Remote contributors <noreply@users.noreply.github.com>",
   "license": "AGPL-3.0-only",
   "type": "module",
   "main": "src/main.js",
   "updateKey": "fRN5QJKO9UKBT0Q3J4rcqFbVE7h3aYNYtYhpv+EQLGA=",
   "macCertificate": "ac3dbaf8def8fe34c9059f70a5347124f3066ea1",
-  "desktopName": "lance-version-viewer.desktop",
+  "desktopName": "lance-remote-viewer.desktop",
   "devDependencies": {
     "electron": "45.8.3",
     "electron-builder": "26.18.0"

@@ -47,7 +47,7 @@ if ($SkipBuild) {
     $buildArgs=@{ Architecture=$Architecture; Version=$Version; Cache=$Cache }
     $out=(& "$PSScriptRoot/build.ps1" @buildArgs | Select-Object -Last 1)
 }
-$exePath=Join-Path $out 'LanceVersion.exe'
+$exePath=Join-Path $out 'LanceRemote.exe'
 if (!(Test-Path -LiteralPath $exePath)) {
     throw "Release binaries not found in $out"
 }
@@ -56,16 +56,16 @@ if ($expectedVer -match '^(\d+\.\d+\.\d+)') {
     $numericVer=$Matches[1]
     $actualVer=(Get-Item -LiteralPath $exePath).VersionInfo.FileVersion
     if (-not $actualVer -or ($actualVer -ne $numericVer -and -not $actualVer.StartsWith("$numericVer."))) {
-        throw "LanceVersion.exe FileVersion mismatch: expected $numericVer, got '$actualVer'"
+        throw "LanceRemote.exe FileVersion mismatch: expected $numericVer, got '$actualVer'"
     }
 }
 
 New-Item -ItemType Directory -Force $OutputDir | Out-Null
 $stage=Join-Path ([System.IO.Path]::GetTempPath()) ("TailRemote-stage-" + [System.Guid]::NewGuid().ToString('N'))
-$bundle=Join-Path $stage 'Lance Version'
+$bundle=Join-Path $stage 'Lance Remote'
 New-Item -ItemType Directory -Force $bundle | Out-Null
 try {
-    $required=@('LanceVersion.exe','lance-version.com')
+    $required=@('LanceRemote.exe','lance-remote.com')
     foreach($name in $required){
         $src=Join-Path $out $name
         if(!(Test-Path -LiteralPath $src)){ throw "Missing required release file: $src" }
@@ -110,7 +110,7 @@ try {
         $src=Join-Path $root $doc
         if(Test-Path -LiteralPath $src){ Copy-Item -LiteralPath $src -Destination $bundle -Force }
     }
-    $zipPath=Join-Path (Resolve-Path $OutputDir).Path "LanceVersion-$Version-windows-$Architecture.zip"
+    $zipPath=Join-Path (Resolve-Path $OutputDir).Path "LanceRemote-$Version-windows-$Architecture.zip"
     if(Test-Path -LiteralPath $zipPath){ Remove-Item -LiteralPath $zipPath -Force }
     & $pythonExe @pythonArgs "$PSScriptRoot/package_payload.py" zip $bundle $zipPath
     if ($LASTEXITCODE -ne 0) { throw "Zopfli 15 ZIP packaging failed (Python zopfli module required)." }
@@ -118,7 +118,7 @@ try {
 
     $setupSrc=Join-Path $out 'TailRemote.Setup.exe'
     if(Test-Path -LiteralPath $setupSrc){
-        $setupPath=Join-Path (Resolve-Path $OutputDir).Path "LanceVersion-$Version-windows-$Architecture-setup.exe"
+        $setupPath=Join-Path (Resolve-Path $OutputDir).Path "LanceRemote-$Version-windows-$Architecture-setup.exe"
         $setupStage=Join-Path $stage 'setup.exe'
         Copy-Item -LiteralPath $setupSrc -Destination $setupStage -Force
         if (-not ('TailRemoteResEmbed' -as [type])) {
@@ -158,7 +158,7 @@ public static class TailRemoteResEmbed {
         Write-Output $setupPath
     }
 
-    $binBytes = (Get-Item -LiteralPath (Join-Path $bundle 'LanceVersion.exe')).Length
+    $binBytes = (Get-Item -LiteralPath (Join-Path $bundle 'LanceRemote.exe')).Length
     $webBytes = ((Get-ChildItem -LiteralPath (Join-Path $bundle 'Web') -File -Recurse | Measure-Object -Property Length -Sum).Sum)
     if ($null -eq $webBytes) { $webBytes = 0 }
     $installerBytes = if ($setupPath -and (Test-Path -LiteralPath $setupPath)) { (Get-Item -LiteralPath $setupPath).Length } else { 0 }

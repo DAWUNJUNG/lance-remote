@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Lance Version</string>
+    <string name="app_name">Lance Remote</string>
     <string name="language_code">zh-Hans</string>
 
     <string name="add_computer">添加电脑</string>
     <string name="refresh">刷新</string>
     <string name="settings">设置</string>
     <string name="empty_title">连接第一台电脑</string>
-    <string name="empty_body">请在远程电脑上打开 Lance Version，然后扫描二维码。两台设备需要用同一个账号登录 Tailscale。</string>
+    <string name="empty_body">请在远程电脑上打开 Lance Remote，然后扫描二维码。两台设备需要用同一个账号登录 Tailscale。</string>
     <string name="found_title">在同一 Tailscale 网络中找到的电脑</string>
     <string name="state_checking">正在检查</string>
     <string name="state_ready">在线</string>
@@ -147,9 +147,9 @@
     <string name="help_no_answer">远程电脑没有响应</string>
     <string-array name="help_no_answer_steps">
         <item>请确认远程电脑已开机且没有进入睡眠。</item>
-        <item>请确认那台电脑上正在运行 Lance Version。</item>
+        <item>请确认那台电脑上正在运行 Lance Remote。</item>
         <item>请确认那台电脑的 Tailscale 已开启，并且与此设备使用同一个账号。</item>
-        <item>如果仍无法连接，请在那台电脑上退出 Lance Version 后重新打开。</item>
+        <item>如果仍无法连接，请在那台电脑上退出 Lance Remote 后重新打开。</item>
     </string-array>
     <string name="help_tailscale">Tailscale 自动关闭或无法连接</string>
     <string-array name="help_tailscale_steps">
@@ -172,7 +172,7 @@
     <string-array name="help_certificate_steps">
         <item>请将此设备的日期和时间设为自动。</item>
         <item>请确认地址是以 .ts.net 结尾的完整名称。</item>
-        <item>在远程电脑上重启 Lance Version 即可获取新证书。</item>
+        <item>在远程电脑上重启 Lance Remote 即可获取新证书。</item>
     </string-array>
     <string name="diagnosis_offline">此设备当前没有连接网络。</string>
     <string name="diagnosis_missing">此设备上没有 Tailscale 应用。请先安装。</string>
@@ -241,10 +241,10 @@
     <string name="send_link">发送安装链接</string>
     <string name="open_wifi">打开 Wi-Fi 设置</string>
     <string name="open_date">打开日期和时间设置</string>
-    <string name="help_not_installed">远程电脑上还没有安装 Lance Version</string>
+    <string name="help_not_installed">远程电脑上还没有安装 Lance Remote</string>
     <string-array name="help_not_installed_steps">
         <item>用下面的按钮把安装链接发送到远程电脑，例如通过邮件发给自己。</item>
-        <item>在那台电脑上打开链接，下载并安装 Lance Version。</item>
+        <item>在那台电脑上打开链接，下载并安装 Lance Remote。</item>
         <item>安装完成后，扫描电脑屏幕上的二维码。</item>
     </string-array>
 
@@ -254,8 +254,8 @@
     <string name="phone_allow">允许控制此手机</string>
     <string name="phone_allow_body">其他设备可以看到整个画面，并能点按和输入，就像拿着手机一样。只能通过 Tailscale，并且需要下面的访问码。</string>
     <string name="phone_old_android">需要 Android 13 或更高版本。仍可从这里连接其他设备。</string>
-    <string name="phone_access">在“无障碍”中开启 Lance Version</string>
-    <string name="phone_access_body">显示画面和代为点按需要此权限。打开设置，在“已下载的应用”或“已安装的应用”中找到 Lance Version 并开启。</string>
+    <string name="phone_access">在“无障碍”中开启 Lance Remote</string>
+    <string name="phone_access_body">显示画面和代为点按需要此权限。打开设置，在“已下载的应用”或“已安装的应用”中找到 Lance Remote 并开启。</string>
     <string name="phone_restricted">开关是灰色的？</string>
     <string name="phone_restricted_body">先点一次开关，再从这里打开应用信息。点右上角的 ⋮，选择“允许受限制的设置”，然后重新开启。</string>
     <string name="phone_battery">待机时也保持可连接</string>

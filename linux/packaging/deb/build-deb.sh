@@ -109,43 +109,43 @@ mkdir -p "$STAGE_DIR" "$SHLIB_DIR"
 # Distribution Node versions (< 22) only syntax-check the web modules when a package says so.
 echo '{"type":"module"}' > "${WORK_DIR}/package.json"
 
-install -Dm755 "$BINARY" "${STAGE_DIR}/usr/bin/lance-version"
+install -Dm755 "$BINARY" "${STAGE_DIR}/usr/bin/lance-remote"
 if command -v strip >/dev/null 2>&1; then
     strip --strip-all -R .comment -R .note.gnu.gold-version -R .note.ABI-tag \
-        "${STAGE_DIR}/usr/bin/lance-version"
+        "${STAGE_DIR}/usr/bin/lance-remote"
 fi
 
-install -Dm644 "${SOURCE_DIR}/linux/packaging/lance-version-host.service" \
-    "${STAGE_DIR}/usr/lib/systemd/user/lance-version-host.service"
-install -Dm644 "${SOURCE_DIR}/linux/packaging/lance-version-headless.service" \
-    "${STAGE_DIR}/usr/lib/systemd/user/lance-version-headless.service"
-for unit in lance-version-autoupdate.service lance-version-autoupdate.timer lance-version-update-finish.service; do
+install -Dm644 "${SOURCE_DIR}/linux/packaging/lance-remote-host.service" \
+    "${STAGE_DIR}/usr/lib/systemd/user/lance-remote-host.service"
+install -Dm644 "${SOURCE_DIR}/linux/packaging/lance-remote-headless.service" \
+    "${STAGE_DIR}/usr/lib/systemd/user/lance-remote-headless.service"
+for unit in lance-remote-autoupdate.service lance-remote-autoupdate.timer lance-remote-update-finish.service; do
     install -Dm644 "${SOURCE_DIR}/linux/packaging/$unit" "${STAGE_DIR}/usr/lib/systemd/system/$unit"
 done
 install -Dm755 "${SOURCE_DIR}/linux/packaging/session-start.sh" \
-    "${STAGE_DIR}/usr/share/lance-version/session-start.sh"
-install -Dm644 "${SOURCE_DIR}/linux/packaging/lance-version-autostart.desktop" \
-    "${STAGE_DIR}/etc/xdg/autostart/lance-version-host.desktop"
-install -Dm755 "${SOURCE_DIR}/linux/packaging/waybar-lance-version.sh" \
-    "${STAGE_DIR}/usr/share/lance-version/waybar-lance-version.sh"
-install -Dm644 "${SOURCE_DIR}/linux/packaging/lance-version.desktop" \
-    "${STAGE_DIR}/usr/share/applications/lance-version.desktop"
+    "${STAGE_DIR}/usr/share/lance-remote/session-start.sh"
+install -Dm644 "${SOURCE_DIR}/linux/packaging/lance-remote-autostart.desktop" \
+    "${STAGE_DIR}/etc/xdg/autostart/lance-remote-host.desktop"
+install -Dm755 "${SOURCE_DIR}/linux/packaging/waybar-lance-remote.sh" \
+    "${STAGE_DIR}/usr/share/lance-remote/waybar-lance-remote.sh"
+install -Dm644 "${SOURCE_DIR}/linux/packaging/lance-remote.desktop" \
+    "${STAGE_DIR}/usr/share/applications/lance-remote.desktop"
 
-install -dm755 "${STAGE_DIR}/usr/share/lance-version/web"
-cp -a "${SOURCE_DIR}/web/." "${STAGE_DIR}/usr/share/lance-version/web/"
-python3 "${SOURCE_DIR}/scripts/minify-web.py" "${STAGE_DIR}/usr/share/lance-version/web"
+install -dm755 "${STAGE_DIR}/usr/share/lance-remote/web"
+cp -a "${SOURCE_DIR}/web/." "${STAGE_DIR}/usr/share/lance-remote/web/"
+python3 "${SOURCE_DIR}/scripts/minify-web.py" "${STAGE_DIR}/usr/share/lance-remote/web"
 
 install -dm755 "${STAGE_DIR}/usr/share/icons/hicolor/scalable/apps"
-ln -s /usr/share/lance-version/web/icon.svg \
-    "${STAGE_DIR}/usr/share/icons/hicolor/scalable/apps/lance-version.svg"
+ln -s /usr/share/lance-remote/web/icon.svg \
+    "${STAGE_DIR}/usr/share/icons/hicolor/scalable/apps/lance-remote.svg"
 
-install -dm755 "${STAGE_DIR}/usr/share/doc/lance-version-host"
-install -m644 "${SOURCE_DIR}/LICENSE" "${STAGE_DIR}/usr/share/doc/lance-version-host/LICENSE"
-install -m644 "${SOURCE_DIR}/THIRD_PARTY_LICENSES.md" "${STAGE_DIR}/usr/share/doc/lance-version-host/THIRD_PARTY_LICENSES.md"
-cat > "${STAGE_DIR}/usr/share/doc/lance-version-host/copyright" <<'EOF'
+install -dm755 "${STAGE_DIR}/usr/share/doc/lance-remote-host"
+install -m644 "${SOURCE_DIR}/LICENSE" "${STAGE_DIR}/usr/share/doc/lance-remote-host/LICENSE"
+install -m644 "${SOURCE_DIR}/THIRD_PARTY_LICENSES.md" "${STAGE_DIR}/usr/share/doc/lance-remote-host/THIRD_PARTY_LICENSES.md"
+cat > "${STAGE_DIR}/usr/share/doc/lance-remote-host/copyright" <<'EOF'
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: tailremote
-Source: https://github.com/DAWUNJUNG/lance-version
+Source: https://github.com/DAWUNJUNG/lance-remote
 
 Files: *
 Copyright: 2025-2026 Lewis Orton and contributors
@@ -156,25 +156,25 @@ License: AGPL-3.0-only
  .
  See https://www.gnu.org/licenses/agpl-3.0.en.html for the full license text.
 EOF
-chmod 0644 "${STAGE_DIR}/usr/share/doc/lance-version-host/copyright"
+chmod 0644 "${STAGE_DIR}/usr/share/doc/lance-remote-host/copyright"
 
 INSTALLED_SIZE="$(du -sk "${STAGE_DIR}" | awk '{print $1}')"
 
 DLOPEN_DEPENDS="curl, libxss1, libcurl4t64 | libcurl4, libwayland-cursor0, libxkbcommon0, libcairo2, libpango-1.0-0, libpangocairo-1.0-0"
 LIBEI_DEPENDS=""
-if command -v ldd >/dev/null 2>&1 && ldd "${STAGE_DIR}/usr/bin/lance-version" 2>/dev/null | grep 'libei\.so' >/dev/null; then
+if command -v ldd >/dev/null 2>&1 && ldd "${STAGE_DIR}/usr/bin/lance-remote" 2>/dev/null | grep 'libei\.so' >/dev/null; then
     LIBEI_DEPENDS=", libei1"
 fi
 SHLIBS_DEPENDS=""
 if command -v dpkg-shlibdeps >/dev/null 2>&1; then
     mkdir -p "${SHLIB_DIR}/debian"
     cat > "${SHLIB_DIR}/debian/control" <<EOF
-Source: lance-version
+Source: lance-remote
 
-Package: lance-version-host
+Package: lance-remote-host
 Architecture: ${ARCH}
 EOF
-    SHLIBS_OUT="$(cd "$SHLIB_DIR" && dpkg-shlibdeps -O "${STAGE_DIR}/usr/bin/lance-version" 2>/dev/null || true)"
+    SHLIBS_OUT="$(cd "$SHLIB_DIR" && dpkg-shlibdeps -O "${STAGE_DIR}/usr/bin/lance-remote" 2>/dev/null || true)"
     SHLIBS_DEPENDS="$(printf '%s\n' "$SHLIBS_OUT" | sed -n 's/^shlibs:Depends=//p' | head -n 1)"
 fi
 
@@ -193,13 +193,13 @@ fi
 
 install -dm755 "${STAGE_DIR}/DEBIAN"
 cat > "${STAGE_DIR}/DEBIAN/control" <<EOF
-Package: lance-version-host
+Package: lance-remote-host
 Version: ${VERSION}
 Section: net
 Priority: optional
 Architecture: ${ARCH}
 Maintainer: DAWUNJUNG <DAWUNJUNG@users.noreply.github.com>
-Homepage: https://github.com/DAWUNJUNG/lance-version
+Homepage: https://github.com/DAWUNJUNG/lance-remote
 Installed-Size: ${INSTALLED_SIZE}
 Depends: ${DEPENDS}
 Recommends: ${RECOMMENDS}
@@ -210,22 +210,22 @@ Description: Remote desktop host over Tailscale for X11 and Wayland (unofficial 
  TailRemote, not affiliated with its author.
 EOF
 chmod 0644 "${STAGE_DIR}/DEBIAN/control"
-echo /etc/xdg/autostart/lance-version-host.desktop > "${STAGE_DIR}/DEBIAN/conffiles"
+echo /etc/xdg/autostart/lance-remote-host.desktop > "${STAGE_DIR}/DEBIAN/conffiles"
 
 # No Conflicts/Replaces: apt would satisfy those by removing the other host. Refuse instead.
 cat > "${STAGE_DIR}/DEBIAN/preinst" <<'EOF'
 #!/bin/sh
 set -e
 
-for other in tailremote tailremotex11; do
+for other in tailremote tailremotex11 lance-version-host; do
     if [ "$(dpkg-query -W -f='${db:Status-Status}' "$other" 2>/dev/null)" = "installed" ]; then
         case "${LC_ALL:-${LC_MESSAGES:-$LANG}}" in
         ko*)
-            echo "lance-version-host: 같은 포트와 설정을 쓰는 '$other' 패키지가 이미 있어서 그대로 두었어요." >&2
-            echo "Lance Version을 쓰려면 먼저 제거해 주세요: sudo apt remove $other" >&2
+            echo "lance-remote-host: 같은 포트와 설정을 쓰는 '$other' 패키지가 이미 있어서 그대로 두었어요." >&2
+            echo "Lance Remote를 쓰려면 먼저 제거해 주세요: sudo apt remove $other" >&2
             ;;
         *)
-            echo "lance-version-host: the package '$other' is installed and uses the same ports and settings." >&2
+            echo "lance-remote-host: the package '$other' is installed and uses the same ports and settings." >&2
             echo "It was left untouched. Remove it first if you want this version: sudo apt remove $other" >&2
             ;;
         esac
@@ -249,16 +249,16 @@ if [ "$1" = "configure" ]; then
     if [ -z "$2" ]; then
         case "${LC_ALL:-${LC_MESSAGES:-$LANG}}" in
         ko*)
-            echo "lance-version-host: 관리자(root)가 아니라 평소 쓰는 계정으로 시작해 주세요:"
-            echo "    systemctl --user enable --now lance-version-host.service && lance-version status"
-            echo "모니터나 로그인 화면이 없는 컴퓨터라면 아래에서 lance-version-headless.service를 찾아보세요:"
-            echo "    https://github.com/DAWUNJUNG/lance-version/blob/main/linux/README.md"
+            echo "lance-remote-host: 관리자(root)가 아니라 평소 쓰는 계정으로 시작해 주세요:"
+            echo "    systemctl --user enable --now lance-remote-host.service && lance-remote status"
+            echo "모니터나 로그인 화면이 없는 컴퓨터라면 아래에서 lance-remote-headless.service를 찾아보세요:"
+            echo "    https://github.com/DAWUNJUNG/lance-remote/blob/main/linux/README.md"
             ;;
         *)
-            echo "lance-version-host: start it as your desktop user (not root):"
-            echo "    systemctl --user enable --now lance-version-host.service && lance-version status"
-            echo "No monitor or graphical login: see lance-version-headless.service in"
-            echo "    https://github.com/DAWUNJUNG/lance-version/blob/main/linux/README.md"
+            echo "lance-remote-host: start it as your desktop user (not root):"
+            echo "    systemctl --user enable --now lance-remote-host.service && lance-remote status"
+            echo "No monitor or graphical login: see lance-remote-headless.service in"
+            echo "    https://github.com/DAWUNJUNG/lance-remote/blob/main/linux/README.md"
             ;;
         esac
     fi
@@ -271,10 +271,10 @@ cat > "${STAGE_DIR}/DEBIAN/prerm" <<'EOF'
 set -e
 
 if [ "$1" = "remove" ] && [ -d /run/systemd/system ]; then
-    systemctl disable --now lance-version-autoupdate.timer lance-version-update-finish.service >/dev/null 2>&1 || true
+    systemctl disable --now lance-remote-autoupdate.timer lance-remote-update-finish.service >/dev/null 2>&1 || true
 fi
 if [ "$1" = "remove" ] && command -v deb-systemd-invoke >/dev/null 2>&1; then
-    deb-systemd-invoke --user stop lance-version-host.service lance-version-headless.service >/dev/null 2>&1 || true
+    deb-systemd-invoke --user stop lance-remote-host.service lance-remote-headless.service >/dev/null 2>&1 || true
 fi
 EOF
 chmod 0755 "${STAGE_DIR}/DEBIAN/prerm"
@@ -295,7 +295,7 @@ EOF
 chmod 0755 "${STAGE_DIR}/DEBIAN/postrm"
 
 mkdir -p "$OUT_DIR"
-DEB_PATH="${OUT_DIR}/lance-version-host_${VERSION}_${ARCH}${SUFFIX}.deb"
+DEB_PATH="${OUT_DIR}/lance-remote-host_${VERSION}_${ARCH}${SUFFIX}.deb"
 dpkg-deb --build --root-owner-group -Zxz -z9 -Sextreme "$STAGE_DIR" "$DEB_PATH"
 
 if [[ "$ARCH" == "amd64" ]]; then

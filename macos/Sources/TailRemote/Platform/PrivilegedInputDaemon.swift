@@ -71,7 +71,7 @@ enum PrivilegedDaemonService {
             try? await unregister()
             for attempt in 1...5 {
                 do { try register(); break } catch {
-                    NSLog("Lance Version: registering Remote Unlock again failed (%d): %@", attempt, error.localizedDescription)
+                    NSLog("Lance Remote: registering Remote Unlock again failed (%d): %@", attempt, error.localizedDescription)
                     try? await Task.sleep(for: retryDelay)
                 }
             }
@@ -80,7 +80,7 @@ enum PrivilegedDaemonService {
                 if answers() { return defaults.set(current, forKey: registeredCodeKey) }
                 try? await Task.sleep(for: retryDelay)
             }
-            NSLog("Lance Version: Remote Unlock is registered but does not answer (%d)", round)
+            NSLog("Lance Remote: Remote Unlock is registered but does not answer (%d)", round)
         }
     }
 }
@@ -436,7 +436,7 @@ enum PrivilegedInputDaemon {
 
         let serverFD = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
         guard serverFD >= 0 else {
-            NSLog("Lance Version daemon: socket() failed (%d)", errno)
+            NSLog("Lance Remote daemon: socket() failed (%d)", errno)
             exit(1)
         }
 
@@ -454,12 +454,12 @@ enum PrivilegedInputDaemon {
             }
         }
         guard bound == 0, Darwin.listen(serverFD, 4) == 0 else {
-            NSLog("Lance Version daemon: bind/listen failed (%d)", errno)
+            NSLog("Lance Remote daemon: bind/listen failed (%d)", errno)
             Darwin.close(serverFD)
             exit(1)
         }
         chmod(path, 0o666)
-        NSLog("Lance Version daemon: listening on %@", path)
+        NSLog("Lance Remote daemon: listening on %@", path)
 
         let acceptQueue = DispatchQueue(label: "com.dawunjung.tailremote.daemon.accept", qos: .userInteractive)
         let monitorQueue = DispatchQueue(label: "com.dawunjung.tailremote.daemon.console-monitor", qos: .userInteractive)
@@ -476,7 +476,7 @@ enum PrivilegedInputDaemon {
             }
             let shouldExit = refreshGate.tryTrigger()
             if shouldExit {
-                NSLog("Lance Version daemon: executable replaced on disk, exiting for respawn")
+                NSLog("Lance Remote daemon: executable replaced on disk, exiting for respawn")
                 performRefreshShutdown(
                     serverFD: serverFD,
                     incomingFD: incomingFD,
@@ -659,7 +659,7 @@ enum PrivilegedInputDaemon {
             let n = Darwin.read(fd, &chunk, chunk.count)
             if n <= 0 { break }
             if buffer.count + n > maxBufferBytes {
-                NSLog("Lance Version daemon: client exceeded max line buffer (%d bytes)", maxBufferBytes)
+                NSLog("Lance Remote daemon: client exceeded max line buffer (%d bytes)", maxBufferBytes)
                 break
             }
             buffer.append(chunk, count: n)

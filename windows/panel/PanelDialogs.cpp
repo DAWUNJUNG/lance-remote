@@ -558,7 +558,7 @@ void startUpdateInstall() {
                     if (sawInstalling) {
                         result->ok = true;
                     } else {
-                        result->error = "Lost connection to Lance Version host during update.";
+                        result->error = "Lost connection to Lance Remote host during update.";
                     }
                     break;
                 }

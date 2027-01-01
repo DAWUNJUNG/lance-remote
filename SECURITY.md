@@ -1,10 +1,10 @@
 # Security Policy
 
-Lance Version is an unofficial, modified fork of [TailRemote](https://github.com/LewisOrton/tailremote). Report problems here, not upstream, unless they also exist in the unmodified upstream version.
+Lance Remote is an unofficial, modified fork of [TailRemote](https://github.com/LewisOrton/tailremote). Report problems here, not upstream, unless they also exist in the unmodified upstream version.
 
 ## Reporting a vulnerability
 
-Do not open a public issue. Use [private vulnerability reporting](https://github.com/DAWUNJUNG/lance-version/security/advisories/new) and include the affected part (host and operating system, viewer app, packaging), the version or commit, and the steps to reproduce. Remove tokens, addresses and host names.
+Do not open a public issue. Use [private vulnerability reporting](https://github.com/DAWUNJUNG/lance-remote/security/advisories/new) and include the affected part (host and operating system, viewer app, packaging), the version or commit, and the steps to reproduce. Remove tokens, addresses and host names.
 
 Only the latest release and `main` receive fixes.
 
@@ -21,5 +21,5 @@ Only the latest release and `main` receive fixes.
   - *Not covered*: a harmful app on the phone itself. It can take the port while this feature is off and pass itself off as the phone. The phone then makes a new code, but such a phone should not be trusted with a PIN.
 - **Local requests** need a key stored in the user's settings folder, so other local users and web pages cannot control the host.
 - **Framing**: pages can be framed by the same origin only.
-- **Updates**: the release manifest is signed with Ed25519 and names the SHA-256 of every package; hosts accept nothing else. Packages have no commercial code signature, so check a first download against `SHA256SUMS`, or with `gh attestation verify FILE --repo DAWUNJUNG/lance-version`.
+- **Updates**: the release manifest is signed with Ed25519 and names the SHA-256 of every package; hosts accept nothing else. Packages have no commercial code signature, so check a first download against `SHA256SUMS`, or with `gh attestation verify FILE --repo DAWUNJUNG/lance-remote`.
 - No telemetry. Hosts contact GitHub for updates and, when used, Tailscale.

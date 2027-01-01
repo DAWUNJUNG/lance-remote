@@ -688,11 +688,11 @@ public:
     InstallRollback(std::wstring installDir, bool harden, bool interrupted = false)
         : dir_(std::move(installDir)), harden_(harden) {
         const auto copy = dir_ + kPreviousSuffix;
-        if (interrupted && isRegularFile(join(copy, L"LanceVersion.exe"))) {
+        if (interrupted && isRegularFile(join(copy, L"LanceRemote.exe"))) {
             copy_ = copy;
             return;
         }
-        if (!isRegularFile(join(dir_, L"LanceVersion.exe"))) return;
+        if (!isRegularFile(join(dir_, L"LanceRemote.exe"))) return;
         copy_ = copy;
         removeAll(copy_);
         ready_ = !exists(copy_) && copyTree(dir_, copy_, harden_);
@@ -710,7 +710,7 @@ public:
 
     bool ready() const { return ready_; }
     // The copy's program, or empty for a new install.
-    std::wstring executable() const { return copy_.empty() ? copy_ : join(copy_, L"LanceVersion.exe"); }
+    std::wstring executable() const { return copy_.empty() ? copy_ : join(copy_, L"LanceRemote.exe"); }
     void keep() { done_ = true; }
     bool restore() {
         if (!done_ && !copy_.empty()) done_ = copyTreePatiently(copy_, dir_, harden_);

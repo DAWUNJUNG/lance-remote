@@ -78,7 +78,7 @@ try {
     shell(`input tap ${allowed}`);
     await until('the end', async () => (await said()).includes('ended on the phone'));
     await page.locator('#reconnect').click();
-    await until('the reason', async () => (await said()).includes('allow Lance Version’s notifications'));
+    await until('the reason', async () => (await said()).includes('allow Lance Remote’s notifications'));
     await shot('safety-silent');
     shell(`input tap ${allowed}`);
     await page.locator('#reconnect').click();

@@ -20,9 +20,9 @@ try {
     $p = Start-Process $OldSetup -ArgumentList '/S', '--remote-unlock' -PassThru
     $null = $p.Handle
     Check ($p.WaitForExit(180000) -and $p.ExitCode -eq 0) 'the older version installs'
-    $dir = (Get-ItemProperty 'HKLM:\Software\Lance Version').InstallLocation
-    $cli = Join-Path $dir 'lance-version.com'
-    function Version { (Get-Item (Join-Path $dir 'LanceVersion.exe') -ErrorAction SilentlyContinue).VersionInfo.ProductVersion }
+    $dir = (Get-ItemProperty 'HKLM:\Software\Lance Remote').InstallLocation
+    $cli = Join-Path $dir 'lance-remote.com'
+    function Version { (Get-Item (Join-Path $dir 'LanceRemote.exe') -ErrorAction SilentlyContinue).VersionInfo.ProductVersion }
     function Answers { foreach ($i in 1..60) { & $cli status *> $null; if ($LASTEXITCODE -eq 0) { return $true }; Start-Sleep 1 }; $false }
     function Api([string]$path, [hashtable]$body) {
         $key = Get-ChildItem "$env:ProgramData\TailRemote*", "$env:LOCALAPPDATA\TailRemote*" -Recurse -Filter local.key |
@@ -34,24 +34,24 @@ try {
     # The version that runs, not only the one on disk; no copy of another version is left.
     function RunsFromInstallation {
         foreach ($i in 1..30) {
-            $paths = @(Get-Process LanceVersion -ErrorAction SilentlyContinue | ForEach-Object Path | Sort-Object -Unique)
-            if ($paths.Count -eq 1 -and $paths[0] -eq (Join-Path $dir 'LanceVersion.exe') -and
+            $paths = @(Get-Process LanceRemote -ErrorAction SilentlyContinue | ForEach-Object Path | Sort-Object -Unique)
+            if ($paths.Count -eq 1 -and $paths[0] -eq (Join-Path $dir 'LanceRemote.exe') -and
                 (ServicePath) -like "*$dir\*" -and -not (Test-Path "$dir.previous")) { return $true }
             Start-Sleep 1
         }
         Write-Host "running: $paths; service: $(ServicePath); copy left: $(Test-Path "$dir.previous")"
         $false
     }
-    function ServicePath { (Get-CimInstance Win32_Service -Filter "Name='Lance Version'").PathName }
+    function ServicePath { (Get-CimInstance Win32_Service -Filter "Name='Lance Remote'").PathName }
     function RunsFromCopy {
-        $service = Get-CimInstance Win32_Service -Filter "Name='Lance Version'"
+        $service = Get-CimInstance Win32_Service -Filter "Name='Lance Remote'"
         $service.State -eq 'Running' -and (Get-Process -Id $service.ProcessId -ErrorAction SilentlyContinue).Path -like '*.previous\*'
     }
     # The host may go on from its copy, but the next start uses the installation.
     function ServiceRestored {
         foreach ($i in 1..60) { if ((ServicePath) -notlike '*.previous\*') { return $true }; Start-Sleep 1 }
         Write-Host "service: $(ServicePath)"
-        Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'LanceVersion|Lance Version' } |
+        Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'LanceRemote|Lance Remote' } |
             ForEach-Object { Write-Host "running: $($_.ProcessId) $($_.CommandLine)" }
         foreach ($file in Get-ChildItem $dir -Recurse -File) {
             try { [IO.File]::Open($file.FullName, 'Open', 'ReadWrite', 'None').Close() } catch { Write-Host "in use: $($file.FullName) $_" }
@@ -114,19 +114,19 @@ try {
     # Setup is killed while it copies; then the same with the host gone too, as after a power loss.
     $whole = (Get-FileHash $page.FullName).Hash
     foreach ($powerLoss in $false, $true) {
-        Restart-Service 'Lance Version'
+        Restart-Service 'Lance Remote'
         $lock = [IO.File]::Open($page.FullName, 'Open', 'Read', 'Read')
         $p = Start-Process $newSetup -ArgumentList '/S' -PassThru
         foreach ($i in 1..600) { if (RunsFromCopy) { break }; Start-Sleep -Milliseconds 100 }
         Start-Sleep 1
         $copying = (RunsFromCopy) -and -not $p.HasExited # the service repairs it right after
         & taskkill /F /T /PID $p.Id *> $null
-        if ($powerLoss) { Get-Process LanceVersion* | Stop-Process -Force }
+        if ($powerLoss) { Get-Process LanceRemote* | Stop-Process -Force }
         $lock.Close()
         Check $copying 'setup was killed while it copied'
         if ($powerLoss) {
             Remove-Item $page.FullName # what a half finished copy may leave
-            Start-Sleep 2; Start-Service 'Lance Version' # as Windows does when it starts
+            Start-Sleep 2; Start-Service 'Lance Remote' # as Windows does when it starts
         }
         Check (Answers) "the previous host answers (power loss: $powerLoss)"
         Check ((ServiceRestored) -and (Version) -eq $before -and (Get-FileHash $page.FullName).Hash -eq $whole) `
@@ -135,14 +135,14 @@ try {
 
     # Power fails while it copies, and the next setup fails too before anything was repaired: only the
     # copy is still whole, and it must survive.
-    Restart-Service 'Lance Version'
+    Restart-Service 'Lance Remote'
     $lock = [IO.File]::Open($page.FullName, 'Open', 'Read', 'Read')
     $p = Start-Process $newSetup -ArgumentList '/S' -PassThru
     foreach ($i in 1..600) { if (RunsFromCopy) { break }; Start-Sleep -Milliseconds 100 }
     Start-Sleep 1
     $copying = (RunsFromCopy) -and -not $p.HasExited
     & taskkill /F /T /PID $p.Id *> $null
-    Get-Process LanceVersion* | Stop-Process -Force
+    Get-Process LanceRemote* | Stop-Process -Force
     Check $copying 'setup was killed while it copied, and the host with it'
     $other = Get-ChildItem $dir -Recurse -Filter app.js | Select-Object -First 1
     $otherHash = (Get-FileHash $other.FullName).Hash
@@ -159,18 +159,18 @@ try {
     # Setup is ended at the moment when the old host stops: the new start is not its business any more.
     $p = Start-Process $newSetup -ArgumentList '/S' -PassThru
     foreach ($i in 1..600) {
-        $worker = Get-CimInstance Win32_Process -Filter "Name='LanceVersion.exe'" | Where-Object CommandLine -match '--setup'
+        $worker = Get-CimInstance Win32_Process -Filter "Name='LanceRemote.exe'" | Where-Object CommandLine -match '--setup'
         if ($worker) { break }; Start-Sleep -Milliseconds 50
     }
-    foreach ($i in 1..3000) { if ((Get-Service 'Lance Version').Status -ne 'Running') { break }; Start-Sleep -Milliseconds 10 }
-    $stopped = (Get-Service 'Lance Version').Status
+    foreach ($i in 1..3000) { if ((Get-Service 'Lance Remote').Status -ne 'Running') { break }; Start-Sleep -Milliseconds 10 }
+    $stopped = (Get-Service 'Lance Remote').Status
     Stop-Process -Id $worker.ProcessId, $p.Id -Force
     Check ($stopped -ne 'Running') "setup was killed while the old host stopped: $stopped"
     Check (Answers) 'a host answers without a restart'
     Check ((ServiceRestored) -and (Version) -eq $before) 'and the installation is whole'
 
     # A new version that does not answer is taken back, and is not tried again by itself.
-    Restart-Service 'Lance Version'
+    Restart-Service 'Lance Remote'
     Check (Answers) 'the host runs before the bad update'
     $null = Api /api/settings @{ autoUpdate = $true }
     $block = BlockPort
@@ -179,7 +179,7 @@ try {
     Check (WaitVersion 120 $before) "and version $before is put back"
     Stop-Process $block
     Check ((RunsFromInstallation) -and (Answers)) 'the previous host answers again'
-    Check ((Get-ItemProperty 'HKLM:\Software\Lance Version').Version -eq $before) 'the registered version is right'
+    Check ((Get-ItemProperty 'HKLM:\Software\Lance Remote').Version -eq $before) 'the registered version is right'
     Check (UpdateFailed) 'the failed update is reported'
     Start-Sleep 90 # the automatic update starts after a minute without a viewer
     Check ((Version) -eq $before -and (Answers)) 'the failed version is not installed again by itself'
@@ -187,7 +187,7 @@ try {
     & $cli update
     Check ($LASTEXITCODE -eq 0) 'the signed update starts when somebody asks for it'
     Check (WaitVersion 120) "updated: $before -> $(Version)"
-    Check ((RunsFromInstallation) -and (Answers) -and (Get-Service 'Lance Version').Status -eq 'Running') 'the updated host answers and its service runs'
+    Check ((RunsFromInstallation) -and (Answers) -and (Get-Service 'Lance Remote').Status -eq 'Running') 'the updated host answers and its service runs'
     Check ((Api /api/status).autoUpdate -eq $true) 'the settings survived'
 
     Start-Sleep 12 # a version that keeps running counts as installed
@@ -205,11 +205,11 @@ try {
     }
     $p = Start-Process $OldSetup -ArgumentList '/S', '--no-remote-unlock' -PassThru
     $null = $p.Handle
-    Check ($p.WaitForExit(180000) -and $p.ExitCode -eq 0 -and -not (Get-Service 'Lance Version' -ErrorAction SilentlyContinue) -and (Answers)) 'the older version runs without a service'
+    Check ($p.WaitForExit(180000) -and $p.ExitCode -eq 0 -and -not (Get-Service 'Lance Remote' -ErrorAction SilentlyContinue) -and (Answers)) 'the older version runs without a service'
     $null = Api /api/settings @{ autoUpdate = $false }
     $lock = [IO.File]::Open($page.FullName, 'Open', 'Read', 'Read')
     $p = Start-Process $newSetup -ArgumentList '/S' -PassThru
-    foreach ($i in 1..600) { if (-not (Get-Process LanceVersion* | Where-Object Path -like "$dir\*")) { break }; Start-Sleep -Milliseconds 100 }
+    foreach ($i in 1..600) { if (-not (Get-Process LanceRemote* | Where-Object Path -like "$dir\*")) { break }; Start-Sleep -Milliseconds 100 }
     Start-Sleep 1
     $copying = -not $p.HasExited -and (Test-Path "$dir.previous")
     & taskkill /F /T /PID $p.Id *> $null
@@ -228,14 +228,14 @@ try {
     Check ($p.WaitForExit(180000) -and $p.ExitCode -eq 0 -and (Version) -eq $before -and (Answers)) 'the older version runs without a service again'
     $newFiles = Join-Path $env:RUNNER_TEMP 'new-files'
     Expand-Archive (Get-ChildItem $Release -Filter '*.zip').FullName $newFiles
-    $windowSetup = (Get-ChildItem $newFiles -Recurse -Filter LanceVersion.exe).FullName
+    $windowSetup = (Get-ChildItem $newFiles -Recurse -Filter LanceRemote.exe).FullName
     $block = BlockPort
     $p = Start-Process $windowSetup -ArgumentList '--setup', '--run-install', "`"$dir`"", '0', '0' -PassThru
     $null = $p.Handle
     $ended = $p.WaitForExit(240000)
     Stop-Process $block
     Check ($ended -and $p.ExitCode -ne 0 -and (Version) -eq $before) "the setup window takes back a version that does not answer: exit $($p.ExitCode)"
-    Start-Process (Join-Path $dir 'LanceVersion.exe') -ArgumentList '--tray' # as the window does
+    Start-Process (Join-Path $dir 'LanceRemote.exe') -ArgumentList '--tray' # as the window does
     Check (Answers) 'the previous host answers again'
     $p = Start-Process $windowSetup -ArgumentList '--setup', '--run-install', "`"$dir`"", '0', '0' -PassThru
     $null = $p.Handle
@@ -272,19 +272,19 @@ try {
     $person = @{ WorkingDirectory = 'C:\'; LoadUserProfile = $true; Credential = [PSCredential]::new("$env:COMPUTERNAME\tr-test", $password) }
     function Listener { "$(Get-NetTCPConnection -LocalPort 17581 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { (Get-Process -Id $_.OwningProcess).Path })" }
     function WaitListener { foreach ($i in 1..60) { if (Listener) { break }; Start-Sleep 1 }; Listener }
-    Stop-Process -Name LanceVersion -Force
+    Stop-Process -Name LanceRemote -Force
     Start-Sleep 2
     Remove-Item "$env:ProgramData\TailRemote" -Recurse -Force
-    Start-Process (Join-Path $dir 'LanceVersion.exe') -ArgumentList '--tray' @person
-    Check ((WaitListener) -eq (Join-Path $dir 'LanceVersion.exe')) 'the older version runs without elevation'
+    Start-Process (Join-Path $dir 'LanceRemote.exe') -ArgumentList '--tray' @person
+    Check ((WaitListener) -eq (Join-Path $dir 'LanceRemote.exe')) 'the older version runs without elevation'
     $lock = [IO.File]::Open($page.FullName, 'Open', 'Read', 'Read')
     Start-Process $windowSetup -ArgumentList '--setup' @person
     foreach ($i in 1..60) { if ((SetupWindow) -ne 0) { break }; Start-Sleep -Milliseconds 250 }
     Click 11
     Click 15
     foreach ($i in 1..600) {
-        $worker = Get-CimInstance Win32_Process -Filter "Name='LanceVersion.exe'" | Where-Object CommandLine -match '--run-install'
-        if ($worker -and (Test-Path "$dir.previous") -and -not (Get-Process LanceVersion | Where-Object Path -like "$dir\*")) { break }
+        $worker = Get-CimInstance Win32_Process -Filter "Name='LanceRemote.exe'" | Where-Object CommandLine -match '--run-install'
+        if ($worker -and (Test-Path "$dir.previous") -and -not (Get-Process LanceRemote | Where-Object Path -like "$dir\*")) { break }
         Start-Sleep -Milliseconds 50
     }
     Start-Sleep 1
@@ -292,7 +292,7 @@ try {
     $lock.Close()
     Check ($null -ne $worker) 'the worker of the setup window was killed while it copied'
     $runs = WaitListener
-    Check ($runs -like '*.previous\LanceVersion.exe') "the previous version runs again without a new logon: $runs"
+    Check ($runs -like '*.previous\LanceRemote.exe') "the previous version runs again without a new logon: $runs"
     $null = [Win.Api]::PostMessageW((SetupWindow), 0x10, 0, 0)
     Remove-Item $page.FullName # what a half finished copy may leave
     $block = BlockPort
@@ -302,24 +302,24 @@ try {
     Stop-Process $block
     Check ($ended -and $p.ExitCode -ne 0 -and (Version) -eq $before -and (Get-FileHash $page.FullName).Hash -eq $whole) `
         'the next setup fails too and puts the whole old version back'
-    Start-Process (Join-Path $dir 'LanceVersion.exe') -ArgumentList '--tray'
+    Start-Process (Join-Path $dir 'LanceRemote.exe') -ArgumentList '--tray'
     Check (Answers) 'which answers'
 
-    Start-Process (Join-Path $dir 'LanceVersion.exe') -ArgumentList '--setup', '--uninstall', '/VERYSILENT'
-    foreach ($i in 1..60) { if (-not (Test-Path "HKLM:\Software\Lance Version")) { break }; Start-Sleep 1 }
-    Check (-not (Test-Path 'HKLM:\Software\Lance Version')) 'uninstalled'
+    Start-Process (Join-Path $dir 'LanceRemote.exe') -ArgumentList '--setup', '--uninstall', '/VERYSILENT'
+    foreach ($i in 1..60) { if (-not (Test-Path "HKLM:\Software\Lance Remote")) { break }; Start-Sleep 1 }
+    Check (-not (Test-Path 'HKLM:\Software\Lance Remote')) 'uninstalled'
 
     # The zip, unpacked anywhere and started by hand.
     $oldZip = (Get-ChildItem (Split-Path $OldSetup) -Filter '*.zip').FullName
     $portable = Join-Path $env:RUNNER_TEMP 'portable'
     function OldPortable {
-        Get-Process LanceVersion* | Stop-Process -Force; Start-Sleep 1
+        Get-Process LanceRemote* | Stop-Process -Force; Start-Sleep 1
         Expand-Archive $oldZip $portable -Force
-        Start-Process $cli.Replace('lance-version.com', 'LanceVersion.exe') -ArgumentList '--tray'
+        Start-Process $cli.Replace('lance-remote.com', 'LanceRemote.exe') -ArgumentList '--tray'
         (Answers) -and (Version) -eq $before
     }
     Expand-Archive $oldZip $portable
-    $cli = (Get-ChildItem $portable -Recurse -Filter lance-version.com).FullName
+    $cli = (Get-ChildItem $portable -Recurse -Filter lance-remote.com).FullName
     $dir = Split-Path $cli
     $page = Get-ChildItem $dir -Recurse -Filter index.html | Select-Object -First 1
     Check (OldPortable) 'the older portable host answers'
@@ -331,9 +331,9 @@ try {
     Check (OldPortable) 'the older portable host is back'
     $lock = [IO.File]::Open($page.FullName, 'Open', 'Read', 'Read')
     & $cli update
-    foreach ($i in 1..1200) { if ((Test-Path "$dir.previous") -and -not (Get-Process LanceVersion -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 100 }
+    foreach ($i in 1..1200) { if ((Test-Path "$dir.previous") -and -not (Get-Process LanceRemote -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 100 }
     Start-Sleep 1
-    $updater = Get-Process LanceVersion-updater -ErrorAction SilentlyContinue
+    $updater = Get-Process LanceRemote-updater -ErrorAction SilentlyContinue
     $updater | Stop-Process -Force
     $lock.Close()
     Check ($null -ne $updater) 'the updater was killed while it copied'
@@ -346,7 +346,7 @@ try {
     & $cli update
     Check (WaitVersion 120) 'the version that will not answer is unpacked'
     Start-Sleep 2
-    foreach ($i in 1..6000) { if (-not (Get-Process LanceVersion -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 20 }
+    foreach ($i in 1..6000) { if (-not (Get-Process LanceRemote -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 20 }
     Stop-Process $block
     Check ((WaitVersion 60 $before) -and (Answers)) 'the previous portable host is back and answers'
     Check (UpdateFailed) 'the failed update is reported'

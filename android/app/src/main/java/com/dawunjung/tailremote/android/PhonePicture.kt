@@ -174,7 +174,7 @@ class PhonePicture(private val service: AccessibilityService, private val screen
         val density = service.resources.displayMetrics.densityDpi
         // One permission gives one display; it moves on to each new encoder.
         mirror?.let { it.resize(size.width, size.height, density); it.surface = input } ?: run {
-            mirror = shared.createVirtualDisplay("Lance Version", size.width, size.height, density, 0, input, null, null)
+            mirror = shared.createVirtualDisplay("Lance Remote", size.width, size.height, density, 0, input, null, null)
         }
     }
 

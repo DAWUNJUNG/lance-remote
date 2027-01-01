@@ -84,8 +84,8 @@ class SettingsActivity : AppCompatActivity() {
         }
         button(R.string.help, getString(R.string.help_body)) { Help(this).show() }
         button(R.string.licenses, getString(R.string.licenses_body)) { showLicenses() }
-        button(R.string.source_code, "github.com/DAWUNJUNG/lance-version") {
-            runCatching { startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/DAWUNJUNG/lance-version".toUri())) }
+        button(R.string.source_code, "github.com/DAWUNJUNG/lance-remote") {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/DAWUNJUNG/lance-remote".toUri())) }
         }
     }
 

@@ -1,11 +1,11 @@
 #!/bin/bash
-# usage: packaged_app_check.sh <Lance Version.app>
+# usage: packaged_app_check.sh <Lance Remote.app>
 # CI only: the packaged app has the hardened runtime, and still shows the screen and takes input.
 # It is started from the shell of the runner, which already has the permissions a person would grant.
 set -euo pipefail
 [[ -n "${CI:-}" ]] || { echo "CI only: this opens Direct mode and presses a key" >&2; exit 1; }
 root=$(cd "$(dirname "$0")/../.." && pwd)
-app=$1 bin=$1/Contents/MacOS/LanceVersion work=$(mktemp -d)
+app=$1 bin=$1/Contents/MacOS/LanceRemote work=$(mktemp -d)
 check() { if "${@:2}"; then echo "PASS: $1"; else echo "FAIL: $1"; exit 1; fi; }
 
 hardened() { codesign -dv "$app" 2>&1 | grep 'flags=.*runtime' >/dev/null; }

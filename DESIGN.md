@@ -1,4 +1,4 @@
-# Design: Lance Version
+# Design: Lance Remote
 
 Unofficial, modified AGPL-3.0 fork of LewisOrton/tailremote (v2.5.1), including the X11 / RPM work of
 iamcheyan/tailremotex11. Goal: one remote desktop suite, over Tailscale, where any device can
@@ -180,14 +180,14 @@ into the copied diagnostics.
 ## Identity and updates
 
 Not affiliated with the upstream author; the README says so. Names users see, in every
-language: "Lance Version" (host, Android app), "Lance Version Viewer" (desktop app); files
-`LanceVersion-…`, Linux packages, services and command `lance-version…`. The ids keep the old name,
+language: "Lance Remote" (host, Android app), "Lance Remote Viewer" (desktop app); files
+`LanceRemote-…`, Linux packages, services and command `lance-remote…`. The ids keep the old name,
 because permissions are granted to them: `com.dawunjung.tailremote` (macOS host),
 `com.dawunjung.tailremote.viewer`, `com.dawunjung.tailremote.android`. So do
 the protocol, headers, storage keys and names inside the source.
-Repo: `DAWUNJUNG/lance-version`. Update manifest:
-`https://github.com/DAWUNJUNG/lance-version/releases/latest/download/latest.json`; downloads only
-from `https://github.com/DAWUNJUNG/lance-version/releases/download/`. No request ever goes to
+Repo: `DAWUNJUNG/lance-remote`. Update manifest:
+`https://github.com/DAWUNJUNG/lance-remote/releases/latest/download/latest.json`; downloads only
+from `https://github.com/DAWUNJUNG/lance-remote/releases/download/`. No request ever goes to
 tailremote.com; locale packs are bundled.
 
 All products read the one signed `latest.json`; format and key in `shared/update_trust.h`. Verify

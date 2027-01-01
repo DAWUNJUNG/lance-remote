@@ -53,7 +53,7 @@ test('a locale pack is loaded from the viewer itself', async () => {
 
 test('names a host makes up for its monitors are said in the language of the person, those of the maker stay', () => {
   for (const [name, said] of [
-    ['Virtual Display', 'Virtual monitor'], ['TailRemote virtual desktop (:99)', 'Virtual monitor'], ['Lance Version Display', 'Virtual monitor'], ['Display', 'Monitor'], ['VIRTUAL-1', 'Virtual monitor'],
+    ['Virtual Display', 'Virtual monitor'], ['TailRemote virtual desktop (:99)', 'Virtual monitor'], ['Lance Remote Display', 'Virtual monitor'], ['Display', 'Monitor'], ['VIRTUAL-1', 'Virtual monitor'],
     ['Built-in Retina Display', 'Built-in monitor'], ['Shared display 2', 'Monitor 2'], ['DISPLAY1', 'Monitor 1'],
     ['DELL U2723QE', 'DELL U2723QE'], ['Studio Display', 'Studio Display'], ['HDMI-A-1', 'HDMI-A-1'], ['', ''], [undefined, undefined],
   ]) assert.equal(localizeDisplayName(name), said, name);
@@ -61,7 +61,7 @@ test('names a host makes up for its monitors are said in the language of the per
 
 test('Korean is Korean: only names and keys are in Latin letters, and none leans on a particle that depends on the name', async () => {
   const pack = (await import('../web/i18n-ko.js')).default;
-  const names = /https?:\/\/\S+|\{\w+\}|Lance Version( Viewer)?|Tailscale|GitHub|Android|PIN|SIM|macOS|Mac|Retina|Spotlight|Mission Control|LAN|VPN|QR|AI|root|Ctrl|Alt|Shift|Del|Esc|Caps Lock|\bms\b/g;
+  const names = /https?:\/\/\S+|\{\w+\}|Lance Remote( Viewer)?|Tailscale|GitHub|Android|PIN|SIM|macOS|Mac|Retina|Spotlight|Mission Control|LAN|VPN|QR|AI|root|Ctrl|Alt|Shift|Del|Esc|Caps Lock|\bms\b/g;
   for (const [key, value] of Object.entries(pack)) {
     assert.doesNotMatch(value.replace(names, ''), /[A-Za-z]{2}/, `${key}: ${value}`);
     assert.doesNotMatch(value, /\{(?!shortcut)\w+\}(?:은|는|이|가|을|를|과|와|으로|로)(?![가-힣])/, `${key}: ${value}`);
@@ -70,7 +70,7 @@ test('Korean is Korean: only names and keys are in Latin letters, and none leans
 });
 
 test('Japanese and Chinese: only names and keys are in Latin letters, and the terms are the same throughout', async () => {
-  const names = /https?:\/\/\S+|\{\w+\}|Lance Version( Viewer)?|Tailscale|GitHub|Android|PIN|SIM|macOS|Mac|Retina|Spotlight|Mission Control|LAN|VPN|QR|AI|P2P|root|Ctrl|Alt|Shift|Del|Esc|Caps Lock|\b(?:ms|fps)\b/g;
+  const names = /https?:\/\/\S+|\{\w+\}|Lance Remote( Viewer)?|Tailscale|GitHub|Android|PIN|SIM|macOS|Mac|Retina|Spotlight|Mission Control|LAN|VPN|QR|AI|P2P|root|Ctrl|Alt|Shift|Del|Esc|Caps Lock|\b(?:ms|fps)\b/g;
   const never = {
     ja: /ウインドウ|コンピュータ|モニタ|ホスト|アクティブ化|[가-힣]/,
     'zh-Hans': /计算机|监视器|主机|窗体|激活|对方电脑|「|[ぁ-んァ-ヶ가-힣]|[電腦顯連線檔視應設]/,
@@ -108,7 +108,7 @@ const HOST_ANSWERS = [
 const NOTHING_TO_ADD = [
   /^(?:Invalid|Missing|Expected|Supply|Unsupported) /, /^Out of memory$/, /^(?:Web resource )?not found\.?$/i, /^Method not supported\.$/, /^Unknown endpoint\.$/, /^(?:TailRTC|SDP offer|Audio|Media startup)\b.* failed$/,
   /^Failed to initialize session$/, /^Video codec changed$/, /^Could not determine process identity\.$/, /MAC address/,
-  /^No active IPv4 interface/, /^Direct port must be/, /^LanceVersion\.exe not found next to panel\.$/,
+  /^No active IPv4 interface/, /^Direct port must be/, /^LanceRemote\.exe not found next to panel\.$/,
 ];
 
 test('an error of a host that a person can meet has its own sentence', async () => {

@@ -1,0 +1,7 @@
+[Unit]
+Description=Update Lance Remote while nobody is connected
+Documentation=https://github.com/DAWUNJUNG/lance-remote
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/lance-remote update --unattended

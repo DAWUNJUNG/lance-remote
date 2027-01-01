@@ -11,7 +11,7 @@ final class DirectShortTokenTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("LanceVersion-short-qr-\(UUID())")
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("LanceRemote-short-qr-\(UUID())")
         let webRoot = root.appendingPathComponent("web")
         try FileManager.default.createDirectory(at: webRoot, withIntermediateDirectories: true)
         try Data("<!doctype html><html><body>ok</body></html>".utf8).write(to: webRoot.appendingPathComponent("index.html"))
