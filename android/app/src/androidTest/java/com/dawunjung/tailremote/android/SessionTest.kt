@@ -430,7 +430,7 @@ class SessionTest {
         device.findObject(By.text("Tab")).click(700)
         assertEquals("the finger that held it presses nothing", emptyList<String>(), office.keys)
         shot("key-row-hold")
-        assertTrue(device.hasObject(By.text("Win+Tab")))
+        assertTrue(device.wait(Until.hasObject(By.text("Win+Tab")), 8_000))
         assertFalse(device.hasObject(By.textContains("⌘")))
         device.findObject(By.text("Alt+Tab")).click()
         expect("+AltLeft", "+Tab", "-Tab", "-AltLeft")

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="widget_corner">16dp</dimen>
+    <!-- The bar and the mouse of the viewer: a notice stays above them. Lying down the bar is at the side. -->
+    <dimen name="dock_room">96dp</dimen>
 </resources>

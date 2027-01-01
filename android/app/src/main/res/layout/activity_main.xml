@@ -78,7 +78,7 @@
 
         <FrameLayout android:id="@+id/stage" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
             <com.dawunjung.tailremote.android.PaneLayout android:id="@+id/panes" android:layout_width="match_parent" android:layout_height="match_parent" />
-            <Space android:id="@+id/dockRoom" android:layout_width="match_parent" android:layout_height="96dp" android:layout_gravity="bottom" />
+            <Space android:id="@+id/dockRoom" android:layout_width="match_parent" android:layout_height="@dimen/dock_room" android:layout_gravity="bottom" />
             <com.dawunjung.tailremote.android.KeyPad android:id="@+id/keyPad" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone" />
         </FrameLayout>
 
