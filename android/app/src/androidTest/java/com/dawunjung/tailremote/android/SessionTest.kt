@@ -186,6 +186,12 @@ class SessionTest {
     private fun playing(session: Session) = ui { session.webView != null } &&
         js(session, "[...document.querySelectorAll('video')].some(v => v.videoWidth > 0 && v.currentTime > 0)") == "true"
 
+    /** Coming back counts only for an app that was told it left, which takes seconds on a slow machine. */
+    private fun goHome() {
+        device.pressHome()
+        until("in the background") { ui { !it.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) } }
+    }
+
     private fun comeBack() = device.executeShellCommand("am start -n ${instrumentation.targetContext.packageName}/${MainActivity::class.java.name}")
 
     private fun open(host: FakeHost, display: String? = "1"): Session {
@@ -608,8 +614,7 @@ class SessionTest {
         Settings.noticeOffers = 0
         open(office)
         assertFalse(device.hasObject(By.text("알림 켜기")))
-        device.pressHome()
-        SystemClock.sleep(1_000)
+        goHome()
         comeBack()
         assertTrue(device.wait(Until.hasObject(By.text("알림 켜기")), 8_000))
         shot("notice")
@@ -781,8 +786,7 @@ class SessionTest {
         js(session, "__nudges.length = 0")
         until("settled") { playing(session) }
         val connections = office.offers.size
-        device.pressHome()
-        SystemClock.sleep(1_500)
+        goHome()
         comeBack()
         until("resume") { "resume" in js(session, "__nudges") }
         SystemClock.sleep(2_000)
@@ -877,7 +881,7 @@ class SessionTest {
             until("both screens", 40) { ui { it.sessions.size } == 3 && ui { it.sessions }.filter { it !== other }.all(::playing) }
             assertEquals(office.address to "2", ui { it.current!!.run { address to displayId } })
             shot("widget-opened")
-            device.pressHome()
+            goHome()
             pressWidget()
             SystemClock.sleep(3_000)
             assertEquals(3, ui { it.sessions.size })
@@ -1159,7 +1163,7 @@ class SessionTest {
 
     @Test fun aShortVisitToAnotherAppKeepsTheConnection() {
         val session = open(office)
-        device.pressHome()
+        goHome()
         val services = "dumpsys activity services ${instrumentation.targetContext.packageName}/.KeepAliveService"
         until("keep-alive service") { "isForeground=true" in device.executeShellCommand(services) }
         SystemClock.sleep(8_000)
@@ -1187,7 +1191,7 @@ class SessionTest {
             val before = office.uploads.size
             send()
             SystemClock.sleep(1_500)
-            device.pressHome()
+            goHome()
             SystemClock.sleep(1_000)
             assertEquals(true, expire())
             assertFalse("stays while the file is on its way", ui { session.parked })
@@ -1266,7 +1270,7 @@ class SessionTest {
 
     @Test fun sessionsPauseInTheBackgroundLimitAndReconnect() {
         val session = open(office)
-        device.pressHome()
+        goHome()
         SystemClock.sleep(1_000)
         ui { KeepAliveService.onExpire!!.invoke {} }
         until("closed") { ui { session.parked } }
