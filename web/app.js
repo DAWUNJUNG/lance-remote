@@ -672,6 +672,7 @@ function startViewer() {
     onTypingLost: () => transfer.showToast(t('conn.typingLost'), 8000),
   });
   const phone = installPhoneHost({
+    typing: $('softKeyboard'),
     parent: $('viewer'),
     video,
     send: (words) => getCurrent()?.sendRaw(words),

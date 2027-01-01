@@ -662,6 +662,7 @@ export function installSoftKeyboard({
       nativeShell().showKeyboard();
     },
     openSoftKeyboard() {
+      if (softKeyboard.inert) return; // a locked phone is the remote side: it has a pad of its own
       reopenUntil = 0;
       compositionCancelled = false;
       if (androidProxy) {

@@ -32,7 +32,93 @@ const search = await until('the search of the settings', () => {
   return box && [(box[0] + box[2]) / 2 / width, (box[1] + box[3]) / 2 / height];
 });
 await turnOn();
+
 let viewer;
+/** From another phone: what is typed shows above the keys, but never a PIN. */
+async function fromAPhone() {
+  const size = { width: 393, height: 800 };
+  viewer = await openViewer({ touch: true, size });
+  let { page } = viewer;
+  const cdp = await viewer.context.newCDPSession(page);
+  const shot = (name) => out && page.screenshot({ path: path.join(out, `${name}.png`) });
+  const state = (test) => until(`state ${test}`, async () => test(await page.evaluate(() => window.__phone)));
+  const field = () => page.evaluate(() => {
+    const field = document.getElementById('softKeyboard');
+    return { text: field.value.replaceAll('\u200b', ''), seen: getComputedStyle(field).opacity !== '0', focused: document.activeElement === field };
+  });
+  const compose = async (...steps) => {
+    for (const text of steps) await cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+    await cdp.send('Input.insertText', { text: steps.at(-1) });
+  };
+  await until('a picture', async () => (await picture(page)).frames > 2);
+
+  await step('the field that shows what is typed works with a phone', async () => {
+    shell('input keyevent KEYCODE_MOVE_END; input keyevent --longpress $(printf "KEYCODE_DEL %.0s" $(seq 20))'); // empties the search
+    await page.locator('#dockKeyboard').tap();
+    await until('the field', async () => (await field()).seen);
+    await compose('ㅂ', '바', '반');
+    await compose('ㄱ', '가', '갑');
+    await page.keyboard.insertText('xy');
+    await page.keyboard.press('Backspace');
+    await sleep(700);
+    await shot('8-field');
+    assert.equal((await field()).text, '반갑x');
+    await page.keyboard.press('Enter'); // the search puts its keyboard away
+    await until('Enter', () => shell('dumpsys input_method').includes('mInputShown=false'));
+    shell('uiautomator dump /sdcard/screen.xml');
+    assert.match(shell('cat /sdcard/screen.xml'), /text="반갑x"/);
+  });
+
+  // uiautomator has cut the connection, and after that the page rightly holds Enter back. So a new one.
+  await viewer.close();
+  viewer = await openViewer({ touch: true, size });
+  ({ page } = viewer);
+  await until('a picture', async () => (await picture(page)).frames > 20); // the screen is woken for a new session: no sleep before that
+
+  shell(`locksettings set-pin ${PIN}`);
+  const toPad = async () => {
+    await state((s) => s.locked && !s.lit);
+    await page.locator('#phoneCard .primary').tap();
+    await until('the pad', async () => {
+      if (await page.locator('.phonePad').isVisible()) return true;
+      if (await page.locator('#phoneCard[data-kind=swipe]').isVisible()) await page.locator('#phoneCard .primary').tap({ timeout: 1000 }).catch(() => {});
+      await sleep(1000);
+      return false;
+    });
+  };
+  const nothingOfThePin = async () => {
+    const now = await field();
+    assert.ok(!now.seen && !now.focused && !/\d/.test(now.text), JSON.stringify(now));
+  };
+  try {
+    await step('the PIN never shows in that field, by the pad or by a keyboard', async () => {
+      for (const way of ['pad', 'keyboard']) {
+        if (!(await field()).seen) await page.locator('#dockKeyboard').tap();
+        await until('the field', async () => (await field()).seen);
+        shell('input keyevent KEYCODE_SLEEP');
+        await toPad();
+        await until('no field', async () => !(await field()).seen);
+        if (await page.locator('#dockKeyboard').isVisible()) await page.locator('#dockKeyboard').tap(); // asks for the keyboard, in vain
+        await nothingOfThePin();
+        if (way === 'pad') for (const key of PIN) await page.locator('.phonePad button', { hasText: new RegExp(`^${key}$`) }).tap();
+        else await page.keyboard.type(PIN, { delay: 60 });
+        await nothingOfThePin();
+        await shot(`9-${way}`);
+        if (way === 'pad') await page.locator('.phonePad button', { hasText: '↵' }).tap();
+        else await page.keyboard.press('Enter');
+        await state((s) => !s.locked);
+        assert.ok(!/\d/.test((await field()).text));
+      }
+      await page.locator('#dockKeyboard').tap();
+      await until('the field', async () => (await field()).seen);
+      assert.equal((await field()).text, '');
+      assert.deepEqual(viewer.problems, []);
+    });
+  } finally {
+    shell(`locksettings clear --old ${PIN}`);
+  }
+}
+
 try {
   await step('without the code nothing but the name is told', async () => {
     assert.deepEqual(Object.keys(JSON.parse((await ask('GET', '/api/device')).body)).sort(), ['deviceType', 'name', 'platform', 'service']);
@@ -127,8 +213,8 @@ try {
     await step('the keyboard of the computer works on the pad too', async () => {
       shell('input keyevent KEYCODE_SLEEP');
       await toPad();
-      await page.locator('#stage').focus();
-      await page.keyboard.type(PIN, { delay: 60 });
+      await press(PIN[0]);
+      await page.keyboard.type(PIN.slice(1), { delay: 60 });
       await page.keyboard.press('Enter');
       await state((s) => !s.locked);
     });
@@ -156,6 +242,8 @@ try {
     assert.match(shell('cat /sdcard/screen.xml'), /text="hi 안녕가하세"/);
     assert.deepEqual(viewer.problems, []);
   });
+  await viewer.close();
+  await fromAPhone();
   console.log('PASSED');
 } finally {
   await viewer?.close();

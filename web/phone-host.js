@@ -7,7 +7,7 @@ export const isPhoneHost = (host) => host?.platform === 'android';
 
 const BLACK_MS = 2000;
 
-export function installPhoneHost({ parent, video, send, showToast }) {
+export function installPhoneHost({ parent, video, typing, send, showToast }) {
   const card = el('section', null, 'phoneCard');
   card.hidden = true;
   card.id = 'phoneCard';
@@ -19,6 +19,7 @@ export function installPhoneHost({ parent, video, send, showToast }) {
   let refused = null;
   let asked = '';
   let blackSaid = false;
+  let darkBefore = false;
   const say = (words) => send('phone:' + words);
 
   function button(text, css, action) {
@@ -30,6 +31,7 @@ export function installPhoneHost({ parent, video, send, showToast }) {
 
   function pad() {
     const grid = el('div', null, 'phonePad');
+    grid.onmousedown = (event) => event.preventDefault(); // a click takes no focus, or Enter would press that key again
     const key = (name, text, label) => {
       const b = button(text, null, () => say('key ' + name));
       if (label) b.setAttribute('aria-label', label);
@@ -69,6 +71,10 @@ export function installPhoneHost({ parent, video, send, showToast }) {
 
   function draw() {
     const now = kind();
+    // A PIN belongs on the pad. The field that shows what is typed would keep it in sight.
+    const shut = Boolean(state.locked) || state.lit === false;
+    if (shut && !typing.inert) typing.blur();
+    typing.inert = shut;
     if (now !== shown) {
       dots = 0;
       refused = null;
@@ -97,11 +103,23 @@ export function installPhoneHost({ parent, video, send, showToast }) {
     if (note) note.textContent = dots ? '•'.repeat(Math.min(dots, 16)) : refused === state.note ? t('phone.wrong') : state.note || '';
   }
 
+  // Whatever has the focus, a keyboard types on the pad.
+  window.addEventListener('keydown', (event) => {
+    if (shown !== 'pin' || event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('input, dialog')) return;
+    const key = /^\d$/.test(event.key) ? event.key : { Backspace: 'delete', Enter: 'enter' }[event.key];
+    if (!key || (key === 'enter' && card.contains(event.target))) return; // Tab led to one of its buttons
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    say('key ' + key);
+  }, true);
+
   // Android keeps some screens out of every picture, and a black one looks like a fault.
   const tiny = document.createElement('canvas');
   tiny.width = tiny.height = 16;
   const brush = tiny.getContext('2d', { willReadFrequently: true });
   setInterval(() => {
+    const before = darkBefore;
+    darkBefore = false;
     if (blackSaid || document.hidden || state.locked || !state.lit || video.readyState < 2) return;
     brush.drawImage(video, 0, 0, 16, 16);
     // The top row is the status bar, which stays visible.
@@ -109,6 +127,8 @@ export function installPhoneHost({ parent, video, send, showToast }) {
     let dark = 0;
     for (let i = 0; i < pixels.length; i += 4) if (pixels[i] + pixels[i + 1] + pixels[i + 2] < 24) dark++;
     if (dark < pixels.length / 4) return;
+    darkBefore = true;
+    if (!before) return; // just going dark, perhaps
     blackSaid = true;
     showToast(t('phone.black'), 8000);
   }, BLACK_MS);
