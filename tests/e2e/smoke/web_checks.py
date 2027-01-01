@@ -454,7 +454,12 @@ def run_direct_touch_pan_and_drag_check(
             lambda: cdp.evaluate("!document.getElementById('touchCursor').hidden", sid),
             "Timed out waiting for touchCursor before switching to Direct mode",
         )
-        cdp.evaluate("document.getElementById('mouseButton').click()", sid)
+        # The button opens a panel; its second choice is touch. A second press closes it, and a tap right after would be swallowed.
+        cdp.evaluate(
+            "(() => { const b = document.getElementById('mouseButton'); b.click(); document.querySelectorAll('#panel .segmented')[0].children[1].click(); b.click(); })()",
+            sid,
+        )
+        time.sleep(0.5)
         wait_until(
             lambda: cdp.evaluate(
                 "document.getElementById('mouseButton').getAttribute('aria-pressed') === 'false' && document.getElementById('touchCursor').hidden",

@@ -378,7 +378,7 @@ def run_direct_touch_thumb_zoom_and_bounce_check(
         timeout=0.8,
     )
 
-    # 2c) Direct tap immediately followed by mode switch or keyboard button (<150ms) flushes the tap
+    # 2c) Direct tap immediately followed by mode switch or keyboard button (<150ms) flushes the tap (the first button opens the choice of the mode)
     cdp.evaluate("window.__directInputEvents = []", sid)
     touch("touchStart", [{"x": 200, "y": 320, "id": 1}])
     time.sleep(0.02)
@@ -391,6 +391,7 @@ def run_direct_touch_thumb_zoom_and_bounce_check(
         timeout=0.5,
     )
     cdp.evaluate("document.getElementById('mouseButton')?.click()", sid)
+    time.sleep(0.5)  # the panel that button opened is gone again
     cdp.evaluate("window.__directInputEvents = []", sid)
     touch("touchStart", [{"x": 200, "y": 320, "id": 1}])
     time.sleep(0.02)
