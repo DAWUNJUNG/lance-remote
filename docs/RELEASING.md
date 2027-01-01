@@ -10,6 +10,8 @@ gh workflow run release.yml -f version=2.5.101 -f publish=false                 
 gh workflow run release.yml -f version=2.5.101 -f publish=true -f notes="What changed" -f notes_i18n="$(cat notes.json)"   # release
 ```
 
+Before a release, look for known weaknesses: [CodeQL](https://codeql.github.com/) over each language (`security-extended` queries), [OSV-Scanner](https://google.github.io/osv-scanner/) over the repository and the Gradle dependencies, [Semgrep](https://semgrep.dev/) and [zizmor](https://docs.zizmor.sh/) over the workflows, and a newer Mbed TLS 3.6.
+
 The workflow stamps the version into every package, signs the manifest, checks its own output with the public key that the hosts contain, uploads everything to a draft, checks the uploaded files again and only then publishes. It fails, and publishes nothing, when a package, a checksum or a signature is missing.
 
 If it fails after creating the draft, delete the draft before the next attempt: `gh release delete v2.5.101 --yes`. A published version is never replaced; release a higher one instead. Installed copies read `releases/latest/download/latest.json`, so drafts and pre-releases do not reach them.

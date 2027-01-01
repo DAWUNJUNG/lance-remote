@@ -60,7 +60,7 @@ If the upstream TailRemote was installed before: this build keeps Direct mode of
 1. Start Lance Remote on the computer you want to control. A Mac asks for Screen Recording and Accessibility. On Linux, start it as your own user: `systemctl --user enable --now lance-remote-host.service`
 2. Start Lance Remote Viewer on this computer and pick the other one in the list. On a phone, scan the QR code in the Lance Remote window of the computer, or type its address.
 
-There is no password in between: every device your tailnet lets in can control the computer. [SECURITY.md](SECURITY.md) says what that means and what the person at the computer sees.
+There is no password in between: every device your tailnet lets in can control the computer. [SECURITY.md](SECURITY.md) says what that means and what the person at the computer sees. For the computers of several people, read [In a company](docs/COMPANIES.md) first.
 
 ## Only watching
 
@@ -80,7 +80,7 @@ On Android, press ⋮ beside a computer → Make a Home screen widget, or add th
 
 Off until you turn it on. In the app open Settings → Control this phone, flip the switch, allow Lance Remote under Android's Accessibility settings and allow its notifications. Then pick the phone in the list on your other device and press "Ask the phone". The phone shows who asks and a number; if the other device shows the same number, press "Allow" on the phone. That is needed once per device.
 
-An Android phone cannot ask Tailscale itself which devices there are. It learns them from a Mac with Lance Remote that is in its list, and shows those that are not ready too, with the reason. Without a Mac, scan the QR code under Settings → Control this phone, or open the link shown there. The link holds the access code: whoever has it and is in your tailnet can use the phone. A new code ends the old link and every permission given before.
+An Android phone cannot ask Tailscale itself which devices there are. It learns them from a computer with Lance Remote that is in its list (a Mac from 2.5.107 on, Windows and Linux from 2.5.108 on), and shows those that are not ready too, with the reason. Without such a computer, scan the QR code under Settings → Control this phone, or open the link shown there. The link holds the access code: whoever has it and is in your tailnet can use the phone. A new code ends the old link and every permission given before.
 
 | | |
 | --- | --- |
