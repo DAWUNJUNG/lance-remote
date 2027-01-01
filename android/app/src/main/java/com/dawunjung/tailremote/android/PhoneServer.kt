@@ -22,9 +22,13 @@ import kotlin.concurrent.thread
 class PhoneServer(
     private val access: PhoneAccess,
     private val mayTalk: (InetAddress) -> Boolean,
+    /** One of this phone's own addresses: another app on it. Nobody controls a phone from itself. */
+    private val isOwn: (InetAddress) -> Boolean,
     private val file: (path: String) -> ByteArray?,
     private val api: (Request) -> Response,
     private val device: () -> String,
+    /** A listener ended by itself: [listen] again. */
+    private val lost: () -> Unit,
 ) : Closeable {
     class Request(val method: String, val path: String, val headers: Map<String, String>, val body: ByteArray, val from: String) {
         val cookie: String? get() = headers["cookie"]?.split(';')?.map { it.trim() }?.firstOrNull { it.startsWith("$COOKIE=") }?.substringAfter('=')
@@ -37,23 +41,32 @@ class PhoneServer(
     private class Refused(val response: Response) : IOException()
 
     private val sockets = HashMap<InetAddress, ServerSocket>()
+    private val clients = HashSet<Socket>()
+    private var closed = false
+
+    /** Another app has the port, and may have been taken for this phone. */
+    @Volatile var taken = false
+        private set
+
     private val workers = ThreadPoolExecutor(0, MAX_CONNECTIONS, 10, TimeUnit.SECONDS, SynchronousQueue()) { thread(start = false, isDaemon = true, name = "phone-http", block = it::run) }
 
     /** Listens on exactly these; called again whenever they change. Returns the ones that work. */
     @Synchronized fun listen(addresses: Collection<InetAddress>, port: Int): Set<InetAddress> {
         val wanted = addresses.filter(mayTalk).toSet()
         (sockets.keys - wanted).forEach { sockets.remove(it)?.close() }
+        taken = false
         for (address in wanted - sockets.keys) {
             val socket = ServerSocket()
             try {
                 socket.reuseAddress = true
                 socket.bind(InetSocketAddress(address, port), 16)
-            } catch (_: IOException) {
+            } catch (error: IOException) {
+                if ("in use" in error.message.orEmpty()) taken = true
                 socket.close()
                 continue
             }
             sockets[address] = socket
-            thread(isDaemon = true, name = "phone-accept") { accept(socket) }
+            thread(isDaemon = true, name = "phone-accept") { accept(address, socket) }
         }
         return sockets.keys.toSet()
     }
@@ -62,21 +75,34 @@ class PhoneServer(
         sockets.values.forEach { it.close() }
         sockets.clear()
         workers.shutdown()
+        synchronized(clients) { closed = true; clients.forEach { it.close() } }
     }
 
-    private fun accept(socket: ServerSocket) {
+    private fun accept(address: InetAddress, socket: ServerSocket) {
         while (true) {
-            val client = try { socket.accept() } catch (_: IOException) { return }
+            val client = try { socket.accept() } catch (_: IOException) { break }
             // Linux also takes a packet for the Tailscale address from the Wi-Fi: look at who is asking.
-            if (!mayTalk(client.inetAddress)) { client.close(); continue }
-            try { workers.execute { client.use(::serve) } } catch (_: RejectedExecutionException) { client.close() }
+            if (!mayTalk(client.inetAddress) || isOwn(client.inetAddress) || !admit(client)) { client.close(); continue }
+            try { workers.execute { try { serve(client) } finally { leave(client) } } } catch (_: RejectedExecutionException) { leave(client) }
         }
+        socket.close()
+        if (synchronized(this) { sockets.remove(address, socket) }) lost()
+    }
+
+    /** One device alone cannot keep the others out. */
+    private fun admit(client: Socket) = synchronized(clients) { !closed && clients.count { it.inetAddress == client.inetAddress } < MAX_FROM_ONE && clients.add(client) }
+
+    private fun leave(client: Socket) {
+        client.close()
+        synchronized(clients) { clients.remove(client) }
     }
 
     private fun serve(client: Socket) = try {
         client.soTimeout = 10_000
         try {
-            write(client, answer(read(client.getInputStream(), client.inetAddress.hostAddress.orEmpty())))
+            val request = read(client.getInputStream(), client.inetAddress.hostAddress.orEmpty())
+            // Nothing that goes wrong for one viewer may end the whole app.
+            write(client, try { answer(request) } catch (error: RuntimeException) { error(500, "Failed: ${error.javaClass.simpleName}") })
         } catch (refused: Refused) {
             write(client, refused.response)
             // Closing on what is still coming would reset the line before the answer is read.
@@ -188,14 +214,15 @@ class PhoneServer(
     companion object {
         const val COOKIE = "tr_auth"
         private const val MAX_CONNECTIONS = 24
+        private const val MAX_FROM_ONE = 10
         private const val MAX_HEAD = 16 * 1024
         private const val MAX_CODE_BODY = 1024
         private const val MAX_BODY = 1_000_000
         private val SINGLE = setOf("host", "content-length", "origin", "cookie")
         private val REASONS = mapOf(200 to "OK", 302 to "Found", 400 to "Bad Request", 401 to "Unauthorized", 403 to "Forbidden", 404 to "Not Found", 405 to "Method Not Allowed", 429 to "Too Many Requests")
 
-        fun error(status: Int, message: String, auth: Boolean = false, headers: List<Pair<String, String>> = emptyList()) =
-            Response(status, org.json.JSONObject().put("error", message).apply { if (auth) put("authRequired", true) }.toString().toByteArray(), headers = headers)
+        fun error(status: Int, message: String, auth: Boolean = false, headers: List<Pair<String, String>> = emptyList(), code: String? = null) =
+            Response(status, org.json.JSONObject().put("error", message).putOpt("code", code).apply { if (auth) put("authRequired", true) }.toString().toByteArray(), headers = headers)
 
         private fun wait() = error(429, "Too many failed attempts. Try again in a minute.", auth = true, headers = listOf("Retry-After" to "60"))
         private fun cookie(code: String, site: String) = "Set-Cookie" to "$COOKIE=$code; HttpOnly; SameSite=$site; Path=/; Max-Age=31536000"

@@ -229,6 +229,8 @@ const EN_DICT = {
   "phone.share": "Allow screen sharing",
   "phone.byHand": "Please press the button in the picture to allow it",
   "phone.black": "Some screens stay black, such as bank apps and passwords. Android protects them.",
+  "phone.ended": "This connection was ended on the phone. Reconnect to go on here.",
+  "phone.silent": "The phone isn’t allowed to show who is connected. On the phone, allow Lance Version’s notifications, then reconnect.",
   "split.title": "Split view",
   "split.panes": "{count} screens at once",
   "split.single": "One screen",
@@ -600,6 +602,8 @@ export function localizeError(raw, code, status, general = status ? 'err.request
   if (code === 'vdd-not-installed') return t('err.virtualMissing');
   if (code === 'reverse-control') return t('err.inUse');
   if (code === 'session-locked') return t('conn.sessionLocked');
+  if (code === 'session-ended') return t('phone.ended');
+  if (code === 'phone-silent') return t('phone.silent');
   const msg = typeof raw === 'string' ? raw.trim() : '';
   const cleaned = msg.replace(/\s*\(\s*(?:-?\d+|0x[0-9a-f]+)\s*\)/gi, '').replace(/\s+\./g, '.').trim();
   const known = HOST_SENTENCES.find(([pattern]) => pattern.test(msg));

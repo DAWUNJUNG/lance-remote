@@ -251,6 +251,10 @@
     <string name="phone_restricted_body">先点一次开关，再从这里打开应用信息。点右上角的 ⋮，选择“允许受限制的设置”，然后重新开启。</string>
     <string name="phone_battery">待机时也保持可连接</string>
     <string name="phone_battery_body">请取消此应用的电池限制，否则 Android 过一会儿会切断连接。</string>
+    <string name="phone_silent">请允许通知</string>
+    <string name="phone_silent_body">Android 需要显示谁已连接。允许之前，任何人都无法连接。</string>
+    <string name="phone_taken">另一个应用占用了连接</string>
+    <string name="phone_taken_body">它正在使用这部手机所需的连接（端口 7444）。请关闭或卸载该应用，然后使用此处显示的新链接。</string>
     <string name="phone_tailscale">开启 Tailscale</string>
     <string name="phone_tailscale_body">只能通过它连接此手机。</string>
     <string name="phone_link">在其他设备上打开此链接</string>

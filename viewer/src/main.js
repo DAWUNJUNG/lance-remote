@@ -6,7 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { rmSync } from 'original-fs'; // Electron's own fs takes the app.asar inside a bundle for a folder
-import { loadBundle, onlyInterface } from './assets.js';
+import { loadBundle, onlyInsideAnswers, onlyInterface } from './assets.js';
 import { Capture } from './capture.js';
 import * as G from './guard.js';
 import { KeyRouter, chord } from './keyrouter.js';
@@ -546,9 +546,9 @@ function doAct({ do: what, to }, w = target ? windowOf(target) : win) {
 
 let refreshing = null;
 let round = 0;
-const inside = (name) => hooks.inside(name);
+const inside = (name, from) => from.resolveHost(name).then((r) => hooks.allInside(r.endpoints), () => false);
 const fetcher = async (url, o) => {
-  if (!url.startsWith('https:') && !(await inside(new URL(url).hostname))) throw new Error('not in Tailscale');
+  if (!url.startsWith('https:') && !(await inside(new URL(url).hostname, session.defaultSession))) throw new Error('not in Tailscale');
   return net.fetch(url, { ...o, bypassCustomProtocolHandlers: true });
 };
 
@@ -992,7 +992,8 @@ function secureSession() {
     return Boolean(x) && URL.parse(wc.getURL())?.origin === x.origin && (FREE.has(permission) || (FOCUSED.has(permission) && x === target));
   };
   const remote = session.fromPartition('persist:remote');
-  onlyInterface(remote, BUNDLE, inside);
+  onlyInterface(remote, BUNDLE, (name) => inside(name, remote));
+  for (const s of [remote, session.defaultSession]) onlyInsideAnswers(s, (endpoints) => hooks.allInside(endpoints));
   remote.setPermissionRequestHandler((wc, permission, done) => done(allowed(wc, permission)));
   remote.setPermissionCheckHandler((wc, permission) => allowed(wc, permission));
   session.defaultSession.setPermissionRequestHandler((_wc, _p, done) => done(false));
@@ -1015,7 +1016,7 @@ export const hooks = {
   startAgain: (file) => spawn('/usr/bin/env', ['bash', '-c', 'for f in /proc/$$/fd/*; do n=${f##*/}; ((n > 2)) && eval "exec $n>&-"; done; while kill -0 "$0" 2>/dev/null; do sleep 0.1; done; exec "$@"',
     String(process.pid), file, ...process.argv.slice(1)], { cwd: '/', detached: true, stdio: 'ignore' }).unref(),
   updateKey: PACKAGE.updateKey,
-  inside: (name) => session.defaultSession.resolveHost(name).then((r) => allInside(r.endpoints), () => false),
+  allInside,
   reveal: (w, quiet) => { if (!app.commandLine.hasSwitch('background')) w[quiet ? 'showInactive' : 'show'](); },
 };
 const reveal = (w, quiet) => hooks.reveal(w, quiet);

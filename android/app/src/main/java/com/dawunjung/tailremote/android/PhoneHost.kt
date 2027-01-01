@@ -36,6 +36,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.nio.ByteBuffer
 import java.util.UUID
 import kotlin.concurrent.thread
@@ -45,7 +46,7 @@ import org.json.JSONObject
 /**
  * This phone as the computer: seen and used from another device. An accessibility service, because only those may
  * touch the screen and see the lock screen. It runs only while the switch in the app is on, listens only on
- * this phone's Tailscale addresses and lets in only who has the access code; see docs/SECURITY.md.
+ * this phone's Tailscale addresses and lets in only who has the access code; see SECURITY.md.
  */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 class PhoneHost : AccessibilityService() {
@@ -66,9 +67,17 @@ class PhoneHost : AccessibilityService() {
     @Volatile private var viewer: Viewer? = null
     private var sharing = false
     private var told = ""
+    private var failures = 0
+    private var litAt = 0L
+    /** Ended by the person at the phone: who reconnects by itself stays out until somebody asks for it. */
+    private var held = false
+    private var lastViewer = ""
+    private var unlocking = false
+    private var unlockedFromAfar = false
 
-    /** Where a viewer finds this phone, best first. */
-    val link: String? get() = (name ?: addresses.firstOrNull()?.let(::literal))?.let { "http://$it:${HostAddress.PHONE_PORT}/T/${Settings.phoneCode}" }
+    /** Where a viewer finds this phone, best first. Only while this app and no other answers there. */
+    val link: String? get() = addresses.firstOrNull()?.let { name ?: literal(it) }?.let { "http://$it:${HostAddress.PHONE_PORT}/T/${Settings.phoneCode}" }
+    val isTaken: Boolean get() = addresses.isEmpty() && server.taken
     val viewerAddress: String? get() = viewer?.takeIf { it.connected }?.from
 
     private inner class Viewer(val from: String, maxBitrate: Int) : Rtc.Listener, PhonePicture.Sink {
@@ -81,7 +90,6 @@ class PhoneHost : AccessibilityService() {
         init { main.postDelayed(silence, 30_000) }
 
         override fun onConnected() {
-            rtc.startClock()
             connected = true
             main.post { changed(); picture.keyframe() }
         }
@@ -107,9 +115,9 @@ class PhoneHost : AccessibilityService() {
 
         fun close(words: String?) {
             main.removeCallbacks(silence)
-            if (words != null) rtc.sendText(words)
+            val told = words != null && rtc.sendText(words)
             // Waits for the engine's thread, which may be waiting for the main one.
-            thread(name = "phone-close") { if (words != null) Thread.sleep(200); rtc.close() }
+            thread(name = "phone-close") { if (told) Thread.sleep(1500); rtc.close() }
         }
     }
 
@@ -120,9 +128,9 @@ class PhoneHost : AccessibilityService() {
         running = true
         instance = this
         @Suppress("DEPRECATION") // The only way for a service to light the screen.
-        awake = power.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "$packageName:viewer").apply { setReferenceCounted(false) }
+        awake = power.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE, "$packageName:viewer").apply { setReferenceCounted(false) }
         picture = PhonePicture(this, ::screen) { now -> main.post { sharing = now; if (!now) PhoneCast.stop(this); changed() } }
-        server = PhoneServer(access, { PhoneAccess.mayTalk(it, BuildConfig.PHONE_DOOR) }, ::file, ::api, ::device)
+        server = PhoneServer(access, { PhoneAccess.mayTalk(it, BuildConfig.PHONE_DOOR) }, { NetworkInterface.getByInetAddress(it) != null }, ::file, ::api, ::device, ::listenSoon)
         networks = Networks(this, ::listen).also { it.start() }
         listen()
         getSystemService(DisplayManager::class.java).registerDisplayListener(turned, main)
@@ -143,7 +151,10 @@ class PhoneHost : AccessibilityService() {
             instance = null
             endViewer()
             networks.stop()
-            thread { server.close() }
+            main.removeCallbacks(listenAgain)
+            main.removeCallbacks(relock)
+            // Now, or a service that starts right again finds the port taken.
+            server.close()
             picture.release()
             PhoneCast.stop(this)
             getSystemService(DisplayManager::class.java).unregisterDisplayListener(turned)
@@ -166,7 +177,11 @@ class PhoneHost : AccessibilityService() {
         changed()
     }
 
-    fun endViewer() { viewer?.let(::end) }
+    /** By the person at the phone. */
+    fun endViewer() {
+        held = viewer != null
+        viewer?.let { end(it, here = true) }
+    }
 
     private val buttons = object : BroadcastReceiver() {
         // AGAIN: swiped away, which Android allows; it has to stay as long as the phone can be controlled.
@@ -189,20 +204,35 @@ class PhoneHost : AccessibilityService() {
 
     // ---- Network ----
 
+    private val listenAgain = Runnable { if (running) listen() }
+    private fun listenSoon() {
+        main.removeCallbacks(listenAgain)
+        main.postDelayed(listenAgain, 5_000)
+    }
+
     private fun listen() {
         thread(name = "phone-listen") {
-            synchronized(server) {
+            var own = emptyList<InetAddress>()
+            val bound = synchronized(server) {
                 if (!running) return@thread
                 // Tailscale's own network only: some mobile carriers hand out addresses of the same range.
                 val connectivity = getSystemService(ConnectivityManager::class.java)
                 @Suppress("DEPRECATION")
-                val own = connectivity.allNetworks.filter { connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
+                own = connectivity.allNetworks.filter { connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
                     .flatMap { connectivity.getLinkProperties(it)?.linkAddresses.orEmpty() }.map { it.address }
                 val door = BuildConfig.PHONE_DOOR.takeIf { it.isNotEmpty() }?.let { listOf(InetAddress.getByName(it)) }.orEmpty()
+                own = own.filter(Tailscale::isTailscale)
                 addresses = server.listen(own + door, HostAddress.PHONE_PORT).sortedBy { it is Inet6Address }
-                name = own.firstNotNullOfOrNull { address -> if (!Tailscale.isTailscale(address)) null else address.canonicalHostName.trimEnd('.').lowercase().takeIf { it.endsWith(".ts.net") } }
+                if (addresses.size < own.size + door.size) listenSoon()
+                // Twice, so not just for a moment. Whoever has the port may have been shown the code.
+                failures = if (server.taken) failures + 1 else 0
+                if (failures == 2) main.post { if (running) newCode() }
+                addresses
             }
             main.post { if (running) changed() }
+            // Asks the network, which may take long: not under the lock.
+            val found = own.firstNotNullOfOrNull { address -> address.canonicalHostName.trimEnd('.').lowercase().takeIf { it.endsWith(".ts.net") } }
+            main.post { if (running && addresses == bound) { name = found; changed() } }
         }
     }
 
@@ -219,12 +249,14 @@ class PhoneHost : AccessibilityService() {
         val body by lazy { runCatching { JSONObject(request.body.toString(Charsets.UTF_8)) }.getOrDefault(JSONObject()) }
         return when {
             request.method == "GET" && parts == listOf("status") -> PhoneServer.Response(200, status().toString())
-            request.method == "POST" && parts == listOf("offer") -> offer(body, request.from)
+            request.method == "POST" && parts == listOf("offer") -> offer(body, request)
             request.method == "POST" && parts == listOf("clipboard") -> clipboard(body)
             parts.size in 2..3 && parts[0] == "sessions" -> {
+                // Said after the line was closed: it left, or is about to connect anew.
+                if (request.method == "DELETE" && synchronized(this) { (viewer == null && parts[1] == lastViewer).also { if (it) picture.stop(LEFT) } }) return PhoneServer.Response(200, "{}")
                 val own = viewer?.takeIf { it.id == parts[1] } ?: return PhoneServer.error(404, "Session not found")
                 when (request.method + " " + parts.getOrElse(2) { "" }) {
-                    "DELETE " -> main.post { end(own) }
+                    "DELETE " -> main.post { end(own, LEFT) }
                     "POST stream", "POST display" -> picture.adjust(fps(body), side(body, "maxWidth"), side(body, "maxHeight"))
                     "GET stats" -> return PhoneServer.Response(200, session(own).toString())
                     else -> return PhoneServer.error(404, "Not available on this phone.")
@@ -254,13 +286,18 @@ class PhoneHost : AccessibilityService() {
     private fun session(viewer: Viewer) = JSONObject().put("id", viewer.id).put("clientIp", viewer.from).put("connectionState", if (viewer.connected) "connected" else "connecting")
         .put("encoder", "MediaCodec").put("capture", if (sharing) "MediaProjection" else "Screenshots")
 
-    private fun offer(body: JSONObject, from: String): PhoneServer.Response {
+    private fun offer(body: JSONObject, request: PhoneServer.Request): PhoneServer.Response {
+        if (!canTell(this)) return PhoneServer.error(403, "Notifications are off on the phone.", code = "phone-silent")
         val sdp = body.optString("sdp")
         if (sdp.isEmpty() || sdp.length > 100_000) return PhoneServer.error(400, "Missing SDP offer.")
         val most = body.optInt("maxBitrateMbps", 50).coerceIn(1, 50) * 1_000_000
         val next = synchronized(this) {
             if (!running) return PhoneServer.error(503, "Switched off.")
-            val made = Viewer(from, most)
+            // A new code may have been made since this was let in.
+            if (!access.fits(request.cookie.orEmpty())) return PhoneServer.error(401, "Authentication required.", auth = true)
+            if (held && body.optBoolean("again")) return PhoneServer.error(409, "Ended on the phone.", code = "session-ended")
+            val made = Viewer(request.from, most)
+            held = false
             // One at a time, and the last who comes is meant, as when somebody takes the phone into their hand.
             val before = viewer
             viewer = made
@@ -272,28 +309,37 @@ class PhoneHost : AccessibilityService() {
             main.post { end(next) }
             return PhoneServer.error(400, "The viewer's offer was not understood. It has to take H.264 video.")
         }
+        synchronized(this) {
+            if (viewer !== next) return PhoneServer.error(409, "Another viewer came.")
+            picture.start(next, fps(body), side(body, "maxWidth") ?: MAX_SIDE, side(body, "maxHeight") ?: MAX_SIDE)
+        }
         main.post { wake() }
-        picture.start(next, fps(body), side(body, "maxWidth") ?: MAX_SIDE, side(body, "maxHeight") ?: MAX_SIDE)
         return PhoneServer.Response(200, JSONObject().put("sessionID", next.id).put("sdp", answer).toString())
     }
 
     private fun clipboard(body: JSONObject): PhoneServer.Response {
         val text = body.optString("text")
         if (text.isEmpty()) return PhoneServer.error(400, "Only text can be sent to this phone.")
-        main.post { getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", text)) }
+        // Android passes on about half a megabyte at most, and throws above that.
+        if (text.length > 200_000) return PhoneServer.error(413, "Too much text for this phone.")
+        main.post { runCatching { getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", text)) } }
         return PhoneServer.Response(200, "{}")
     }
 
-    private fun end(one: Viewer) {
+    private fun end(one: Viewer, keepSharing: Long = BROKE, here: Boolean = false) {
         synchronized(this) {
             if (viewer !== one) return
             viewer = null
+            lastViewer = one.id
+            picture.stop(if (here) 0 else keepSharing)
         }
-        one.close(null)
+        one.close(if (here) "session-ended" else null)
         gestures.release()
-        picture.stop()
         main.removeCallbacks(watch)
         if (awake.isHeld) awake.release()
+        // Unlocked from afar, so nobody may be there to lock it again. Somebody is who pressed "Disconnect".
+        if (here) { unlocking = false; unlockedFromAfar = false }
+        else if (unlocking || unlockedFromAfar) main.postDelayed(relock, RELOCK)
         if (running) changed()
     }
 
@@ -302,6 +348,7 @@ class PhoneHost : AccessibilityService() {
     private fun input(data: ByteArray) {
         val view = ByteBuffer.wrap(data).order(java.nio.ByteOrder.LITTLE_ENDIAN)
         val own = viewer ?: return
+        if (data.isNotEmpty() && data[0] in 1..7) stayLit()
         val screen = screen()
         fun across(at: Int) = (view.getShort(at).toInt() and 0xffff) / 65535f * (screen.width() - 1)
         fun below(at: Int) = (view.getShort(at).toInt() and 0xffff) / 65535f * (screen.height() - 1)
@@ -354,10 +401,26 @@ class PhoneHost : AccessibilityService() {
 
     private fun wake() {
         if (viewer == null) return
-        // Kept lit while somebody looks, or it would lock in the middle of their work.
-        awake.acquire(12 * 60 * 60 * 1000L)
+        litAt = SystemClock.uptimeMillis()
+        awake.acquire(LIT)
+        main.removeCallbacks(relock)
         main.removeCallbacks(watch)
         main.post(watch)
+    }
+
+    /** A hand on the phone keeps it lit, and so does one from afar. */
+    private fun stayLit() {
+        val now = SystemClock.uptimeMillis()
+        if (now - litAt < 10_000 || !power.isInteractive) return
+        litAt = now
+        awake.acquire(LIT)
+    }
+
+    private val relock = Runnable {
+        if (viewer != null) return@Runnable
+        unlocking = false
+        unlockedFromAfar = false
+        if (!keyguard.isKeyguardLocked) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
     }
 
     private fun lockScreen() {
@@ -368,6 +431,7 @@ class PhoneHost : AccessibilityService() {
     /** Brings up the lock screen's own way in: the pad, or the phone itself when it has no code. */
     private fun unlock() {
         wake()
+        unlocking = keyguard.isKeyguardLocked
         val screen = screen()
         val path = Path().apply { moveTo(screen.width() * 0.5f, screen.height() * 0.8f); lineTo(screen.width() * 0.5f, screen.height() * 0.2f) }
         dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 250)).build(), null, null)
@@ -383,6 +447,7 @@ class PhoneHost : AccessibilityService() {
 
     private fun pressPad(key: String) {
         if (!keyguard.isKeyguardLocked) return
+        unlocking = true
         val pressed = PhoneNodes.key(lockWindows(), key, WORDS)?.click() == true
         // Which digit it was goes nowhere.
         tell { put("pressed", if (!pressed) false else if (key.length == 1) "digit" else key) }
@@ -390,6 +455,7 @@ class PhoneHost : AccessibilityService() {
 
     private fun typePassword(password: String) {
         if (!keyguard.isKeyguardLocked) return
+        unlocking = true
         val field = PhoneNodes.passwordField(lockWindows()) as? Live
         val typed = field?.node?.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, password) }) == true &&
             field.node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
@@ -400,6 +466,7 @@ class PhoneHost : AccessibilityService() {
     private fun lockWindows(): List<PhoneNode> = windows.filter { it.type == AccessibilityWindowInfo.TYPE_SYSTEM }.mapNotNull { it.root }.filter { it.packageName != packageName }.map(::Live)
 
     private class Live(val node: AccessibilityNodeInfo) : PhoneNode {
+        override val packageName get() = node.packageName?.toString().orEmpty()
         override val id get() = node.viewIdResourceName.orEmpty()
         override val text get() = node.text?.toString().orEmpty()
         override val description get() = node.contentDescription?.toString().orEmpty()
@@ -416,6 +483,7 @@ class PhoneHost : AccessibilityService() {
     private val watch = object : Runnable {
         override fun run() {
             if (viewer == null) return
+            if (!canTell(this@PhoneHost)) return endViewer()
             look()
             main.postDelayed(this, 500)
         }
@@ -424,6 +492,8 @@ class PhoneHost : AccessibilityService() {
     private fun look() {
         val locked = keyguard.isKeyguardLocked
         val lit = power.isInteractive
+        if (locked) unlockedFromAfar = false
+        else if (unlocking) { unlocking = false; unlockedFromAfar = true }
         val state = JSONObject().put("locked", locked).put("lit", lit).put("sharing", sharing)
         if (locked && lit) {
             val roots = lockWindows()
@@ -464,7 +534,7 @@ class PhoneHost : AccessibilityService() {
 
     fun share(projection: MediaProjection) = picture.share(projection)
 
-    private fun changed() {
+    fun changed() {
         val texts = ContextCompat.getContextForLanguage(this)
         fun send(action: String) = PendingIntent.getBroadcast(this, 0, Intent(action).setPackage(packageName), PendingIntent.FLAG_IMMUTABLE)
         val from = viewerAddress
@@ -491,6 +561,11 @@ class PhoneHost : AccessibilityService() {
         private const val STOP = "com.dawunjung.tailremote.android.PHONE_STOP"
         private const val AGAIN = "com.dawunjung.tailremote.android.PHONE_AGAIN"
         private const val MAX_SIDE = 4096
+        private const val LIT = 60_000L // and then the phone's own time
+        private const val RELOCK = 30_000L
+        // How long the permission for the smooth picture outlives a viewer.
+        private const val BROKE = 60_000L
+        private const val LEFT = 5_000L // a viewer that connects anew says goodbye too
         private const val SYSTEM_UI = "com.android.systemui"
         private val PAD = mapOf("Enter" to "enter", "NumpadEnter" to "enter", "Backspace" to "delete")
 
@@ -498,6 +573,9 @@ class PhoneHost : AccessibilityService() {
             fun system(name: String) = Resources.getSystem().run { getIdentifier(name, "string", "android").takeIf { it != 0 }?.let(::getString).orEmpty() }
             PhoneNodes.Words(system("keyboardview_keycode_enter"), system("keyboardview_keycode_delete"))
         }
+
+        /** Whether the person at the phone can see that it is on and who is connected. Without that nobody is let in. */
+        fun canTell(context: Context) = context.getSystemService(NotificationManager::class.java).run { areNotificationsEnabled() && getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE }
 
         /** Set while it runs. */
         var instance: PhoneHost? = null

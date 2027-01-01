@@ -211,6 +211,8 @@ export default {
   "phone.share": "화면 공유 허용",
   "phone.byHand": "화면에 보이는 허용 버튼을 직접 눌러 주세요",
   "phone.black": "은행 앱이나 비밀번호 화면은 검게 보일 수 있어요. Android가 보호하는 화면이에요.",
+  "phone.ended": "휴대폰에서 연결을 끊었어요. 계속 쓰려면 다시 연결을 눌러 주세요.",
+  "phone.silent": "누가 연결했는지 휴대폰에 표시할 수 없어요. 휴대폰에서 Lance Version의 알림을 허용하고 다시 연결해 주세요.",
   "split.title": "화면 나눠 보기",
   "split.panes": "화면 {count}개 함께 보기",
   "split.single": "화면 하나만 보기",

@@ -211,6 +211,8 @@ export default {
   "phone.share": "Bildschirmfreigabe erlauben",
   "phone.byHand": "Bitte erlauben Sie es mit der Schaltfläche im Bild",
   "phone.black": "Manche Bildschirme bleiben schwarz, etwa Bank-Apps und Passwörter. Android schützt sie.",
+  "phone.ended": "Diese Verbindung wurde am Telefon beendet. Verbinde dich erneut, um hier weiterzumachen.",
+  "phone.silent": "Das Telefon darf nicht anzeigen, wer verbunden ist. Erlaube dort die Benachrichtigungen von Lance Version und verbinde dich erneut.",
   "split.title": "Geteilte Ansicht",
   "split.panes": "{count} Bildschirme gleichzeitig",
   "split.single": "Ein Bildschirm",

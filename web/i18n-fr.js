@@ -211,6 +211,8 @@ export default {
   "phone.share": "Autoriser le partage d’écran",
   "phone.byHand": "Appuyez sur le bouton dans l’image pour l’autoriser",
   "phone.black": "Certains écrans restent noirs, comme les applis bancaires et les mots de passe. Android les protège.",
+  "phone.ended": "La connexion a été arrêtée depuis le téléphone. Reconnectez-vous pour continuer ici.",
+  "phone.silent": "Le téléphone ne peut pas indiquer qui est connecté. Autorisez-y les notifications de Lance Version, puis reconnectez-vous.",
   "split.title": "Vue partagée",
   "split.panes": "{count} écrans à la fois",
   "split.single": "Un seul écran",

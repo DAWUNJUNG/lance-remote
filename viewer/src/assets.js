@@ -30,6 +30,12 @@ export const onlyInterface = (session, bundle, inside) => session.webRequest.onB
   done({ cancel: !wanted || (u?.protocol === 'http:' && !(await inside(u.hostname))) });
 });
 
+/** The name may lead elsewhere a moment after it was checked: an unencrypted answer counts only from where it really came. */
+export const onlyInsideAnswers = (session, allInside) => session.webRequest.onHeadersReceived({ urls: ['http://*/*'] }, ({ url, ip }, done) => {
+  // The viewer's own files come from the bundle and from no address.
+  done({ cancel: URL.parse(url)?.pathname.startsWith('/api/') !== false && !(ip && allInside([{ address: ip, family: ip.includes(':') ? 'ipv6' : 'ipv4' }])) });
+});
+
 /**
  * Answer requests for the viewer's own files from the bundle. The page keeps the host's origin,
  * and only these exact paths are ever paused, so API calls, cookies, uploads and WebRTC take

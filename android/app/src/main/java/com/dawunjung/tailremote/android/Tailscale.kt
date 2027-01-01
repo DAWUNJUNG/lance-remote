@@ -12,6 +12,9 @@ object Tailscale {
     enum class State { MISSING, OFF, ON }
 
     private const val PACKAGE = "com.tailscale.ipn"
+    private lateinit var app: Context
+
+    fun init(context: Context) { app = context.applicationContext }
 
     fun state(context: Context): State {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -43,8 +46,11 @@ object Tailscale {
         else bytes.take(6) == listOf(0xfd, 0x7a, 0x11, 0x5c, 0xa1, 0xe0)
     }
 
-    /** Whether a name leads to a device of Tailscale and nowhere else. Asks the network. */
-    fun leadsInside(host: String) = BuildConfig.PHONE_DOOR.isNotEmpty() || runCatching { InetAddress.getAllByName(host) }.getOrNull()?.takeIf { it.isNotEmpty() }?.all(::isTailscale) == true
+    /**
+     * Whether a name leads to a device of Tailscale and nowhere else. Asks the network, and only while Tailscale's VPN
+     * is up: then that answers for its names, and no Wi-Fi can give one answer here and another to the connection.
+     */
+    fun leadsInside(host: String) = BuildConfig.PHONE_DOOR.isNotEmpty() || state(app) == State.ON && runCatching { InetAddress.getAllByName(host) }.getOrNull()?.takeIf { it.isNotEmpty() }?.all(::isTailscale) == true
 
     fun open(context: Context) {
         val intent = context.packageManager.getLaunchIntentForPackage(PACKAGE)

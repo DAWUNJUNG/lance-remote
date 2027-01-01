@@ -211,6 +211,8 @@ export default {
   "phone.share": "画面の共有を許可",
   "phone.byHand": "映像の中のボタンを押して許可してください",
   "phone.black": "銀行アプリやパスワードなど、黒く表示される画面があります。Androidが保護しているためです。",
+  "phone.ended": "スマートフォン側で接続が切断されました。続けるには「再接続」を押してください。",
+  "phone.silent": "だれが接続しているかをスマートフォンに表示できません。スマートフォンで Lance Version の通知を許可してから、再接続してください。",
   "split.title": "分割表示",
   "split.panes": "{count} 画面を同時に表示",
   "split.single": "1 画面",

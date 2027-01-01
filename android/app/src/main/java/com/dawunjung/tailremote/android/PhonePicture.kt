@@ -83,11 +83,12 @@ class PhonePicture(private val service: AccessibilityService, private val screen
         if (encoder != null && (fps != before || fitting() != size)) open()
     }
 
-    /** The viewer is gone. Its permission for the smooth picture outlives a short break of the connection, no more. */
-    fun stop() = post {
+    /** The viewer is gone. The permission for the smooth picture stays for [keepSharing] ms, in case it comes back. */
+    fun stop(keepSharing: Long) = post {
         sink = null
         close()
-        if (projection != null) handler.postDelayed(endSharing, KEEP_SHARING)
+        handler.removeCallbacks(endSharing)
+        if (projection != null) handler.postDelayed(endSharing, keepSharing)
     }
 
     fun release() {
@@ -198,6 +199,11 @@ class PhonePicture(private val service: AccessibilityService, private val screen
         }
 
         override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
+            // An encoder that just broke throws here; onError opens a new one.
+            runCatching { pass(codec, index, info) }.onFailure { Log.w(TAG, "output", it) }
+        }
+
+        private fun pass(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
             if (codec !== encoder) return
             val buffer = codec.getOutputBuffer(index)
             if (buffer != null && info.size > 0) {
@@ -228,7 +234,8 @@ class PhonePicture(private val service: AccessibilityService, private val screen
             service.takeScreenshot(Display.DEFAULT_DISPLAY, executor, object : AccessibilityService.TakeScreenshotCallback {
                 override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
                     val picture = result.hardwareBuffer.use { Bitmap.wrapHardwareBuffer(it, result.colorSpace) }
-                    if (encoder == null || projection != null || picture == null) return
+                    if (encoder == null || projection != null) return
+                    if (picture == null) return again(SHOT_EVERY)
                     last?.recycle()
                     last = picture
                     runCatching { draw(picture) }.onFailure { Log.w(TAG, "draw", it) }
@@ -259,7 +266,7 @@ class PhonePicture(private val service: AccessibilityService, private val screen
     companion object {
         private const val TAG = "PhonePicture"
         private const val START_BITRATE = 6_000_000
-        private const val KEEP_SHARING = 60_000L
+        private const val KEEP_SHARING = 60_000L // for a line that broke
         // Android refuses more than about three a second.
         private const val SHOT_EVERY = 340L
         private const val SHOT_RETRY = 60L

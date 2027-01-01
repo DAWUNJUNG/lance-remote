@@ -27,10 +27,12 @@ class PhoneAccessTest {
 
     @Test fun guessingIsSlow() {
         repeat(5) { assertEquals(PhoneAccess.Answer.NO, access.check("a", "wrong$it")) }
-        assertEquals("even the right one waits", PhoneAccess.Answer.WAIT, access.check("a", code))
-        assertEquals("others do not", PhoneAccess.Answer.YES, access.check("b", code))
+        assertEquals(PhoneAccess.Answer.WAIT, access.check("a", "wrong6"))
+        assertEquals("others do not wait", PhoneAccess.Answer.NO, access.check("b", "wrong"))
+        assertEquals("a page that guesses does not lock out the right one", PhoneAccess.Answer.YES, access.check("a", code))
+        assertEquals("nor does the right one allow more guesses", PhoneAccess.Answer.WAIT, access.check("a", "wrong7"))
         time += 60_000
-        assertEquals(PhoneAccess.Answer.YES, access.check("a", code))
+        assertEquals(PhoneAccess.Answer.NO, access.check("a", "wrong8"))
     }
 
     @Test fun aPageWithAnOldCodeIsOneGuess() {
@@ -50,8 +52,11 @@ class PhoneAccessTest {
 class PhoneServerTest {
     private val code = PhoneAccess.newCode()
     private val calls = mutableListOf<String>()
-    private val server = PhoneServer(PhoneAccess({ code }), { it.isLoopbackAddress }, { if (it == "index.html" || it == "app.js") "file $it".toByteArray() else null },
-        { calls += "${it.method} ${it.path} ${it.body.size}"; PhoneServer.Response(200, "{}") }, { """{"name":"Phone"}""" })
+    private val lost = java.util.concurrent.CountDownLatch(1)
+    private var ownAddress = false
+    private val server = PhoneServer(PhoneAccess({ code }), { it.isLoopbackAddress }, { ownAddress }, { if (it == "index.html" || it == "app.js") "file $it".toByteArray() else null },
+        { calls += "${it.method} ${it.path} ${it.body.size}"; check(it.path != "/api/broken"); PhoneServer.Response(200, "{}") }, { """{"name":"Phone"}""" }, { lost.countDown() })
+    private val home = InetAddress.getByName("127.0.0.1")
     private val port = java.net.ServerSocket(0).use { it.localPort }
 
     @After fun close() = server.close()
@@ -116,6 +121,45 @@ class PhoneServerTest {
         for (path in listOf("/../shared_prefs/settings.xml", "/%2e%2e/x", "//x", "/.hidden", "/missing.js")) assertEquals(path, 404, status(send("GET $path HTTP/1.1\n$host")))
     }
 
+    @Test fun anotherAppOnThePhoneIsNotAnswered() {
+        ownAddress = true
+        assertEquals("", runCatching { send("GET /api/device HTTP/1.1\n$host") }.getOrDefault(""))
+    }
+
+    @Test fun anErrorStaysWithItsRequest() {
+        assertEquals(500, status(send("GET /api/broken HTTP/1.1\n$host\nCookie: tr_auth=$code")))
+        assertEquals(200, status(send("GET /api/status HTTP/1.1\n$host\nCookie: tr_auth=$code")))
+    }
+
+    private fun isCut(socket: Socket) = runCatching { socket.soTimeout = 2000; socket.getInputStream().read() }.fold({ it < 0 }, { it !is java.net.SocketTimeoutException })
+
+    @Test fun oneDeviceCannotHoldEverything() {
+        server.listen(listOf(home), port)
+        val silent = List(14) { Socket("127.0.0.1", port) }
+        try {
+            assertTrue("the last ones are turned away", silent.drop(10).all(::isCut))
+            server.close()
+            assertTrue("off ends the others too", silent.take(10).all(::isCut))
+        } finally { silent.forEach { it.close() } }
+    }
+
+    @Test fun listensAgain() {
+        server.listen(listOf(home), port)
+        val sockets = PhoneServer::class.java.getDeclaredField("sockets").apply { isAccessible = true }.get(server) as Map<*, *>
+        (sockets.values.single() as java.net.ServerSocket).close()
+        assertTrue("says that it ended", lost.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals(302, status(send("GET /T/$code HTTP/1.1\n$host")))
+    }
+
+    @Test fun tellsWhenAnotherAppHasThePort() {
+        java.net.ServerSocket(port, 5, home).use {
+            assertTrue(server.listen(listOf(home), port).isEmpty())
+            assertTrue(server.taken)
+        }
+        assertEquals(setOf(home), server.listen(listOf(home), port))
+        assertFalse(server.taken)
+    }
+
     @Test fun listensOnlyWhereItMay() {
         assertTrue(server.listen(listOf(InetAddress.getByName("0.0.0.0")), port).isEmpty())
         assertEquals(1, server.listen(listOf(InetAddress.getByName("127.0.0.1")), port).size)
@@ -126,7 +170,7 @@ class PhoneServerTest {
 
 class PhoneNodesTest {
     private class Node(override val id: String = "", override val text: String = "", override val description: String = "", private val inside: List<Node> = emptyList(),
-        override val isClickable: Boolean = false, override val isEditable: Boolean = false, override val isPassword: Boolean = false) : PhoneNode {
+        override val isClickable: Boolean = false, override val isEditable: Boolean = false, override val isPassword: Boolean = false, override val packageName: String = "com.android.systemui") : PhoneNode {
         override val children get() = inside.asSequence()
         override fun click() = true
     }
@@ -156,6 +200,25 @@ class PhoneNodesTest {
         assertEquals("확인", PhoneNodes.key(other, "enter", korean)?.description)
         assertEquals("삭제", PhoneNodes.key(other, "delete", korean)?.description)
         assertNull(PhoneNodes.key(plain, "12", words))
+    }
+
+    @Test fun neverPressesAnotherAppsButtons() {
+        val evil = "com.example.evil"
+        fun pad(owner: String) = Node("$owner:id/root", packageName = owner, inside =
+            (0..9).map { Node("$owner:id/key$it", "$it", isClickable = true, packageName = owner) } + Node("$owner:id/key_enter", "OK", isClickable = true, packageName = owner) + Node("$owner:id/keyguard_message_area", "Wrong PIN", packageName = owner))
+        for (fake in listOf(
+            Node(inside = listOf(pad(evil))),
+            // From the system's own layouts, so that only its place gives it away.
+            Node(inside = listOf(Node(ui + "expandableNotificationRow", inside = listOf(pad("com.android.systemui"))))),
+            Node(inside = listOf(Node(ui + "media_carousel", inside = listOf(pad("com.android.systemui"))))),
+        )) {
+            assertEquals(PhoneNodes.Lock.SWIPE, PhoneNodes.lock(listOf(fake)))
+            for (name in listOf("7", "enter", "delete")) assertNull(PhoneNodes.key(listOf(fake), name, words))
+            assertEquals("", PhoneNodes.message(listOf(fake)))
+            assertEquals("the real one in front of it", "${ui}key7", PhoneNodes.key(listOf(fake) + plain, "7", words)?.id)
+        }
+        val shade = listOf(Node(inside = listOf(Node(text = "Lance Version", packageName = "com.dawunjung.tailremote.android"), Node(text = "Lance Version"), Node("android:id/button1", "Buy", isClickable = true, packageName = evil))))
+        assertNull(PhoneNodes.consent(shade, "Lance Version"))
     }
 
     @Test fun noPadNoPress() {

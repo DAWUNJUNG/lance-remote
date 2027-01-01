@@ -263,6 +263,10 @@
     <string name="phone_restricted_body">스위치를 한 번 눌러 본 다음, 여기서 앱 정보를 열어 주세요. 오른쪽 위 ⋮에서 ‘제한된 설정 허용’을 고르고 다시 켜면 돼요.</string>
     <string name="phone_battery">쉬고 있을 때도 연결되게 하기</string>
     <string name="phone_battery_body">이 앱의 배터리 제한을 풀어 주세요. 그대로 두면 잠시 뒤 Android가 연결을 막아요.</string>
+    <string name="phone_silent">알림을 허용해 주세요</string>
+    <string name="phone_silent_body">누가 연결했는지 안드로이드가 보여 줘야 해요. 허용하기 전에는 아무도 연결할 수 없어요.</string>
+    <string name="phone_taken">다른 앱이 연결을 막고 있어요</string>
+    <string name="phone_taken_body">이 휴대폰에 필요한 연결(포트 7444)을 다른 앱이 쓰고 있어요. 그 앱을 종료하거나 지운 다음, 여기에 나타나는 새 링크를 쓰세요.</string>
     <string name="phone_tailscale">Tailscale 켜기</string>
     <string name="phone_tailscale_body">이 휴대폰에는 Tailscale로만 연결할 수 있어요.</string>
     <string name="phone_link">다른 기기에서 이 링크 열기</string>

@@ -14,6 +14,7 @@ import android.os.PersistableBundle
 import android.os.PowerManager
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -33,12 +34,13 @@ import com.google.zxing.qrcode.QRCodeWriter
 /** The switch that lets this phone be controlled, what is still missing for it, and who is connected. */
 class PhoneActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySettingsBinding
-    private val notify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private val notify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { show() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) // the access code is on it
         fillWindow()
         binding.toolbar.setTitle(R.string.phone_host)
         binding.toolbar.setNavigationOnClickListener { finish() }
@@ -52,7 +54,10 @@ class PhoneActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         show()
-        if (Build.VERSION.SDK_INT >= 33) PhoneHost.onChange = ::show
+        if (Build.VERSION.SDK_INT >= 33) {
+            PhoneHost.onChange = ::show
+            PhoneHost.instance?.changed() // the notification may have just been allowed
+        }
     }
 
     override fun onPause() {
@@ -79,13 +84,17 @@ class PhoneActivity : AppCompatActivity() {
                 row(R.string.phone_access, R.string.phone_access_body) { open(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                 row(R.string.phone_restricted, R.string.phone_restricted_body) { open(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())) }
             }
+            if (!PhoneHost.canTell(this)) row(R.string.phone_silent, R.string.phone_silent_body) {
+                open(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
+            }
             if (!getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) row(R.string.phone_battery, R.string.phone_battery_body) {
                 @SuppressLint("BatteryLife") // Being reachable is the whole purpose here, and Doze cuts the network.
                 val ask = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:$packageName".toUri())
                 open(ask)
             }
             val link = host?.link
-            if (host != null && link == null) row(R.string.phone_tailscale, R.string.phone_tailscale_body) { Tailscale.open(this) }
+            if (host?.isTaken == true) row(R.string.phone_taken, R.string.phone_taken_body) { open(Intent(android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)) }
+            else if (host != null && link == null) row(R.string.phone_tailscale, R.string.phone_tailscale_body) { Tailscale.open(this) }
             if (host != null && link != null) {
                 row(R.string.phone_link, R.string.phone_link_body) {}.isClickable = false
                 binding.list.addView(code(link))

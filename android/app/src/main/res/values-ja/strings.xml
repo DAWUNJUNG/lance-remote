@@ -251,6 +251,10 @@
     <string name="phone_restricted_body">一度スイッチを押してから、ここでアプリ情報を開いてください。右上の⋮で「制限付き設定を許可」を選び、もう一度オンにします。</string>
     <string name="phone_battery">スリープ中も接続できるようにする</string>
     <string name="phone_battery_body">このアプリの電池の制限を解除してください。そのままでは、しばらくするとAndroidが接続を止めます。</string>
+    <string name="phone_silent">通知を許可してください</string>
+    <string name="phone_silent_body">だれが接続しているかを Android が表示する必要があります。許可するまで、だれも接続できません。</string>
+    <string name="phone_taken">別のアプリが接続を妨げています</string>
+    <string name="phone_taken_body">このスマートフォンに必要な接続（ポート 7444）を別のアプリが使っています。そのアプリを終了または削除してから、ここに表示される新しいリンクを使ってください。</string>
     <string name="phone_tailscale">Tailscaleをオンにする</string>
     <string name="phone_tailscale_body">このスマートフォンにはTailscale経由でのみ接続できます。</string>
     <string name="phone_link">ほかのデバイスでこのリンクを開く</string>

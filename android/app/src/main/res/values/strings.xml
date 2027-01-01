@@ -256,6 +256,10 @@
     <string name="phone_restricted_body">Try the switch once, then open the app info here. Tap ⋮ at the top right, choose “Allow restricted settings”, and turn it on again.</string>
     <string name="phone_battery">Keep it reachable while the phone rests</string>
     <string name="phone_battery_body">Let this app run without battery limits. Otherwise Android cuts it off after a while.</string>
+    <string name="phone_silent">Allow its notifications</string>
+    <string name="phone_silent_body">Android has to show who is connected. Until you allow that, nobody can connect.</string>
+    <string name="phone_taken">Another app is in the way</string>
+    <string name="phone_taken_body">It uses the connection this phone needs (port 7444). Close or remove that app, then use the new link that appears here.</string>
     <string name="phone_tailscale">Turn on Tailscale</string>
     <string name="phone_tailscale_body">This phone can be reached only through it.</string>
     <string name="phone_link">Open this link on your other device</string>

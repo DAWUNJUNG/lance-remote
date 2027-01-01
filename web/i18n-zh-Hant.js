@@ -211,6 +211,8 @@ export default {
   "phone.share": "允許分享螢幕",
   "phone.byHand": "請點按畫面中的按鈕以允許",
   "phone.black": "銀行應用程式、密碼等畫面會顯示為黑色，這是 Android 的保護。",
+  "phone.ended": "連線已在手機上中斷。要繼續使用，請重新連線。",
+  "phone.silent": "手機無法顯示誰已連線。請在手機上允許 Lance Version 的通知，然後重新連線。",
   "split.title": "分割顯示",
   "split.panes": "同時顯示 {count} 個畫面",
   "split.single": "一個畫面",

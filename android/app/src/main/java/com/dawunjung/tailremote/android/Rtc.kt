@@ -18,7 +18,7 @@ class Rtc(maxBitrate: Int, tailscaleOnly: Boolean, private val listener: Listene
         fun onInput(data: ByteArray)
     }
 
-    private var handle = create(maxBitrate, tailscaleOnly)
+    @Volatile private var handle = create(maxBitrate, tailscaleOnly)
 
     init {
         check(handle != 0L) { "no UDP socket" }
@@ -28,7 +28,6 @@ class Rtc(maxBitrate: Int, tailscaleOnly: Boolean, private val listener: Listene
     @Synchronized fun sendVideo(buffer: ByteBuffer, offset: Int, size: Int, ptsUs: Long, key: Boolean) = handle != 0L && video(handle, buffer, offset, size, ptsUs, key)
     @Synchronized fun sendText(text: String) = handle != 0L && send(handle, text.toByteArray(), false)
     @Synchronized fun sendBinary(data: ByteArray) = handle != 0L && send(handle, data, true)
-    @Synchronized fun startClock() { if (handle != 0L) clock(handle, System.nanoTime()) }
 
     @Synchronized override fun close() {
         if (handle != 0L) destroy(handle)
@@ -37,7 +36,8 @@ class Rtc(maxBitrate: Int, tailscaleOnly: Boolean, private val listener: Listene
 
     /** Called from rtc_jni.c. */
     private fun onEvent(what: Int, value: Long) = when (what) {
-        0 -> listener.onConnected()
+        // Without the lock: close() holds that while it waits for this thread, and the handle is good until this returns.
+        0 -> { clock(handle, System.nanoTime()); listener.onConnected() }
         1 -> listener.onDisconnected()
         2 -> listener.onSilent()
         3 -> listener.onKeyframeWanted()

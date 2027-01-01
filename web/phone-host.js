@@ -46,7 +46,7 @@ export function installPhoneHost({ parent, video, typing, send, showToast }) {
     const form = el('form', null, 'phonePassword');
     const field = el('input');
     field.type = 'password';
-    field.autocomplete = 'off';
+    field.autocomplete = 'one-time-code'; // a browser ignores "off" and offers to save a password
     field.maxLength = 64;
     field.setAttribute('aria-label', t('phone.password'));
     form.append(field, button(t('unlock.submit'), 'primary'));

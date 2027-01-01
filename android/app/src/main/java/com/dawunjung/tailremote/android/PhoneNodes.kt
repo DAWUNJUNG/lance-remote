@@ -2,6 +2,7 @@ package com.dawunjung.tailremote.android
 
 /** What the searches below need of an accessibility node, so that they can be checked on trees of other makers' phones. */
 interface PhoneNode {
+    val packageName: String
     val id: String
     val text: String
     val description: String
@@ -15,6 +16,9 @@ interface PhoneNode {
 /**
  * The lock screen's own buttons and the system's "share your screen" dialog, found by what they are and never by
  * where they are: every maker places them differently. Nothing here is kept between two calls.
+ *
+ * Notifications and media players are in the system's windows too, with other apps' buttons: a PIN must never be
+ * pressed on those, nor may they agree to anything.
  */
 object PhoneNodes {
     enum class Lock { SWIPE, PIN, PASSWORD, PATTERN, SIM }
@@ -28,7 +32,13 @@ object PhoneNodes {
     private val SIM = Regex("""(?i).*(sim_?(pin|puk)|(pin|puk)_?sim).*""")
     private val MESSAGE = Regex("""(?i).*(keyguard_message_area|bouncer_message_view|bouncer_(primary|secondary)_message_view|keyguard_bouncer_message|keyguard_hint_text|keyguard_sub_message)""")
 
-    private fun all(roots: List<PhoneNode>): Sequence<PhoneNode> = roots.asSequence().flatMap { node -> sequenceOf(node) + all(node.children.toList()) }.take(3000)
+    // Not by the package alone: a notification may be built from the system's own layouts.
+    private val FOREIGN = Regex("""(?i)expandableNotificationRow|notification_stack_scroller|(.*_)?media_(carousel|host|player|control)s?(_.*)?""")
+
+    private fun all(roots: List<PhoneNode>): Sequence<PhoneNode> = roots.asSequence().flatMap { below(it, it.packageName) }.take(3000)
+
+    private fun below(node: PhoneNode, owner: String): Sequence<PhoneNode> =
+        if (node.packageName != owner || FOREIGN.matches(name(node))) emptySequence() else sequenceOf(node) + node.children.flatMap { below(it, owner) }
 
     private fun name(node: PhoneNode) = node.id.substringAfter(":id/", node.id)
 
@@ -68,7 +78,7 @@ object PhoneNodes {
 
     /** What the lock screen says, such as "Wrong PIN": the picture of it is black. */
     fun message(roots: List<PhoneNode>): String = all(roots).filter { MESSAGE.matches(name(it)) }
-        .flatMap { sequenceOf(it) + it.children }.map { it.text.ifEmpty { it.description }.trim() }.filter { it.isNotEmpty() }.distinct().take(3).joinToString(" ").take(200)
+        .flatMap { below(it, it.packageName) }.map { it.text.ifEmpty { it.description }.trim() }.filter { it.isNotEmpty() }.distinct().take(3).joinToString(" ").take(200)
 
     /** The button that agrees to share the screen, only in a dialog that names this app. */
     fun consent(roots: List<PhoneNode>, app: String): PhoneNode? = roots.firstNotNullOfOrNull { root ->

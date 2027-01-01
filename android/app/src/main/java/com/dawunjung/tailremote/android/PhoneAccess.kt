@@ -12,16 +12,18 @@ class PhoneAccess(private val code: () -> String, private val now: () -> Long = 
 
     private val guesses = HashMap<String, Guesses>()
 
-    /** [given] comes from [address]. Five different wrong codes, and that address has to wait for a minute. */
+    fun fits(given: String) = MessageDigest.isEqual(given.toByteArray(), code().toByteArray())
+
+    /**
+     * [given] comes from [address]. Five different wrong codes, and every further wrong one has to wait for a minute.
+     * The right one never waits, or any page open in the viewer's browser could lock the viewer out.
+     */
     @Synchronized fun check(address: String, given: String): Answer {
+        if (fits(given)) return Answer.YES
         val time = now()
         guesses.values.removeAll { time - it.since >= WINDOW }
         val made = guesses[address]
         if (made != null && made.count >= LIMIT) return Answer.WAIT
-        if (MessageDigest.isEqual(given.toByteArray(), code().toByteArray())) {
-            guesses.remove(address)
-            return Answer.YES
-        }
         // A page with an old cookie asks many times over; that is one guess.
         if (made == null) guesses[address] = Guesses(time, 1, given)
         else if (made.last != given) { made.count++; made.last = given }

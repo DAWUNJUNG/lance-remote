@@ -211,6 +211,8 @@ export default {
   "phone.share": "Permitir compartilhar a tela",
   "phone.byHand": "Toque no botão da imagem para permitir",
   "phone.black": "Algumas telas ficam pretas, como as de bancos e senhas. O Android as protege.",
+  "phone.ended": "A conexão foi encerrada no telefone. Conecte novamente para continuar aqui.",
+  "phone.silent": "O telefone não pode mostrar quem está conectado. Permita nele as notificações do Lance Version e conecte novamente.",
   "split.title": "Tela dividida",
   "split.panes": "{count} telas ao mesmo tempo",
   "split.single": "Uma tela",
