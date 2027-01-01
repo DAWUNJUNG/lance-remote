@@ -9,7 +9,8 @@ set -eu
 binary=${1:?Supply the test_dnd_x11 executable}
 if [ "${2:-}" != --inside ]; then
     work=$(mktemp -d /tmp/tailremote-thunar-test.XXXXXX)
-    trap 'rm -rf "$work"' EXIT HUP INT TERM
+    # xfconfd outlives its bus for a moment and still writes its settings; what is left behind is no failed copy.
+    trap 'rm -rf "$work" || { sleep 1; rm -rf "$work"; } || true' EXIT HUP INT TERM
     mkdir -m700 "$work/home" "$work/destination" "$work/runtime" \
         "$work/config" "$work/cache" "$work/data"
     export HOME="$work/home" XDG_CONFIG_HOME="$work/config"
