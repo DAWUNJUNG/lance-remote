@@ -397,7 +397,8 @@ export function installSoftKeyboard({
     softKeyboard.setAttribute?.('inputmode', val);
   }
 
-  const fieldText = () => softKeyboard.value.replace(/^\u200b+/, '');
+  // All of them: whoever taps into the visible field may type in the middle of the spacer.
+  const fieldText = () => softKeyboard.value.replaceAll('\u200b', '');
   let spaced = 0;
   const spacing = () => softKeyboard.value.length - fieldText().length;
 
@@ -409,11 +410,14 @@ export function installSoftKeyboard({
     heldText.hidden = !text;
   }
 
+  const markEmpty = () => softKeyboard.classList?.toggle('empty', !fieldText());
+
   function resetField(fresh = false) {
     sent = '';
     setHeld('');
     // Writing to the field restarts the input method, so only when there is something to clear.
     if (fieldText() || spacing() < (fresh ? spacer.length : SPACER_MIN)) softKeyboard.value = spacer;
+    markEmpty();
     spaced = spacing();
     if (softKeyboard.selectionStart !== spaced && typeof softKeyboard.setSelectionRange === 'function') {
       softKeyboard.setSelectionRange(spaced, spaced);
@@ -544,6 +548,7 @@ export function installSoftKeyboard({
     compositionCancelled = false;
   });
   softKeyboard.addEventListener('input', (event) => {
+    markEmpty();
     const { inputType = '', isComposing } = event;
     if (compositionCancelled) {
       if (inputType === 'insertFromComposition' || inputType === 'insertCompositionText') {
@@ -565,7 +570,16 @@ export function installSoftKeyboard({
     const unreported = !isComposing && !androidProxy && inputType === 'insertText' && /\p{Script=Hangul}$/u.test(fieldText());
     mirror(isComposing && !androidProxy ? 'all' : isComposing || unreported ? 'syllable' : 'none');
     if (unreported && held) holdTimer = setTimeout(mirror, UNREPORTED_HOLD_MS);
-    if (!isComposing && !held && (!fieldText() || sent.length > MAX_FIELD_TEXT)) resetField();
+    // Letting go of a long text puts the next letters at its end, so not while the caret is inside it.
+    const atEnd = softKeyboard.selectionEnd === softKeyboard.value.length;
+    if (!isComposing && !held && (!fieldText() || (sent.length > MAX_FIELD_TEXT && atEnd))) resetField();
+  });
+  // The caret belongs behind the spacer: in front of it a Backspace finds nothing to delete and is lost. A keyboard
+  // that puts its caret back after the refill leaves it there. A selection is left alone, or its menu would close.
+  document.addEventListener?.('selectionchange', () => {
+    if (composing || document.activeElement !== softKeyboard) return;
+    const lead = softKeyboard.value.match(/^\u200b*/)[0].length;
+    if (softKeyboard.selectionEnd < lead) softKeyboard.setSelectionRange(lead, lead);
   });
   softKeyboard.addEventListener('compositionend', () => {
     composing = false;

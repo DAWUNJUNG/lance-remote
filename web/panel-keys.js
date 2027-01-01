@@ -50,7 +50,7 @@ export function renderKeysPanel({ content, hostOS, keySettings, input, closePane
   }
   content.append(grid, el('div', null, 'panelDivider'));
 
-  const { keymap, capsHangul } = keySettings.get();
+  const { keymap, capsHangul, typedText } = keySettings.get();
   const about = el('p', t('keys.modeDesc.' + keymap), 'sub');
   const mode = segmentedField(
     content, t('keys.mode'), KEYMAP_MODES.map((id) => [id, t('keys.mode.' + id)]), keymap,
@@ -63,5 +63,9 @@ export function renderKeysPanel({ content, hostOS, keySettings, input, closePane
   content.append(about);
   segmentedField(content, t('keys.capsHangul'), [['off', t('panel.off')], ['on', t('panel.on')]],
     capsHangul ? 'on' : 'off', (value) => keySettings.save({ capsHangul: value === 'on' }));
+  if (document.body.classList.contains('touch-mode')) {
+    segmentedField(content, t('keys.typedText'), [['off', t('panel.off')], ['on', t('panel.on')]],
+      typedText ? 'on' : 'off', (value) => keySettings.save({ typedText: value === 'on' }));
+  }
   if (!nativeShell()) content.append(el('p', t('stage.leave'), 'sub'));
 }

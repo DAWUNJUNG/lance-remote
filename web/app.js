@@ -737,6 +737,7 @@ function startViewer() {
     closePanel: panels.closePanel,
     restoreStageFocus,
     tell: transfer.showToast,
+    keySettings,
   });
 
   let reloading = null;

@@ -190,6 +190,8 @@ const EN_DICT = {
   "keys.modeDesc.swap": "Only Ctrl and ⌘ change places.",
   "keys.modeDesc.raw": "Every key is sent exactly as you press it.",
   "keys.capsHangul": "Caps Lock as Korean/English key",
+  "keys.typedText": "Show what I type above the keys",
+  "keys.typedHint": "Goes to the computer as you type",
   "combo.hangul": "Korean/English",
   "combo.hanja": "Hanja",
   "combo.esc": "Escape",

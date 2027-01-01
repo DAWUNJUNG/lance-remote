@@ -172,6 +172,8 @@ export default {
   "keys.modeDesc.swap": "Nur Ctrl und ⌘ tauschen die Plätze.",
   "keys.modeDesc.raw": "Jede Taste wird genau so gesendet, wie du sie drückst.",
   "keys.capsHangul": "Caps Lock als Taste Koreanisch/Englisch",
+  "keys.typedText": "Eingegebenen Text über den Tasten zeigen",
+  "keys.typedHint": "Geht beim Tippen sofort an den Computer",
   "combo.hangul": "Koreanisch/Englisch",
   "combo.hanja": "Hanja",
   "combo.esc": "Escape",

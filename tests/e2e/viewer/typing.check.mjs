@@ -42,6 +42,63 @@ export default function ({ check, open, arrived, shot, connected, assert }) {
     await close();
   });
 
+  check('what is typed can be read and corrected above the keys, and still goes out at once', async () => {
+    const { page, compose, commit, close } = await start({ locale: 'ko-KR' });
+    const field = page.locator('#softKeyboard');
+    const hint = page.locator('#typedHint');
+    const box = (id) => page.locator(id).boundingBox();
+    assert.equal(await hint.isVisible(), true);
+    await shot(page, 'typed-empty');
+    for (const text of ['ㅎ', '하', '한', '한ㄱ', '한그', '한글']) await compose(text);
+    assert.equal(await hint.isVisible(), false);
+    assert.equal(await typed(page), "'한'", 'the finished syllable is already there');
+    await commit('한글');
+    await commit(' test');
+    assert.equal(await typed(page), "'글' ' test'");
+    assert.equal(await field.evaluate((node) => node.value.replaceAll('\u200b', '')), '한글 test');
+    const [line, keys, dock] = [await box('#softKeyboard'), await box('#keyBar'), await box('#mouseDock')];
+    assert.ok(line.height >= 44 && line.width === 390, JSON.stringify(line));
+    assert.ok(line.y + line.height <= keys.y + 1 && dock.y + dock.height <= line.y + 1, JSON.stringify({ dock, line, keys }));
+    await shot(page, 'typed-line');
+    // A letter put in the middle: the computer gets the rest again after it.
+    await field.evaluate((node) => node.setSelectionRange(node.value.length - 2, node.value.length - 2));
+    await commit('x');
+    assert.equal(await typed(page), "Backspace Backspace 'xst'");
+    // The caret before everything, where only the invisible spacer is.
+    await field.evaluate((node) => node.setSelectionRange(3, 3));
+    await commit('a');
+    assert.equal(await typed(page), `${'Backspace '.repeat(8)}'a한글 texst'`);
+    await page.locator('.keyBarHide').tap();
+    assert.equal(await field.evaluate((node) => getComputedStyle(node).opacity), '0');
+    // Off: as before, only the unfinished syllable shows.
+    await page.evaluate(() => window.trViewer.setSettings({ typedText: false }));
+    await page.locator('#dockKeyboard').tap();
+    assert.equal(await field.evaluate((node) => getComputedStyle(node).opacity), '0');
+    await compose('가');
+    assert.equal(await page.locator('#heldText').isVisible(), true);
+    await page.evaluate(() => window.trViewer.setSettings({ typedText: true }));
+    assert.equal(await field.evaluate((node) => getComputedStyle(node).opacity), '1');
+    await close();
+  });
+
+  check('a long text is corrected in the middle where it was touched, and the caret never gets lost in the spacer', async () => {
+    const { page, commit, close } = await start();
+    const field = page.locator('#softKeyboard');
+    await commit('a'.repeat(250));
+    await typed(page);
+    await field.evaluate((node) => node.setSelectionRange(node.value.length - 2, node.value.length - 2));
+    for (const word of ['one ', 'two ', 'three']) await commit(word);
+    assert.match(await typed(page), /'threeaa'$/, 'past the limit of the field the rest still comes after it');
+    // A keyboard that puts its caret back in front of the spacer after everything was deleted.
+    await field.evaluate((node) => { node.select(); document.execCommand('delete'); });
+    await typed(page);
+    await field.evaluate((node) => node.setSelectionRange(0, 0));
+    await page.waitForTimeout(100);
+    await page.evaluate(() => document.execCommand('delete'));
+    assert.equal(await typed(page), 'Backspace');
+    await close();
+  });
+
   check('Korean on an iPhone, which reports no composition, waits a moment and corrects', async () => {
     const { page, commit, held, close } = await start({
       agent: IPHONE,

@@ -25,7 +25,7 @@ sealed interface BridgeMessage {
     data class Editing(val active: Boolean) : BridgeMessage
 
     /** The person chose this in the viewer's own menu. */
-    data class KeySettings(val keymap: String, val capsHangul: Boolean) : BridgeMessage
+    data class KeySettings(val keymap: String, val capsHangul: Boolean, val typedText: Boolean = true) : BridgeMessage
 
     /** What the page still holds of the modifiers the key row switched on. */
     data class Modifiers(val codes: List<String>) : BridgeMessage
@@ -53,7 +53,7 @@ sealed interface BridgeMessage {
                     "clipboardWrite" -> ClipboardWrite(json.getInt("id"), json.getString("text"))
                         .takeIf { it.text.length <= MAX_CLIPBOARD }
                     "state" -> parseState(json.getJSONObject("state"))?.let(::State)
-                    "settings" -> KeySettings(json.getString("keymap"), json.getBoolean("capsHangul")).takeIf { it.keymap in KEYMAPS }
+                    "settings" -> KeySettings(json.getString("keymap"), json.getBoolean("capsHangul"), json.optBoolean("typedText", true)).takeIf { it.keymap in KEYMAPS }
                     "modifiers" -> json.getJSONArray("codes").let { codes -> Modifiers(RowKeys.MODIFIERS.filter { code -> (0 until codes.length()).any { codes.opt(it) == code } }) }
                     "longPress" -> LongPress
                     "showKeyboard" -> ShowKeyboard

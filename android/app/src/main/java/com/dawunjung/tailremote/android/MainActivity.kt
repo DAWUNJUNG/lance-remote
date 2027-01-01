@@ -700,10 +700,14 @@ class MainActivity : AppCompatActivity(), SessionHost {
         renderKeyRow()
     }
 
+    /** Changed outside the page: every screen hears of it. */
+    fun settingsChanged() = sessions.forEach(Session::applySettings)
+
     override fun onKeySettings(session: Session, chosen: BridgeMessage.KeySettings) {
         if (session !== current || !hasWindowFocus()) return
         Settings.keymap = chosen.keymap
         Settings.capsHangul = chosen.capsHangul
+        Settings.typedText = chosen.typedText
         sessions.filter { it !== session }.forEach(Session::applySettings)
     }
 

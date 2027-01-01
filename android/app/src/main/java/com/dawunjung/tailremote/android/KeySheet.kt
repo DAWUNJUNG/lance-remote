@@ -56,6 +56,10 @@ class KeySheet(private val activity: MainActivity, private val row: KeyRow, priv
             Settings.padShown = !Settings.padShown
             padChanged()
         }
+        sheet.row(activity.getString(if (Settings.typedText) R.string.hide_typed else R.string.show_typed), activity.getString(R.string.typed_body)) {
+            Settings.typedText = !Settings.typedText
+            activity.settingsChanged()
+        }
         shown = sheet
         // Back goes to the phone's keyboard first, which this sheet covers.
         val back = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { sheet.dismiss() }.also {
