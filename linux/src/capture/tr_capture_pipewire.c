@@ -35,6 +35,8 @@ _Static_assert((uint32_t)TR_PW_SPA_FMT_BGRA == (uint32_t)SPA_VIDEO_FORMAT_BGRA, 
 
 static pthread_once_t g_pw_cap_init_once = PTHREAD_ONCE_INIT;
 static atomic_uint_fast64_t g_pw_dmabuf_seq = 1;
+static pthread_mutex_t g_captures_mu = PTHREAD_MUTEX_INITIALIZER;
+static tr_capture_pw_t *g_captures;
 
 static void init_pw_cap_once(void) {
     pw_init(NULL, NULL);
@@ -102,14 +104,59 @@ void tr_pw_renegotiate_format(tr_capture_pw_t *pw) {
         SPA_VIDEO_FORMAT_UNKNOWN, NULL, NULL, req_w, req_h, true);
 }
 
+/* Mutter paints the whole screen when its stream starts, and after that only what changes. Viewers share
+ * that stream, so one that joins on a still screen would wait for the next change, up to a minute. When it
+ * got nothing by itself, all viewers of the stream pause together for a moment: Mutter stops, starts and
+ * paints again. Every stream resumes by its own timer, whatever happens to the others. */
+#define TR_PW_RESTART_MS 100
+
+static void arm_restart_timer(tr_capture_pw_t *pw) {
+    struct timespec delay = {.tv_nsec = TR_PW_RESTART_MS * 1000000L};
+    pw_loop_update_timer(pw_context_get_main_loop(pw->ctx), pw->restart_timer, &delay, NULL, false);
+}
+
+static void on_pw_restart_event(void *userdata, uint64_t count) {
+    (void)count;
+    tr_capture_pw_t *pw = userdata;
+    if (atomic_load(&pw->stopping)) return;
+    pw->restart_paused = true;
+    pw_stream_set_active(pw->stream, false);
+    arm_restart_timer(pw);
+}
+
+static void on_pw_restart_timer(void *userdata, uint64_t expirations) {
+    (void)expirations;
+    tr_capture_pw_t *pw = userdata;
+    if (atomic_load(&pw->stopping)) return;
+    if (pw->restart_paused) {
+        pw->restart_paused = false;
+        pw_stream_set_active(pw->stream, true);
+        return;
+    }
+    if (pw->last_buffer) return;
+    pw->restart_asked = true;
+    bool shared = false;
+    pthread_mutex_lock(&g_captures_mu);
+    for (tr_capture_pw_t *other = g_captures; other; other = other->next) {
+        if (other == pw || other->portal != pw->portal || other->node_id != pw->node_id) continue;
+        shared = true;
+        pw_loop_signal_event(pw_thread_loop_get_loop(other->loop), other->restart_event);
+    }
+    pthread_mutex_unlock(&g_captures_mu);
+    if (shared) on_pw_restart_event(pw, 1);
+}
+
 static void on_stream_state_changed(void *userdata,
                                     enum pw_stream_state old_state,
                                     enum pw_stream_state state,
                                     const char *error) {
-    (void)userdata;
     (void)old_state;
-    (void)state;
     (void)error;
+    tr_capture_pw_t *pw = userdata;
+    if (state == PW_STREAM_STATE_STREAMING && !pw->last_buffer && !pw->restart_asked &&
+        tr_portal_session_uses_mutter(pw->portal)) {
+        arm_restart_timer(pw);
+    }
 }
 
 static void on_stream_param_changed(void *userdata, uint32_t id, const struct spa_pod *param) {
@@ -470,13 +517,19 @@ tr_capture_pw_t *tr_capture_pw_create_ex(tr_portal_session_t *portal, uint32_t n
     }
     pw->settle_event = pw_loop_add_event(pw_thread_loop_get_loop(pw->loop),
                                           on_pw_settle_event, pw);
-    if (!pw->settle_event) goto fail_locked;
+    pw->restart_event = pw_loop_add_event(pw_thread_loop_get_loop(pw->loop), on_pw_restart_event, pw);
+    pw->restart_timer = pw_loop_add_timer(pw_thread_loop_get_loop(pw->loop), on_pw_restart_timer, pw);
+    if (!pw->settle_event || !pw->restart_event || !pw->restart_timer) goto fail_locked;
     if (pw_thread_loop_start(pw->loop) < 0) {
         pw_stream_disconnect(pw->stream);
         goto fail_locked;
     }
 
     pw_thread_loop_unlock(pw->loop);
+    pthread_mutex_lock(&g_captures_mu);
+    pw->next = g_captures;
+    g_captures = pw;
+    pthread_mutex_unlock(&g_captures_mu);
     tr_pw_shape_start(pw);
     tr_portal_session_add_closed_cb(pw->portal, on_portal_session_closed_cb, pw);
     if (tr_portal_session_is_virtual(pw->portal)) {
@@ -489,6 +542,8 @@ fail_locked:
         pw_loop_destroy_source(pw_thread_loop_get_loop(pw->loop), pw->settle_event);
         pw->settle_event = NULL;
     }
+    if (pw->restart_event) pw_loop_destroy_source(pw_thread_loop_get_loop(pw->loop), pw->restart_event);
+    if (pw->restart_timer) pw_loop_destroy_source(pw_thread_loop_get_loop(pw->loop), pw->restart_timer);
     if (pw->revoke_event) {
         pw_loop_destroy_source(pw_thread_loop_get_loop(pw->loop), pw->revoke_event);
         pw->revoke_event = NULL;
@@ -686,6 +741,11 @@ void tr_capture_pw_destroy(tr_capture_pw_t *pw) {
         return;
     }
     atomic_store(&pw->stopping, true);
+    pthread_mutex_lock(&g_captures_mu);
+    for (tr_capture_pw_t **at = &g_captures; *at; at = &(*at)->next) {
+        if (*at == pw) { *at = pw->next; break; }
+    }
+    pthread_mutex_unlock(&g_captures_mu);
     tr_pw_shape_stop(pw);
     pthread_mutex_lock(&pw->size_mu);
     pthread_cond_broadcast(&pw->size_cv);
@@ -705,6 +765,8 @@ void tr_capture_pw_destroy(tr_capture_pw_t *pw) {
             pw_loop_destroy_source(pw_thread_loop_get_loop(loop), pw->settle_event);
             pw->settle_event = NULL;
         }
+        pw_loop_destroy_source(pw_thread_loop_get_loop(loop), pw->restart_event);
+        pw_loop_destroy_source(pw_thread_loop_get_loop(loop), pw->restart_timer);
         if (pw->last_buffer) {
             pw_stream_queue_buffer(pw->stream, pw->last_buffer);
             pw->last_buffer = NULL;

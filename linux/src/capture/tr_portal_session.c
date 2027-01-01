@@ -734,6 +734,10 @@ bool tr_portal_session_is_virtual(const tr_portal_session_t *ps) {
     return ps->is_virtual;
 }
 
+bool tr_portal_session_uses_mutter(const tr_portal_session_t *ps) {
+    return ps && ps->uses_mutter;
+}
+
 const tr_portal_input_ops_t *tr_portal_session_input_ops(const tr_portal_session_t *ps) {
     if (!ps) return NULL;
     return ps->base.ops;
