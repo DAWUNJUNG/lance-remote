@@ -85,7 +85,12 @@ mkdir -p "$staging"
 cp -R "$app" "$staging/Lance Remote.app"
 ln -s /Applications "$staging/Applications"
 
-hdiutil create -volname "Lance Remote" -srcfolder "$staging" -fs HFS+ -fsargs "-c c=64,a=16,e=16" -layout NONE -ov -format ULMO "$dmg_path" >/dev/null
+# Now and then another program of the Mac still has the folder in use.
+for left in 3 2 1 0; do
+  hdiutil create -volname "Lance Remote" -srcfolder "$staging" -fs HFS+ -fsargs "-c c=64,a=16,e=16" -layout NONE -ov -format ULMO "$dmg_path" >/dev/null && break
+  (( left )) || exit 1
+  sleep 3
+done
 rm -rf "$staging"
 
 if [[ -z "${NOTARY_PROFILE:-}" ]]; then

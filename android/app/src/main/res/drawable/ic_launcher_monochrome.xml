@@ -1,8 +1,7 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <group android:scaleX="0.32" android:scaleY="0.32" android:translateX="12.7" android:translateY="12.1">
-        <path android:pathData="M205 157V82A20 20 0 0 0 185 62H71A20 20 0 0 0 51 82V150A20 20 0 0 0 71 170H146M98 200H150" android:strokeColor="#FFFFFF" android:strokeWidth="14" android:strokeLineCap="round" android:strokeLineJoin="round" />
-        <path android:pathData="M133 121 207 195" android:strokeColor="#FFFFFF" android:strokeWidth="16" android:strokeLineCap="round" android:strokeLineJoin="round" />
-        <path android:pathData="M88 88 152 118 131 129 120 150Z" android:strokeColor="#FFFFFF" android:strokeWidth="9" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#FFFFFF" />
+    <group android:scaleX="0.4" android:scaleY="0.4" android:translateX="3.00" android:translateY="3.80">
+        <path android:pathData="M56 124C54 99.2 75.7 80.3 105.34 80C101.24 71.68 84.6 73.6 59 96C70 71 92 56 111 56C129.6 56 137.8 67.23 132.45 85.69C142.26 90.4 149.76 97.79 154.03 106.93Q158.7 110 158 117L157 130C156.6 153 150 169 138 183Q134 188 128 188Q124 188 119 186.5L96 180Q90.65 178.54 86.96 175.19L69 169Q59 165 62 157Q64.51 150.32 58.64 131.77Q56.36 128.65 56 124Z M77 121Q80 130 89 132L123 140V106L84 112Q74 113.5 77 121Z M132 106V140L146 135Q151 133 151.5 128L152.5 117Q153 110 147 109Z M83.4 148.1L87.9 163.1A3.76 3.76 0 0 0 95.1 160.9L90.6 145.9A3.76 3.76 0 0 0 83.4 148.1Z M97.3 150.65L100.3 167.65A3.76 3.76 0 0 0 107.7 166.35L104.7 149.35A3.76 3.76 0 0 0 97.3 150.65Z M111.25 153.3L112.75 171.3A3.77 3.77 0 0 0 120.25 170.7L118.75 152.7A3.77 3.77 0 0 0 111.25 153.3Z" android:fillColor="#FFFFFF" />
+        <path android:pathData="M189.5 86Q191.6 83.7 192.3 87L199 117Q199.8 120.2 197 122L183.8 129.2L169 191C167 199 154 195 156 187L173.6 125.4L167 114Q165.4 111.3 167.7 108.8Z" android:fillColor="#FFFFFF" />
     </group>
 </vector>

@@ -46,7 +46,7 @@ const ko = {
   app: 'Lance Remote Viewer', home: '내 컴퓨터', settings: '설정', close: '닫기', cancel: '취소', ok: '확인', later: '나중에',
   homeSub: '컴퓨터를 누르면 바로 화면이 열려요.', refresh: '새로고침', add: '컴퓨터 추가', addTitle: '컴퓨터 주소로 추가하기',
   addHelp: '목록에 안 보이는 컴퓨터는 Tailscale 이름을 적어 주세요. 예: office-pc. 휴대폰은 휴대폰에 나오는 링크를 붙여 넣어 주세요.', addButton: '추가', remove: '목록에서 지우기',
-  addBad: '주소를 다시 확인해 주세요. 숫자로 된 IP 주소는 쓸 수 없고, Tailscale에 나오는 이름이어야 해요.', addHave: '{name}은(는) 이미 목록에 있어요',
+  addBad: '주소를 다시 확인해 주세요. 숫자로 된 IP 주소는 쓸 수 없고, Tailscale에 나오는 이름이어야 해요.', addHave: '이미 목록에 있어요: {name}',
   openAll: '모두 한 화면에 보기', openMonitors: '모니터 {n}개 모두 보기', openPlaced: '모니터 모두 보기 (실제 위치대로)', beside: '옆에 같이 보기',
   searching: '컴퓨터를 찾고 있어요…', ready: '연결할 수 있어요', needCode: '연결할 때 접속 코드가 필요해요', locked: '화면이 잠겨 있어요',
   noHost: '응답이 없어요. 컴퓨터가 잠자기 상태이거나 Lance Remote가 꺼져 있을 수 있어요.', checkName: '이름이 맞는지도 확인해 주세요.', offline: '꺼져 있거나 Tailscale이 꺼져 있어요', others: 'Tailscale에 있는 다른 기기',

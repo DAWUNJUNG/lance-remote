@@ -160,7 +160,9 @@ jobs:
           if [[ "$pkg" == *.deb ]]; then
             apt-get update && apt-get install -y --no-install-recommends "./$pkg"
           else
-            dnf install -y --setopt=install_weak_deps=False --setopt=minrate=200k --setopt=timeout=10 "./$pkg"
+            install() { dnf install -y --setopt=install_weak_deps=False --setopt=minrate=200k --setopt=timeout=10 "./$pkg"; }
+            # Rocky's list of mirrors fails now and then; its own server has the same packages.
+            install || { sed -i 's/^mirrorlist=/#&/; s/^#baseurl=/baseurl=/' /etc/yum.repos.d/[Rr]ocky*.repo && install; }
           fi
           lance-remote --version | tee /tmp/version
           grep -F "$VERSION" /tmp/version

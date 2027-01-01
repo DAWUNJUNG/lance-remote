@@ -206,7 +206,10 @@ if (certified) {
   const other = path.join(work, 'other');
   run('ditto', path.join(work, NEW, cpu === 'arm64' ? 'mac-arm64' : 'mac', NAME), path.join(other, NAME));
   run('codesign', '--force', '--deep', '--sign', '-', path.join(other, NAME));
-  run('hdiutil', 'create', '-quiet', '-srcfolder', other, path.join(work, 'other.dmg'));
+  // Now and then another program of the Mac still has the folder in use.
+  for (let left = 3; ; left--) {
+    try { run('hdiutil', 'create', '-quiet', '-ov', '-srcfolder', other, path.join(work, 'other.dmg')); break; } catch (e) { if (!left) throw e; await new Promise((r) => setTimeout(r, 3000)); }
+  }
   const dmg = readFileSync(path.join(work, 'other.dmg'));
   cases.push(['an app without our certificate', FAILED, () => { latest = signed(manifest({ sha256: createHash('sha256').update(dmg).digest('hex') })); send = (r) => r.end(dmg); }]);
 }

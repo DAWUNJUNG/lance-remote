@@ -819,6 +819,7 @@ async function test() {
     assert.ok(x.view.getBounds().width >= w.getContentSize()[0] - 2);
     await until('keyboard follows', () => S().target?.id === x.id);
     assert.equal(x.phase, 'connected', 'the connection survives the move');
+    await until('the window is there', () => w.isVisible()); // it takes the keyboard when it shows
     chordM(x.wc);
     await until('its own bar has the keyboard', () => !S().target && w.webContents.executeJavaScript('document.activeElement.matches("#top button")'));
     w.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
