@@ -59,7 +59,7 @@ object Settings {
 
     /** The screens last seen together: how many panes and which was active, then each as "origin, line break, monitor". */
     var layout: List<String>
-        get() = lines("layout").orEmpty()
+        get() = lines("layout") ?: prefs.getString("layout", null)?.split('\t')?.map { it.trimEnd(' ') }.orEmpty() // as 2.5.103 and older wrote it
         set(value) = setLines("layout", value)
 
     /** What a widget on the home screen opens: its name, then screens as in [layout]. A name made from them begins with a line break. */

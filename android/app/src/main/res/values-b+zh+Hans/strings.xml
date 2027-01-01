@@ -278,5 +278,6 @@
     <string name="widget_pick">请选择要一起打开的屏幕。屏幕按选择的顺序打开：手机上并排显示两个，其余在标签页中打开。</string>
     <string name="widget_label">小组件名称</string>
     <string name="widget_last_monitor">上次查看的显示器</string>
+    <string name="widget_monitor_away">目前无法使用的显示器</string>
     <string name="widget_no_computer">请先添加电脑，然后就可以在此处选择。</string>
 </resources>

@@ -278,5 +278,6 @@
     <string name="widget_pick">請選擇要一起開啟的螢幕。螢幕會依選擇的順序開啟：手機上並排顯示兩個，其餘以分頁開啟。</string>
     <string name="widget_label">小工具名稱</string>
     <string name="widget_last_monitor">上次查看的螢幕</string>
+    <string name="widget_monitor_away">目前無法使用的螢幕</string>
     <string name="widget_no_computer">請先加入電腦，之後就能在這裡選擇。</string>
 </resources>

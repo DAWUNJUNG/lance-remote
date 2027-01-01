@@ -66,6 +66,7 @@ class WidgetActivity : AppCompatActivity() {
         rows = add(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL })
         text(R.string.widget_label)
         name = add(EditText(this).apply {
+            id = android.R.id.edit // or a turned phone would forget the text
             isSingleLine = true
             imeOptions = EditorInfo.IME_ACTION_DONE
             contentDescription = getString(R.string.widget_label)
@@ -92,7 +93,10 @@ class WidgetActivity : AppCompatActivity() {
             val monitors = displays[host.address].orEmpty()
             val platform = ComputerList.platformName(host.platform)
             row(entry(host), host.name, if (monitors.size > 1) getString(R.string.widget_last_monitor) else platform)
-            if (monitors.size > 1) monitors.forEachIndexed { index, display -> row(entry(host, display.id), label(host, display.id), display.name.ifEmpty { platform }) }
+            if (monitors.size > 1) for (display in monitors) row(entry(host, display.id), label(host, display.id), display.name.ifEmpty { platform })
+            // Chosen before, but the computer is off or the monitor unplugged: it can still be taken out.
+            for (gone in picked.filter { it.startsWith(entry(host)) && it != entry(host) && (monitors.size < 2 || monitors.none { display -> it == entry(host, display.id) }) })
+                row(gone, host.name, getString(R.string.widget_monitor_away))
         }
         mark()
     }

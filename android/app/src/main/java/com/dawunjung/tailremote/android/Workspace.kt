@@ -40,11 +40,11 @@ class Workspace<T : Any> {
         if (current == null) panes.indexOfFirst { it != null }.takeIf { it >= 0 }?.let { active = it }
     }
 
-    /** More panes fill up with the screens used last; fewer keep the active one. Panes follow the tabs' order. */
-    fun split(count: Int) {
+    /** More panes fill up with the screens used last; fewer keep the active one. Panes follow the tabs' order. Those beyond [fill] stay empty. */
+    fun split(count: Int, fill: Int = count) {
         val focus = current
         val shown = (listOf(focus) + panes.filter { it != focus }).filterNotNull()
-        val chosen = (shown + recent.reversed().filter { it !in shown }).take(count).sortedBy(open::indexOf)
+        val chosen = (shown + recent.reversed().filter { it !in shown }).take(minOf(count, fill)).sortedBy(open::indexOf)
         panes = chosen + List(count - chosen.size) { null }
         active = panes.indexOf(focus).coerceAtLeast(0)
     }

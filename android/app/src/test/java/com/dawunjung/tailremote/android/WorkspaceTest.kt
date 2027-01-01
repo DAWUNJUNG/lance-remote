@@ -52,4 +52,18 @@ class WorkspaceTest {
         assertEquals(Box(101, 101, 99, 99), Workspace.boxes(4, 200, 200, 2)[3])
         assertEquals(listOf(Box(0, 0, 200, 100)), Workspace.boxes(1, 200, 100, 2))
     }
+
+    @Test fun aWidgetsScreensHaveThePanesToThemselves() {
+        val space = Workspace<String>()
+        for (item in listOf("other", "a", "b", "c")) space.add(item)
+        space.show("other")
+        space.split(1)
+        listOf("c", "b", "a").forEach(space::show)
+        space.split(4, 3)
+        assertEquals(listOf("a", "b", "c", null), space.panes)
+        assertEquals("a", space.current)
+        space.split(2, 3)
+        assertEquals("a", space.current)
+        assertEquals(listOf("other", "a", "b", "c"), space.open)
+    }
 }

@@ -222,6 +222,8 @@ for (const [what, message, set] of cases) {
     await until('offered', () => ui('Boolean(document.querySelector("#page [data-do*=getUpdate]"))'));
     await ui('document.querySelector("#page [data-do*=getUpdate]").click()');
   }
+  // The page may still be drawn once more with the message of the case before, which can be the same.
+  if (message === FAILED) await until(`${what}: a download`, () => downloads > had);
   await shows(message);
   assert.equal(downloads > had, message === FAILED, `${what}: downloaded`);
   assert.deepEqual([it.version(), readdirSync(apps)], [OLD, beside], what);

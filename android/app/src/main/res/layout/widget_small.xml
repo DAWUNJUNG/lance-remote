@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The home screen builds this, and it knows nothing of app:tint. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget"
-    android:clipToOutline="true"
     android:gravity="center"
     android:orientation="vertical"
     android:padding="4dp">
 
-    <ImageView android:id="@+id/icon" android:layout_width="28dp" android:layout_height="28dp" android:background="@drawable/widget_icon" android:importantForAccessibility="no" android:padding="5dp" android:src="@drawable/ic_computer" android:tint="@color/on_primary_container" />
+    <ImageView android:id="@+id/icon" android:layout_width="28dp" android:layout_height="28dp" android:background="@drawable/widget_icon" android:importantForAccessibility="no" android:padding="5dp" android:src="@drawable/ic_computer" android:tint="@color/on_primary_container" tools:ignore="UseAppTint" />
 
     <TextView android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:gravity="center" android:textSize="11sp" android:ellipsize="end" android:maxLines="2" android:text="@string/app_name" android:textColor="@color/on_surface" />
 </LinearLayout>

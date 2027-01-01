@@ -278,5 +278,6 @@
     <string name="widget_pick">一緒に開く画面を選んでください。選んだ順に開きます。スマートフォンでは 2 つを並べて表示し、残りはタブで開きます。</string>
     <string name="widget_label">ウィジェットの名前</string>
     <string name="widget_last_monitor">最後に見ていたモニター</string>
+    <string name="widget_monitor_away">現在つながっていないモニター</string>
     <string name="widget_no_computer">先にパソコンを追加してください。追加すると、ここで選べます。</string>
 </resources>

@@ -817,6 +817,21 @@ class SessionTest {
             assertEquals(listOf("1", "2"), office.offers.toList())
             assertEquals(1, shop.offers.size)
 
+            // A name of its own outlives a turn of the phone, and a monitor can be taken out while its computer is off.
+            ui { activity -> activity.sessions.toList().forEach(activity::close) }
+            ScreensWidget.set(context, id, listOf("책상", "${office.address.origin}\n9"))
+            setUp(id)
+            assertTrue(device.wait(Until.hasObject(By.text("책상")), 8_000))
+            device.setOrientationLeft()
+            SystemClock.sleep(1_500)
+            device.setOrientationNatural()
+            SystemClock.sleep(1_500)
+            assertTrue("the name after a turn", device.wait(Until.hasObject(By.text("책상")), 8_000))
+            press(By.text("지금은 켜져 있지 않은 모니터"))
+            press(By.text("사무실 PC · 1"))
+            press(By.text("저장"))
+            until("changed") { Settings.widget(id) == listOf("책상", "${office.address.origin}\n1") }
+
             // Its computers are gone: it asks again. A number that is no widget of ours gets nothing.
             ui { activity -> activity.sessions.toList().forEach(activity::close) }
             Settings.hosts = emptyList()

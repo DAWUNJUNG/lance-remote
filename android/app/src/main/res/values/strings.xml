@@ -283,5 +283,6 @@
     <string name="widget_pick">Choose the screens to open together. They open in the order you choose them: two side by side on a phone, the rest as tabs.</string>
     <string name="widget_label">Widget name</string>
     <string name="widget_last_monitor">The monitor you looked at last</string>
+    <string name="widget_monitor_away">A monitor that cannot be reached right now</string>
     <string name="widget_no_computer">Add a computer first. Then you can choose it here.</string>
 </resources>

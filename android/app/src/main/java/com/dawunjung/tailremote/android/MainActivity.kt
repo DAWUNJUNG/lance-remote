@@ -264,7 +264,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
         }.distinct()
         // Panes fill with the screens shown last.
         wanted.reversed().forEach(space::show)
-        space.split(if (wanted.size > 2 && largeEnough()) 4 else minOf(wanted.size, 2))
+        space.split(if (wanted.size > 2 && largeEnough()) 4 else minOf(wanted.size, 2), wanted.size)
         showSessions()
     }
 
