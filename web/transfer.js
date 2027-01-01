@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { isWatching } from './input-sender.js';
 import { installClipboard } from './transfer-clipboard.js';
 import { createTransferQueue } from './transfer-queue.js';
 
@@ -540,6 +541,11 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
   window.addEventListener('drop', async (e) => {
     if (!hasFiles(e) || !getCurrent()) return;
     e.preventDefault();
+    if (isWatching()) {
+      clearDragVisuals();
+      dragDepth = 0;
+      return showTransferToast(t('watch.on'), { autoHideMs: 5000 });
+    }
     // Synchronously snapshot DataTransfer entries/files and drop coordinates before any await.
     const entries = Array.from(e.dataTransfer?.items || [])
       .map((item) => (typeof item.webkitGetAsEntry === 'function' ? item.webkitGetAsEntry() : null))

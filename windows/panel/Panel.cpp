@@ -29,7 +29,7 @@ LARGE_INTEGER animLastQpc{}, animQpcFreq{};
 bool tsCopied = false, directCopied = false, tsAiCopied = false, dirAiCopied = false;
 bool hasFetched = false;
 std::optional<bool> pending;
-bool discovering = false, stalePeers = false;
+bool discovering = false, stalePeers = false, peersAnswered = false;
 std::vector<Peer> peers;
 tv::FlatMap<std::wstring, ULONGLONG> connectingPeers;
 tv::FlatMap<std::wstring, bool> wakingPeers;

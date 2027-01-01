@@ -33,7 +33,8 @@ const files = {
   [`LanceRemote-Viewer-${V}-linux-arm64.AppImage`]: ['viewer-linux-arm64-appimage'],
   [`LanceRemote-Viewer-${V}-linux-arm64.deb`]: ['viewer-linux-arm64-deb'],
   [`LanceRemote-Viewer-${V}-linux-aarch64.rpm`]: ['viewer-linux-arm64-rpm'],
-  [`LanceRemote-Android-${V}.apk`]: ['android'],
+  [`LanceRemote-Android-${V}.apk`]: ['android-view'],
+  [`LanceRemote-Android-PhoneControl-${V}.apk`]: ['android'],
   [`LanceRemote-${V}-arm64.tar.xz`]: [],
   [`LanceRemote-9.9.9-arm64.zip`]: [],
 };
@@ -48,7 +49,7 @@ test('a complete release is written, an incomplete one is refused', () => {
   const { manifest, checksums } = buildRelease({ version: V, dir, notes: 'n' });
   for (const key of REQUIRED) assert.ok(manifest.platforms[key], key);
   assert.equal(manifest.platforms.android.urls[0],
-    `https://github.com/DAWUNJUNG/lance-version/releases/download/v${V}/LanceRemote-Android-${V}.apk`);
+    `https://github.com/DAWUNJUNG/lance-version/releases/download/v${V}/LanceRemote-Android-PhoneControl-${V}.apk`);
   assert.equal(checksums.trim().split('\n').length, Object.keys(files).length);
   assert.throws(() => buildRelease({ version: '2.5.102', dir, notes: 'n' }), /Missing release files/);
 });
@@ -72,7 +73,7 @@ test('a finished release is checked like an updater does', () => {
   assert.throws(check, /android|ENOENT/);
   write(manifest);
   writeFileSync(join(dir, `LanceRemote-Android-${V}.apk`), 'truncated');
-  assert.throws(check, /android: wrong/);
+  assert.throws(check, /android-view: wrong/);
 });
 
 test('the signature covers everything before the signature field', () => {

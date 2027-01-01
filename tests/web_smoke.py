@@ -365,7 +365,7 @@ def main() -> int:
                 cdp.evaluate("document.getElementById('reconnect').click()", session_id)
                 wait_until(
                     lambda: cdp.evaluate(
-                        f"location.pathname === '/display/{disp_id}' && document.getElementById('displayButton')?.textContent?.trim() === {json.dumps(expected_name)}",
+                        f"location.pathname === '/display/{disp_id}' && document.querySelector('#displayButton .btnLabel')?.textContent?.trim() === {json.dumps(expected_name)}",
                         session_id,
                     ),
                     lambda: f"Timed out loading {disp_id} for notched fullscreen test: {match_diag()!r}",

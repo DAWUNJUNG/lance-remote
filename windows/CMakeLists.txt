@@ -190,6 +190,8 @@ add_executable(tailremote-cli host/cli/CliMain.c)
 tv_add_version_rc(tailremote-cli "Lance Remote CLI" "lance-remote" "lance-remote.com")
 target_compile_definitions(tailremote-cli PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 target_compile_options(tailremote-cli PRIVATE /GS- /utf-8)
+# Nothing of ours is a DLL beside the program, so none is looked for there.
+target_link_options(TailRemote PRIVATE /DEPENDENTLOADFLAG:0x800)
 target_link_options(tailremote-cli PRIVATE /NODEFAULTLIB /ENTRY:mainCRTStartup /SUBSYSTEM:CONSOLE)
 target_link_libraries(tailremote-cli PRIVATE kernel32)
 set_target_properties(tailremote-cli PROPERTIES OUTPUT_NAME "lance-remote" SUFFIX ".com")
@@ -204,7 +206,7 @@ tv_add_version_rc(TailRemote.Setup "Lance Remote Setup" "Lance Remote Setup" "La
 target_compile_options(TailRemote.Setup PRIVATE /O1 /GS- /utf-8)
 target_compile_definitions(TailRemote.Setup PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 target_link_options(TailRemote.Setup PRIVATE /NODEFAULTLIB /ENTRY:wWinMainCRTStartup /SUBSYSTEM:WINDOWS /OPT:REF /OPT:ICF=10 /INCREMENTAL:NO)
-target_link_libraries(TailRemote.Setup PRIVATE kernel32 user32)
+target_link_libraries(TailRemote.Setup PRIVATE kernel32 user32 advapi32)
 
 option(TAILREMOTE_HTTP_TESTS "Build isolated raw TCP HTTP contract fixture" OFF)
 if(TAILREMOTE_HTTP_TESTS)

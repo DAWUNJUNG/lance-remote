@@ -44,6 +44,16 @@ object Settings {
         get() = prefs.getLong("lastUpdateCheck", 0)
         set(value) = prefs.edit { putLong("lastUpdateCheck", value) }
 
+    /** New versions install themselves while the app is not used. */
+    var autoUpdate: Boolean
+        get() = prefs.getBoolean("autoUpdate", true)
+        set(value) = prefs.edit { putBoolean("autoUpdate", value) }
+
+    /** The card that asks for the one permission this needs was put away. */
+    var autoUpdateAsked: Boolean
+        get() = prefs.getBoolean("autoUpdateAsked", false)
+        set(value) = prefs.edit { putBoolean("autoUpdateAsked", value) }
+
     var hosts: List<SavedHost>
         get() = runCatching {
             val rows = JSONArray(prefs.getString("hosts", "[]"))

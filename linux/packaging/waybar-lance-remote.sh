@@ -17,7 +17,7 @@ say() { # English, Korean, Japanese, Simplified and Traditional Chinese
     esac
 }
 
-API_URL="${TAILREMOTE_API_URL:-http://127.0.0.1:7443/api/status}"
+API_URL="${TAILREMOTE_API_URL:-http://127.0.0.1:7442/api/status}"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/tailremote"
 LOCAL_KEY_FILE="${CONFIG_DIR}/local.key"
 LOCAL_KEY=""
@@ -76,7 +76,7 @@ fi
 
 if (( connections > 0 )); then
     text="󰢹 ${connections}"
-    tooltip="${header} — $(say "${connections} active viewer(s)" "${connections}개 연결됨" "${connections} 台接続中" "${connections} 个连接" "${connections} 個已連線")"
+    tooltip="${header} — $(say "${connections} active viewer(s)" "${connections}개 연결됨" "${connections} 台接続中" "已连接 ${connections} 台设备" "已連線 ${connections} 台裝置")"
     cls="connected"
 else
     text="󰢹"

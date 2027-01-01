@@ -66,7 +66,7 @@ def run_match_screen_orientation_check(
         cdp.call("Page.navigate", {"url": f"{base_url}/display/orient-1"}, session_id=sid)
         wait_until(
             lambda: cdp.evaluate(
-                "document.readyState === 'complete' && location.pathname === '/display/orient-1' && document.getElementById('displayButton')?.textContent?.trim() === 'Virtual monitor'",
+                "document.readyState === 'complete' && location.pathname === '/display/orient-1' && document.querySelector('#displayButton .btnLabel')?.textContent?.trim() === 'Virtual monitor'",
                 sid,
             ),
             "Timed out loading orient-1 in landscape mobile emulation",
@@ -192,7 +192,7 @@ def run_desktop_actual_scaling_check(
             cdp.call("Page.navigate", {"url": f"{base_url}/display/{disp_id}"}, session_id=sid)
             wait_until(
                 lambda did=disp_id, dname=disp_name: cdp.evaluate(
-                    f"location.pathname === '/display/{did}' && document.getElementById('displayButton')?.textContent?.trim() === '{dname}'",
+                    f"location.pathname === '/display/{did}' && document.querySelector('#displayButton .btnLabel')?.textContent?.trim() === '{dname}'",
                     sid,
                 ),
                 f"Timed out loading {disp_id} for desktop 1:1 scaling check",
@@ -664,7 +664,7 @@ def run_windows_virtual_match_screen_check(
         # 1) Unlisted custom viewer size A (1470x956 @ 2x -> 2940x1912) on Windows virtual display + delayed stale /modes rejection
         cdp.call("Page.navigate", {"url": f"{base_url}/display/win-vdd-1"}, session_id=sid)
         wait_until(
-            lambda: cdp.evaluate("document.readyState === 'complete' && location.pathname === '/display/win-vdd-1' && document.getElementById('displayButton')?.textContent?.trim() === 'Virtual monitor'", sid),
+            lambda: cdp.evaluate("document.readyState === 'complete' && location.pathname === '/display/win-vdd-1' && document.querySelector('#displayButton .btnLabel')?.textContent?.trim() === 'Virtual monitor'", sid),
             "Timed out loading win-vdd-1",
         )
         set_metrics(1470, 956, 2)
@@ -745,7 +745,7 @@ def run_windows_virtual_match_screen_check(
                                      "pixelWidth": 1920, "pixelHeight": 1080, "primary": True, "isVirtual": False, "canRestore": False}]
         cdp.call("Page.navigate", {"url": f"{base_url}/display/win-phys-1"}, session_id=sid)
         wait_until(
-            lambda: cdp.evaluate("document.readyState === 'complete' && location.pathname === '/display/win-phys-1' && document.getElementById('displayButton')?.textContent?.trim() === 'Physical Monitor'", sid),
+            lambda: cdp.evaluate("document.readyState === 'complete' && location.pathname === '/display/win-phys-1' && document.querySelector('#displayButton .btnLabel')?.textContent?.trim() === 'Physical Monitor'", sid),
             "Timed out loading win-phys-1",
         )
         set_metrics(1470, 956, 2)

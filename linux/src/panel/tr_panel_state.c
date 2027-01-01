@@ -24,7 +24,7 @@ int64_t tr_panel_monotonic_ms(void) {
 }
 
 static void update_qr_cache(tr_panel_state_t *st) {
-    if (!st->url[0]) {
+    if (!st->url[0] || st->host_off) {
         st->qr_valid = false;
         st->qr_url[0] = '\0';
         return;
@@ -53,7 +53,7 @@ static bool is_short_direct_token(const char *tok) {
 void tr_panel_update_direct_url_and_qr(tr_panel_state_t *st) {
     if (st->direct_port == 0) st->direct_port = 7444;
 
-    if (!st->direct_enabled || !st->direct_token[0] || st->direct_addr_count == 0) {
+    if (st->host_off || !st->direct_enabled || !st->direct_token[0] || st->direct_addr_count == 0) {
         st->direct_url[0] = '\0';
         st->direct_qr_valid = false;
         st->direct_qr_url[0] = '\0';
@@ -558,9 +558,13 @@ void tr_panel_refresh_live_state(tr_panel_state_t *st, uint16_t host_port, bool 
 
     st->host_running = false;
     uint16_t p1 = host_port ? host_port : 7442;
-    if (!fetch_local_status_port(p1, st) && p1 != TR_TS_DEFAULT_HTTPS_PORT) {
-        (void)fetch_local_status_port(TR_TS_DEFAULT_HTTPS_PORT, st);
+    /* Twice: a busy host may answer late, and that is not "Off". */
+    for (int i = 0; i < 2 && !st->host_running; ++i) {
+        if (!fetch_local_status_port(p1, st) && p1 != TR_TS_DEFAULT_HTTPS_PORT) {
+            (void)fetch_local_status_port(TR_TS_DEFAULT_HTTPS_PORT, st);
+        }
     }
+    st->host_off = !st->host_running && !fuzz_mode;
 
     /* Refresh displays directly if host HTTP wasn't reachable */
     if (!st->host_running) {
@@ -615,6 +619,7 @@ bool tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *sr
     changed |= copy_str_changed(dst->network_error, sizeof(dst->network_error), src->network_error);
 
     if (dst->host_running != src->host_running) { dst->host_running = src->host_running; changed = true; }
+    if (dst->host_off != src->host_off) { dst->host_off = src->host_off; changed = true; }
     if (dst->display_count != src->display_count) { dst->display_count = src->display_count; changed = true; }
     if (dst->launch_at_login != src->launch_at_login) { dst->launch_at_login = src->launch_at_login; changed = true; }
 
@@ -651,6 +656,10 @@ bool tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *sr
             changed |= copy_str_changed(dst->update_pkg_url, sizeof(dst->update_pkg_url), src->update_pkg_url);
             changed |= copy_str_changed(dst->update_sha256, sizeof(dst->update_sha256), src->update_sha256);
         }
+    } else if (dst->active_sessions || dst->incoming_ip_count) {
+        dst->active_sessions = 0;
+        dst->incoming_ip_count = 0;
+        changed = true;
     }
 
     if (dst->direct_addr_count != src->direct_addr_count) {

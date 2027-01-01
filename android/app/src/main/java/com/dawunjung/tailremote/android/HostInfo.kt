@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /** Answers of a computer's own API, reduced to checked values. */
 data class HostInfo(val name: String?, val platform: String?, val displays: List<DisplayInfo>) {
-    data class Peer(val address: HostAddress, val name: String, val platform: String?, val available: Boolean)
+    data class Peer(val address: HostAddress, val name: String, val platform: String?, val available: Boolean, val online: Boolean = true)
 
     companion object {
         private const val MAX_DISPLAYS = 16
@@ -30,7 +30,7 @@ data class HostInfo(val name: String?, val platform: String?, val displays: List
                 val address = HostAddress.parseOrNull(row.optString("url").ifEmpty { row.optString("dns") })
                     ?.takeIf { it.tailnet == tailnet && it != source } ?: return@mapNotNull null
                 Peer(address, cleanName(row.opt("name")) ?: address.host.substringBefore('.'),
-                    cleanPlatform(row.opt("os")), row.optBoolean("available"))
+                    cleanPlatform(row.opt("os")), row.optBoolean("available"), row.optBoolean("online", true))
             }.distinctBy { it.address }
         }.getOrDefault(emptyList())
 

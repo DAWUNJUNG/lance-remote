@@ -17,6 +17,8 @@ const AUTO_RECONNECT_DELAYS = [250, 500, 1000, 2000, 3500, 5000];
 const AUTO_RECONNECT_STEADY_DELAY_MS = 5000;
 const AUTO_RECONNECT_MAX_MS = 120000;
 const CALM_RECONNECT_MS = 5000;
+/** Most drops are over by then; after it the picture turns grey. */
+const STALLED_MS = 1500;
 // From then on the card says what is wrong while it is still being tried.
 const TROUBLE_MS = 3500;
 // A new session starts the picture again, so one that is arriving gets time. A screen full of text is
@@ -183,7 +185,15 @@ export function initSession({
     const name = getHost()?.name;
     ov()?.showConnection(name ? t('conn.connectingTo', { name }) : t('conn.connecting'));
     const text = trouble();
-    if (!text) return;
+    if (!text) {
+      // Drawn a moment too early: the explanation and the button still have to come.
+      if (autoReconnectStartedAt) {
+        connectOverlayTimer = setTimeout(() => {
+          if (!$('connection').hidden && !$('connection').classList.contains('failed') && $('authForm').hidden && $('unlockForm').hidden) showConnecting();
+        }, TROUBLE_MS - (Date.now() - autoReconnectStartedAt) + 50);
+      }
+      return;
+    }
     $('connectionSub').textContent = text;
     $('connectionSub').hidden = $('reconnect').hidden = false;
   }
@@ -191,9 +201,12 @@ export function initSession({
     if (!autoReconnectStartedAt || Date.now() - autoReconnectStartedAt < TROUBLE_MS) return '';
     return t(refused ? 'conn.troubleHost' : 'conn.troubleNetwork');
   }
+  let stalledTimer = 0;
   function startCalm() {
     clearTimeout(connectOverlayTimer);
+    clearTimeout(stalledTimer);
     if (document.visibilityState !== 'visible') return;
+    stalledTimer = setTimeout(() => video.classList.add('stalled'), STALLED_MS);
     connectOverlayTimer = setTimeout(() => {
       showConnecting();
     }, CALM_RECONNECT_MS);
@@ -210,6 +223,8 @@ export function initSession({
   }
   function healed() {
     markOld(false);
+    clearTimeout(stalledTimer);
+    video.classList.remove('stalled');
     clearTimeout(connectOverlayTimer);
     video.removeAttribute('poster');
     if (!healing) return;
@@ -582,7 +597,6 @@ export function initSession({
                   });
                   $('dataSaverButton').hidden = !actions.showDataSaver;
                   $('fallbackH264Button').hidden = !actions.showFallbackH264;
-                  if (!tooSlow && (actions.showFallbackH264 || actions.showDataSaver)) $('reconnect').hidden = true;
                 }
               }
             } else {

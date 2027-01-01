@@ -26,11 +26,11 @@ class PhoneAsk(private val now: () -> Long = System::currentTimeMillis, private 
 
     /**
      * Null while somebody else is waiting, or soon after a no. Asking anew takes the place of the same device's old
-     * question but not more time, and waiting to the end without an answer counts as a no: others get their turn.
+     * question but not more time, and a question without an answer counts as a no: others get their turn.
      */
     fun start(from: String, name: String): Ask? = synchronized(this) {
         refused.values.removeAll { now() - it >= AFTER_NO }
-        ask?.takeIf { !it.allowed && now() - it.since >= LONGEST && it.seen - it.since >= LONGEST - SILENT }?.let { refused[it.from] = it.since + LONGEST; ask = null }
+        ask?.takeIf { !it.allowed && current() == null }?.let { refused[it.from] = minOf(it.seen + SILENT, it.since + LONGEST); ask = null }
         if (from in refused && now() - refused.getValue(from) < AFTER_NO || current()?.from.let { it != null && it != from }) return null
         Ask(from, name, SecureRandom().nextInt(90) + 10, current()?.since ?: now()).also { it.seen = now(); ask = it }
     }.also { changed() }

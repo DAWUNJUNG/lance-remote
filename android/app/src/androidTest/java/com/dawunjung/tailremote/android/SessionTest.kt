@@ -213,12 +213,12 @@ class SessionTest {
     }
 
     @Test fun listShowsWhatEachComputerAnswers() {
-        until("both computers answered") { device.hasObject(By.textContains("모니터 2개")) }
+        until("both computers answered") { device.hasObject(By.text("2번 모니터")) }
         shot("list")
         try {
             device.executeShellCommand("cmd uimode night yes")
             until("dark") { ui { it.resources.configuration.isNightModeActive } }
-            until("list again") { device.hasObject(By.textContains("모니터 2개")) }
+            until("list again") { device.hasObject(By.text("2번 모니터")) }
             shot("list-dark")
             ui { assertEquals("fills the window after a theme change", it.window.decorView.height, it.findViewById<android.view.View>(R.id.root).height) }
         } finally {
@@ -262,9 +262,8 @@ class SessionTest {
             device.executeShellCommand("settings put secure immersive_mode_confirmations confirmed")
             device.executeShellCommand("wm density 240")
             until("large screen") { ui { it.resources.configuration.smallestScreenWidthDp >= 600 } }
-            until("both computers answered") { device.hasObject(By.textContains("모니터 2개")) }
-            press(By.textContains("모니터 2개"))
-            press(By.text("모니터 모두 보기 (똑같이 나눠서)"))
+            until("both computers answered") { device.hasObject(By.text("2번 모니터")) }
+            press(By.text("모두 보기"))
             until("both monitors") { office.offers.sorted() == listOf("1", "2") }
             ui { it.split(4) }
             open(shop)
@@ -288,10 +287,9 @@ class SessionTest {
         val app = context.packageName
         fun session(display: String) = ui { it.sessions.first { session -> session.displayId == display } }
         fun box(session: Session) = ui { Rect().also { box -> IntArray(2).let { at -> session.view.getLocationOnScreen(at); box.set(at[0], at[1], at[0] + session.view.width, at[1] + session.view.height) } } }
-        until("the computer answered") { device.hasObject(By.textContains("모니터 2개")) }
-        press(By.textContains("모니터 2개"))
+        until("the computer answered") { device.hasObject(By.text("2번 모니터")) }
         shot("monitors")
-        press(By.text("모니터 모두 보기 (실제 위치대로)"))
+        press(By.text("모두 보기"))
         until("two pictures", 40) { ui { it.sessions.size } == 2 && ui { it.sessions.toList() }.all(::playing) }
         val (main, left) = session("1") to session("2")
         press(By.textContains("사무실 PC · 2"))
@@ -366,7 +364,7 @@ class SessionTest {
         hardware(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 106)
         hardware(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT, 106)
         hardware(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_M, 50, held)
-        until("viewer's bar") { js(session, "!!document.activeElement.closest('#toolbar')") == "true" && ui { !session.takesKeys } }
+        until("viewer's bar") { js(session, "!!document.activeElement.closest('#toolbar, #touchBar')") == "true" && ui { !session.takesKeys } }
         hardware(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE, 1)
         hardware(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE, 1)
         until("back") { ui { session.takesKeys } }
@@ -581,7 +579,7 @@ class SessionTest {
                 assertEquals("background", activity.getColor(R.color.surface), (activity.window.decorView.background as android.graphics.drawable.ColorDrawable).color)
             }
             press(By.desc("설정"))
-            assertTrue("settings", device.wait(Until.hasObject(By.text("자동으로 맞추기")), 8_000))
+            assertTrue("settings", device.wait(Until.hasObject(By.text("화면 테마")), 8_000))
             device.pressBack()
             assertEquals("still the same connection", 1, office.offers.size)
             assertTrue(ui { !session.parked })
@@ -805,7 +803,7 @@ class SessionTest {
     }
 
     @Test fun aSecondTapDoesNotHitWhatIsUnderneath() {
-        until("answered") { device.hasObject(By.textContains("모니터 2개")) }
+        until("answered") { device.hasObject(By.text("2번 모니터")) }
         val name = device.findObject(By.text("사무실 PC")).visibleCenter
         SystemClock.sleep(500)
         device.executeShellCommand("input tap ${name.x} ${name.y}")
@@ -937,7 +935,7 @@ class SessionTest {
             device.executeShellCommand("settings put system font_scale 2.0")
             device.executeShellCommand("settings put global animator_duration_scale 0")
             until("large") { ui { it.resources.configuration.fontScale > 1.9f } }
-            until("answered") { device.hasObject(By.textContains("모니터 2개")) }
+            until("answered") { device.hasObject(By.text("2번 모니터")) }
             shot("large-list")
             val session = open(office)
             openKeyboard(session)
@@ -1128,10 +1126,10 @@ class SessionTest {
     @Test fun onlyThisAppSignedTheSameWayCanUpdateIt() {
         val context = instrumentation.targetContext
         val same = File(context.applicationInfo.sourceDir)
-        assertTrue(Updater.isUpdate(context, same, installed = BuildConfig.VERSION_CODE - 1L))
-        assertFalse("the version that is running", Updater.isUpdate(context, same))
-        assertFalse("another app", Updater.isUpdate(context, File(instrumentation.context.applicationInfo.sourceDir), installed = 0))
-        assertFalse("another certificate", Updater.isUpdate(context, File(context.packageManager.getApplicationInfo("com.android.settings", 0).sourceDir), installed = 0))
+        assertTrue(UpdateInstall.isUpdate(context, same, installed = BuildConfig.VERSION_CODE - 1L))
+        assertFalse("the version that is running", UpdateInstall.isUpdate(context, same))
+        assertFalse("another app", UpdateInstall.isUpdate(context, File(instrumentation.context.applicationInfo.sourceDir), installed = 0))
+        assertFalse("another certificate", UpdateInstall.isUpdate(context, File(context.packageManager.getApplicationInfo("com.android.settings", 0).sourceDir), installed = 0))
         // A made-up signature: this Android really checks Ed25519 instead of skipping it.
         assertFalse(Updates.isSigned("{\"a\":1,\"signature\":\"${"A".repeat(86)}==\"}"))
     }
@@ -1272,7 +1270,7 @@ class SessionTest {
     }
 
     @Test fun lastUsedFirstAndTheScreensSeenTogetherComeBack() {
-        until("answered") { device.hasObject(By.textContains("모니터 2개")) }
+        until("answered") { device.hasObject(By.text("2번 모니터")) }
         fun top(name: String) = device.findObject(By.text(name)).visibleBounds.top
         assertTrue(top("사무실 PC") < top("매장 Mac"))
         val second = open(shop)
@@ -1330,7 +1328,7 @@ class SessionTest {
             device.executeShellCommand("wm density 480")
             device.executeShellCommand("settings put system font_scale 1.3")
             until("narrow") { ui { it.resources.configuration.run { screenWidthDp == 360 && fontScale > 1.2f } } }
-            until("answered") { device.hasObject(By.text("모니터 2개")) }
+            until("answered") { device.hasObject(By.text("2번 모니터")) }
             shot("list-360-large")
             ui { activity ->
                 val names = java.util.ArrayList<View>().also { activity.findViewById<View>(R.id.root).findViewsWithText(it, "사무실 PC", View.FIND_VIEWS_WITH_TEXT) }.filterIsInstance<TextView>().filter { it.id == R.id.name }
@@ -1357,7 +1355,8 @@ class SessionTest {
                 val tabs = activity.findViewById<android.view.ViewGroup>(R.id.tabs)
                 assertTrue("no scrolling", tabs.width <= (tabs.parent as android.view.View).width)
                 for (index in 0 until 2) {
-                    val name = (tabs.getChildAt(index) as android.view.ViewGroup).getChildAt(1) as android.widget.TextView
+                    val lines = (tabs.getChildAt(index) as android.view.ViewGroup).getChildAt(1) as android.view.ViewGroup
+                    val name = lines.getChildAt(0) as android.widget.TextView
                     assertEquals("${name.text} is whole", 0, name.layout.getEllipsisCount(0))
                 }
             }

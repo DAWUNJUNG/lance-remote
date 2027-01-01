@@ -39,7 +39,7 @@ extern LARGE_INTEGER animLastQpc, animQpcFreq;
 extern bool tsCopied, directCopied, tsAiCopied, dirAiCopied;
 extern bool hasFetched;
 extern std::optional<bool> pending;
-extern bool discovering, stalePeers;
+extern bool discovering, stalePeers, peersAnswered;
 extern std::vector<Peer> peers;
 extern tv::FlatMap<std::wstring, ULONGLONG> connectingPeers;
 bool isPeerConnecting(const std::wstring &dns);

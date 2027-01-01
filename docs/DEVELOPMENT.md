@@ -66,7 +66,7 @@ for i in 1 2 3; do SHARD=$i/3 node tests/e2e/viewer/run.mjs & done; wait   # in 
 These need an emulator of your own, API 35 or 36, and the debug build with the door that lets an emulator in without Tailscale:
 
 ```sh
-(cd android && ./gradlew assembleDebug -PtestHost=10.0.2.15 && adb -s emulator-5584 install -r -g app/build/outputs/apk/debug/app-debug.apk)
+(cd android && ./gradlew assembleControlDebug -PtestHost=10.0.2.15 && adb -s emulator-5584 install -r -g app/build/outputs/apk/control/debug/app-control-debug.apk)
 export SERIAL=emulator-5584 ANDROID_HOME=<sdk>
 node tests/e2e/phone/run.mjs        # picture, sharing, gestures, lock and PIN, Korean
 node tests/e2e/phone/safety.mjs     # what ends a viewer, and what keeps it out

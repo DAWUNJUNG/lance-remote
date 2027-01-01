@@ -1,4 +1,4 @@
-import { setReliableChannelCloseHandler } from './input-sender.js';
+import { isWatching, setReliableChannelCloseHandler } from './input-sender.js';
 import { createKeymap, modifierBits, resolveCombo } from './input-keymap.js';
 import { createKeyCodeResolver, isAndroidTouchDevice, isClipboardShortcut } from './input-soft-keyboard.js';
 import { installTouchInput } from './input-touch.js';
@@ -221,7 +221,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   }
   const activePasteControllers = new Set();
   function paste(command, payloadPromise, onCancel) {
-    if (!mayType(false)) return onCancel?.();
+    if (isWatching() || !mayType(false)) return onCancel?.();
     flushPendingTapRef?.();
     const generation = inputGeneration;
     const prev = pendingInput;
@@ -669,6 +669,8 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       onLeave();
       return;
     }
+    // Nothing goes out: the keys are this page's own, and Tab finds the way to the toolbar.
+    if (isWatching()) return;
     const map = currentKeymap();
     const flags = rawEventModifiers(event) & 15;
     const code = keyResolver.resolveEvent(event, (prev) => {

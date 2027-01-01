@@ -142,6 +142,11 @@ extension HostHTTPServer {
 
     private func rateLimitRetryAfter(_ peerIP: String) -> Int? {
         let now = Date()
+        if authFailures[peerIP] == nil && authFailures.count >= Self.authMaxTrackedPeers {
+            // Nobody's count is dropped to make room: a stranger waits while the table is full.
+            authFailures = authFailures.filter { _, stamps in stamps.contains { now.timeIntervalSince($0) < Self.authWindowSeconds } }
+            if authFailures.count >= Self.authMaxTrackedPeers { return Int(Self.authWindowSeconds) }
+        }
         let recentPeer = (authFailures[peerIP] ?? []).filter { now.timeIntervalSince($0) < Self.authWindowSeconds }
         authFailures[peerIP] = recentPeer.isEmpty ? nil : recentPeer
 
@@ -165,16 +170,6 @@ extension HostHTTPServer {
 
     private func recordAuthFailure(_ peerIP: String) {
         let now = Date()
-        if authFailures[peerIP] == nil && authFailures.count >= Self.authMaxTrackedPeers {
-            for (ip, stamps) in authFailures {
-                let kept = stamps.filter { now.timeIntervalSince($0) < Self.authWindowSeconds }
-                authFailures[ip] = kept.isEmpty ? nil : kept
-            }
-            if authFailures.count >= Self.authMaxTrackedPeers,
-               let oldestIP = authFailures.min(by: { ($0.value.last ?? .distantPast) < ($1.value.last ?? .distantPast) })?.key {
-                authFailures.removeValue(forKey: oldestIP)
-            }
-        }
         var recent = (authFailures[peerIP] ?? []).filter { now.timeIntervalSince($0) < Self.authWindowSeconds }
         recent.append(now)
         authFailures[peerIP] = recent

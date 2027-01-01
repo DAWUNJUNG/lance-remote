@@ -7,6 +7,7 @@ import { createZoom, createDesktopView } from './zoom.js';
 import { installInput } from './input.js';
 import { installTransfer } from './transfer.js';
 import { TOUCH_KEY, installMobileUI } from './mobile-ui.js';
+import { isWatching, setWatching } from './input-sender.js';
 import { createKeySettings, installBridge, nativeShell } from './native-bridge.js';
 import { installPanels } from './panels.js';
 import { $, initOverlay } from './overlay.js';
@@ -43,6 +44,9 @@ function measureViewerHz() {
   });
 }
 
+/** View only belongs to the computer, not to one of its monitors. */
+const WATCH_KEY = 'tailremote.watch';
+
 const DEFAULTS = {
   dataSaver: false,
   audio: true,
@@ -50,6 +54,7 @@ const DEFAULTS = {
   padHidden: false,
   view: 'fit',
   hud: false,
+  watch: false,
 };
 
 if (isSplitPage()) startSplit();
@@ -70,6 +75,7 @@ function startViewer() {
       (matchMedia('(max-width: 1024px)').matches && !matchMedia('(pointer: fine)').matches))));
   const phoneViewer = touchViewer && Math.min(screen.width, screen.height) < 600;
   document.body.classList.toggle('touch-mode', touchViewer);
+  document.body.classList.toggle('in-app', nativeShell()?.ownsKeyRow === true);
   document.body.classList.toggle('pane', isPane());
   $('viewer').hidden = false;
   const stage = $('stage');
@@ -86,6 +92,7 @@ function startViewer() {
   let viewerHz = 60;
   let viewerHzPending = true;
   let selectionGeneration = 0;
+  let watchChoice;
 
   const getHost = () => host;
   const getDisplay = () => display;
@@ -159,7 +166,7 @@ function startViewer() {
     const curH = isWin ? (display.pixelHeight || display.height) : display.height;
     const mismatch = !phoneViewer && (curW !== target.width || curH !== target.height);
     $('displayMismatchDot').hidden = !mismatch;
-    setLabel('qualityButton', prefs.dataSaver ? t('panel.dataSaver') : t('panel.auto'));
+    setLabel('qualityButton', t('bar.quality') + ': ' + (prefs.dataSaver ? t('panel.dataSaver') : t('panel.auto')));
     $('qualityButton').title = t('toolbar.streamTitle');
     bridge?.notify();
   }
@@ -181,8 +188,11 @@ function startViewer() {
     if (!prefs) return;
     const active = prefs.audio && !video.muted;
     setLabel('sound', t('toolbar.sound'));
+    // Its state is told by aria-pressed: a name that turns around as well would say the opposite.
+    $('sound').setAttribute('aria-label', t('toolbar.sound'));
     $('sound').setAttribute('aria-pressed', String(active));
     $('sound').title = active ? t('toolbar.mute') : t('toolbar.unmute');
+    bridge?.notify();
   }
 
   $('sound').onclick = async () => {
@@ -296,7 +306,8 @@ function startViewer() {
   function focusToolbar() {
     reveal();
     toolbar.dataset.keysHere = '';
-    [...toolbar.querySelectorAll('button')].find((button) => button.offsetWidth && !button.disabled)?.focus();
+    // In an app on a phone everything is in the bar at the bottom.
+    [...toolbar.querySelectorAll('button'), ...$('touchBar').querySelectorAll('button')].find((button) => button.offsetWidth && !button.disabled)?.focus();
   }
   function collapse() {
     clearTimeout(hideTimer);
@@ -328,7 +339,8 @@ function startViewer() {
   }
 
   /** Several screens stand side by side in the desktop app: each stays with its own monitor. */
-  const keepsDisplay = () => nativeShell()?.kind === 'desktop';
+  // A pane waits for its own monitor: another one is next to it already.
+  const keepsDisplay = () => nativeShell()?.kind === 'desktop' || isPane();
 
   function showMissing(displays) {
     overlay.showConnection(t('conn.displayMissing'), true);
@@ -446,6 +458,8 @@ function startViewer() {
       if (parsed && typeof parsed === 'object') saved = parsed;
     } catch {}
     prefs = Object.fromEntries(Object.entries(DEFAULTS).map(([key, value]) => [key, saved[key] ?? value]));
+    // An app asks for it screen by screen; either way another monitor does not end it.
+    prefs.watch = watchChoice ?? (nativeShell() ? prefs.watch : readStorage('localStorage', WATCH_KEY) === '1');
     // On a phone's screen a finger is a finger, unless the person chose otherwise.
     prefs.touch = readStorage('localStorage', TOUCH_KEY) ?? (isPhoneHost(host) ? 'direct' : prefs.touch);
     if (saved.dataSaver === undefined) {
@@ -472,7 +486,7 @@ function startViewer() {
     $('displayButton').title = t('toolbar.displayTitle');
     displaySwitcher?.refresh();
     refreshBadges();
-    refreshTouchMode();
+    setWatch(prefs.watch);
     refreshSound();
     overlay.resetWeakNetworkDetector();
     overlay.refreshHud();
@@ -519,7 +533,7 @@ function startViewer() {
   }
 
   function createDisplayConfigHandler(activeSession) {
-    return async () => {
+    return async function refresh() {
       if (getCurrent() !== activeSession) return;
       const gen = selectionGeneration;
       try {
@@ -531,6 +545,8 @@ function startViewer() {
         else await leaveMissing(status);
       } catch (err) {
         if (getCurrent() === activeSession && isSelectionCurrent(gen)) {
+          // The picture still runs: one unanswered question is no reason to cover it.
+          if ((!err.status || err.status >= 500) && activeSession.pc?.connectionState === 'connected') return void setTimeout(refresh, 3000);
           overlay.showConnection(t('conn.failed'), true, { context: 'Display refresh', error: err.detail || err.message || String(err) });
         }
       }
@@ -549,6 +565,11 @@ function startViewer() {
       if (!hasPlayedFirstFrame) input.resumeTyping?.();
       if (!hasPlayedFirstFrame) {
         hasPlayedFirstFrame = true;
+        // Said once per computer; an app explains it in its own way.
+        if (touchViewer && !nativeShell() && !isWatching() && (!isPane() || document.hasFocus()) && !readStorage('localStorage', 'tailremote.touchHint')) {
+          writeStorage('localStorage', 'tailremote.touchHint', '1');
+          transfer.showToast(t(prefs?.touch === 'direct' ? 'touch.direct' : 'touch.mouse'), 8000);
+        }
         initialHideUntil = performance.now() + 2800;
         reveal(2800);
       } else {
@@ -587,7 +608,10 @@ function startViewer() {
   $('switchDirection').onclick = () => session.connect(true);
   $('takeOver').onclick = () => session.connect(false, true);
   $('keepDirection').onclick = () => overlay.showConnection(t('conn.kept'), true);
-  $('reconnect').onclick = load;
+  $('reconnect').onclick = () => {
+    if (typeof window.RTCPeerConnection === 'function') overlay.showConnection(host?.name ? t('conn.connectingTo', { name: host.name }) : t('conn.connecting'));
+    load();
+  };
   $('dataSaverButton').onclick = () => {
     if (overlay.hostUpdating || !display || !prefs) return;
     session.resetStartupRecovery();
@@ -624,7 +648,7 @@ function startViewer() {
   };
   toolbar.onpointerenter = () => clearTimeout(hideTimer);
   toolbar.onpointerleave = () => scheduleHide();
-  toolbar.addEventListener('keydown', (e) => {
+  for (const bar of [toolbar, $('touchBar')]) bar.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !panel.open) {
       e.preventDefault();
       stage.focus({ preventScroll: true });
@@ -632,7 +656,7 @@ function startViewer() {
     }
   });
   const keysElsewhere = (event) => {
-    if (event.type === 'pointerdown' || !event.target.closest?.('#toolbar, #panel')) delete toolbar.dataset.keysHere;
+    if (event.type === 'pointerdown' || !event.target.closest?.('#toolbar, #touchBar, #panel')) delete toolbar.dataset.keysHere;
   };
   document.addEventListener('focusin', keysElsewhere);
   document.addEventListener('pointerdown', keysElsewhere, true);
@@ -739,7 +763,47 @@ function startViewer() {
     restoreStageFocus,
     tell: transfer.showToast,
     keySettings,
+    guardSecondTap: panels.guardSecondTap,
   });
+
+  /** For someone who only keeps an eye on the screen: a slip of the hand changes nothing there. */
+  const watchButton = $('watchButton');
+  function setWatch(on, quiet) {
+    const prefs = getPrefs();
+    if (!prefs) return;
+    if (on) {
+      input.releaseAll();
+      closeKeyboard();
+    }
+    setWatching(on);
+    watchChoice = on;
+    if (prefs.watch !== on) {
+      prefs.watch = on;
+      save();
+      if (!nativeShell()) writeStorage('localStorage', WATCH_KEY, on ? '1' : '');
+      if (!quiet) transfer.showToast(t(on ? 'watch.on' : 'watch.off'), 5000);
+    }
+    $('watchBadge').hidden = !on || touchViewer || Boolean(nativeShell());
+    watchButton.setAttribute('aria-pressed', String(on));
+    document.body.classList.toggle('watching', on);
+    // For a finger the way back is always in view.
+    if (touchViewer) on ? $('touchBar').append(watchButton) : $('updateButton').before(watchButton);
+    refreshTouchMode();
+    bridge?.notify();
+  }
+  watchButton.onclick = () => setWatch(!getPrefs()?.watch);
+  $('watchBadge').onclick = () => setWatch(false);
+  // The other panes and windows of this computer.
+  window.addEventListener('storage', ({ key, newValue }) => {
+    if (key === WATCH_KEY && !nativeShell() && prefs) setWatch(newValue === '1');
+  });
+  // Nobody should wonder why the computer does not answer.
+  const sayWatching = (event) => {
+    if (!isWatching() || !$('connection').hidden || (event.type === 'keydown' && (event.key.length > 1 || event.ctrlKey || event.metaKey))) return;
+    transfer.showToast(t('watch.on'), { autoHideMs: 5000, actionLabel: t('watch.stop'), onAction: () => setWatch(false) });
+  };
+  stage.addEventListener('pointerup', sayWatching);
+  stage.addEventListener('keydown', sayWatching);
 
   let reloading = null;
   bridge = installBridge({
@@ -752,6 +816,9 @@ function startViewer() {
     setSilenced: session.setSilenced,
     isHealing: () => session.healing,
     focusToolbar,
+    setWatch,
+    isWatching: () => Boolean(getPrefs()?.watch),
+    isSounding: () => Boolean(prefs?.audio && !video.muted),
     // One of several panes: only the one in use has controls on its picture.
     setActive(active) {
       if (document.body.classList.toggle('idlePane', !active)) {
@@ -771,11 +838,15 @@ function startViewer() {
   }
   const gaveUp = () => $('connection').classList.contains('failed') && !$('connection').hidden && !$('reconnect').hidden;
   // Given up, a page left open still notices when the computer is back. The desktop app asks for all its screens at once.
-  if (!keepsDisplay()) {
+  if (nativeShell()?.kind !== 'desktop') {
+    let fullChecks = 0;
     setInterval(async () => {
       if (document.visibilityState !== 'visible' || !gaveUp()) return;
       const there = await api('/api/status', 'GET', undefined, { signal: AbortSignal.timeout(6000) }).then(() => true, (e) => Boolean(e.status));
-      if (there && gaveUp()) nudge('back');
+      if (!there || !gaveUp()) return;
+      // All places were taken: ask again once a minute, without pushing anybody out.
+      if ($('takeOver').hidden) nudge('back');
+      else if (++fullChecks % 4 === 0) session.connect();
     }, 15000);
   }
 

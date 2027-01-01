@@ -120,6 +120,13 @@ const textEncoder = new TextEncoder();
 const toU16 = (n) => Math.round(Math.max(0, Math.min(1, n)) * 65535);
 
 let activeSender = null;
+let watching = false;
+
+/** View only: nothing goes out, whichever way it was entered. */
+export function setWatching(on) {
+  watching = on;
+}
+export const isWatching = () => watching;
 let onReliableChannelClose = null;
 
 export function setReliableChannelCloseHandler(handler) {
@@ -490,6 +497,7 @@ export function inputSender(channel, mouseChannel) {
     cancelSettle();
   }
   const sender = (event) => {
+    if (watching) return false;
     if (channel.readyState === 'open') activeSender = sender;
     if (event.type === 'pointer' && event.action === 'move') {
       const target = moveChannel(event);

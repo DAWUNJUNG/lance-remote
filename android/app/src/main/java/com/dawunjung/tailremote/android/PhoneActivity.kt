@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.PersistableBundle
 import android.os.PowerManager
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.ImageView
@@ -53,6 +54,9 @@ class PhoneActivity : AppCompatActivity() {
         }
     }
 
+    private var asked: String? = null
+    override fun dispatchTouchEvent(event: MotionEvent) = TapGuard.swallows(event) || super.dispatchTouchEvent(event)
+
     override fun onResume() {
         super.onResume()
         show()
@@ -81,6 +85,8 @@ class PhoneActivity : AppCompatActivity() {
             if (Settings.phoneHost) notify.launch(Manifest.permission.POST_NOTIFICATIONS) else host?.turnOff()
             show()
         }.isSelected = Settings.phoneHost
+        // The question may appear right under a finger that was about to press something else.
+        if (host?.asking?.id != asked) { asked = host?.asking?.id; TapGuard.arm() }
         host?.asking?.let { ask ->
             val row = RowNoticeBinding.inflate(layoutInflater, binding.list, true)
             row.root.setCardBackgroundColor(getColor(R.color.primary_container))

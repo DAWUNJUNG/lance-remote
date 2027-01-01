@@ -9,6 +9,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
@@ -80,12 +81,19 @@ class Sheet(private val activity: Activity, title: String? = null, keepKeyboard:
         content.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(side), dp(top), dp(side), 0) })
     }
 
+    /** Between groups of rows. */
+    fun line() = add(View(activity).apply { setBackgroundColor(activity.getColor(R.color.outline)) }, side = 16).run {
+        layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { height = dp(1); setMargins(leftMargin, dp(6), rightMargin, dp(6)) }
+    }
+
     /** A choice; [picked] marks it as one of several. Taking it closes the sheet. */
-    fun row(title: String, body: String? = null, picked: Boolean? = null, action: () -> Unit) {
+    fun row(title: String, body: String? = null, picked: Boolean? = null, @DrawableRes icon: Int = 0, action: () -> Unit) {
         val row = RowSettingBinding.inflate(layoutInflater, content, true)
         row.title.text = title
         row.body.text = body
         row.body.isVisible = body != null
+        row.icon.isVisible = icon != 0
+        if (icon != 0) row.icon.setImageResource(icon)
         if (picked != null) row.root.addView(MaterialRadioButton(activity).apply {
             isChecked = picked
             isClickable = false

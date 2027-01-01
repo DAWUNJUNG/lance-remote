@@ -165,6 +165,123 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     await close();
   });
 
+  for (const touching of [true, false]) {
+    check(`view only, ${touching ? 'by finger' : 'with a mouse'}: nothing reaches the computer, and it lasts until it is turned off`, async () => {
+      const { page, close } = await open({ size: touching ? { width: 390, height: 844 } : { width: 1200, height: 800 }, touch: touching, locale: 'ko-KR' });
+      const act = async () => {
+        await page.evaluate(() => { window.__wire = []; });
+        if (touching) await page.touchscreen.tap(195, 200);
+        else { await page.mouse.move(500, 300); await page.mouse.click(600, 400); await page.mouse.wheel(0, 200); }
+        await page.evaluate(() => document.getElementById('stage').focus());
+        await page.keyboard.press('a');
+        await page.evaluate(() => { window.trViewer.nativeKey({ type: 'keydown', code: 'KeyB', key: 'b' }); window.trViewer.nativeKey({ type: 'keyup', code: 'KeyB', key: 'b' }); window.trViewer.combo('ctrl-alt-del'); });
+        await page.waitForTimeout(500);
+        return page.evaluate(() => window.__wire.filter((e) => e.op !== 'raw' || e.bytes[0] <= 9).length);
+      };
+      await wire(page);
+      assert.ok(await act() > 0, 'the check itself sees nothing');
+      if (touching) await page.evaluate(() => window.trViewer.setWatching(true));
+      else {
+        if (await page.locator('#revealBar.visible').count()) await page.locator('#revealBar').click();
+        await page.waitForTimeout(500);
+        await page.locator('#watchButton').click();
+      }
+      assert.equal(await page.evaluate(() => window.trViewer.state().watching), true);
+      await page.waitForTimeout(300);
+      assert.equal(await act(), 0, 'while it is on');
+      await shot(page, `watching-${touching}`);
+      await page.reload();
+      await connected(page);
+      await wire(page);
+      assert.equal(await page.locator('#watchButton').getAttribute('aria-pressed'), 'true', 'forgotten after a reload');
+      assert.equal(await act(), 0, 'after a reload');
+      assert.ok(await page.locator('#watchButton').isVisible(), 'no way back');
+      if (await page.locator('#revealBar.visible').count()) await page.locator('#revealBar').click();
+      await page.waitForTimeout(500);
+      await page.locator('#watchButton')[touching ? 'tap' : 'click']();
+      assert.ok(await act() > 0, 'still on');
+      await close();
+    });
+  }
+
+  check('view only holds for the other monitors and panes, for dropped files and for pasting', async () => {
+    const { page, close } = await open({ host: { displays: 4 }, locale: 'ko-KR', size: { width: 1200, height: 800 } });
+    const sent = [];
+    page.on('request', (r) => { if (r.method() === 'POST' && /clipboard|upload/.test(r.url())) sent.push(r.url()); });
+    const watching = (frame) => frame.evaluate(() => window.trViewer.state().watching === true);
+    const act = async (frame) => {
+      await wire(frame);
+      await frame.evaluate(() => {
+        window.__wire = [];
+        const stage = document.getElementById('stage');
+        const data = new DataTransfer();
+        data.items.add(new File(['x'], 'x.txt', { type: 'text/plain' }));
+        for (const type of ['dragenter', 'dragover', 'drop']) stage.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true, clientX: 300, clientY: 300 }));
+        for (const type of ['keydown', 'keyup']) window.trViewer.nativeKey({ type, code: 'KeyV', key: 'v', ctrlKey: true, metaKey: true });
+      });
+      await page.waitForTimeout(700);
+      return frame.evaluate(() => window.__wire.filter((e) => e.op !== 'raw' || e.bytes[0] <= 9).length);
+    };
+    await page.evaluate(() => window.trViewer.setWatching(true));
+    await page.evaluate(() => window.trViewer.selectDisplay('d2'));
+    await page.waitForFunction(() => location.pathname === '/display/d2');
+    await connected(page);
+    assert.equal(await watching(page), true, 'on the other monitor');
+    assert.equal(await act(page), 0);
+    assert.deepEqual(sent, [], 'a file or the clipboard got through');
+    assert.ok(await page.locator('#watchBadge').isVisible(), 'nothing says so');
+    await shot(page, 'watch-badge');
+    await page.mouse.click(600, 400);
+    assert.match(await page.locator('#transferToastText').textContent(), /보기만/);
+    await page.goto(new URL('/?split=4', page.url()).href);
+    await page.locator('#split iframe').nth(3).waitFor();
+    const panes = page.frames().slice(1);
+    for (const pane of panes) await connected(pane);
+    for (const pane of panes) assert.equal(await watching(pane), true, 'a pane');
+    await panes[2].evaluate(() => document.getElementById('watchBadge').click());
+    await page.waitForTimeout(300);
+    for (const pane of panes) assert.equal(await watching(pane), false, 'a pane still watches');
+    await close();
+  });
+
+  check('the controls of a phone can be put away, whichever way it is held', async () => {
+    const { page, close } = await open({ size: { width: 390, height: 844 }, touch: true });
+    const bar = () => page.evaluate(() => { const r = document.getElementById('touchBar').getBoundingClientRect(); return [r.width, r.height, r.right, r.bottom].map(Math.round); });
+    for (const size of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(400);
+      await shot(page, `bar-${size.width}`);
+      await page.locator('#padToggle').tap();
+      await page.waitForTimeout(400);
+      const [width, height, right, bottom] = await bar();
+      assert.ok(width <= 52 && height <= 52 && width >= 44 && height >= 44, `${width}x${height}`);
+      assert.ok(right <= size.width && bottom <= size.height);
+      await shot(page, `bar-folded-${size.width}`);
+      await page.locator('#padToggle').tap();
+      await page.waitForTimeout(300);
+      assert.ok(await page.locator('#dockKeyboard').isVisible());
+    }
+    // Lying down, the picture keeps clear of the bar, and its edge can be pulled out from under it.
+    await page.setViewportSize({ width: 740, height: 360 });
+    await page.waitForTimeout(600);
+    const clear = () => page.evaluate(() => document.getElementById('touchBar').getBoundingClientRect().left - document.getElementById('screen').getBoundingClientRect().right);
+    assert.ok(await clear() >= 0, `under the bar: ${await clear()}`);
+    await close();
+  });
+
+  check('a second tap on the button that opens or closes the keyboard presses nothing', async () => {
+    const { page, close } = await open({ size: { width: 390, height: 844 }, touch: true });
+    await wire(page);
+    const box = await page.locator('#dockKeyboard').boundingBox();
+    const at = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.touchscreen.tap(...at);
+    await page.setViewportSize({ width: 390, height: 844 - (844 - at[1]) + 30 });
+    await page.touchscreen.tap(...at);
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator('#keyBar button[aria-pressed=true], #keyBar .latched').count(), 0, 'a key was latched');
+    await close();
+  });
+
   check('how a finger works holds for every monitor of a computer, and for the other panes', async () => {
     const { page, close } = await open({ size: { width: 390, height: 844 }, touch: true });
     const mode = (frame) => frame.evaluate(() => document.getElementById('mouseButton').getAttribute('aria-pressed'));
@@ -261,7 +378,7 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     });
   }
 
-  check('the toolbar while typing: the first tap counts, and only a panel closes the keyboard', async () => {
+  check('the toolbar while typing: the first tap counts, and the keyboard stays open', async () => {
     const { page, close } = await start();
     await page.locator('#dockKeyboard').tap();
     await page.setViewportSize({ width: 390, height: 544 });
@@ -276,20 +393,18 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     await bar('#sound');
     assert.notEqual(await page.locator('#sound').getAttribute('aria-pressed'), sound);
     assert.equal(await page.evaluate(() => document.activeElement.id), 'softKeyboard', 'the keyboard closed');
-    await bar('#displayButton');
-    assert.ok(await page.locator('#panel').isVisible(), 'no panel');
-    assert.equal(await page.locator('#keyBar').isVisible(), false, 'the keys lie on the panel');
     await close();
   });
 
-  check('upright, all of it is in one line at the bottom, and the mouse stays while typing', async () => {
+  check('upright, the buttons are one line at the bottom with the mouse on it, and the mouse stays while typing', async () => {
     const { page, buttons, close } = await start();
-    const row = ['mouseButton', 'mouseDock', 'dockKeyboard', 'keysButton'];
+    const row = ['mouseButton', 'dockKeyboard', 'keysButton', 'displayButton', 'qualityButton', 'mouseDock'];
     const boxes = () => page.evaluate((ids) => ids.map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom].map(Math.round); }), row);
     assert.deepEqual(await seen(page, ...row), row);
     const line = await boxes();
     line.forEach(([left, right, top, bottom], i) => {
-      assert.ok(left >= 0 && right <= 390 && top > 740 && bottom <= 844, `${row[i]} at ${line[i]}`);
+      if (row[i] === 'mouseDock') return assert.ok(bottom <= line[0][2] && top > 660, `${row[i]} at ${line[i]}`);
+      assert.ok(left >= 0 && right <= 390 && top > 760 && bottom <= 844 && right - left >= 48, `${row[i]} at ${line[i]}`);
       if (i) assert.ok(left >= line[i - 1][1] - 1, `${row[i]} lies on ${row[i - 1]}`);
     });
     await shot(page, 'one-hand');
@@ -298,14 +413,14 @@ export default function ({ check, open, wire, shot, connected, assert }) {
       await page.waitForTimeout(400);
       await shot(page, `one-hand-${width}`);
       const now = await boxes();
-      const [left, right] = [now[0][0], width - now.at(-1)[1]];
+      const [left, right] = [now[0][0], width - await page.evaluate(() => Math.round(document.getElementById('padToggle').getBoundingClientRect().right))];
       assert.ok(left >= 8 && Math.abs(left - right) <= 2, `${width} wide: ${left} px free on the left, ${right} on the right`);
     }
     await page.locator('#dockKeyboard').tap();
     await page.waitForTimeout(500);
     assert.deepEqual(await seen(page, ...row), ['mouseButton', 'mouseDock']);
     const keys = await page.evaluate(() => document.getElementById('softKeyboard').getBoundingClientRect().top); // what is typed, above the keys
-    const [mode, dock] = await boxes();
+    const all = await boxes(), mode = all[0], dock = all.at(-1);
     assert.ok(mode[3] <= keys && dock[3] <= keys && dock[2] > keys - 100, `${mode} ${dock} above ${keys}`);
     await shot(page, 'one-hand-typing');
     await wire(page);

@@ -1,6 +1,7 @@
 // What only a phone that is controlled needs: a pad for its lock screen, which is black in every picture, and the
 // way to the smooth picture. The phone says how it is in text messages "phone:{…}", which other hosts never send.
 import { onLanguageChange, t } from './i18n.js';
+import { isWatching } from './input-sender.js';
 import { el } from './panel-stream.js';
 
 export const isPhoneHost = (host) => host?.platform === 'android';
@@ -20,7 +21,7 @@ export function installPhoneHost({ parent, video, typing, send, showToast }) {
   let asked = '';
   let blackSaid = false;
   let darkBefore = false;
-  const say = (words) => send('phone:' + words);
+  const say = (words) => (isWatching() ? showToast(t('watch.on'), 5000) : send('phone:' + words));
 
   function button(text, css, action) {
     const b = el('button', text, css);

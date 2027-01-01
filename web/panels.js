@@ -70,6 +70,7 @@ export function installPanels({
   const content = $('panelContent');
   let activeTrigger = null;
   let movedAt = -Infinity;
+  let moved = null;
   let closedRect = null;
   let closingTap = false;
   let disposeStream = null;
@@ -142,6 +143,7 @@ export function installPanels({
   function closePanel() {
     if (!panel.open) return;
     closedRect = panel.getBoundingClientRect();
+    moved = null;
     movedAt = performance.now();
     panel.close();
     delete panel.dataset.kind;
@@ -179,6 +181,7 @@ export function installPanels({
     if (activeTrigger) activeTrigger.setAttribute('aria-expanded', 'true');
     if (!panel.open) {
       panel.show();
+      moved = null;
       movedAt = performance.now();
     }
     clearHideTimer();
@@ -189,9 +192,17 @@ export function installPanels({
   // reach the remote through a panel that just closed.
   const SECOND_TAP_MS = 400;
   let secondTap = false;
+  // Something else that just moved under the finger, like the keys of the phone keyboard: a second tap on that spot was for the first.
+  const SAME_SPOT = 40;
+  function guardSecondTap({ screenX, screenY }) {
+    moved = { screenX, screenY };
+    movedAt = performance.now();
+  }
   // By when the finger came down: a busy phone hears of it later.
   const settling = (event) => event.timeStamp - movedAt < SECOND_TAP_MS;
-  const onPanel = ({ target, clientX: x, clientY: y }) => (panel.open
+  const onPanel = ({ target, clientX: x, clientY: y, screenX, screenY }) => moved
+    ? Math.hypot(screenX - moved.screenX, screenY - moved.screenY) < SAME_SPOT
+    : (panel.open
     ? panel.contains(target) || activeTrigger?.contains(target)
     : x >= closedRect.left && x <= closedRect.right && y >= closedRect.top && y <= closedRect.bottom);
   // The mouse events a browser makes of a tap do not say so themselves.
@@ -236,9 +247,11 @@ export function installPanels({
   async function openDisplayPanel(trigger = $('displayButton')) {
     if (!openPanel(t('toolbar.display'), trigger, 'display')) return;
     const listBox = el('div', null, 'displaySection');
+    const hostSnapshot = getHost();
+    // An app shows the name on its tab.
+    if (!nativeShell() && hostSnapshot?.name) content.append(el('p', hostSnapshot.name, 'panelHost'));
     content.append(listBox);
 
-    const hostSnapshot = getHost();
     const clearDisplayError = () => listBox.querySelectorAll('.displayError').forEach((n) => n.remove());
     const showDisplayError = (msg) => {
       clearDisplayError();
@@ -434,7 +447,7 @@ export function installPanels({
         renderModeControls(hostSnapshot);
       }
     }
-    if (touchViewer) content.append(el('p', t('panel.zoomHint'), 'sub'));
+    content.append(el('p', t(touchViewer ? 'panel.zoomHint' : 'panel.sendHint'), 'sub'));
     const generation = getSelectionGeneration();
     const listSignature = (h) =>
       JSON.stringify([
@@ -607,7 +620,7 @@ export function installPanels({
     content.append(licenses);
   };
 
-  return { closePanel, openDisplayPanel, refreshUpdate, setDataSaver };
+  return { guardSecondTap, closePanel, openDisplayPanel, refreshUpdate, setDataSaver };
 }
 
 export function initConnectionAuth({ showConnection, getHost, load }) {

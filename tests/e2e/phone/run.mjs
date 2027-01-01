@@ -1,5 +1,5 @@
 // A phone is seen, used, locked and unlocked from the real web page:
-//   cd android && ./gradlew assembleDebug -PtestHost=10.0.2.15 && adb -s emulator-5584 install -r app/build/outputs/apk/debug/app-debug.apk
+//   cd android && ./gradlew assembleControlDebug -PtestHost=10.0.2.15 && adb -s emulator-5584 install -r app/build/outputs/apk/control/debug/app-control-debug.apk
 //   SERIAL=emulator-5584 ANDROID_HOME=… node tests/e2e/phone/run.mjs [folder for pictures]
 // Only for an emulator of your own: it sets and clears a PIN. viewer/ needs its `npm ci` for playwright-core.
 import assert from 'node:assert/strict';

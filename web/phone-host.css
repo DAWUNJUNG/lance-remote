@@ -17,7 +17,7 @@
   text-align: center;
 }
 /* Clear of the buttons at the lower edge. */
-body.touch-mode .phoneCard { --above: 96px; }
+body.touch-mode .phoneCard { --above: 168px; }
 .phoneCard p { margin: 0 0 10px; }
 .phoneCard .phoneTitle { font-weight: 600; }
 .phoneCard .phoneNote { min-height: 1.45em; }
@@ -33,8 +33,8 @@ body.touch-mode .phoneCard { --above: 96px; }
 .phoneCard button:hover { background: rgb(var(--tint) / 0.2); }
 .phoneCard button:active { background: rgb(var(--tint) / 0.3); }
 .phoneCard button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.phoneCard .primary { background: var(--accent); color: #fff; font-weight: 600; }
-.phoneCard .primary:hover { background: #2563eb; }
+.phoneCard .primary { background: #2563eb; color: #fff; font-weight: 600; }
+.phoneCard .primary:hover { background: #1d4ed8; }
 .phoneCard[data-kind='share'] { padding: 10px 12px; }
 .phoneCard[data-kind='share'] .phoneTitle { margin: 0 44px 8px; }
 .phoneCard .phoneClose { position: absolute; top: 0; right: 0; width: 44px; padding: 0; background: none; }

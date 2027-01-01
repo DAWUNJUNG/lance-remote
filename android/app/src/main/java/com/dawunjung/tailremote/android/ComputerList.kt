@@ -1,20 +1,24 @@
 package com.dawunjung.tailremote.android
 
 import android.content.ClipboardManager
+import android.os.Build
 import android.os.LocaleList
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.dawunjung.tailremote.android.databinding.RowComputerBinding
 import com.dawunjung.tailremote.android.databinding.RowNoticeBinding
+import com.dawunjung.tailremote.android.databinding.RowSettingBinding
 import com.dawunjung.tailremote.android.databinding.RowWelcomeBinding
 import com.dawunjung.tailremote.android.databinding.SheetAddBinding
+import com.google.android.material.chip.Chip
 import com.google.android.material.snackbar.Snackbar
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -82,9 +86,11 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
         if (info?.platform != null && info.platform != host.platform) Settings.updateHost(host.address) { it.copy(platform = info.platform) }
         render()
         if (info == null) return
-        // Most phones cannot be controlled; one that can answers by itself, with the name its owner gave it.
+        // A phone that can be controlled answers by itself, with the name its owner gave it.
         val found = coroutineScope {
-            HostClient.peers(host.address).map { peer -> async { if (peer.address.isPhone) HostClient.status(peer.address)?.let { peer.copy(name = it.name ?: peer.name) } else peer } }.awaitAll().filterNotNull()
+            HostClient.peers(host.address).map { peer ->
+                async { if (peer.address.isPhone && peer.online) HostClient.status(peer.address)?.let { peer.copy(name = it.name ?: peer.name, available = true) } ?: peer else peer }
+            }.awaitAll()
         }
         if (found.isNotEmpty()) {
             peers = (peers + found).associateBy { it.address }.values.toList()
@@ -107,15 +113,27 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
         }
         activity.renderAdd()
         if (hosts.isEmpty()) { welcome(); update() }
-        hosts.forEach(::row)
-        val found = peers.filter { peer -> hosts.none { it.address == peer.address } }
+        hosts.forEach { row(it, hosts.size) }
+        val (found, others) = peers.filter { peer -> hosts.none { it.address == peer.address } }.partition { it.available }
         if (found.isNotEmpty()) {
-            text(R.string.found_title, com.google.android.material.R.style.TextAppearance_Material3_TitleSmall, R.color.on_surface_variant, 16)
+            heading(R.string.found_title)
             found.forEach(::peerRow)
+        }
+        if (others.isNotEmpty()) {
+            heading(R.string.others_title)
+            others.sortedByDescending { it.online }.forEach(::otherRow)
         }
     }
 
-    private fun update() = updater().found?.let { notice(activity.getString(R.string.update_title, it.version), null, R.string.update_see, false) { updater().offer() } }
+    private fun update() = updater().found?.let { notice(activity.getString(R.string.update_title, it.version), null, R.string.update_see, false) { updater().offer() } } ?: allowUpdates()
+
+    /** Android asks for this once; without it every update needs the person. */
+    private fun allowUpdates() {
+        if (!Settings.autoUpdate || Settings.autoUpdateAsked || Settings.hosts.isEmpty() || Build.VERSION.SDK_INT < 31 || UpdateInstall.canBeQuiet(activity)) return
+        val row = notice(activity.getString(R.string.auto_update_allow), activity.getString(R.string.auto_update_allow_body), R.string.notice_on, false) { updater().allow() }
+        row.second.isVisible = true
+        row.second.setOnClickListener { Settings.autoUpdateAsked = true; render() }
+    }
 
     /** Nothing here yet: two ways to add the first computer, and the way there. */
     private fun welcome() {
@@ -132,7 +150,7 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
     private fun notice(title: Int, body: Int, action: Int) =
         notice(activity.getString(title), activity.getString(body), action, true) { Tailscale.open(activity) }
 
-    private fun notice(title: String, body: String?, action: Int, warning: Boolean, run: () -> Unit) {
+    private fun notice(title: String, body: String?, action: Int, warning: Boolean, run: () -> Unit): RowNoticeBinding {
         val row = RowNoticeBinding.inflate(activity.layoutInflater, list, true)
         row.root.setCardBackgroundColor(activity.getColor(if (warning) R.color.notice_container else R.color.primary_container))
         for (view in listOf(row.title, row.body)) view.setTextColor(activity.getColor(if (warning) R.color.on_notice_container else R.color.on_primary_container))
@@ -141,16 +159,18 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
         row.body.isVisible = body != null
         row.action.setText(action)
         row.action.setOnClickListener { run() }
+        return row
     }
 
-    private fun text(content: Int, style: Int, color: Int, top: Int) = list.addView(TextView(activity).apply {
+    private fun heading(content: Int) = list.addView(TextView(activity).apply {
         setText(content)
-        setTextAppearance(style)
-        setTextColor(activity.getColor(color))
-        setPadding(dp(4), dp(top), dp(4), dp(8))
+        setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleSmall)
+        setTextColor(activity.getColor(R.color.on_surface_variant))
+        setPadding(dp(4), dp(12), dp(4), dp(8))
+        ViewCompat.setAccessibilityHeading(this, true)
     })
 
-    private fun row(host: SavedHost) {
+    private fun row(host: SavedHost, count: Int) {
         val row = RowComputerBinding.inflate(activity.layoutInflater, list, true)
         val answer = answers[host.address]
         val displays = (answer as? Answer.Ready)?.info?.displays.orEmpty()
@@ -167,31 +187,38 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
         row.subtitle.text = platformName(host.platform)?.let { activity.getString(R.string.row_subtitle, it, state) } ?: state
         if (answer is Answer.Ready) row.subtitle.setTextColor(activity.getColor(R.color.ready))
         if (Settings.thumbnails) thumbnails.load(host.address)?.let {
-            row.picture.setImageBitmap(it)
-            row.picture.isVisible = true
+            // A few computers are told apart by their screens; many have to fit.
+            val picture = if (count <= 3 && activity.resources.configuration.screenHeightDp >= 600) row.picture else row.small
+            picture.setImageBitmap(it)
+            picture.isVisible = true
+            picture.alpha = if (answer == Answer.None) 0.45f else 1f
             row.icon.isVisible = false
         }
+        if (host.platform == "android") row.icon.setImageResource(R.drawable.ic_phone)
         row.root.setOnClickListener { openLast(host, displays) }
         if (displays.size > 1) {
-            row.action.isVisible = true
-            row.action.text = activity.resources.getQuantityString(R.plurals.monitors, displays.size, displays.size)
-            row.action.setOnClickListener { pickDisplay(host, displays) }
+            row.monitors.isVisible = true
+            displays.forEachIndexed { index, display -> row.monitors.addView(chip(host, activity.getString(R.string.monitor_number, index + 1)) { activity.open(host, display.id) }) }
+            row.monitors.addView(chip(host, activity.getString(R.string.monitor_all)) { activity.openAllPlaced(host, displays) })
         }
-        if (activity.resources.configuration.run { screenWidthDp / fontScale } < WIDE) row.stack()
         row.menu.setOnClickListener {
             val sheet = Sheet(activity, host.name)
-            sheet.row(activity.getString(R.string.rename)) { rename(host) }
-            if (ScreensWidget.canPlace(activity)) sheet.row(activity.getString(R.string.widget_make)) { WidgetActivity.start(activity, host) }
-            if (answer == Answer.None) sheet.row(activity.getString(R.string.help)) { activity.showHelp() }
-            sheet.row(activity.getString(R.string.remove)) { remove(host) }
+            sheet.row(activity.getString(R.string.rename), icon = R.drawable.ic_edit) { rename(host) }
+            if (ScreensWidget.canPlace(activity)) sheet.row(activity.getString(R.string.widget_make), icon = R.drawable.ic_widget) { WidgetActivity.start(activity, host) }
+            if (answer == Answer.None) sheet.row(activity.getString(R.string.help), icon = R.drawable.ic_help) { activity.showHelp() }
+            sheet.row(activity.getString(R.string.remove), icon = R.drawable.ic_delete) { remove(host) }
             sheet.show()
         }
     }
 
-    /** On a phone, or with large text, the button would squeeze the name; it moves below. */
-    private fun RowComputerBinding.stack() {
-        (action.parent as ViewGroup).removeView(action)
-        texts.addView(action)
+    private fun chip(host: SavedHost, label: String, action: () -> Unit) = Chip(activity).apply {
+        text = label
+        contentDescription = "${host.name}, $label"
+        setEnsureMinTouchTargetSize(true)
+        chipStrokeWidth = 0f
+        setChipBackgroundColorResource(R.color.primary_container)
+        setTextColor(activity.getColor(R.color.on_primary_container))
+        setOnClickListener { action() }
     }
 
     /** Straight back to where this computer was left: the open screen, or the monitor looked at last. */
@@ -204,7 +231,9 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
     private fun peerRow(peer: HostInfo.Peer) {
         val row = RowComputerBinding.inflate(activity.layoutInflater, list, true)
         row.name.text = peer.name
-        row.subtitle.text = listOfNotNull(platformName(peer.platform), peer.address.host).joinToString(" · ")
+        row.subtitle.text = listOfNotNull(platformName(peer.platform), activity.getString(R.string.state_ready)).joinToString(" · ")
+        row.subtitle.setTextColor(activity.getColor(R.color.ready))
+        if (peer.address.isPhone) row.icon.setImageResource(R.drawable.ic_phone)
         row.menu.isVisible = false
         row.action.isVisible = true
         row.action.setText(R.string.add)
@@ -217,14 +246,25 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
         row.root.setOnClickListener(add)
     }
 
-    /** Every monitor on its own, or all of them side by side. */
-    private fun pickDisplay(host: SavedHost, displays: List<DisplayInfo>) {
-        val sheet = Sheet(activity, host.name)
-        activity.offerAll(sheet, host, displays)
-        displays.forEachIndexed { index, display ->
-            sheet.row(activity.getString(R.string.monitor_number, index + 1), if (display.virtual) activity.getString(R.string.virtual_monitor) else display.name.ifEmpty { null }) { activity.open(host, display.id) }
+    /** In the network but not to be reached: what it is, and what would change that. */
+    private fun otherRow(peer: HostInfo.Peer) {
+        val (state, help) = when {
+            !peer.online -> R.string.peer_off to R.string.peer_off_help
+            peer.address.isPhone -> R.string.peer_phone_closed to R.string.peer_phone_help
+            else -> R.string.peer_no_app to R.string.peer_no_app_help
         }
-        sheet.show()
+        val row = RowSettingBinding.inflate(activity.layoutInflater, list, true)
+        row.icon.isVisible = true
+        row.icon.setImageResource(if (peer.address.isPhone) R.drawable.ic_phone else R.drawable.ic_computer)
+        row.title.text = peer.name
+        row.body.setText(state)
+        row.root.setOnClickListener {
+            val sheet = Sheet(activity, peer.name)
+            sheet.note(activity.getString(help))
+            if (help == R.string.peer_no_app_help) sheet.button(R.string.send_link) { sheet.dismiss(); Help.shareInstallLink(activity) }
+            sheet.button(R.string.close, quiet = true) { sheet.dismiss() }
+            sheet.show()
+        }
     }
 
     private fun save(host: SavedHost) {
@@ -348,8 +388,6 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
     }
 
     companion object {
-        private const val WIDE = 480
-
         fun platformName(platform: String?) = when (platform) {
             "macos" -> "Mac"
             "windows" -> "Windows"

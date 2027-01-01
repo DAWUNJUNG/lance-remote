@@ -597,7 +597,7 @@ void render(bool forceLayout) {
     if (controls.size() != FirstPeer + peers.size())
         controls.resize(FirstPeer + peers.size());
     const bool emptyVisible = peers.empty();
-    const std::wstring emptyText = (!hasFetched && discovering)
+    const std::wstring emptyText = !peersAnswered
         ? T(tv::i18n::Key::DevicesLooking)
         : T(stalePeers ? tv::i18n::Key::DevicesLoadFailed : tv::i18n::Key::DevicesEmpty);
     if (controls[EmptyLabel].visible != emptyVisible) {

@@ -60,6 +60,22 @@ android {
         }
     }
 
+    // Two kinds of the same app: each replaces the other, and each updates to its own kind. Google Play Protect blocks
+    // apps from a browser that contain an accessibility service, and only controlling this phone needs one.
+    flavorDimensions += "kind"
+    productFlavors {
+        create("view") {
+            dimension = "kind"
+            buildConfigField("boolean", "PHONE_HOST", "false")
+            buildConfigField("String", "UPDATE_ENTRY", "\"android-view\"")
+        }
+        create("control") {
+            dimension = "kind"
+            buildConfigField("boolean", "PHONE_HOST", "true")
+            buildConfigField("String", "UPDATE_ENTRY", "\"android\"") // its name before there were two
+        }
+    }
+
     buildTypes {
         debug {
             // Rehearse an update from a server of your own: -PtestReleases=https://localhost:8443 -PtestUpdateKey=…

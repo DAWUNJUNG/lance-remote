@@ -344,6 +344,17 @@ static void fuzz_check_body_scroll(tr_wl_panel_t *p) {
             p->gfx.surface_destroy(surf);
         }
     }
+    /* Host off: the LAN tab too has only Start, without a link. */
+    tr_panel_state_t *gone = calloc(1, sizeof(*gone));
+    SCROLL_CHECK(gone);
+    gone->host_off = true;
+    p->state.active_sessions = 2;
+    tr_panel_merge_live_state(&p->state, gone);
+    free(gone);
+    SCROLL_CHECK(p->state.active_sessions == 0 && !p->state.qr_valid && !p->state.direct_url[0]);
+    tr_panel_compute_layout(&p->gfx, p->width, p->height, &p->state, &p->layout);
+    tr_rect_t start = p->layout.copy_btn;
+    SCROLL_CHECK(tr_panel_hit_test(&p->layout, &p->state, 0.0, start.x + 2.0, start.y + 2.0).kind == TR_HIT_HOST_START);
     p->state = *saved;
     free(saved);
     p->compositor_sized = saved_sized;

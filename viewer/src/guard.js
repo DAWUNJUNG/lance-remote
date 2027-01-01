@@ -66,7 +66,7 @@ export function parseViewerState(s) {
   return {
     phase: s.phase, hostName: text(s.hostName),
     session: typeof s.session === 'string' && /^[\w-]{1,80}$/.test(s.session) ? s.session : '',
-    displayId: isDisplay(s.displayId) ? s.displayId : '', displays: parseDisplays(s.displays),
+    displayId: isDisplay(s.displayId) ? s.displayId : '', displays: parseDisplays(s.displays), watching: s.watching === true,
   };
 }
 

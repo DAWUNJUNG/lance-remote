@@ -210,7 +210,7 @@ int tr_panel_compute_shadow_pad(bool compositor_sized, bool server_decorations, 
 void tr_panel_preferred_size(const tr_panel_state_t *st, int *out_w, int *out_h) {
     int w = TR_PANEL_DEFAULT_W;
     int share_h = TR_QR_SIZE + 2 * TR_CARD_PAD;
-    if (st && st->share_tab == TR_TAB_DIRECT) {
+    if (st && tr_panel_shows_direct(st)) {
         share_h = st->direct_enabled ? (67 + TR_CARD_PAD + TR_QR_SIZE + TR_CARD_PAD) : 72;
     } else if (st && tr_panel_tailscale_action(st) == TR_HIT_GET_TAILSCALE) {
         share_h = 72;
@@ -266,11 +266,12 @@ void tr_panel_compute_layout(const tr_gfx_t *g, int w, int h, const tr_panel_sta
 
     /* 2. Share Section */
     l->share_title_y = oy + 54.0;
+    if (st && st->host_running) l->host_stop = (tr_rect_t){ ox + content_w - m - 80.0, l->share_title_y, 80.0, 20.0 };
     double share_y = oy + 80.0;
     double pad = (double)TR_CARD_PAD;
     double qr_sz = (double)TR_QR_SIZE;
     double share_h = qr_sz + 2.0 * pad; /* 120px: exact 16px top/bottom/right around 88px QR */
-    if (st && st->share_tab == TR_TAB_DIRECT) {
+    if (st && tr_panel_shows_direct(st)) {
         /* Divider at y + 66.5 (bottom 67.0); QR zone below has exact 16px top/bottom/right around 88px QR */
         share_h = st->direct_enabled ? (67.0 + pad + qr_sz + pad) : 72.0;
     } else if (st && tr_panel_tailscale_action(st) == TR_HIT_GET_TAILSCALE) {
@@ -522,7 +523,11 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
     if (!rect_contains(l->body_viewport, x, y) || y >= l->footer.y) return h;
     y += scroll_y;
 
-    if (st->share_tab == TR_TAB_TAILSCALE) {
+    if (l->host_stop.w > 0.0 && rect_contains(l->host_stop, x, y)) {
+        h.kind = TR_HIT_HOST_STOP;
+        return h;
+    }
+    if (!tr_panel_shows_direct(st)) {
         if (rect_contains(l->copy_btn, x, y)) {
             h.kind = tr_panel_tailscale_action(st);
             return h;
@@ -592,9 +597,15 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
 }
 
 tr_hit_kind_t tr_panel_tailscale_action(const tr_panel_state_t *st) {
+    if (st->host_off) return TR_HIT_HOST_START;
     if (strcmp(st->network_error, TR_TS_NOT_INSTALLED) == 0) return TR_HIT_GET_TAILSCALE;
     if (st->url[0] && !st->network_error[0]) return TR_HIT_COPY_BTN;
     return TR_HIT_AI_FIX;
+}
+
+/* With the host off, both tabs have only its Start button. */
+bool tr_panel_shows_direct(const tr_panel_state_t *st) {
+    return st->share_tab == TR_TAB_DIRECT && !st->host_off;
 }
 
 bool tr_panel_focus_target(const tr_layout_t *l, const tr_panel_state_t *st, int index,
@@ -610,7 +621,7 @@ bool tr_panel_focus_target(const tr_layout_t *l, const tr_panel_state_t *st, int
     }
     TARGET(TR_HIT_TAB_TAILSCALE, l->tab_tailscale, false, -1);
     TARGET(TR_HIT_TAB_DIRECT, l->tab_direct, false, -1);
-    if (st->share_tab == TR_TAB_TAILSCALE) {
+    if (!tr_panel_shows_direct(st)) {
         TARGET(tr_panel_tailscale_action(st), l->copy_btn, true, -1);
         if (st->qr_valid) TARGET(TR_HIT_QR_BADGE, l->qr_badge, true, -1);
     } else {
@@ -624,6 +635,7 @@ bool tr_panel_focus_target(const tr_layout_t *l, const tr_panel_state_t *st, int
             if (st->direct_qr_valid) TARGET(TR_HIT_DIRECT_QR, l->direct_qr, true, -1);
         }
     }
+    if (l->host_stop.w > 0.0) TARGET(TR_HIT_HOST_STOP, l->host_stop, true, -1);
     for (size_t i = 0; i < st->peer_count; ++i) {
         tr_rect_t row = tr_panel_peer_row_rect(l, i, 0.0);
         tr_rect_t btn = tr_panel_peer_action_btn_rect(&row);

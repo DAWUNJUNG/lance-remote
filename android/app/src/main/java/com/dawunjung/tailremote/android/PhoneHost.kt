@@ -172,6 +172,7 @@ class PhoneHost : AccessibilityService() {
     /** Off means off: the permission goes back too. */
     fun turnOff() {
         Settings.phoneHost = false
+        endViewer()
         disableSelf()
     }
 
@@ -350,9 +351,8 @@ class PhoneHost : AccessibilityService() {
         gestures.release()
         main.removeCallbacks(watch)
         if (awake.isHeld) awake.release()
-        // Unlocked from afar, so nobody may be there to lock it again. Somebody is who pressed "Disconnect".
-        if (here) { unlocking = false; unlockedFromAfar = false }
-        else if (unlocking || unlockedFromAfar) main.postDelayed(relock, RELOCK)
+        // Unlocked from afar, so nobody may be there to lock it again. "Disconnect" can be pressed from afar too.
+        if (unlocking || unlockedFromAfar) { if (here) relock.run() else main.postDelayed(relock, RELOCK) }
         if (running) changed()
     }
 
@@ -476,7 +476,7 @@ class PhoneHost : AccessibilityService() {
     }
 
     /** Only the system's own windows: an app in front of the lock screen could show a pad of its own. */
-    private fun lockWindows(): List<PhoneNode> = windows.filter { it.type == AccessibilityWindowInfo.TYPE_SYSTEM }.mapNotNull { it.root }.filter { it.packageName != packageName }.map(::Live)
+    private fun lockWindows(): List<PhoneNode> = windows.filter { it.type == AccessibilityWindowInfo.TYPE_SYSTEM }.mapNotNull { it.root }.filter { it.packageName == SYSTEM_UI }.map(::Live)
 
     private class Live(val node: AccessibilityNodeInfo) : PhoneNode {
         override val packageName get() = node.packageName?.toString().orEmpty()

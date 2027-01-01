@@ -1,44 +1,36 @@
 package com.dawunjung.tailremote.android
 
-import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInfo
-import android.content.pm.PackageManager
-import android.content.pm.Signature
-import android.os.Build
+import android.content.pm.PackageInstaller
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.FileProvider
-import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.net.toUri
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withResumed
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.progressindicator.LinearProgressIndicator
-import java.io.File
-import java.io.IOException
+import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
- * Finds, verifies and hands over a new version. It never comes up by itself: the list shows a card, and
- * Android asks once more before it installs. Create it with the activity, for the permission's answer.
+ * A new version as the person sees it: the list shows a card, one button fetches and installs. [UpdateJob] does
+ * the same by itself while the app is not used. Create it with the activity, for the permission's answer.
  */
 class Updater(private val activity: AppCompatActivity, private val onFound: () -> Unit = {}) {
     var found: Release? = null
         internal set
     private var checking: Job? = null
 
-    /** The download is not the update it claimed to be. */
-    private class Refused : IOException()
-
     private val permission = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (activity.packageManager.canRequestPackageInstalls()) found?.let(::download)
+        onFound()
     }
+
+    /** One switch in Android's settings; after it updates come by themselves. */
+    fun allow() = permission.launch(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${activity.packageName}".toUri()))
 
     /** Silent unless there is something to install. */
     fun checkDaily() {
@@ -67,7 +59,7 @@ class Updater(private val activity: AppCompatActivity, private val onFound: () -
         sheet.button(if (allowed) R.string.update_now else R.string.allow_and_update) {
             sheet.dismiss()
             if (allowed) download(release)
-            else permission.launch(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${activity.packageName}".toUri()))
+            else allow()
         }
         sheet.show()
     }
@@ -79,19 +71,18 @@ class Updater(private val activity: AppCompatActivity, private val onFound: () -
         lateinit var button: MaterialButton
         val job = activity.lifecycleScope.launch {
             try {
-                val apk = fetch(release) { progress.setProgressCompat(it, true) }
-                val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.files", apk)
-                // Android silently ignores this from the background, so it waits for the person to come back.
-                activity.withResumed {
-                    activity.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                }
+                val apk = UpdateInstall.fetch(activity, release) { activity.runOnUiThread { progress.setProgressCompat(it, true) } }
+                progress.isIndeterminate = true
+                message.setText(R.string.update_installing)
+                // Android silently ignores its question from the background, so it waits for the person to come back.
+                activity.withResumed { UpdateResult.onFailure = ::failed }
+                UpdateInstall.install(activity, apk, quiet = false)
                 sheet.dismiss()
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 progress.isVisible = false
-                message.setText(if (error is Refused) R.string.update_refused else R.string.update_failed)
+                message.setText(if (error is UpdateInstall.Refused) R.string.update_refused else R.string.update_failed)
                 button.setText(R.string.close)
                 Buzz.FAILED.on(message)
             }
@@ -101,49 +92,13 @@ class Updater(private val activity: AppCompatActivity, private val onFound: () -
         sheet.show()
     }
 
-    private suspend fun fetch(release: Release, progress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
-        val folder = File(activity.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
-        val apk = File(folder, "LanceRemote-Android-${release.version}.apk")
-        val connection = HostClient.open(release.url, 30_000, redirects = true)
-        try {
-            if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
-            val size = connection.contentLengthLong
-            var shown = 0
-            connection.inputStream.use { input ->
-                Updates.save(input, apk, release.sha256) { read ->
-                    val percent = if (size > 0) (read * 100 / size).toInt() else 0
-                    if (percent != shown) activity.runOnUiThread { progress(percent) }
-                    shown = percent
-                }
-            }
-        } finally {
-            connection.disconnect()
-        }
-        if (!isUpdate(activity, apk)) {
-            apk.delete()
-            throw Refused()
-        }
-        apk
+    private fun failed(status: Int) {
+        val blocked = status == PackageInstaller.STATUS_FAILURE_BLOCKED
+        if (status == PackageInstaller.STATUS_FAILURE_ABORTED) return // the person said no
+        Snackbar.make(activity.window.decorView.findViewById(android.R.id.content), if (blocked) R.string.update_blocked else R.string.update_not_installed, Snackbar.LENGTH_LONG).show()
     }
 
     companion object {
         private const val DAY = 24 * 60 * 60 * 1000L
-
-        /** This app, newer, and signed with the same certificate as the copy that is running. */
-        fun isUpdate(context: Context, apk: File, installed: Long = PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))): Boolean {
-            val packages = context.packageManager
-            val offered = packages.getPackageArchiveInfo(apk.path, SIGNATURES) ?: return false
-            val signers = signers(offered)
-            return offered.packageName == context.packageName && PackageInfoCompat.getLongVersionCode(offered) > installed &&
-                signers.isNotEmpty() && signers == signers(packages.getPackageInfo(context.packageName, SIGNATURES))
-        }
-
-        // Android 9 leaves signingInfo empty for a file that is not installed.
-        @Suppress("DEPRECATION")
-        private val SIGNATURES = if (Build.VERSION.SDK_INT >= 29) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
-
-        @Suppress("DEPRECATION")
-        private fun signers(info: PackageInfo): Set<Signature> =
-            (if (Build.VERSION.SDK_INT >= 29) info.signingInfo?.apkContentsSigners else info.signatures).orEmpty().toSet()
     }
 }

@@ -110,17 +110,13 @@ select:hover {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* A finger leaves no ring behind; a keyboard on a tablet needs it as much as anywhere. */
 @media (hover: none), (pointer: coarse) {
-  button:focus,
-  button:focus-visible,
-  a:focus,
-  a:focus-visible,
-  [role='button']:focus,
-  [role='button']:focus-visible,
-  [role='slider']:focus,
-  [role='slider']:focus-visible {
-    outline: none;
-  }
+  :is(button, a, [role='button'], [role='slider']):focus:not(:focus-visible) { outline: none; }
+}
+/* Windows high contrast draws no backgrounds: what is on gets an outline. */
+@media (forced-colors: active) {
+  :is([aria-pressed='true'], [aria-current='true'], .active) { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 button:active:not(:disabled) {
   transform: translateY(1px);
@@ -175,6 +171,8 @@ body.view-mode {
   display: block;
 }
 /* The last picture of a session whose next one is still on its way. */
+/* The connection is being picked up again: seen at a glance, before any words. */
+#screen.stalled { filter: grayscale(0.8) brightness(0.72); transition: filter 0.4s; }
 #screen.old, #lastPicture.old { filter: grayscale(1) brightness(0.6); }
 @media (max-width: 480px) {
   body:has(#screen.old) #transferToast { flex-wrap: wrap; justify-content: flex-end; }
@@ -205,7 +203,9 @@ body.view-mode {
   touch-action: pan-y;
 }
 /* The mouse has nothing to move then, and in a pane of a split phone screen it lay on the card's buttons. */
-#viewer:has(#connection.failed:not([hidden])) :is(#mouseDock, .dockButton) { visibility: hidden; }
+#viewer:has(#connection:not([hidden])) :is(#mouseDock, #touchBar) { visibility: hidden; }
+/* Hidden outright it would lose the focus, and the phone its keyboard. */
+#viewer:has(#connection:not([hidden])) :is(#softKeyboard, #typedHint) { opacity: 0; pointer-events: none; }
 .connectionCard {
   display: flex;
   flex-direction: column;
@@ -450,7 +450,7 @@ body.view-mode {
   white-space: nowrap;
   max-width: calc(100% - 16px);
   color: rgb(var(--fg));
-  background: rgb(var(--glass) / 0.62);
+  background: rgb(var(--glass) / 0.84);
   -webkit-backdrop-filter: blur(12px) saturate(140%);
   backdrop-filter: blur(12px) saturate(140%);
   border: 1px solid rgb(var(--tint) / 0.16);
@@ -711,6 +711,7 @@ body.view-mode {
   transform: rotate(0deg);
 }
 #toolbar #pinBarButton[aria-pressed='true'],
+#toolbar #watchButton[aria-pressed='true'],
 #toolbar #mouseButton[aria-pressed='true'] {
   background: rgba(59, 130, 246, 0.28);
   color: var(--blue-ink);
@@ -840,7 +841,7 @@ body.view-mode {
 #transferToastDismiss {
   border: 0;
   background: transparent;
-  color: rgb(var(--fg) / 0.6);
+  color: rgb(var(--fg) / 0.8);
   font-size: 15px;
   line-height: 1;
   padding: 2px 4px;
@@ -1223,7 +1224,7 @@ body.view-mode {
   position: absolute;
   inset: 0;
   z-index: -1;
-  border: 1px solid rgba(255, 255, 255, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.45);
   border-bottom: 0;
   border-radius: 89px 89px 0 0 / 64px 64px 0 0;
   background: linear-gradient(180deg, rgba(18, 18, 22, 0.5) 0%, rgba(18, 18, 22, 0.22) 100%);
@@ -1238,56 +1239,65 @@ body.view-mode {
     box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
     background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
-/* One line under the thumb: how touching works, the mouse, the keyboard, special keys. */
-#viewer { --half: 79px; }
-.dockButton {
+/* One bar under the thumb: how touching works, the keyboard, special keys, monitors, picture quality. The mouse stands on it. */
+#viewer { --bar-bottom: max(10px, env(safe-area-inset-bottom)); --bar-height: 58px; }
+.touch-mode #viewer { --dock-bottom: calc(var(--bar-bottom) + var(--bar-height) + 2px); }
+#touchBar {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   left: 50%;
-  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 14px);
-  width: 48px;
-  height: 48px;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  border-radius: 999px;
-  background: rgba(18, 18, 22, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  color: rgba(244, 244, 245, 0.92);
-  box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.26),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  touch-action: none;
+  bottom: var(--bar-bottom);
+  width: min(100% - 16px, 420px);
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  transform: translateX(-50%);
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(22, 23, 28, 0.86);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
   user-select: none;
   -webkit-user-select: none;
-  opacity: 1;
-  transform: translate3d(var(--x), 0, 0) scale(1);
-  will-change: transform, opacity;
-  transition:
-    opacity 0.18s ease,
-    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
-#dockKeyboard { --x: calc(var(--half) + 3px); }
-#keysButton.dockButton { --x: calc(var(--half) + 53px); }
-#mouseButton { --x: calc(-51px - var(--half)); }
-#padToggle { --x: calc(-101px - var(--half)); }
-.dockButton.dock-hidden {
-  opacity: 0;
-  transform: translate3d(var(--x), 18px, 0) scale(0.86);
-  pointer-events: none;
+#touchBar[hidden] { display: none; }
+#touchBar > button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 48px;
+  padding: 5px 2px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  box-shadow: none;
+  color: rgba(244, 244, 245, 0.92);
+  touch-action: none;
+  transition: background-color 0.14s ease;
 }
-#viewer:has(#mouseDock.dragging) .dockButton {
-  opacity: 0;
-  pointer-events: none;
+#touchBar .icon { width: 21px; height: 21px; flex: none; }
+#touchBar .barLabel, #touchBar #watchButton .btnLabel {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-/* The press of every other button would take --x away, and with it the button from under the finger. */
-.dockButton:active:not(:disabled) { transform: translate3d(var(--x), 1px, 0); }
-.dockButton:active,
-.dockButton[aria-expanded='true']:not(#padToggle) {
-  background: rgba(59, 130, 246, 0.36);
-  border-color: rgba(96, 165, 250, 0.65);
+#touchBar > button:active, #touchBar > button[aria-expanded='true']:not(#padToggle), #touchBar #watchButton {
+  transform: none;
+  background: rgba(96, 148, 255, 0.28);
 }
-.dockButton[hidden],
+#touchBar > button[hidden],
+#touchBar > button.dock-hidden,
 .dockButton .btnLabel,
 #padToggle[aria-expanded='true'] .padShow,
 #padToggle[aria-expanded='false'] .padHide,
@@ -1295,53 +1305,79 @@ body.view-mode {
 #mouseButton[aria-pressed='false'] .touchMouse {
   display: none;
 }
-.dockButton .icon {
-  width: 20px;
-  height: 20px;
-}
+#touchBar > #padToggle { flex: 0 0 40px; }
+@media (max-width: 374px) { #touchBar .barLabel { font-size: 10.5px; } #touchBar > #padToggle { flex-basis: 32px; } }
+/* Put away: one small button at the edge, and the whole picture is free. */
+.bar-folded #touchBar#touchBar { left: auto; right: max(8px, env(safe-area-inset-right)); width: 48px; height: auto; padding: 0; transform: none; border-radius: 50%; opacity: 0.8; display: flex; }
+.bar-folded #touchBar > #padToggle { flex: 1; min-height: 46px; border-radius: 50%; }
+.watching #touchBar { width: min(100% - 16px, 300px); }
+/* In an app the rest is in its own menu; only an update of the host is told here. */
+.touch-mode.in-app #toolbar:not(:has(#updateButton:not([hidden]))),
+.touch-mode.in-app #toolbar:not(:has(#updateButton:not([hidden]))) ~ #revealBar { display: none; }
 #mouseDock { --dock-scale: 0.88; }
-@media (min-width: 390px) {
-  #viewer { --half: 89px; }
-  #mouseDock { --dock-scale: 1; }
-}
-@media (min-width: 430px) {
-  #viewer { --half: 104px; }
-  #mouseDock { --dock-scale: 1.16; }
-}
-/* Two buttons on the right, one on the left: the whole line stands in the middle, not the mouse. */
-@media (min-width: 301px) and (max-width: 480px) and (orientation: portrait) {
-  #mouseDock, .dockButton { left: calc(50% - 25px); }
-}
-@media (orientation: landscape) and (max-height: 500px) {
-  #viewer { --half: 65px; }
-  #viewer.pad-hidden { --half: 0px; }
-  #mouseDock { --dock-scale: 0.72; }
-}
-/* While typing it moves up onto the keys and makes itself small. */
-#viewer.dock-typing { --half: 65px; --dock-bottom: calc(var(--kb-offset, 0px) + var(--keybar-height, 0px)); }
-.dock-typing #mouseDock { --dock-scale: 0.72; padding-bottom: 10px; height: 88px; }
-.dock-typing #mouseButton { bottom: calc(var(--dock-bottom) + 8px); }
-/* A pane of a split phone screen has no room beside the mouse: the buttons get a line of their own above it. */
+@media (min-width: 390px) { #mouseDock { --dock-scale: 1; } }
+@media (min-width: 430px) { #mouseDock { --dock-scale: 1.16; } }
+/* A pane of a split phone screen: no room for the words, and two rows. */
 @media (max-width: 300px) {
-  #viewer { --half: 0px; }
-  .dockButton { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 88px); }
-  #mouseButton { --x: -74px; }
-  #dockKeyboard { --x: -24px; }
-  #keysButton.dockButton { --x: 26px; }
-  .dock-typing #mouseButton { --x: -24px; bottom: calc(var(--dock-bottom) + 72px); }
+  #viewer { --bar-height: 104px; }
+  #touchBar { display: grid; grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(46px, 1fr)); }
+  #touchBar > button { min-height: 46px; }
+  .pane #touchBar .barLabel { display: none; }
+  .watching { --bar-height: 58px; }
 }
-/* A narrow strip, as an upright monitor beside a wide one: one button above the other. */
-@media (max-width: 160px) {
-  #viewer { --up: calc(max(12px, env(safe-area-inset-bottom)) + 88px); }
-  #mouseButton, #dockKeyboard, #keysButton.dockButton { --x: -24px; }
-  #dockKeyboard { bottom: calc(var(--up) + 52px); }
-  #viewer:not(.dock-typing) #mouseButton { bottom: calc(var(--up) + 104px); }
+@media (max-width: 160px) { #viewer { --bar-height: 152px; } }
+/* Lying down, height is what is missing: the bar stands at the right edge, beside the picture. */
+@media (orientation: landscape) and (max-height: 500px) {
+  #mouseDock { --dock-scale: 0.72; }
+  .touch-mode #viewer { --dock-bottom: 0px; }
+  #touchBar, .watching #touchBar {
+    left: auto;
+    right: max(8px, env(safe-area-inset-right));
+    top: 50%;
+    bottom: auto;
+    width: auto;
+    height: min(100% - 12px, 340px);
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 60px;
+    grid-template-columns: none;
+    grid-template-rows: repeat(auto-fit, minmax(44px, 1fr));
+    transform: translateY(-50%);
+  }
+  .watching #touchBar { height: min(100% - 12px, 170px); }
+  .bar-folded #touchBar#touchBar { top: auto; bottom: 8px; }
+  body.touch-mode #viewer:has(#mouseDock:not([hidden]):not(.dock-hidden)) #transferStack { bottom: 86px; }
+  body.touch-mode #viewer:not(.dock-typing) #transferStack { max-width: calc(100% - 156px); }
+  #touchBar > button { min-height: 44px; }
+  #touchBar .barLabel { font-size: 10.5px; }
 }
+/* One column: after the keyboard closes the bar would otherwise keep the width of two. */
+@media (orientation: landscape) and (min-height: 301px) and (max-height: 500px) { #viewer:not(.dock-typing):not(.bar-folded) #touchBar { width: 70px; } }
+/* While typing the mouse moves up onto the keys and makes itself small; of the bar only the way of touching is left. */
+.touch-mode #viewer.dock-typing { --dock-bottom: calc(var(--kb-offset, 0px) + var(--keybar-height, 0px)); }
+.dock-typing #mouseDock { --dock-scale: 0.72; padding-bottom: 10px; height: 88px; }
+.dock-typing #touchBar {
+  top: auto;
+  right: auto;
+  left: calc(50% - 118px);
+  bottom: calc(var(--dock-bottom) + 8px);
+  width: 52px;
+  height: auto;
+  display: block;
+  padding: 0;
+  transform: none;
+}
+.dock-typing #touchBar #mouseButton { width: 100%; }
+@media (max-width: 300px) { .dock-typing #touchBar { left: calc(50% - 26px); bottom: calc(var(--dock-bottom) + 72px); } }
 /* Touching the picture clicks where the finger is: only the wheel is left to need. */
 #mouseDock.wheel-only::before,
 #mouseDock.wheel-only .mouseKey {
   visibility: hidden;
 }
+#mouseDock.wheel-only { pointer-events: none; }
+#mouseDock.wheel-only .mouseWheel { pointer-events: auto; }
+/* A real mouse is in use. */
+.real-mouse #mouseDock { visibility: hidden; pointer-events: none; }
 #mouseDock .mouseKey {
   min-width: 0;
   padding: 0;
@@ -1371,7 +1407,7 @@ body.view-mode {
 }
 #mouseDock .mouseKey .keyShape {
   fill: rgba(16, 16, 20, 0.3);
-  stroke: rgba(255, 255, 255, 0.24);
+  stroke: rgba(255, 255, 255, 0.45);
   stroke-width: 1;
   transition:
     fill 0.2s cubic-bezier(0.22, 1, 0.36, 1),
@@ -1464,7 +1500,7 @@ body.view-mode {
 .idlePane #toolbar,
 .idlePane #revealBar,
 .idlePane #mouseDock,
-.idlePane .dockButton {
+.idlePane #touchBar {
   display: none;
 }
 .idlePane[data-name]::after {
@@ -1515,6 +1551,8 @@ body.view-mode {
     border-color 0.2s ease,
     box-shadow 0.2s ease;
 }
+/* A mouse pushed against the edge finds it. */
+#revealBar > span { position: absolute; inset: -8px -32px -6px; }
 #revealBar::after {
   content: '';
   position: absolute;
@@ -1559,8 +1597,9 @@ body.view-mode {
   left: auto;
   right: 9px;
 }
+#revealBar:not(.visible) { visibility: hidden; }
 #revealBar.visible {
-  opacity: 0.36;
+  opacity: 0.5;
   transform: translateX(-50%) translateY(0) scaleX(1) scaleY(1);
   pointer-events: auto;
   transition:
@@ -1839,7 +1878,8 @@ dialog select:hover {
   padding: 7px 0;
   gap: 12px;
 }
-.field > span { font-size: 13.5px; font-weight: 500; color: rgb(var(--fg) / 0.9); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.field > span { font-size: 13.5px; font-weight: 500; line-height: 1.3; color: rgb(var(--fg) / 0.9); min-width: 0; }
+.panelHost { margin: 0 0 8px; padding-left: 10px; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .controlsSection, .displayMode { display: flex; flex-direction: column; gap: 8px; }
 .controlsSection .field { padding: 0 4px 0 10px; min-height: 32px; }
 .controlsSection .segmented button { min-width: 52px; text-align: center; }
@@ -2159,6 +2199,13 @@ body:not(.touch-mode) .touch-only {
     flex-direction: row;
   }
 }
+/* Nearly no room: one row that slides. */
+@media (max-height: 200px) {
+  #keyBar { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
+  #keyBar .keyBarRow { flex: none; }
+  #keyBar .keyBarRow > button { flex: 0 0 auto; min-width: 40px; }
+  #keyBar .keyBarRow > .keyBarHide { position: sticky; right: 0; background: rgb(var(--glass)); }
+}
 /* Too narrow for all the keys: each keeps its size, the row slides, and the way out stays in view. */
 @media (max-width: 300px) {
   .keyBarRow { overflow-x: auto; scrollbar-width: none; }
@@ -2178,24 +2225,27 @@ body.touch-mode #toolbar .divider {
 body.touch-mode #toolbar .touch-only:not([hidden]) {
   display: inline-flex;
 }
+body.touch-mode #viewer:not(.dock-typing) #transferStack { bottom: calc(var(--dock-bottom) + 10px); }
 body.touch-mode #viewer:has(#mouseDock:not([hidden]):not(.dock-hidden)) #transferStack {
   left: 50%;
   right: auto;
   align-items: center;
   transform: translateX(-50%);
-  bottom: calc(var(--dock-bottom, max(12px, env(safe-area-inset-bottom))) + 90px);
+  bottom: calc(var(--dock-bottom) + 122px);
   width: max-content;
 }
 @media (max-width: 300px) {
-  body.touch-mode #viewer:has(#mouseDock:not([hidden]):not(.dock-hidden)) #transferStack { bottom: calc(var(--dock-bottom, max(12px, env(safe-area-inset-bottom))) + 142px); }
+  body.touch-mode #viewer.dock-typing:has(#mouseDock:not(.dock-hidden)) #transferStack { bottom: calc(var(--dock-bottom) + 142px); }
   #transferToast { flex-wrap: wrap; justify-content: flex-end; }
   #transferToastText { flex: 1 0 100%; }
 }
 /* In a low pane the note keeps to the edge, not to the middle of the picture; past its buttons the picture is touched. */
 @media (max-height: 300px) and (orientation: landscape) {
-  body.touch-mode #transferStack { justify-content: flex-start; }
+  body.touch-mode #viewer#viewer:has(#mouseDock) #transferStack { left: 8px; align-items: flex-start; justify-content: flex-start; transform: none; }
 }
+@media (orientation: landscape) and (max-height: 500px) { body.touch-mode #viewer.bar-folded.bar-folded #transferStack { right: 68px; } }
 body.touch-mode #transferToast:not(.clipboard-surface) { pointer-events: none; }
+body.touch-mode #viewer:has(dialog[open]) #transferToast { visibility: hidden; }
 body.touch-mode #transferToast.visible button { pointer-events: auto; }
 #viewer:has(#connection:not([hidden]), dialog[open]) #touchCursor {
   display: none;
@@ -2250,7 +2300,9 @@ body.touch-mode #transferToast.visible button { pointer-events: auto; }
 /* Special keys */
 dialog[data-kind='keys'] { width: min(420px, calc(100% - 20px)); }
 /* On a phone it opens where its button is. */
-.touch-mode dialog[data-kind='keys'] { top: auto; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 74px); max-height: calc(100dvh - 100px); }
+@media (orientation: portrait) {
+  .touch-mode dialog { top: auto; bottom: calc(var(--bar-bottom) + var(--bar-height) + 10px); max-height: calc(100dvh - 100px); }
+}
 .keyGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
@@ -2277,6 +2329,29 @@ dialog[data-kind='keys'] { width: min(420px, calc(100% - 20px)); }
 .field.stacked .segmented button { flex: 1 1 auto; padding-inline: 6px; }
 .splitChoice { padding: 7px 4px 0 10px; }
 
+/* View only, where no button says so all the time */
+#watchBadge {
+  position: absolute;
+  z-index: 2;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid rgba(147, 197, 253, 0.5);
+  border-radius: 999px;
+  background: rgba(30, 58, 138, 0.82);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+#watchBadge[hidden], .idlePane #watchBadge { display: none; }
+#watchBadge .icon { width: 15px; height: 15px; }
+.watching #touchCursor, .watching #toolbar #keysButton { display: none !important; }
+.watching #touchBar #watchButton .btnLabel { white-space: normal; text-align: center; }
+
 /* Split view (split.js) */
 #split {
   position: fixed;
@@ -2291,6 +2366,8 @@ dialog[data-kind='keys'] { width: min(420px, calc(100% - 20px)); }
 #split[data-count='3'] iframe:first-child { grid-row: span 2; }
 #split iframe { width: 100%; height: 100%; min-width: 0; min-height: 0; border: 0; background: #09090b; }
 #split iframe.focused { outline: 2px solid #3b82f6; outline-offset: -2px; }
+#split.low#split.low { grid-template: 1fr / 1fr; }
+#split.low iframe:not(.focused) { position: absolute; width: 50%; height: 50%; visibility: hidden; }
 #split.refused { display: grid; place-items: center; grid-template: 1fr / 1fr; padding: 24px; background: #09090b; }
 .splitBack {
   display: inline-flex;

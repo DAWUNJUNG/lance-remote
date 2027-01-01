@@ -324,6 +324,12 @@ final class TailscaleShareCard {
         set { aiCopyButton.onClick = newValue }
     }
 
+    /// nil when only the command line version is installed.
+    var tailscaleAppURL: () -> URL? = {
+        ["io.tailscale.ipn.macsys", "io.tailscale.ipn.macos"].lazy
+            .compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.first
+    }
+
     private let deviceNameLabel = HubTheme.makeLabel("", size: 15, weight: .semibold)
     private let subtitleLabel = InlineLinkLabel(size: 12.5)
     private let tailscaleActionButton = ModernButton(variant: .secondary, compact: true)
@@ -362,7 +368,6 @@ final class TailscaleShareCard {
 
         deviceNameLabel.stringValue = state.deviceName
         if let error = state.networkError {
-            let tunRequired = error == TSAccess.AccessError.tunRequired.errorDescription
             if notInstalled, let downloadURL = URL(string: "https://tailscale.com/download/mac") {
                 subtitleLabel.setInlineLink(
                     prefix: lang.t("tailscale.notInstalled"),
@@ -370,11 +375,8 @@ final class TailscaleShareCard {
                     linkText: lang.t("tailscale.getTailscale"),
                     url: downloadURL
                 )
-            } else if httpsRequired {
-                subtitleLabel.setPlainText(lang.t("tailscale.httpsRequired"), color: .systemOrange)
             } else {
-                let text = tunRequired ? lang.t("tailscale.tunRequired") : (showAI ? lang.t("ai.tailscaleFailed") : error)
-                subtitleLabel.setPlainText(text, color: .systemOrange)
+                subtitleLabel.setPlainText(lang.hostError(error), color: .systemOrange)
             }
         } else if state.remoteURL != nil {
             subtitleLabel.setPlainText(lang.t("share.scanOrCopy"), color: .secondaryLabelColor)
@@ -382,7 +384,9 @@ final class TailscaleShareCard {
             subtitleLabel.setPlainText(lang.t("share.connecting"), color: .secondaryLabelColor)
         }
 
-        tailscaleActionButton.isHidden = !httpsRequired
+        let needsConnect = state.networkError.flatMap(AppLanguage.hostErrorKey) == "tailscale.connect"
+        let tailscaleApp = needsConnect ? tailscaleAppURL() : nil
+        tailscaleActionButton.isHidden = !httpsRequired && tailscaleApp == nil
         if httpsRequired {
             tailscaleActionButton.configure(title: lang.t("tailscale.openConsole"), leadingSymbol: "arrow.up.right")
             tailscaleActionButton.onClick = {
@@ -390,6 +394,9 @@ final class TailscaleShareCard {
                     NSWorkspace.shared.open(url)
                 }
             }
+        } else if let tailscaleApp {
+            tailscaleActionButton.configure(title: lang.t("tailscale.open"), leadingSymbol: "arrow.up.right")
+            tailscaleActionButton.onClick = { NSWorkspace.shared.open(tailscaleApp) }
         }
 
         aiCopyButton.isHidden = !showAI

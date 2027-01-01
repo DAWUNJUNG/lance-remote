@@ -64,6 +64,8 @@ interface ViewerState {
   displayId?: string; displays?: { id: string; name: string; width: number; height: number; primary?: boolean }[];
   message?: string;
   healing?: boolean;   // phase is real; the page is still showing the last frame quietly
+  watching?: boolean;  // view only: nothing pressed reaches the host
+  sound?: boolean;     // the page's own sound button, while connected
 }
 ```
 
@@ -83,12 +85,14 @@ interface TrViewer {
   setSettings(s: Partial<TrNative['settings']>): void;
   nudge(reason: 'resume' | 'network'): void;  // check now, reconnect at once if dead
   setActive(active: boolean): void;  // default true; false = only the picture, releases keys
+  setWatching(on: boolean, quiet?: boolean): void;  // view only; quiet: no message on the picture
+  setSound(on: boolean): void;  // presses the sound button of the page
   setMuted(muted: boolean): void;  // transient, does not change the saved sound preference
   state(): ViewerState;
 }
 ```
 
-Members marked `?`, `nudge`, `setActive`, `combos`, `chord`, `toggleModifier` and `focusToolbar` may be missing on older hosts' own pages: guard for that.
+Members marked `?`, `nudge`, `setActive`, `combos`, `chord`, `toggleModifier`, `focusToolbar` and `setWatching` may be missing on older hosts' own pages: guard for that.
 Absent `trNative` = plain browser; everything still works.
 
 Mobile UX benchmark: Orca Mobile (MIT). Short drops heal silently with the last frame kept;

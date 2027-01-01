@@ -50,7 +50,7 @@ class PhoneCast : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val texts = ContextCompat.getContextForLanguage(this)
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.phone_sharing), NotificationManager.IMPORTANCE_LOW))
-        startForeground(3, NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_computer).setContentTitle(texts.getString(R.string.phone_sharing)).setOngoing(true).build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        startForeground(4, NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_computer).setContentTitle(texts.getString(R.string.phone_sharing)).setOngoing(true).build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         val permission = intent?.getParcelableExtra(PERMISSION, Intent::class.java)
         val host = PhoneHost.instance
         val projection = permission?.let { runCatching { getSystemService(MediaProjectionManager::class.java).getMediaProjection(Activity.RESULT_OK, it) }.getOrNull() }

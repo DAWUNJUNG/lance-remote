@@ -17,6 +17,17 @@ final class PeersAuthTests: XCTestCase {
         XCTAssertEqual(rows.first?["available"] as? Bool, false)
     }
 
+    /** An app that explains what a device still needs hears of all of them, once. */
+    func testTheOtherDevicesAreNamedToo() throws {
+        func node(_ name: String, _ os: String, _ online: Bool) throws -> TSAccess.Node {
+            try XCTUnwrap(TSAccess.Node(dictionary: ["ID": name, "HostName": name, "DNSName": "\(name).tail1.ts.net.", "OS": os, "Online": online]))
+        }
+        let nodes = [try node("phone", "android", true), try node("asleep", "android", false), try node("tablet", "iOS", true), try node("desk", "linux", true)]
+        let rows = PeerDiscovery.othersJSONPayload(nodes: nodes, found: PeerDiscovery.peersJSONPayload(peers: [], nodes: nodes))
+        XCTAssertEqual(rows.compactMap { $0["url"] as? String }, ["http://asleep.tail1.ts.net:7444", "https://desk.tail1.ts.net:7443"])
+        XCTAssertEqual(rows.compactMap { $0["online"] as? Bool }, [false, true])
+    }
+
     private var root: URL!
     private var server: HostHTTPServer?
     private var runTask: Task<Void, Error>?
@@ -172,7 +183,7 @@ final class PeersAuthTests: XCTestCase {
             }
         )
         server = srv
-        await srv.setRemoteURL(URL(string: "https://mac.ts.net:7443")!)
+        await srv.setRemoteURL(URL(string: "https://mac.ts.net:7443")!, ownAddresses: ["100.64.0.10", "fd7a:115c:a1e0::10"])
         runTask = Task { try await srv.run() }
         try await srv.waitUntilListening()
         let listeningPort = await srv.listeningPort
@@ -219,6 +230,19 @@ final class PeersAuthTests: XCTestCase {
         )
         XCTAssertEqual(tsResp.status, 200)
         try assertPeerPayload(tsResp.body)
+
+        // Another account on this Mac through the tailnet address: it may look at the state, and control nothing.
+        for own in ["100.64.0.10", "fd7a:115c:a1e0::10"] {
+            func ask(_ path: String, _ method: String = "GET") throws -> Int {
+                try request(path, method: method, hostHeader: "mac.ts.net:7443",
+                            headers: ["X-Forwarded-For": own, "Origin": "https://mac.ts.net:7443"], on: mainPort).status
+            }
+            XCTAssertEqual(try ask("/api/status"), 200)
+            for path in ["/api/offer", "/api/clipboard", "/api/files/upload", "/api/update/install"] {
+                XCTAssertEqual(try ask(path, "POST"), 409, path)
+            }
+            for path in ["/api/clipboard", "/api/files/download"] { XCTAssertEqual(try ask(path), 409, path) }
+        }
 
         // 3. Direct Network authenticated remote request -> 403
         let directAuthResp = try request(

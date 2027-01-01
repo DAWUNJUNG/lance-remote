@@ -4,7 +4,6 @@ import path from 'node:path';
 import { BlockList } from 'node:net';
 import { isPhone, parseHost, parseStatus, originOf, text } from './guard.js';
 
-const MOBILE = new Set(['ios', 'tvos']);
 const RANGES = new BlockList();
 RANGES.addSubnet('100.64.0.0', 10);
 RANGES.addSubnet('fd7a:115c:a1e0::', 48, 'ipv6');
@@ -40,7 +39,7 @@ export function parseTailscale(json) {
   };
   return {
     state, suffix: text(s?.MagicDNSSuffix, 200), self: s?.Self ? peer(s.Self) : null,
-    peers: Object.values(s?.Peer ?? {}).map(peer).filter((p) => p && !MOBILE.has(p.os)),
+    peers: Object.values(s?.Peer ?? {}).map(peer).filter((p) => p && !p.host.endsWith('.mullvad.ts.net')), // rented exit nodes
   };
 }
 

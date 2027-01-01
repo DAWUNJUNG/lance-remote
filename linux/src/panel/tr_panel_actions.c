@@ -1,5 +1,6 @@
 #include "tr_panel_peer_actions.h"
 #include "host/tr_update.h"
+#include "tr_proc.h"
 #include <time.h>
 #include "util/tr_hypr.h"
 enum {
@@ -9,7 +10,9 @@ enum {
     TR_CLIP_OP_PEER_URL = 3,
     TR_CLIP_OP_AI_COPY = 4,
     TR_CLIP_OP_AI_TERM = 5,
+    TR_CLIP_OP_HOST = 6, /* lance-remote start (gen 1) or stop (gen 0) */
     TR_CLIP_TIMEOUT_MS = 2000,
+    TR_HOST_TIMEOUT_MS = 30000,
 };
 
 void tr_panel_show_toast(tr_wl_panel_t *p, const char *msg, int64_t duration_ms) {
@@ -81,7 +84,8 @@ static void panel_track_clip_copy(tr_wl_panel_t *p, pid_t pid, int kind,
     } else {
         p->pending_clips[slot].peer_id[0] = '\0';
     }
-    p->pending_clips[slot].deadline_ms = tr_panel_monotonic_ms() + TR_CLIP_TIMEOUT_MS;
+    p->pending_clips[slot].deadline_ms = tr_panel_monotonic_ms() +
+        (kind == TR_CLIP_OP_HOST ? TR_HOST_TIMEOUT_MS : TR_CLIP_TIMEOUT_MS);
 }
 
 static void panel_apply_clip_result(tr_wl_panel_t *p, int kind, uint32_t gen,
@@ -96,6 +100,14 @@ static void panel_apply_clip_result(tr_wl_panel_t *p, int kind, uint32_t gen,
             p->pending_ai_fix.term_ok = ok;
         }
         panel_finalize_ai_fix(p);
+        return;
+    }
+    if (kind == TR_CLIP_OP_HOST) {
+        p->state.host_busy = NULL;
+        p->dirty = true;
+        if (!ok) tr_panel_show_toast(p, gen ? "Could not start Lance Remote" : "Could not stop Lance Remote", 2400);
+        tr_panel_invalidate_refresh(p);
+        tr_panel_start_refresh_async(p);
         return;
     }
     if (!ok) {
@@ -223,7 +235,42 @@ static void action_ai_fix(tr_wl_panel_t *p) {
     }
 }
 
+/* The command line does it: it also knows a host that was started without systemd. */
+static void action_switch_host(tr_wl_panel_t *p, bool start) {
+    if (p->cfg.fuzz_steps > 0 || p->state.host_busy) return;
+    int64_t now = tr_panel_monotonic_ms();
+    if (!start && now >= p->state.stop_armed_until_ms) {
+        p->state.stop_armed_until_ms = now + 4000;
+        tr_panel_show_toast(p, "Click Stop again to turn off", 4000);
+        return;
+    }
+    p->state.stop_armed_until_ms = 0;
+    p->state.toast_until_ms = now;
+    char port[16];
+    snprintf(port, sizeof(port), "%u", (unsigned)p->state.host_port);
+    char *argv[] = { "lance-remote", start ? "start" : "stop", start ? NULL : "--port", port, NULL };
+    pid_t pid = fork();
+    if (pid == 0) {
+        int dn = open("/dev/null", O_RDWR);
+        for (int fd = 0; dn >= 0 && fd < 3; ++fd) (void)dup2(dn, fd);
+        tr_proc_close_fds_from(3);
+        execv("/proc/self/exe", argv);
+        _exit(127);
+    }
+    if (pid < 0) {
+        tr_panel_show_toast(p, start ? "Could not start Lance Remote" : "Could not stop Lance Remote", 2400);
+        return;
+    }
+    panel_track_clip_copy(p, pid, TR_CLIP_OP_HOST, start ? 1 : 0, NULL);
+    p->state.host_busy = start ? "Starting..." : "Stopping...";
+    p->dirty = true;
+}
+
 void tr_panel_action_copy_url(tr_wl_panel_t *p) {
+    if (p->state.host_off) {
+        tr_panel_show_toast(p, "Lance Remote host is not running", 1800);
+        return;
+    }
     if (!p->state.url[0]) {
         tr_panel_show_toast(p, "No Share URL available", 1800);
         return;
@@ -618,6 +665,10 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
     case TR_HIT_COPY_BTN:
     case TR_HIT_QR_BADGE:
         tr_panel_action_copy_url(p);
+        break;
+    case TR_HIT_HOST_START:
+    case TR_HIT_HOST_STOP:
+        action_switch_host(p, hit.kind == TR_HIT_HOST_START);
         break;
     case TR_HIT_GET_TAILSCALE:
         tr_panel_open_default_browser("https://tailscale.com/download/linux");

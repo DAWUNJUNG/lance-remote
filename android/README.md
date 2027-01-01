@@ -12,8 +12,8 @@ JDK 17 and the Android SDK with `ndk;29.0.14206865` and `cmake;3.31.6` are enoug
 Mbed TLS, whose checksum is pinned.
 
 ```sh
-./gradlew testDebugUnitTest            # keys, addresses, updates, bridge messages
-./gradlew connectedDebugAndroidTest    # two fake computers (HTTPS + WebRTC) inside the emulator
+./gradlew testControlDebugUnitTest            # keys, addresses, updates, bridge messages
+./gradlew connectedControlDebugAndroidTest    # two fake computers (HTTPS + WebRTC) inside the emulator
 ./gradlew assembleRelease -PappVersion=2.5.101
 ```
 
@@ -31,7 +31,7 @@ To rehearse an update, build two debug versions that look at a server of your ow
 reachable) and trust a key of your own:
 
 ```sh
-./gradlew assembleDebug -PappVersion=2.5.101 -PtestReleases=https://localhost:8443 -PtestUpdateKey=<base64 key>
+./gradlew assembleControlDebug -PappVersion=2.5.101 -PtestReleases=https://localhost:8443 -PtestUpdateKey=<base64 key>
 ```
 
 Release builds ignore both properties. Google Play Protect may ask to scan a build it has not seen before.

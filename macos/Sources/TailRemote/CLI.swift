@@ -443,7 +443,7 @@ enum TailRemoteCLI {
 
         var actions: [String] = []
         if !screenRecording {
-            actions.append("Enable Screen Recording for Lance Remote in System Settings -> Privacy & Security -> Screen Recording.")
+            actions.append("Enable Screen Recording for Lance Remote in System Settings -> Privacy & Security -> Screen Recording (Screen & System Audio Recording on macOS 15 and later).")
         }
         if !accessibility {
             actions.append("Enable Accessibility for Lance Remote in System Settings -> Privacy & Security -> Accessibility.")

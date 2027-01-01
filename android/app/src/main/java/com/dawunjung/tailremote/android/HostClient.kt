@@ -21,7 +21,7 @@ object HostClient {
 
     /** Android apps cannot ask Tailscale for the device list, but a computer already added can. */
     suspend fun peers(address: HostAddress): List<HostInfo.Peer> = if (address.isPhone) emptyList() else withContext(Dispatchers.IO) {
-        runCatching { HostInfo.parsePeers(get("${address.origin}/api/peers?refresh=1", 15_000), address) }.getOrDefault(emptyList())
+        runCatching { HostInfo.parsePeers(get("${address.origin}/api/peers?refresh=1&all=1", 15_000), address) }.getOrDefault(emptyList())
     }
 
     suspend fun manifest(): String = withContext(Dispatchers.IO) { get(Updates.MANIFEST, 15_000, redirects = true) }

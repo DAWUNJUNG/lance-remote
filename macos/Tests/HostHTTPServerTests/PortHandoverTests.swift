@@ -58,6 +58,29 @@ final class PortHandoverTests: XCTestCase {
         afterRun.cancel()
     }
 
+    func testOpenConnectionsCannotUseUpTheMac() async throws {
+        let (server, run) = try await host(on: 0)
+        let listening = await server.listeningPort
+        let port = try XCTUnwrap(listening)
+        var sockets: [Int32] = []
+        defer { sockets.forEach { close($0) } }
+        for _ in 0..<(TailHTTPServer.maxConnections + 6) {
+            let fd = socket(AF_INET, SOCK_STREAM, 0)
+            sockets.append(fd)
+            XCTAssertEqual(call(connect, fd, port), 0)
+        }
+        try await Task.sleep(nanoseconds: 500_000_000)
+        var ended = 0
+        for fd in sockets {
+            var byte: UInt8 = 0
+            let count = recv(fd, &byte, 1, MSG_DONTWAIT)
+            if count == 0 || (count < 0 && errno == ECONNRESET) { ended += 1 }
+        }
+        XCTAssertEqual(ended, 6)
+        await server.stop()
+        run.cancel()
+    }
+
     private func host(on port: UInt16) async throws -> (TailHTTPServer, Task<Void, Error>) {
         let server = TailHTTPServer(host: "127.0.0.1", port: port)
         let run = Task { try await server.run { _ in HostResponse(status: 200, headers: [:]) } }

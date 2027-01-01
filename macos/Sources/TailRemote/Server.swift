@@ -107,6 +107,7 @@ actor HostHTTPServer {
     private var persistedLocalKey = false
     private var stopped = false
     private var remoteOrigin: String?
+    private var ownAddresses: [String] = []
     private var remoteAvailable = false
 
     /// Thread-safe lazily-cached 180×180 PNG rendered once from `TailRemote.icns` in the app bundle.
@@ -172,8 +173,9 @@ actor HostHTTPServer {
         self.localKeyURL = localKeyURL
     }
 
-    func setRemoteURL(_ url: URL?) {
+    func setRemoteURL(_ url: URL?, ownAddresses: [String] = []) {
         remoteOrigin = url?.absoluteString
+        self.ownAddresses = ownAddresses
         remoteAvailable = url != nil
         syncAdvertiser()
     }
@@ -348,7 +350,17 @@ actor HostHTTPServer {
 
         let clientIP = headers["x-forwarded-for"]?.split(separator: ",").last?
             .trimmingCharacters(in: .whitespaces)
+        if !local, let clientIP, ownAddresses.contains(clientIP), !Self.ownAddressMay(request.method, request.path) {
+            return .error("This is your own Mac. Choose another desktop from the Lance Remote menu.", status: 409)
+        }
         return await response(to: request, local: local, direct: false, origin: origin, clientIP: clientIP, hostHeader: host)
+    }
+
+    /// This Mac through its own tailnet address: any account on it can do that, and has no local key to show.
+    /// It gets to see the page and how things stand, and controls nothing.
+    static func ownAddressMay(_ method: String, _ path: String) -> Bool {
+        (method == "GET" || method == "HEAD")
+            && (!path.hasPrefix("/api/") || ["/api/status", "/api/device", "/api/peers"].contains(path))
     }
 
     func originMatches(_ actual: String?, expected: String) -> Bool {

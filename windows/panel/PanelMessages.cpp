@@ -145,8 +145,10 @@ LRESULT handlePanelAppMessage(HWND w, UINT msg, WPARAM a, LPARAM b) {
         if (!window || !IsWindow(w) || !result)
             return 0;
         const bool complete = (a != 0);
-        if (complete)
+        if (complete) {
             discovering = false;
+            peersAnswered = true;
+        }
         showPeers(*result, complete);
         return 0;
     }

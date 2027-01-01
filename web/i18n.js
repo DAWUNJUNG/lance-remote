@@ -1,4 +1,4 @@
-export const I18N_VERSION = '160a6587e1bb';
+export const I18N_VERSION = 'd99719665b24';
 
 /** What each language calls itself. */
 export const LANGUAGE_NAMES = {
@@ -98,6 +98,20 @@ const EN_DICT = {
   "touch.mouse": "Slide to move the pointer, tap to click. Hold for a right click.",
   "touch.direct": "Tap where you want to click. Hold for a right click.",
   "toolbar.keys": "Keyboard",
+  "bar.mouse": "Mouse",
+  "bar.touch": "Touch",
+  "bar.keyboard": "Keyboard",
+  "bar.keys": "Keys",
+  "bar.monitor": "Monitor",
+  "bar.quality": "Quality",
+  "bar.controls": "Controls",
+  "bar.fold": "Hide the controls",
+  "bar.unfold": "Show the controls",
+  "watch.stop": "Control the computer again",
+  "watch.button": "View only",
+  "watch.title": "View only: nothing you press reaches the computer",
+  "watch.on": "View only is on. Nothing you press reaches the computer.",
+  "watch.off": "You can control the computer again.",
   "toolbar.fullscreen": "Full screen",
   "toolbar.exitFullscreen": "Exit full screen",
   "toolbar.fullscreenAria": "Toggle full screen",
@@ -249,6 +263,7 @@ const EN_DICT = {
   "conn.takenOver": "Another device connected, so this connection has ended. Reconnect to go on here.",
   "panel.licenses": "Open source licences",
   "panel.zoomHint": "Pinch to zoom, or double-tap, hold and slide up or down.",
+  "panel.sendHint": "To send files, drag them onto this screen.",
   "stage.leave": "Press Ctrl+Alt+Shift+M to go to the toolbar.",
   "conn.remote": "remote computer",
   "conn.authWhere": "It is the last 6 characters of the link under LAN / VPN in the Lance Remote window on the remote computer. Scanning the QR code there connects without it.",

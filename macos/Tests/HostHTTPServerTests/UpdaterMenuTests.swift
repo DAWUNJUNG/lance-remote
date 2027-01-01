@@ -393,6 +393,17 @@ final class UpdaterMenuTests: XCTestCase {
         XCTAssertTrue(reachedErrorState, "Expected SHA-256 verification failure to transition footer to retry button")
     }
 
+    /// Without our own listener Tailscale is never asked, so only the window can tell why.
+    func testConnectTailscaleShowsWhyWhenThePortIsTaken() async throws {
+        delegate.reportStartupFailure(POSIXError(.EADDRINUSE))
+        try clickMenuItem(titled: AppLanguage.t("menu.connectTailscale"))
+        let shown = await waitUntil {
+            self.delegate.mainWindow?.window?.isVisible == true && self.delegate.mainWindow?.model.discoveryError == TSAccess.portConflict
+        }
+        XCTAssertTrue(shown)
+        XCTAssertEqual(delegate.mainWindow?.model.shareTab, .tailscale)
+    }
+
     func testMenuHidesUpdateItemWhenIdleCheckingOrError() async throws {
         let version = "99.1.0"
         let manifestData = manifestJSON(version: version)

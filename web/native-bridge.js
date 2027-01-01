@@ -40,7 +40,7 @@ export function createKeySettings() {
   };
 }
 
-export function installBridge({ getHost, getDisplay, getCurrent, input, keySettings, selectDisplay, setSilenced, isHealing, nudge, setActive, focusToolbar }) {
+export function installBridge({ getHost, getDisplay, getCurrent, input, keySettings, selectDisplay, setSilenced, isHealing, nudge, setActive, focusToolbar, setWatch, isWatching, isSounding }) {
   const connection = $('connection');
 
   function phase() {
@@ -61,6 +61,8 @@ export function installBridge({ getHost, getDisplay, getCurrent, input, keySetti
       hostPlatform: host?.platform,
       displayId: getDisplay()?.id,
       displays: host?.displays?.map(({ id, name, width, height, primary, place }) => ({ id, name, width, height, primary: Boolean(primary), place })),
+      watching: isWatching() || undefined,
+      sound: current === 'connected' ? isSounding() : undefined, // the button of this page; a shell may have one of its own
       message: connection.hidden ? undefined : $('connectionTitle').textContent,
     };
   }
@@ -102,6 +104,8 @@ export function installBridge({ getHost, getDisplay, getCurrent, input, keySetti
     },
     nudge,
     setActive: (active) => setActive(Boolean(active)),
+    setWatching: (on, quiet) => setWatch(Boolean(on), quiet === true),
+    setSound: (on) => { if (on !== isSounding()) $('sound').click(); },
     setMuted: (muted) => setSilenced(Boolean(muted)),
     state,
   };

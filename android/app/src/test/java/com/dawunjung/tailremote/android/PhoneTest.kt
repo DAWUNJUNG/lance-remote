@@ -116,6 +116,10 @@ class PhoneAskTest {
         time += PhoneAsk.SILENT
         asks.answer(gone.id, true)
         assertEquals("a yes to somebody who left", PhoneAsk.Answer.NO, asks.look(gone.id, "a"))
+        assertNull("asking, leaving and asking again gets the phone to itself", asks.start("a", "desk"))
+        assertNotNull("somebody else may ask", asks.start("b", "laptop"))
+        asks.clear()
+        time += PhoneAsk.AFTER_NO
         val last = asks.start("a", "desk")!!
         asks.answer(last.id, true)
         asks.clear()

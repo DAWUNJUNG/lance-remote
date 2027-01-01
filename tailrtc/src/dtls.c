@@ -705,6 +705,20 @@ int tailrtc_dtls_feed_packet(tailrtc_dtls_t *dtls,
         return 0;
     }
 
+    /* Mbed TLS ends the connection over a few bytes after the last whole record, which anyone can send: leave them out. */
+    size_t whole = 0;
+    while (len - whole >= DTLS_REC_HDR_LEN) {
+        size_t rec = DTLS_REC_HDR_LEN + (((size_t)buf[whole + 11] << 8) | buf[whole + 12]);
+        if (rec > len - whole) {
+            break;
+        }
+        whole += rec;
+    }
+    if (whole == 0) {
+        return 0;
+    }
+    len = whole;
+
     int ch_rc = dtls_try_reassemble_client_hello(dtls, buf, len);
     if (ch_rc == 1) {
         return 0;

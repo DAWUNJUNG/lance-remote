@@ -781,7 +781,7 @@ export function installClipboard({
             link.remove();
           }
         },
-        autoHideMs: 12000,
+        autoHideMs: 60000,
       };
       showOnce(() => {
         clipboardToastActive = true;

@@ -27,12 +27,14 @@ export function installMobileUI({
   restoreStageFocus,
   tell,
   keySettings,
+  guardSecondTap,
 }) {
   const mouseDock = $('mouseDock');
   const dockKeyboard = $('dockKeyboard');
   const padToggle = $('padToggle');
   const mouseButton = $('mouseButton');
   const keysButton = $('keysButton');
+  const touchBar = $('touchBar');
   const keyBar = $('keyBar');
   const softKeyboard = $('softKeyboard');
 
@@ -52,9 +54,6 @@ export function installMobileUI({
   // An Android shell may draw this row natively and send its keys through the bridge.
   const nativeRow = () => nativeShell()?.ownsKeyRow === true;
 
-  // There the pad covers a good part of the picture.
-  const lowLandscape = matchMedia('(orientation: landscape) and (max-height: 500px)');
-
   // Below this the picture behind the keyboard needs all the room there is.
   const ROOM_FOR_DOCK = 320;
   const DOCK_TYPING_HEIGHT = 64;
@@ -62,15 +61,29 @@ export function installMobileUI({
 
   let draggingCount = 0;
 
+  // Everything needed all the time stands in one bar at the thumb, each with its word.
   if (touchViewer) {
-    keysButton.classList.add('dockButton');
-    dockKeyboard.after(keysButton);
-    keysButton.setAttribute('aria-label', t('keys.special'));
-    keysButton.dataset.i18nAria = 'keys.special'; // the language may arrive later
+    for (const [button, key, name] of [
+      [mouseButton, 'bar.mouse'], [dockKeyboard, 'bar.keyboard'], [keysButton, 'bar.keys', 'keys.special'],
+      [$('displayButton'), 'bar.monitor'], [$('qualityButton'), 'bar.quality'], [padToggle],
+    ]) {
+      button.classList.add('dockButton');
+      if (key) {
+        const label = el('span', t(key), 'barLabel');
+        label.dataset.i18n = key; // the language may arrive later
+        button.append(label);
+      }
+      if (name) {
+        button.setAttribute('aria-label', t(name));
+        button.dataset.i18nAria = name;
+      }
+      touchBar.append(button);
+    }
   }
 
   function refreshTouchMode() {
     if (!touchViewer) {
+      touchBar.hidden = true;
       mouseDock.hidden = true;
       dockKeyboard.hidden = true;
       return;
@@ -78,31 +91,39 @@ export function installMobileUI({
     const prefs = getPrefs();
     if (!prefs) return;
     const mouseOn = prefs.touch !== 'direct';
+    const watch = Boolean(prefs.watch);
     const kbOpen = !keyBar.hidden;
     if (draggingCount === 0) {
       mouseDock.style.transition = '';
       mouseDock.style.transform = '';
     }
-    const padHidden = lowLandscape.matches && prefs.padHidden;
+    const folded = Boolean(prefs.padHidden) && !kbOpen && !watch;
     const cramped = kbOpen && (window.visualViewport?.height || window.innerHeight) < ROOM_FOR_DOCK;
     // What is typed can be read and changed on the phone; every letter still goes out as it is typed.
     setClass($('viewer'), 'typed-text', kbOpen && !cramped && keySettings.get().typedText);
     setClass($('viewer'), 'dock-typing', kbOpen);
     setClass(mouseDock, 'wheel-only', !mouseOn);
     for (const key of mouseDock.querySelectorAll('.mouseKey')) key.inert = !mouseOn;
-    setDockHidden(mouseDock, cramped || (mouseOn && padHidden && !kbOpen));
-    setDockHidden(mouseButton, cramped);
-    setDockHidden(keysButton, kbOpen);
-    padToggle.hidden = !lowLandscape.matches || !mouseOn || kbOpen;
-    padToggle.setAttribute('aria-expanded', String(!padHidden));
-    setClass($('viewer'), 'pad-hidden', padHidden && mouseOn);
+    setDockHidden(mouseDock, watch || cramped || folded);
+    setDockHidden(mouseButton, watch || cramped || folded);
+    setDockHidden(keysButton, watch || kbOpen || folded);
+    for (const id of ['displayButton', 'qualityButton']) setDockHidden($(id), kbOpen || folded);
+    // Everything can be put away for a free look at the picture; one small button brings it back.
+    padToggle.hidden = watch || kbOpen;
+    padToggle.setAttribute('aria-expanded', String(!folded));
+    padToggle.setAttribute('aria-label', t(folded ? 'bar.unfold' : 'bar.fold'));
+    setClass($('viewer'), 'bar-folded', folded);
+    touchBar.hidden = cramped;
     mouseDock.hidden = false;
     mouseButton.hidden = false;
-    setDockHidden(dockKeyboard, kbOpen);
+    const mode = mouseButton.querySelector('.barLabel');
+    mode.dataset.i18n = mouseOn ? 'bar.mouse' : 'bar.touch';
+    mode.textContent = t(mode.dataset.i18n);
+    setDockHidden(dockKeyboard, watch || kbOpen || folded);
     dockKeyboard.setAttribute('aria-pressed', String(kbOpen));
     dockKeyboard.hidden = false;
     mouseButton.setAttribute('aria-pressed', String(mouseOn));
-    if (mouseOn) input.showCursor();
+    if (mouseOn && !watch) input.showCursor();
     else input.syncCursor();
   }
 
@@ -119,7 +140,7 @@ export function installMobileUI({
     save();
     refreshTouchMode();
     syncKeyBarPosition();
-    tell(t(prefs.touch === 'direct' ? 'touch.direct' : 'touch.mouse'));
+    tell(t(prefs.touch === 'direct' ? 'touch.direct' : 'touch.mouse'), 5000);
     restoreStageFocus?.(mouseButton);
   };
 
@@ -139,7 +160,6 @@ export function installMobileUI({
     refreshTouchMode();
     restoreStageFocus?.(padToggle);
   };
-  lowLandscape.addEventListener('change', refreshTouchMode);
 
   // It moves when the keyboard goes by itself or comes back, and may come to lie under a tap for a letter.
   mouseDock.addEventListener('pointerdown', (e) => {
@@ -605,7 +625,8 @@ export function installMobileUI({
     hideBtn.setAttribute('aria-label', t('keys.hide'));
     hideBtn.dataset.i18nAria = 'keys.hide';
     preventBlur(hideBtn);
-    hideBtn.onclick = () => {
+    hideBtn.onclick = (e) => {
+      guardSecondTap(e);
       resetKeyboardUi({ closeInput: true });
       if (input.isAndroidProxy?.()) hideBtn.blur?.();
       else restoreStageFocus?.(hideBtn);
@@ -654,6 +675,7 @@ export function installMobileUI({
   };
   dockKeyboard.onclick = (e) => {
     e.stopPropagation();
+    guardSecondTap(e);
     toggleSoftKeyboard();
   };
   // A press that takes the focus closes the keyboard: what lies above it moves, and the click goes past its button.

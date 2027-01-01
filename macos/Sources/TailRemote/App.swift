@@ -93,7 +93,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == AEKeyword(keyAELaunchedAsLogInItem)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = Self.makeStatusBarIcon()
-        statusItem.button?.toolTip = "Lance Remote"
+        showConnections(0)
+        host.onSessionCountChanged = { [weak self] in self?.showConnections($0) }
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -219,7 +220,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func reportStartupFailure(_ error: Error) {
+    private func showConnections(_ count: Int) {
+        guard let statusItem else { return }
+        statusItem.length = count > 0 ? NSStatusItem.variableLength : NSStatusItem.squareLength
+        if let button = statusItem.button { Self.show(connections: count, on: button) }
+    }
+
+    static func show(connections count: Int, on button: NSButton) {
+        let text = count > 0 ? AppLanguage.t("menu.connected", ["count": "\(count)"]) : "Lance Remote"
+        button.font = .monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
+        button.title = count > 0 ? " \(count)" : ""
+        button.imagePosition = count > 0 ? .imageLeft : .imageOnly
+        button.toolTip = text
+        button.setAccessibilityLabel(text)
+    }
+
+    func reportStartupFailure(_ error: Error) {
         let message = (error as? POSIXError)?.code == .EADDRINUSE || TailRemoteCLI.portIsTakenByAnotherHost()
             ? TSAccess.portConflict : error.localizedDescription
         startupError = message
@@ -312,7 +328,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         do {
             let access = try await TSAccess.connectWithGrace(wasConnected: wasConnected)
             guard !Task.isCancelled else { return isTailnetOnline }
-            await server.setRemoteURL(access.url)
+            await server.setRemoteURL(access.url, ownAddresses: access.addresses)
             host.access = access
             host.networkError = access.online ? nil : TSAccess.AccessError.reconnecting.errorDescription
         } catch is CancellationError {
@@ -382,11 +398,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// Direct connections count too, so Tailscale alone does not decide.
+    static func menuStatus(connections: Int, online: Bool) -> String {
+        connections > 0 || online ? AppLanguage.t("menu.connected", ["count": "\(connections)"]) : AppLanguage.t("menu.local")
+    }
+
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let title = startupError ?? (host.access == nil
-            ? AppLanguage.t("menu.local")
-            : AppLanguage.t("menu.connected", ["count": "\(host.media.sessionCount)"]))
+        let title = startupError.map { AppLanguage.hostErrorKey($0) == nil ? $0 : AppLanguage.shared.hostError($0) }
+            ?? Self.menuStatus(connections: host.media.sessionCount,
+                               online: host.access != nil || (host.directConfig.enabled && host.directError == nil))
         menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
         menu.addItem(.separator())
         for item in makePeerItems() {
@@ -440,6 +461,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func chooseLanguage(_ item: NSMenuItem) {
         AppLanguage.shared.choose(item.representedObject as? String)
         Self.installMainMenu(on: NSApp)
+        showConnections(host.media.sessionCount)
     }
 
     @objc private func toggleAutoUpdate() {
@@ -471,7 +493,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.discoveryMessage = AppLanguage.t("menu.noPeers")
                 case .failure(let error):
                     self.peers = []
-                    self.discoveryMessage = error.localizedDescription
+                    self.discoveryMessage = AppLanguage.shared.hostError(error.localizedDescription)
                 }
                 self.updatePeerItemsInPlace(in: menu)
             }
@@ -746,7 +768,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         mainWindow?.show(refreshPeers: refreshPeers)
     }
 
-    @objc private func connectAgain() { Task { await connectTailnet() } }
+    @objc private func connectAgain() {
+        Task {
+            await connectTailnet()
+            guard host.networkError != nil else { return }
+            // The window says what is in the way.
+            showMainWindow(refreshPeers: true)
+            hubModel?.shareTab = .tailscale
+        }
+    }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         openMainWindow()

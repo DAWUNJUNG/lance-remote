@@ -299,4 +299,41 @@
     <string name="widget_last_monitor">The monitor you looked at last</string>
     <string name="widget_monitor_away">A monitor that cannot be reached right now</string>
     <string name="widget_no_computer">Add a computer first. Then you can choose it here.</string>
+
+    <!-- 2.5.107 -->
+    <string name="auto_update">Update automatically</string>
+    <string name="auto_update_body">New versions install while you aren’t using the app</string>
+    <string name="auto_update_allow">Let the app update itself</string>
+    <string name="auto_update_allow_body">Turn on one switch on the next screen. You only do this once.</string>
+    <string name="later">Later</string>
+    <string name="update_installing">Installing</string>
+    <string name="update_blocked">This phone blocked the install. Download the app again from its page on GitHub</string>
+    <string name="update_not_installed">The update wasn’t installed. Try again later</string>
+    <string name="monitor_all">All together</string>
+    <string name="others_title">Other devices on this network</string>
+    <string name="peer_off">Off, or Tailscale is off there</string>
+    <string name="peer_no_app">Lance Remote isn’t running there</string>
+    <string name="peer_phone_closed">Remote control is off there</string>
+    <string name="peer_off_help">Turn that device on and connect Tailscale on it. It then becomes ready here.</string>
+    <string name="peer_no_app_help">Open Lance Remote on that computer. If it isn’t installed yet, send the install link there.</string>
+    <string name="peer_phone_help">On that phone, open Lance Remote, then Settings, and turn on “Control this phone”.</string>
+    <string name="screen">Display</string>
+    <string name="updates">Updates</string>
+    <string name="mac_keys">Ctrl and ⌘ on a Mac</string>
+    <string name="keyboard_escape_title">Shortcuts for this app</string>
+    <string name="keyboard_escape_body">For a connected keyboard</string>
+    <string name="phone_edition">This needs the other edition</string>
+    <string name="phone_edition_body">The app on this phone can only connect to others. To control this phone too, install “PhoneControl” from the download page over it. Your list stays.\n\nAndroid may block that file, because it contains the permission to tap for you.</string>
+    <string name="open_downloads">Open the download page</string>
+    <string name="watch_on">View only</string>
+    <string name="watch_off">Control again</string>
+    <string name="watch_old">This computer needs Lance Remote 2.5.107 or later for that.</string>
+    <string name="help_gestures">How fingers work</string>
+    <string-array name="help_gestures_steps">
+        <item>Tap: click. Hold: right click.</item>
+        <item>Hold, then move: drag something.</item>
+        <item>Two fingers up or down: scroll. Apart or together: zoom.</item>
+        <item>The mouse at the bottom: its buttons and wheel, without covering what you point at.</item>
+        <item>Touch or Mouse at the bottom left: click right where the finger is, or move a pointer like on a laptop.</item>
+    </string-array>
 </resources>

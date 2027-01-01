@@ -153,6 +153,21 @@ static int run_dtls_handshake(const char *server_expected_fp,
         CHECK(rlen == (int)sizeof(ok_msg));
         CHECK(memcmp(rx_plain, ok_msg, sizeof(ok_msg)) == 0);
         CHECK(tailrtc_dtls_has_pending_rx(client) == 0);
+
+        /* A forged record with a few bytes behind it must not end the session, whole or not */
+        uint8_t forged[18] = {0x17, 0xfe, 0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0};
+        for (size_t n = 1; n <= sizeof(forged); n++) {
+            (void)tailrtc_dtls_feed_packet(client, forged, n, NULL);
+            while (tailrtc_dtls_has_pending_rx(client)) {
+                CHECK(tailrtc_dtls_read_app_data(client, rx_plain, sizeof(rx_plain)) == 0);
+            }
+            CHECK(tailrtc_dtls_is_connected(client) == 1);
+        }
+        CHECK(tailrtc_dtls_write_app_data(server, ok_msg, sizeof(ok_msg)) == (int)sizeof(ok_msg));
+        idx = s_to_c.tail % 32;
+        s_to_c.tail++;
+        CHECK(tailrtc_dtls_feed_packet(client, s_to_c.pkts[idx], s_to_c.lens[idx], NULL) == 2);
+        CHECK(tailrtc_dtls_read_app_data(client, rx_plain, sizeof(rx_plain)) == (int)sizeof(ok_msg));
     }
 
     tailrtc_dtls_destroy(client);

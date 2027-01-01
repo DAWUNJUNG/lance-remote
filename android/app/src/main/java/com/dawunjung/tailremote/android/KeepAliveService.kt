@@ -23,6 +23,11 @@ import androidx.core.content.ContextCompat
 class KeepAliveService : Service() {
     private val handler = Handler(Looper.getMainLooper())
 
+    override fun onCreate() {
+        super.onCreate()
+        running = true
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -57,6 +62,7 @@ class KeepAliveService : Service() {
     }
 
     override fun onDestroy() {
+        running = false
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -65,6 +71,9 @@ class KeepAliveService : Service() {
         private const val CHANNEL = "keep-alive"
         private const val LIMIT = 170_000L
         private const val AGAIN = 15_000L
+
+        var running = false
+            private set
 
         /** Set by the activity that owns the sessions. Closes the idle ones and tells whether any are left. */
         var onExpire: (((busy: Boolean) -> Unit) -> Unit)? = null

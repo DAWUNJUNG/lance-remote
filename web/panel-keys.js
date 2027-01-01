@@ -67,5 +67,5 @@ export function renderKeysPanel({ content, hostOS, keySettings, input, closePane
     segmentedField(content, t('keys.typedText'), [['off', t('panel.off')], ['on', t('panel.on')]],
       typedText ? 'on' : 'off', (value) => keySettings.save({ typedText: value === 'on' }));
   }
-  if (!nativeShell()) content.append(el('p', t('stage.leave'), 'sub'));
+  if (!nativeShell() && !document.body.classList.contains('touch-mode')) content.append(el('p', t('stage.leave'), 'sub'));
 }

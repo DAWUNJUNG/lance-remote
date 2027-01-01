@@ -342,6 +342,10 @@ class MainActivity : AppCompatActivity(), SessionHost {
         showSessions()
     }
 
+    /** As on the desk where the computer says so, otherwise in equal parts. */
+    fun openAllPlaced(host: SavedHost, displays: List<DisplayInfo>) =
+        openAll(host, displays, if (displays.size <= maxPanes) Arrangement.likeMonitors(displays.map { it.place }) else null)
+
     /** The choices for all monitors of one computer. */
     fun offerAll(sheet: Sheet, host: SavedHost, displays: List<DisplayInfo>) {
         if (displays.size < 2) return
@@ -484,13 +488,21 @@ class MainActivity : AppCompatActivity(), SessionHost {
                         else -> R.color.stage_waiting
                     }))
                 }, LinearLayout.LayoutParams(size / 6, size / 6).apply { marginStart = size / 4 })
-                addView(TextView(context).apply {
-                    text = session.title
-                    setTextColor(getColor(R.color.on_stage))
-                    maxLines = 1
-                    maxWidth = dp(nameWidth)
-                    ellipsize = android.text.TextUtils.TruncateAt.END
+                // The monitor has its own line: with both on one, a phone cuts off just that.
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
                     setPadding(dp(8), 0, if (selected && closable) 0 else dp(14), 0)
+                    fun line(value: String, size: Float, color: Int) = addView(TextView(context).apply {
+                        text = value
+                        textSize = size
+                        includeFontPadding = false
+                        setTextColor(getColor(color))
+                        maxLines = 1
+                        maxWidth = dp(nameWidth)
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
+                    line(session.savedName, 14f, R.color.on_stage)
+                    session.monitor?.let { line(getString(R.string.monitor_number, it), 11f, R.color.stage_waiting) }
                 })
                 if (selected && closable) addView(ImageButton(context).apply {
                     setImageResource(R.drawable.ic_close)
@@ -516,7 +528,7 @@ class MainActivity : AppCompatActivity(), SessionHost {
         if (maxPanes > 2) sheet.row(getString(R.string.split_three)) { split(3) }
         if (maxPanes > 3) sheet.row(getString(R.string.split_four)) { split(4) }
         current?.let { offerAll(sheet, SavedHost(it.address, it.savedName, it.platform), it.state?.displays.orEmpty()) }
-        if (ScreensWidget.canPlace(this)) sheet.row(getString(R.string.split_keep), getString(R.string.split_keep_body)) { keepAsWidget() }
+        if (ScreensWidget.canPlace(this)) sheet.row(getString(R.string.split_keep), getString(R.string.split_keep_body), icon = R.drawable.ic_widget) { keepAsWidget() }
         sheet.show()
     }
 
@@ -530,20 +542,26 @@ class MainActivity : AppCompatActivity(), SessionHost {
     private fun showMore() {
         val session = current ?: return
         val sheet = Sheet(this, session.title)
-        fun item(title: Int, action: () -> Unit) = sheet.row(getString(title), action = action)
+        fun item(title: Int, icon: Int, action: () -> Unit) = sheet.row(getString(title), icon = icon, action = action)
         if (!roomy) {
-            item(R.string.split) { showSplit() }
-            item(R.string.fullscreen) { setFullscreen(true) }
+            item(R.string.split, R.drawable.ic_split) { showSplit() }
+            item(R.string.fullscreen, R.drawable.ic_fullscreen) { setFullscreen(true) }
+            sheet.line()
         }
-        item(R.string.send_files) { sendTarget = session; filesToSend.launch(arrayOf("*/*")) }
-        item(if (session.muted) R.string.unmute else R.string.mute) { session.setMuted(!session.muted, true) }
-        if (hasMouse()) item(R.string.capture_mouse) {
+        item(R.string.send_files, R.drawable.ic_upload) { sendTarget = session; filesToSend.launch(arrayOf("*/*")) }
+        item(if (session.muted) R.string.unmute else R.string.mute, if (session.muted) R.drawable.ic_sound_on else R.drawable.ic_sound_off) { session.setMuted(!session.muted, true) }
+        val watching = session.state?.watching == true
+        item(if (watching) R.string.watch_off else R.string.watch_on, if (watching) R.drawable.ic_mouse else R.drawable.ic_eye) {
+            session.setWatching(!watching) { if (!it) tell(R.string.watch_old) }
+        }
+        if (hasMouse()) item(R.string.capture_mouse, R.drawable.ic_mouse) {
             mouse.start()
             tell(R.string.capture_mouse_hint)
         }
-        item(R.string.reconnect) { session.restart() }
-        item(R.string.help) { showHelp() }
-        item(R.string.close_this) { close(session) }
+        sheet.line()
+        item(R.string.reconnect, R.drawable.ic_refresh) { session.restart() }
+        item(R.string.help, R.drawable.ic_help) { showHelp() }
+        item(R.string.close_this, R.drawable.ic_close) { close(session) }
         sheet.show()
     }
 

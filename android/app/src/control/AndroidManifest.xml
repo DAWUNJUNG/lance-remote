@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This phone as the one that is controlled. Only here, see productFlavors in build.gradle.kts. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <!-- Older ones never start these: see phone_host and PhoneActivity. -->
+    <application tools:targetApi="33">
+        <activity android:name=".PhoneActivity" android:exported="false" android:label="@string/phone_host" />
+        <activity
+            android:name=".PhoneShare"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Invisible" />
+        <!-- Android 13 and later; older ones give an accessibility service no way to type. -->
+        <service
+            android:name=".PhoneHost"
+            android:enabled="@bool/phone_host"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/phone_host" />
+        </service>
+        <service android:name=".PhoneCast" android:exported="false" android:foregroundServiceType="mediaProjection" />
+    </application>
+</manifest>

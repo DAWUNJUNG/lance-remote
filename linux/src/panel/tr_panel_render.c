@@ -8,6 +8,7 @@
 #include <time.h>
 
 static const char *friendly_ts_subtitle(const tr_panel_state_t *st) {
+    if (st->host_off) return "Lance Remote host is not running";
     const char *e = st->network_error;
     if (e[0]) {
         if (strstr(e, "NeedsLogin") || strstr(e, "login")) return "Tailscale needs sign-in";
@@ -60,14 +61,16 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     g->fill(cr);
 
     /* 2. Header bar: Left status pill | Center [Tailscale | LAN / VPN] tabs | Right close button */
-    bool ts_active = (st->url[0] != '\0' && st->network_error[0] == '\0');
-    bool dn_active = st->direct_enabled;
+    bool ts_active = (!st->host_off && st->url[0] != '\0' && st->network_error[0] == '\0');
+    bool dn_active = !st->host_off && st->direct_enabled;
     bool online = ts_active || dn_active;
     bool has_display = (st->host_running || st->display_count > 0);
     bool is_ready = online && has_display;
 
     char status_txt[48];
-    if (!online) {
+    if (st->host_off) {
+        snprintf(status_txt, sizeof(status_txt), "Off");
+    } else if (!online) {
         snprintf(status_txt, sizeof(status_txt), "Offline");
     } else if (!has_display) {
         snprintf(status_txt, sizeof(status_txt), "No Display");
@@ -159,11 +162,18 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     /* 3. Share section header */
     tr_panel_draw_text_box(g, cr, "Share This Device", l->content_x + (double)TR_OUTER_MARGIN + 2.0, l->share_title_y,
                            220.0, 20.0, &f_section, pal->fg_secondary);
+    if (l->host_stop.w > 0.0) {
+        tr_text_style_t f_stop = f_sub;
+        f_stop.align = TR_PANGO_ALIGN_RIGHT;
+        tr_panel_draw_text_box(g, cr, st->host_busy ? st->host_busy : "Stop", l->host_stop.x, l->host_stop.y,
+                               l->host_stop.w - 2.0, l->host_stop.h, &f_stop,
+                               hovered.kind == TR_HIT_HOST_STOP ? pal->fg : pal->fg_muted);
+    }
 
     /* 4. Share Card */
     tr_panel_draw_card(g, cr, l->share_card, pal);
 
-    if (st->share_tab == TR_TAB_TAILSCALE) {
+    if (!tr_panel_shows_direct(st)) {
         /* 40x40 accent-tinted device icon badge */
         double badge_x = l->share_card.x + (double)TR_CARD_PAD;
         double badge_y = l->share_card.y + (double)TR_CARD_PAD;
@@ -171,7 +181,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                                           pal->accent_bg, tr_panel_rgba_make(0, 0, 0, 0), 0.0);
         tr_panel_draw_icon_device(g, cr, badge_x + 20.0, badge_y + 20.0, true, pal->accent_icon);
 
-        bool ts_ready = (st->url[0] != '\0' && st->network_error[0] == '\0');
+        bool ts_ready = ts_active;
         tr_hit_kind_t btn_hit = tr_panel_tailscale_action(st);
         double text_x = badge_x + 52.0;
         double text_w = st->qr_valid
@@ -202,9 +212,19 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
         } else {
             tr_panel_draw_text_box(g, cr, hint_txt, text_x, l->share_card.y + 37.0,
                                    text_w, 18.0, &f_hint, hint_col);
-            tr_panel_draw_share_action_btn(g, cr, l->copy_btn, &f_btn, pal, ts_ready,
-                                           ts_ready && (now_ms < st->copied_until_ms),
-                                           st->has_ai_cli, hovered.kind == btn_hit, pressed.kind == btn_hit);
+            if (btn_hit == TR_HIT_HOST_START) {
+                tr_text_style_t f_start = f_btn;
+                f_start.align = TR_PANGO_ALIGN_CENTER;
+                tr_panel_draw_primary_btn_chrome(g, cr, l->copy_btn, 8.0,
+                                                 pressed.kind == btn_hit ? pal->accent_press
+                                                 : hovered.kind == btn_hit ? pal->accent_hover : pal->accent, pal);
+                tr_panel_draw_text_box(g, cr, st->host_busy ? st->host_busy : "Start", l->copy_btn.x + 8.0, l->copy_btn.y,
+                                       l->copy_btn.w - 16.0, l->copy_btn.h, &f_start, pal->accent_fg);
+            } else {
+                tr_panel_draw_share_action_btn(g, cr, l->copy_btn, &f_btn, pal, ts_ready,
+                                               ts_ready && (now_ms < st->copied_until_ms),
+                                               st->has_ai_cli, hovered.kind == btn_hit, pressed.kind == btn_hit);
+            }
         }
 
         /* QR Code Badge */

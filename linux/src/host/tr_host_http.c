@@ -69,12 +69,30 @@ static bool is_tailnet_ip(const char *ip) {
     return false;
 }
 
+static bool is_same_ip(const char *a, const char *b) {
+    unsigned char x[16], y[16];
+    for (int family = AF_INET, size = 4; size; family = AF_INET6, size = size == 4 ? 16 : 0) {
+        if (inet_pton(family, a, x) == 1 && inet_pton(family, b, y) == 1) return memcmp(x, y, (size_t)size) == 0;
+    }
+    return false;
+}
+
+static bool own_address_may(const tailhttp_req_t *req) {
+    if (strcmp(req->method, "GET") != 0 && strcmp(req->method, "HEAD") != 0) return false;
+    return strncmp(req->path, "/api/", 5) != 0 || strcmp(req->path, "/api/status") == 0 ||
+           strcmp(req->path, "/api/device") == 0 || strcmp(req->path, "/api/peers") == 0;
+}
+
 static int auth_rate_limit_retry_after(tr_host_t *host, const char *ip) {
     uint64_t now = tr_host_now_ms();
     int retry_after = 0;
+    bool room = false;
+    bool known = false;
     pthread_mutex_lock(&host->mu);
     for (int i = 0; i < TR_MAX_AUTH_TRACK; ++i) {
+        if (!host->auth_fails[i].ip[0] || now - host->auth_fails[i].window_start_ms >= TR_AUTH_WINDOW_MS) room = true;
         if (host->auth_fails[i].ip[0] && strcmp(host->auth_fails[i].ip, ip) == 0) {
+            known = true;
             if (now - host->auth_fails[i].window_start_ms >= TR_AUTH_WINDOW_MS) {
                 host->auth_fails[i].ip[0] = '\0';
                 host->auth_fails[i].fails = 0;
@@ -87,6 +105,8 @@ static int auth_rate_limit_retry_after(tr_host_t *host, const char *ip) {
         }
     }
     pthread_mutex_unlock(&host->mu);
+    /* Nobody's count is dropped to make room: a stranger waits while the table is full. */
+    if (!known && !room) retry_after = 60;
     if (retry_after > 60) retry_after = 60;
     return retry_after;
 }
@@ -107,8 +127,6 @@ static void auth_record_failure(tr_host_t *host, const char *ip) {
     uint64_t now = tr_host_now_ms();
     pthread_mutex_lock(&host->mu);
     int slot = -1;
-    int oldest_slot = 0;
-    uint64_t oldest_ms = UINT64_MAX;
     for (int i = 0; i < TR_MAX_AUTH_TRACK; ++i) {
         auth_fail_entry_t *cur = &host->auth_fails[i];
         if (cur->ip[0] && strcmp(cur->ip, ip) == 0) {
@@ -117,12 +135,12 @@ static void auth_record_failure(tr_host_t *host, const char *ip) {
         }
         if (!cur->ip[0] || now - cur->window_start_ms >= TR_AUTH_WINDOW_MS) {
             if (slot < 0) slot = i;
-        } else if (cur->window_start_ms < oldest_ms) {
-            oldest_ms = cur->window_start_ms;
-            oldest_slot = i;
         }
     }
-    if (slot < 0) slot = oldest_slot;
+    if (slot < 0) {
+        pthread_mutex_unlock(&host->mu);
+        return;
+    }
     auth_fail_entry_t *e = &host->auth_fails[slot];
     if (strcmp(e->ip, ip) != 0 || now - e->window_start_ms >= TR_AUTH_WINDOW_MS) {
         snprintf(e->ip, sizeof(e->ip), "%s", ip);
@@ -355,7 +373,9 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
             return;
         }
         bool allowed = false;
+        bool own = false;
         pthread_mutex_lock(&host->mu);
+        own = is_same_ip(caller_ip, host->ts.ipv4) || is_same_ip(caller_ip, host->ts.ipv6);
         if (strncmp(host->ts.url, "https://", 8) == 0 && host->ts.url[8] != '\0') {
             const char *ts_authority = host->ts.url + 8;
             if (strcmp(host_hdr, ts_authority) == 0 && is_tailnet_ip(caller_ip)) {
@@ -366,6 +386,12 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
         pthread_mutex_unlock(&host->mu);
         if (!allowed) {
             tailhttp_send_error(conn, 403, "Unknown host.", NULL, false);
+            return;
+        }
+        /* This computer through its own tailnet address: any account on it can do that, and has no
+         * local key to show. It gets to see the page and how things stand, and controls nothing. */
+        if (own && !own_address_may(req)) {
+            tailhttp_send_error(conn, 403, "This is your own computer.", NULL, false);
             return;
         }
     }
@@ -511,6 +537,11 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
     }
 
     if (strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/unlock") == 0) {
+        /* The password of this computer, and Direct is plain HTTP. */
+        if (is_direct_req) {
+            tailhttp_send_error(conn, 403, "Unlocking needs the Tailscale address.", NULL, false);
+            return;
+        }
         tr_host_handle_unlock(host, conn, req);
         return;
     }

@@ -43,7 +43,8 @@ export function createZoom(stage, video) {
     typingFlat = false,
     cachedTopSlack = null,
     cachedBottomSlack = null,
-    cachedRestTop = null;
+    cachedRestTop = null,
+    cachedSide = null;
 
   const toolbarEl = typeof document !== 'undefined' ? document.getElementById('toolbar') : null;
   const mouseDockEl = typeof document !== 'undefined' ? document.getElementById('mouseDock') : null;
@@ -53,6 +54,7 @@ export function createZoom(stage, video) {
     cachedTopSlack = null;
     cachedBottomSlack = null;
     cachedRestTop = null;
+    cachedSide = null;
   }
 
   function isTouchMode() {
@@ -83,7 +85,8 @@ export function createZoom(stage, video) {
       const r = mouseDockEl.getBoundingClientRect();
       if (r.height > 0) inset = Math.max(inset, viewBottom - r.top);
     }
-    if (dockKeyboardEl && !dockKeyboardEl.hidden && !dockKeyboardEl.classList.contains('dock-hidden')) {
+    // In a bar at the side its height says nothing about the bottom.
+    if (!getSideBar() && dockKeyboardEl && !dockKeyboardEl.hidden && !dockKeyboardEl.classList.contains('dock-hidden')) {
       const r = dockKeyboardEl.getBoundingClientRect();
       if (r.height > 0) inset = Math.max(inset, viewBottom - r.top);
     }
@@ -132,10 +135,23 @@ export function createZoom(stage, video) {
     return Math.min(36, viewport.width * 0.12);
   }
 
+  /** Lying down, the bar stands at the right edge: what it takes from the picture there. */
+  function getSideBar() {
+    if (!isTouchMode() || !viewport) return 0;
+    if (cachedSide === null) {
+      const r = document.getElementById('touchBar')?.getBoundingClientRect();
+      cachedSide = r?.width && r.height > viewport.height / 2 && r.left > viewport.left + viewport.width * 0.6 ? viewport.left + viewport.width - r.left + 8 : 0;
+    }
+    return cachedSide;
+  }
+
   function boundsX(viewLength, imageLength, s) {
     const slack = getSideSlack() * overscrollFactor(s);
     const centered = (viewLength - imageLength) / 2;
-    return [Math.min(centered, viewLength - imageLength - slack), Math.max(centered, slack)];
+    const bar = getSideBar();
+    // Beside the bar where there is room for it, and never stuck under it.
+    const rest = bar ? Math.min(centered, Math.max(0, viewLength - imageLength - bar)) : centered;
+    return [Math.min(rest, viewLength - imageLength - Math.max(slack, bar * overscrollFactor(s))), Math.max(rest, slack)];
   }
 
   function boundsY(viewLength, imageLength, s) {
@@ -599,6 +615,7 @@ export function createZoom(stage, video) {
       if (nextSig !== lastSlackSig) {
         lastSlackSig = nextSig;
         invalidateSlacks();
+        if (viewport && viewport.width > viewport.height) measure();
       }
     });
     if (document.body) slackObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });

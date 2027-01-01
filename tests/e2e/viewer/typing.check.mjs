@@ -15,6 +15,7 @@ export default function ({ check, open, arrived, shot, connected, assert }) {
     const { page, context } = session;
     const cdp = await context.newCDPSession(page);
     await page.locator('#dockKeyboard').tap();
+    await page.waitForTimeout(450); // sooner, a tap on that spot is the second of a double tap
     await typed(page);
     return {
       ...session,

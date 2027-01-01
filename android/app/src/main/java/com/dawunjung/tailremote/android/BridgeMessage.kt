@@ -11,6 +11,8 @@ data class ViewerState(
     val phase: Phase, val hostName: String?, val hostPlatform: String?, val displayId: String?, val displays: List<DisplayInfo>,
     /** A short drop is being repaired behind the last picture. */
     val healing: Boolean = false,
+    /** View only: nothing that is pressed reaches the computer. */
+    val watching: Boolean = false,
 ) {
     /** Nothing to tell the person: it works, or will again in a moment. */
     val calm: Boolean get() = phase == Phase.CONNECTED || healing
@@ -70,7 +72,7 @@ sealed interface BridgeMessage {
             return ViewerState(
                 phase, HostInfo.cleanName(json.opt("hostName")), HostInfo.cleanPlatform(json.opt("hostPlatform")),
                 HostInfo.cleanId(json.opt("displayId")), HostInfo.parseDisplays(json.optJSONArray("displays")),
-                healing = json.optBoolean("healing"),
+                healing = json.optBoolean("healing"), watching = json.optBoolean("watching"),
             )
         }
     }

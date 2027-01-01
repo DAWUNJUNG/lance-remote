@@ -151,7 +151,7 @@ final class AppUpdater {
 
     private func notesWithWarning(_ release: UpdateRelease) -> String {
         guard updateLosesPermissions else { return release.notes }
-        return [AppLanguage.t("update.permissionsLost"), release.notes].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        return [AppLanguage.t("update.permissionsLost", ["screen": AppLanguage.shared.screenPermissionName]), release.notes].filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 
     /// Called regularly; installs a found update once nobody has been connected for a minute.

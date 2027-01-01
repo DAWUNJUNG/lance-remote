@@ -124,7 +124,7 @@ export default function ({ check, open, wire, shot, assert }) {
     assert.equal(await page.locator('#panel').isVisible(), true);
     await page.waitForTimeout(450);
     const outside = await page.evaluate(() => {
-      const y = document.getElementById('panel').getBoundingClientRect().bottom + 12;
+      const y = document.getElementById('panel').getBoundingClientRect().top - 12; // it opens at the thumb
       return document.getElementById('stage').contains(document.elementFromPoint(20, y)) && { x: 20, y };
     });
     assert.ok(outside);
@@ -365,7 +365,7 @@ export default function ({ check, open, wire, shot, assert }) {
     await shot(page, 'landscape-pad');
     await page.locator('#padToggle').tap();
     await page.waitForTimeout(400);
-    assert.deepEqual(await seen(page, 'mouseDock', 'padToggle', 'dockKeyboard'), ['padToggle', 'dockKeyboard']);
+    assert.deepEqual(await seen(page, 'mouseDock', 'padToggle', 'dockKeyboard'), ['padToggle']);
     await shot(page, 'landscape-pad-hidden');
     await wire(page);
     await page.touchscreen.tap(200, 200);
@@ -376,7 +376,7 @@ export default function ({ check, open, wire, shot, assert }) {
     assert.deepEqual(await seen(page, 'mouseDock', 'padToggle'), ['padToggle'], 'the choice is kept');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(400);
-    assert.deepEqual(await seen(page, 'mouseDock', 'padToggle'), ['mouseDock'], 'upright there is room for it');
+    assert.deepEqual(await seen(page, 'mouseDock', 'padToggle'), ['padToggle'], 'upright as well');
     await page.setViewportSize({ width: 844, height: 390 });
     await page.waitForTimeout(400);
     await page.locator('#padToggle').tap();

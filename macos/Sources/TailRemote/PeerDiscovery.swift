@@ -507,6 +507,19 @@ enum PeerDiscovery {
         }
     }
 
+    /// The rest of the tailnet: devices that are off, and computers without Lance Remote.
+    static func othersJSONPayload(nodes: [TSAccess.Node], found: [[String: Any]]) -> [[String: Any]] {
+        let known = Set(found.compactMap { $0["id"] as? String })
+        return nodes.compactMap { node in
+            let dns = node.DNSName.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            let phone = node.OS == "android"
+            guard !known.contains(node.ID), !dns.isEmpty, phone || isDesktopOS(node.OS) else { return nil }
+            return ["id": node.ID, "name": node.HostName ?? dns, "dns": dns, "os": node.OS,
+                    "url": phone ? "http://\(dns):7444" : "https://\(dns):\(TSAccess.remotePort)",
+                    "deviceType": phone ? "phone" : "laptop", "available": false, "online": node.Online, "canWake": false, "viewing": false]
+        }
+    }
+
     static func peersJSONPayload(peers: [DesktopPeer], nodes: [TSAccess.Node]) -> [[String: Any]] {
         let nodesByID = Dictionary(uniqueKeysWithValues: nodes.map { ($0.ID, $0) })
         // Any phone that is on: whether one can be controlled it says itself, to whoever asks it.
@@ -528,6 +541,7 @@ enum PeerDiscovery {
                 "url": urlStr,
                 "deviceType": peer.deviceType ?? "laptop",
                 "available": peer.available,
+                "online": peer.available || node?.Online == true,
                 "canWake": peer.canWake,
                 "viewing": peer.viewing,
             ]

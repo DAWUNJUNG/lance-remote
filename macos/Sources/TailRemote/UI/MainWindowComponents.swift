@@ -398,7 +398,7 @@ struct PermissionsBanner {
     func update(state: HubState, lang: AppLanguage) {
         headerTitle.stringValue = lang.t("perm.title")
         screenRow.update(
-            title: lang.t("perm.screenName"),
+            title: lang.screenPermissionName,
             subtitle: lang.t("perm.screenDesc"),
             granted: state.screenRecording,
             primaryCTA: !state.screenRecording,

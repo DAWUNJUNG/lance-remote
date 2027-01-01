@@ -39,6 +39,11 @@ extension AppLanguage {
             "ai.tailscaleFailed": "Tailscale connection hit an unexpected issue.",
             "tailscale.tunRequired": "Tailscale requires TUN mode (userspace unsupported).",
             "ai.updateFailed": "Couldn’t complete the update.",
+            "perm.screenAudioName": "Screen & System Audio Recording",
+            "tailscale.connect": "Connect to Tailscale.",
+            "tailscale.reconnecting": "Tailscale is reconnecting…",
+            "tailscale.open": "Open Tailscale",
+            "host.portConflict": "Another program (or another Lance Remote) is using port {port}. Quit it first.",
         ],
         "ko": [
             "menu.language": "언어",
@@ -58,6 +63,11 @@ extension AppLanguage {
             "ai.tailscaleFailed": "Tailscale 연결에 문제가 생겼어요.",
             "tailscale.tunRequired": "Tailscale을 TUN 방식으로 실행해야 해요. (userspace 방식은 쓸 수 없어요.)",
             "ai.updateFailed": "업데이트를 마치지 못했어요.",
+            "perm.screenAudioName": "화면 및 시스템 오디오 녹음",
+            "tailscale.connect": "Tailscale에 먼저 연결해 주세요.",
+            "tailscale.reconnecting": "Tailscale에 다시 연결하고 있어요…",
+            "tailscale.open": "Tailscale 열기",
+            "host.portConflict": "다른 프로그램(또는 다른 Lance Remote)이 {port}번 포트를 쓰고 있어요. 그 프로그램을 먼저 종료해 주세요.",
         ],
         "ja": [
             "menu.language": "言語",
@@ -77,6 +87,11 @@ extension AppLanguage {
             "ai.tailscaleFailed": "Tailscale の接続で問題が発生しました。",
             "tailscale.tunRequired": "Tailscale は TUN モードで実行する必要があります (userspace モードは使えません)。",
             "ai.updateFailed": "アップデートを完了できませんでした。",
+            "perm.screenAudioName": "画面収録とシステムオーディオ録音",
+            "tailscale.connect": "Tailscale に接続してください。",
+            "tailscale.reconnecting": "Tailscale に再接続中…",
+            "tailscale.open": "Tailscale を開く",
+            "host.portConflict": "別のアプリ (または別の Lance Remote) がポート {port} を使用中です。先にそちらを終了してください。",
         ],
         "zh-Hans": [
             "menu.language": "语言",
@@ -87,7 +102,7 @@ extension AppLanguage {
             "update.checkFailedTitle": "检查更新失败",
             "alert.openFailed": "无法连接到 {name}",
             "alert.checkTailscale": "请确认两台设备都已连接到 Tailscale。",
-            "alert.launchAtLoginFailed": "无法更改“开机自启”",
+            "alert.launchAtLoginFailed": "无法更改“登录时启动”",
             "alert.remoteUnlockFailed": "远程解锁需要先允许",
             "alert.launchAtLoginSummary": "macOS 无法更改 Lance Remote 的登录项。",
             "alert.remoteUnlockSummary": "macOS 无法更改远程解锁的后台服务。",
@@ -96,6 +111,11 @@ extension AppLanguage {
             "ai.tailscaleFailed": "Tailscale 连接出现问题。",
             "tailscale.tunRequired": "Tailscale 需要以 TUN 模式运行（不支持 userspace 模式）。",
             "ai.updateFailed": "无法完成更新。",
+            "perm.screenAudioName": "录屏与系统录音",
+            "tailscale.connect": "请先连接 Tailscale。",
+            "tailscale.reconnecting": "正在重新连接 Tailscale…",
+            "tailscale.open": "打开 Tailscale",
+            "host.portConflict": "其他程序（或另一个 Lance Remote）正在使用端口 {port}。请先退出该程序。",
         ],
         "zh-Hant": [
             "menu.language": "語言",
@@ -115,22 +135,47 @@ extension AppLanguage {
             "ai.tailscaleFailed": "Tailscale 連線發生問題。",
             "tailscale.tunRequired": "Tailscale 需要以 TUN 模式執行（不支援 userspace 模式）。",
             "ai.updateFailed": "無法完成更新。",
+            "perm.screenAudioName": "螢幕與系統錄音",
+            "tailscale.connect": "請先連線至 Tailscale。",
+            "tailscale.reconnecting": "正在重新連線至 Tailscale…",
+            "tailscale.open": "開啟 Tailscale",
+            "host.portConflict": "其他程式（或另一個 Lance Remote）正在使用連接埠 {port}。請先結束該程式。",
         ],
         "de": [
             "menu.language": "Sprache",
             "menu.languageAuto": "Automatisch (macOS-Sprache)",
+            "perm.screenAudioName": "Aufnahme von Bildschirm & Systemaudio",
+            "tailscale.connect": "Bitte mit Tailscale verbinden.",
+            "tailscale.reconnecting": "Tailscale verbindet sich erneut…",
+            "tailscale.open": "Tailscale öffnen",
+            "host.portConflict": "Ein anderes Programm (oder ein anderes Lance Remote) verwendet Port {port}. Bitte zuerst beenden.",
         ],
         "fr": [
             "menu.language": "Langue",
             "menu.languageAuto": "Automatique (langue de macOS)",
+            "perm.screenAudioName": "Enregistrement de l’écran et des sons du système",
+            "tailscale.connect": "Connectez-vous à Tailscale.",
+            "tailscale.reconnecting": "Reconnexion à Tailscale…",
+            "tailscale.open": "Ouvrir Tailscale",
+            "host.portConflict": "Un autre programme (ou un autre Lance Remote) utilise le port {port}. Quittez-le d’abord.",
         ],
         "es": [
             "menu.language": "Idioma",
             "menu.languageAuto": "Automático (idioma de macOS)",
+            "perm.screenAudioName": "Grabación de pantalla y del audio del sistema",
+            "tailscale.connect": "Conéctate a Tailscale.",
+            "tailscale.reconnecting": "Reconectando a Tailscale…",
+            "tailscale.open": "Abrir Tailscale",
+            "host.portConflict": "Otro programa (u otro Lance Remote) está usando el puerto {port}. Ciérralo primero.",
         ],
         "pt": [
             "menu.language": "Idioma",
             "menu.languageAuto": "Automático (idioma do macOS)",
+            "perm.screenAudioName": "Gravação do Áudio do Sistema e da Tela",
+            "tailscale.connect": "Conecte-se ao Tailscale.",
+            "tailscale.reconnecting": "Reconectando ao Tailscale…",
+            "tailscale.open": "Abrir Tailscale",
+            "host.portConflict": "Outro programa (ou outro Lance Remote) está usando a porta {port}. Encerre-o primeiro.",
         ],
     ]
 
@@ -233,9 +278,9 @@ extension AppLanguage {
         Offline
         macOS permissions needed
         Screen Recording
-        View this Mac’s screen
+        Needed to show this screen
         Accessibility
-        Control mouse and keyboard
+        Needed for mouse and keyboard
         Grant
         Granted
         Share This Mac
@@ -289,12 +334,12 @@ extension AppLanguage {
         {n}h ago
         {n}d ago
         Update automatically when nobody is connected
-        After this update, allow Screen Recording and Accessibility again on that Mac. Until then the remote screen stays empty.
+        After this update, allow {screen} and Accessibility again on that Mac. Until then the remote screen stays empty.
         Version {version} did not start, so the previous version was put back.
         """),
         ("zh-Hans", """
         Lance Remote · 仅本地
-        Lance Remote · {count} 个连接
+        Lance Remote · 已连接 {count} 台设备
         正在查找设备…
         暂无其他在线设备
         {name} · 正在控制此 Mac
@@ -305,15 +350,15 @@ extension AppLanguage {
         发现新版本 (v{version})…
         退出 Lance Remote
         退出
-        {count} 个连接
+        已连接 {count} 台设备
         就绪
         待授权
         离线
         需要 macOS 权限
         屏幕录制
-        查看此 Mac 的屏幕画面
+        传送此 Mac 的屏幕画面所需
         辅助功能
-        远程控制鼠标与键盘
+        使用鼠标和键盘所需
         去授权
         已授权
         共享此 Mac
@@ -346,7 +391,7 @@ extension AppLanguage {
         切换
         远程解锁
         允许在 macOS 锁屏界面远程输入密码
-        开机自启
+        登录时启动
         正在下载 v{version}… {pct}%
         正在校验安装包…
         正在安装并重启…
@@ -367,12 +412,12 @@ extension AppLanguage {
         {n} 小时前
         {n} 天前
         无人连接时自动更新
-        更新后，需要在那台 Mac 上重新允许“屏幕录制”和“辅助功能”。在此之前，远程画面为空白。
+        更新后，需要在那台 Mac 上重新允许“{screen}”和“辅助功能”。在此之前，远程画面为空白。
         版本 {version} 无法启动，已恢复到之前的版本。
         """),
         ("zh-Hant", """
         Lance Remote · 僅本機
-        Lance Remote · {count} 個已連線
+        Lance Remote · 已連線 {count} 台裝置
         正在搜尋裝置…
         暫無其他線上裝置
         {name} · 正在控制此 Mac
@@ -383,15 +428,15 @@ extension AppLanguage {
         有新版本可用 (v{version})…
         結束 Lance Remote
         結束
-        {count} 個已連線
+        已連線 {count} 台裝置
         就緒
         待授權
         離線
         需要 macOS 權限
         螢幕錄製
-        檢視此 Mac 的螢幕畫面
+        傳送此 Mac 的螢幕畫面所需
         輔助使用
-        遠端控制滑鼠與鍵盤
+        使用滑鼠和鍵盤所需
         前往授權
         已授權
         分享此 Mac
@@ -445,12 +490,12 @@ extension AppLanguage {
         {n} 小時前
         {n} 天前
         無人連線時自動更新
-        更新後，需要在那台 Mac 上重新允許「螢幕錄製」和「輔助使用」。在此之前，遠端畫面會是空白的。
+        更新後，需要在那台 Mac 上重新允許「{screen}」和「輔助使用」。在此之前，遠端畫面會是空白的。
         版本 {version} 無法啟動，已還原為先前的版本。
         """),
         ("ja", """
         Lance Remote · ローカル
-        Lance Remote · {count} 件接続中
+        Lance Remote · {count} 台接続中
         デバイスを検索中…
         他にオンラインのデスクトップはありません
         {name} · この Mac を操作中
@@ -461,15 +506,15 @@ extension AppLanguage {
         アップデートあり (v{version})…
         Lance Remote を終了
         終了
-        {count} 件接続中
+        {count} 台接続中
         準備完了
         設定が必要
         オフライン
         macOS の権限が必要です
         画面収録
-        この Mac の画面を表示
+        この画面を送るために必要です
         アクセシビリティ
-        マウスとキーボードを操作
+        マウスとキーボードを使うために必要です
         許可
         許可済み
         この Mac を共有
@@ -523,7 +568,7 @@ extension AppLanguage {
         {n}時間前
         {n}日前
         接続がないときに自動でアップデート
-        アップデート後、そのMacで「画面収録」と「アクセシビリティ」をもう一度許可してください。許可するまでリモート画面は表示されません。
+        アップデート後、そのMacで「{screen}」と「アクセシビリティ」をもう一度許可してください。許可するまでリモート画面は表示されません。
         バージョン {version} が起動しなかったため、以前のバージョンに戻しました。
         """),
         ("ko", """
@@ -531,7 +576,7 @@ extension AppLanguage {
         Lance Remote · {count}개 연결됨
         다른 컴퓨터를 찾고 있어요…
         켜져 있는 다른 컴퓨터가 없어요
-        {name} · 이 Mac을 보고 있어요
+        {name} · 이 Mac에 연결되어 있어요
         {name} · 연결할 수 없어요
         창 열기
         Tailscale에 연결
@@ -545,9 +590,9 @@ extension AppLanguage {
         연결 안 됨
         macOS 권한을 허용해 주세요
         화면 기록
-        이 Mac의 화면을 보여 줘요
+        화면을 보내려면 필요해요
         손쉬운 사용
-        마우스와 키보드를 움직여요
+        마우스와 키보드를 쓰려면 필요해요
         허용
         허용됨
         이 Mac 공유
@@ -572,7 +617,7 @@ extension AppLanguage {
         내 다른 기기를 찾고 있어요…
         아직 다른 기기가 없어요
         다른 컴퓨터에서 Lance Remote를 열면 한 번 눌러 연결할 수 있어요. 휴대폰은 위의 QR 코드를 찍어 주세요.
-        이 Mac을 보고 있어요
+        이 Mac에 연결되어 있어요
         켜져 있음
         꺼져 있음
         연결
@@ -601,7 +646,7 @@ extension AppLanguage {
         {n}시간 전
         {n}일 전
         아무도 연결하지 않았을 때 자동으로 업데이트
-        업데이트한 뒤에는 그 Mac에서 화면 기록과 손쉬운 사용을 다시 허용해 주세요. 허용하기 전에는 원격 화면이 보이지 않아요.
+        업데이트한 뒤에는 그 Mac에서 ‘{screen}’과 ‘손쉬운 사용’을 다시 허용해 주세요. 허용하기 전에는 원격 화면이 보이지 않아요.
         {version} 버전이 실행되지 않아 이전 버전으로 되돌렸어요.
         """),
         ("de", """
@@ -623,9 +668,9 @@ extension AppLanguage {
         Offline
         macOS-Berechtigungen erforderlich
         Bildschirmaufnahme
-        Bildschirm anzeigen
+        Nötig, um diesen Bildschirm zu zeigen
         Bedienungshilfen
-        Maus & Tastatur steuern
+        Nötig für Maus und Tastatur
         Erlauben
         Erlaubt
         Diesen Mac teilen
@@ -679,7 +724,7 @@ extension AppLanguage {
         vor {n} Std.
         vor {n} T.
         Automatisch aktualisieren, wenn niemand verbunden ist
-        Nach diesem Update müssen Bildschirmaufnahme und Bedienungshilfen auf diesem Mac erneut erlaubt werden. Bis dahin bleibt der entfernte Bildschirm leer.
+        Nach diesem Update müssen „{screen}“ und „Bedienungshilfen“ auf diesem Mac erneut erlaubt werden. Bis dahin bleibt der entfernte Bildschirm leer.
         Version {version} ist nicht gestartet, daher wurde die vorherige Version wiederhergestellt.
         """),
         ("fr", """
@@ -701,9 +746,9 @@ extension AppLanguage {
         Hors ligne
         Autorisations macOS requises
         Enregistrement de l’écran
-        Afficher l’écran de ce Mac
+        Nécessaire pour montrer cet écran
         Accessibilité
-        Contrôler souris et clavier
+        Nécessaire pour la souris et le clavier
         Autoriser
         Autorisé
         Partager ce Mac
@@ -757,7 +802,7 @@ extension AppLanguage {
         il y a {n} h
         il y a {n} j
         Mettre à jour automatiquement quand personne n’est connecté
-        Après cette mise à jour, autorisez de nouveau l’enregistrement de l’écran et l’accessibilité sur ce Mac. D’ici là, l’écran distant reste vide.
+        Après cette mise à jour, autorisez de nouveau « {screen} » et « Accessibilité » sur ce Mac. D’ici là, l’écran distant reste vide.
         La version {version} n’a pas démarré ; la version précédente a été rétablie.
         """),
         ("es", """
@@ -779,9 +824,9 @@ extension AppLanguage {
         Sin conexión
         Se requieren permisos de macOS
         Grabación de pantalla
-        Ver la pantalla de este Mac
+        Necesario para mostrar esta pantalla
         Accesibilidad
-        Controlar ratón y teclado
+        Necesario para el ratón y el teclado
         Permitir
         Permitido
         Compartir este Mac
@@ -835,7 +880,7 @@ extension AppLanguage {
         hace {n} h
         hace {n} d
         Actualizar automáticamente cuando no haya nadie conectado
-        Después de esta actualización, vuelve a permitir Grabación de pantalla y Accesibilidad en ese Mac. Hasta entonces, la pantalla remota queda vacía.
+        Después de esta actualización, vuelve a permitir «{screen}» y «Accesibilidad» en ese Mac. Hasta entonces, la pantalla remota queda vacía.
         La versión {version} no se inició, así que se restauró la versión anterior.
         """),
         ("pt", """
@@ -857,9 +902,9 @@ extension AppLanguage {
         Offline
         Permissões do macOS necessárias
         Gravação de Tela
-        Ver a tela deste Mac
+        Necessário para mostrar esta tela
         Acessibilidade
-        Controlar mouse e teclado
+        Necessário para mouse e teclado
         Permitir
         Permitido
         Compartilhar este Mac
@@ -913,7 +958,7 @@ extension AppLanguage {
         há {n} h
         há {n} d
         Atualizar automaticamente quando ninguém estiver conectado
-        Após esta atualização, permita novamente Gravação de Tela e Acessibilidade nesse Mac. Até lá, a tela remota fica vazia.
+        Após esta atualização, permita novamente “{screen}” e “Acessibilidade” nesse Mac. Até lá, a tela remota fica vazia.
         A versão {version} não iniciou, por isso a versão anterior foi restaurada.
         """),
     ]

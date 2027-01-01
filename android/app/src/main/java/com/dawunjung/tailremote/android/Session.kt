@@ -86,12 +86,14 @@ class Session(private val host: SessionHost, private val context: android.conten
 
     val keys = HeldKeys { js("window.trViewer&&trViewer.nativeKey(${it.toJson()})") }
 
-    val title: String
+    /** Which monitor this is, where there are several. */
+    val monitor: Int?
         get() {
             val displays = state?.displays.orEmpty()
-            val index = displays.indexOfFirst { it.id == displayId }
-            return if (displays.size > 1 && index >= 0) "$savedName · ${index + 1}" else savedName
+            return displays.indexOfFirst { it.id == displayId }.takeIf { displays.size > 1 && it >= 0 }?.plus(1)
         }
+
+    val title: String get() = monitor?.let { "$savedName · $it" } ?: savedName
 
     private val problemText = TextView(context).apply {
         setTextColor(context.getColor(R.color.on_stage))
@@ -191,6 +193,11 @@ class Session(private val host: SessionHost, private val context: android.conten
     fun setMuted(value: Boolean, audible: Boolean) {
         muted = value
         applyPane(audible, active = true)
+    }
+
+    /** [done] is told false by the page of an older computer, which cannot. */
+    fun setWatching(on: Boolean, done: (Boolean) -> Unit) {
+        webView?.evaluateJavascript("!!(window.trViewer&&trViewer.setWatching)&&(trViewer.setWatching($on),true)") { done(it == "true") }
     }
 
     /** Hidden screens are silent, and beside another only the [active] one shows its controls. */
@@ -440,7 +447,7 @@ class Session(private val host: SessionHost, private val context: android.conten
     const field = document.activeElement;
     const now = Boolean(field && field.id !== 'softKeyboard' &&
       (field.matches('textarea, select, [contenteditable], input:not([type=button], [type=checkbox], [type=radio], [type=range])') ||
-        (document.querySelector('[data-keys-here]') && field.closest('#toolbar, #panel'))));
+        (document.querySelector('[data-keys-here]') && field.closest('#toolbar, #touchBar, #panel'))));
     if (now !== editing) post('editing', { active: (editing = now) });
   };
   addEventListener('focusin', report, true);

@@ -294,4 +294,41 @@
     <string name="widget_last_monitor">最後に見ていたモニター</string>
     <string name="widget_monitor_away">現在つながっていないモニター</string>
     <string name="widget_no_computer">先にパソコンを追加してください。追加すると、ここで選べます。</string>
+
+    <!-- 2.5.107 -->
+    <string name="auto_update">自動アップデート</string>
+    <string name="auto_update_body">アプリを使っていないときに新しいバージョンをインストールします</string>
+    <string name="auto_update_allow">アプリが自分でアップデートできるようにします</string>
+    <string name="auto_update_allow_body">次の画面でスイッチを一度オンにするだけです。</string>
+    <string name="later">あとで</string>
+    <string name="update_installing">インストールしています</string>
+    <string name="update_blocked">このスマートフォンがインストールをブロックしました。GitHub のページからもう一度ダウンロードしてください</string>
+    <string name="update_not_installed">アップデートをインストールできませんでした。しばらくしてからもう一度お試しください</string>
+    <string name="monitor_all">すべて表示</string>
+    <string name="others_title">同じネットワークの他のデバイス</string>
+    <string name="peer_off">電源か Tailscale がオフです</string>
+    <string name="peer_no_app">Lance Remote が動いていません</string>
+    <string name="peer_phone_closed">リモート操作がオフです</string>
+    <string name="peer_off_help">そのデバイスの電源を入れて Tailscale に接続してください。ここから接続できるようになります。</string>
+    <string name="peer_no_app_help">そのコンピューターで Lance Remote を開いてください。まだ入っていなければ、インストール用リンクを送ってください。</string>
+    <string name="peer_phone_help">そのスマートフォンで Lance Remote の設定を開き、「このスマートフォンの遠隔操作」をオンにしてください。</string>
+    <string name="screen">画面</string>
+    <string name="updates">アップデート</string>
+    <string name="mac_keys">Mac での Ctrl と ⌘</string>
+    <string name="keyboard_escape_title">このアプリのショートカット</string>
+    <string name="keyboard_escape_body">接続したキーボード用</string>
+    <string name="phone_edition">別のエディションが必要です</string>
+    <string name="phone_edition_body">このアプリは他のデバイスへの接続専用です。このスマートフォンも操作するには、ダウンロードページの名前に PhoneControl が付いたファイルを上書きインストールしてください。リストは残ります。\n\n代わりにタップする権限が含まれるため、Android がインストールをブロックすることがあります。</string>
+    <string name="open_downloads">ダウンロードページを開く</string>
+    <string name="watch_on">見るだけ</string>
+    <string name="watch_off">操作に戻る</string>
+    <string name="watch_old">このコンピューターの Lance Remote が 2.5.107 以降である必要があります。</string>
+    <string name="help_gestures">指での操作</string>
+    <string-array name="help_gestures_steps">
+        <item>タップ：クリック。長押し：右クリック。</item>
+        <item>長押ししたまま動かす：ドラッグ。</item>
+        <item>2 本指を上下に：スクロール。広げる・つまむ：拡大・縮小。</item>
+        <item>下のマウスの絵：指で隠さずにボタンとホイールを使えます。</item>
+        <item>左下のタッチ・マウス：触れた場所をそのままクリックするか、ノートパソコンのようにポインターを動かします。</item>
+    </string-array>
 </resources>

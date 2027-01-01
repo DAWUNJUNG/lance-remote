@@ -86,6 +86,7 @@ export function installTouchInput({
   function onHardwarePointer(event) {
     if (event.pointerType === 'mouse' && !hardwarePointer) {
       hardwarePointer = true;
+      document.body.classList.add('real-mouse');
       renderCursor();
     }
   }
@@ -507,6 +508,7 @@ export function installTouchInput({
       if (!touchViewer || !zoom.frame) return;
       if (hardwarePointer) {
         hardwarePointer = false;
+        document.body.classList.remove('real-mouse');
         renderCursor();
       }
       if (event.cancelable) event.preventDefault();
@@ -567,7 +569,7 @@ export function installTouchInput({
         gesture.target = target;
         if (target) {
           state.pos = target;
-          if (!zoomArm) awaitHold(finger ? 200 : 380);
+          if (!zoomArm) awaitHold(finger ? 200 : 480);
         }
       } else {
         moveMouse(0, 0);

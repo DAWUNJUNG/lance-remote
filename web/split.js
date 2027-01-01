@@ -1,6 +1,6 @@
 // Several displays of one host side by side in a plain browser: /?split=N&d=<id>,<id>…
 // Every pane is this same viewer in an iframe on the host's own origin.
-import { api } from './api.js';
+import { ANSWER_MS, api } from './api.js';
 import { initLanguage, onLanguageChange, t } from './i18n.js';
 
 export const MAX_PANES = 4;
@@ -23,12 +23,23 @@ export function chooseDisplays(displays, asked, count) {
 export async function startSplit() {
   await initLanguage();
   let host;
-  try {
-    host = await api('/api/status');
-  } catch {}
+  // A computer that does not answer yet: all its panes open once it does.
+  while (!host) {
+    try {
+      host = await api('/api/status', 'GET', undefined, { signal: AbortSignal.timeout(ANSWER_MS) });
+    } catch (error) {
+      if (error.status) break;
+      const wait = Object.assign(document.createElement('main'), { id: 'split', className: 'refused' });
+      const card = Object.assign(document.createElement('div'), { className: 'connectionCard', textContent: t('conn.troubleNetwork') });
+      card.setAttribute('role', 'status');
+      wait.append(card);
+      document.body.replaceChildren(wait);
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+    }
+  }
   const count = Math.min(MAX_PANES, Number(params().get('split')) || 0, host?.displays?.length || 0);
   // Signing in, unlocking or a missing display are the single viewer's job.
-  if (count < 2 || host.sessionLocked) return location.replace('/');
+  if (count < 2 || host?.sessionLocked) return location.replace('/');
 
   document.title = host.name + ' · Lance Remote';
   const root = document.createElement('main');
@@ -97,6 +108,10 @@ export async function startSplit() {
   document.body.replaceChildren(root);
   // Where a keyboard covers the page instead of shrinking it (iPhone), the panes share what is left.
   const seen = window.visualViewport;
-  const fit = () => Object.assign(root.style, { top: seen.offsetTop + 'px', bottom: 'auto', height: seen.height + 'px' });
+  const fit = () => {
+    Object.assign(root.style, { top: seen.offsetTop + 'px', bottom: 'auto', height: seen.height + 'px' });
+    // A phone keyboard leaves no room for rows of panes: the one being typed in gets all of it.
+    root.classList.toggle('low', document.body.scrollWidth > seen.height && seen.height < 260);
+  };
   for (const event of ['resize', 'scroll']) seen?.addEventListener(event, fit);
 }

@@ -14,6 +14,8 @@ The workflow stamps the version into every package, signs the manifest, checks i
 
 If it fails after creating the draft, delete the draft before the next attempt: `gh release delete v2.5.101 --yes`. A published version is never replaced; release a higher one instead. Installed copies read `releases/latest/download/latest.json`, so drafts and pre-releases do not reach them.
 
+Keep the release before the newest one. A Linux computer updates by itself only if it can also go back: it takes the package of the version it runs from that version's release, and does nothing when it is gone. Older ones may be deleted.
+
 ## Keys
 
 `UPDATE_SIGNING_KEY` is a secret of the environment `release`, which only `main` and `v*` tags may use; on other branches the update tests skip themselves. The other two are repository secrets. The originals are kept outside this repository, readable only by the owner, and need an offline copy.

@@ -34,7 +34,7 @@ jobs:
       - name: The compiler for tailrtc
         run: &ndk $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" "cmake;3.31.6" > /dev/null
       - name: Unit tests and lint
-        run: ./gradlew testDebugUnitTest lintRelease -PappVersion="$VERSION"
+        run: ./gradlew testControlDebugUnitTest lintViewRelease lintControlRelease -PappVersion="$VERSION"
       - name: The door for emulators is not in a release
         run: ../tests/check-release-door.sh
       - name: Build the APK
@@ -53,7 +53,8 @@ jobs:
           ./gradlew assembleRelease --no-configuration-cache -PappVersion="$VERSION"
           rm -f "$RUNNER_TEMP/release.jks"
           mkdir -p "$RUNNER_TEMP/apk"
-          mv app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/apk/LanceRemote-Android-$VERSION.apk"
+          mv app/build/outputs/apk/view/release/app-view-release.apk "$RUNNER_TEMP/apk/LanceRemote-Android-$VERSION.apk"
+          mv app/build/outputs/apk/control/release/app-control-release.apk "$RUNNER_TEMP/apk/LanceRemote-Android-PhoneControl-$VERSION.apk"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: android-apk, path: '${{ runner.temp }}/apk/*.apk', if-no-files-found: error }
 
@@ -72,7 +73,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: The compiler for tailrtc
         run: *ndk
-      - run: ./gradlew assembleDebug assembleDebugAndroidTest
+      - run: ./gradlew assembleControlDebug assembleControlDebugAndroidTest
       # The emulator's default renderer, swiftshader_indirect, crashes on this page: a SIGSEGV in the emulator's own
       # RenderThread on the runner, in the kernel's trace of 38 out of 38 lost emulators and of none that lived. With one
       # test run up to twice it lost 6 of 6, swangle 0 of 3, on the same page. The trigger is the fading mask of the mouse
@@ -94,7 +95,7 @@ jobs:
           script: |
             adb logcat -v time >> "$RUNNER_TEMP/logcat.txt" 2>&1 &
             adb shell settings put global hide_error_dialogs 1 # a slow launcher's "isn't responding" box covers the app
-            ./gradlew connectedDebugAndroidTest; result=$?; if pgrep qemu-system; then touch "$RUNNER_TEMP/emulator-lived"; fi; exit $result
+            ./gradlew connectedControlDebugAndroidTest; result=$?; if pgrep qemu-system; then touch "$RUNNER_TEMP/emulator-lived"; fi; exit $result
       - name: Only a lost emulator is replaced
         if: steps.first.outcome == 'failure'
         run: &replace |

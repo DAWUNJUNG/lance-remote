@@ -292,7 +292,7 @@ test('tailscale status parsing', () => {
     Peer: { a: peer('pc.t.ts.net.', 'windows'), b: peer('phone.t.ts.net.', 'iOS'), c: peer('nas.t.ts.net.', 'linux', false), d: peer('', 'linux'), e: null } }));
   assert.equal(t.state, 'ok');
   assert.equal(t.self.host, 'me.t.ts.net');
-  assert.deepEqual(t.peers.map((p) => [p.host, p.name, p.os, p.online]), [['pc.t.ts.net', 'PC', 'windows', true], ['nas.t.ts.net', 'NAS', 'linux', false]]);
+  assert.deepEqual(t.peers.map((p) => [p.host, p.name, p.os, p.online]), [['pc.t.ts.net', 'PC', 'windows', true], ['phone.t.ts.net', 'PHONE', 'ios', true], ['nas.t.ts.net', 'NAS', 'linux', false]]);
   assert.equal(parseTailscale('{"BackendState":"NeedsLogin"}').state, 'login');
   assert.equal(parseTailscale('{"BackendState":"Stopped","Peer":null}').state, 'stopped');
   assert.equal(parseTailscale('nope').state, 'error');
@@ -337,10 +337,10 @@ test('every language has the same sentences, in its own letters', async () => {
   for (const [lang, said] of [['ko', '가상 모니터'], ['en', 'Virtual monitor']]) { await setLocale(lang); assert.equal(localizeDisplayName('Virtual Display'), said, 'main.js calls these'); }
   assert.deepEqual(Object.keys(dicts).filter((l) => !SUPPORTED_LOCALES.includes(l)), [], 'the page speaks them too');
   assert.deepEqual(Object.keys(LANGUAGES), Object.keys(dicts));
-  const names = /Lance Remote|Tailscale|Chromium|AGPL-3\.0|Applications|office-pc|Windows|Mac|CapsLock|Ctrl|Alt|Shift|Tab|Space|Esc|IP|OK|\{\w+\}/g;
+  const names = /Lance Remote|iPhone|iPad|Tailscale|Chromium|AGPL-3\.0|Applications|office-pc|Windows|Mac|CapsLock|Ctrl|Alt|Shift|Tab|Space|Esc|IP|OK|\{\w+\}/g;
   // Letters of the language, and those that give away another one.
   const own = { ko: /[가-힣]/, ja: /[ぁ-んァ-ヶ一-鿿]/, 'zh-Hans': /[一-鿿]/, 'zh-Hant': /[一-鿿]/ };
-  const foreign = { en: /[^\x00-\x7f·…⌘’−]/, ko: /[ぁ-んァ-ヶ一-鿿]/, ja: /[가-힣电脑设开关连这显应过请]/, 'zh-Hans': /[가-힣ぁ-んァ-ヶ電腦設開關連這顯應過請]/, 'zh-Hant': /[가-힣ぁ-んァ-ヶ电脑设开关连这显应过请]/ };
+  const foreign = { en: /[^\x00-\x7f·…⌘’“”−]/, ko: /[ぁ-んァ-ヶ一-鿿]/, ja: /[가-힣电脑设开关连这显应过请]/, 'zh-Hans': /[가-힣ぁ-んァ-ヶ電腦設開關連這顯應過請]/, 'zh-Hant': /[가-힣ぁ-んァ-ヶ电脑设开关连这显应过请]/ };
   for (const [lang, dict] of Object.entries(dicts)) {
     assert.deepEqual(Object.keys(dict).sort(), Object.keys(dicts.en).sort(), lang);
     for (const [k, v] of Object.entries(dict)) {

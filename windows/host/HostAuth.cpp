@@ -64,7 +64,16 @@ constexpr size_t kMaxTrackedAuthPeers = 256;
 int rateLimitRetryAfterLocked(AuthFailures& authFailures, const std::string& peer, Clock::time_point now) {
     constexpr auto kWindow = std::chrono::seconds(60);
     auto it = authFailures.byPeer.find(peer);
-    if (it == authFailures.byPeer.end()) return 0;
+    if (it == authFailures.byPeer.end()) {
+        if (authFailures.byPeer.size() < kMaxTrackedAuthPeers) return 0;
+        // Nobody's count is dropped to make room: a stranger waits while the table is full.
+        for (auto cur = authFailures.byPeer.begin(); cur != authFailures.byPeer.end();) {
+            std::erase_if(cur->second, [&](const auto& t) { return now - t >= kWindow; });
+            if (cur->second.empty()) cur = authFailures.byPeer.erase(cur);
+            else ++cur;
+        }
+        return authFailures.byPeer.size() < kMaxTrackedAuthPeers ? 0 : 60;
+    }
     std::erase_if(it->second, [&](const auto& t) { return now - t >= kWindow; });
     if (it->second.empty()) {
         authFailures.byPeer.erase(it);
@@ -81,23 +90,6 @@ int rateLimitRetryAfterLocked(AuthFailures& authFailures, const std::string& pee
 }
 void recordAuthFailureLocked(AuthFailures& authFailures, const std::string& peer, Clock::time_point now) {
     constexpr auto kWindow = std::chrono::seconds(60);
-    auto it = authFailures.byPeer.find(peer);
-    if (it == authFailures.byPeer.end() && authFailures.byPeer.size() >= kMaxTrackedAuthPeers) {
-        for (auto cur = authFailures.byPeer.begin(); cur != authFailures.byPeer.end();) {
-            std::erase_if(cur->second, [&](const auto& t) { return now - t >= kWindow; });
-            if (cur->second.empty()) cur = authFailures.byPeer.erase(cur);
-            else ++cur;
-        }
-        if (authFailures.byPeer.size() >= kMaxTrackedAuthPeers) {
-            auto oldestIt = authFailures.byPeer.begin();
-            for (auto cur = authFailures.byPeer.begin(); cur != authFailures.byPeer.end(); ++cur) {
-                if (cur->second.back() < oldestIt->second.back()) {
-                    oldestIt = cur;
-                }
-            }
-            authFailures.byPeer.erase(oldestIt);
-        }
-    }
     auto& list = authFailures.byPeer[peer];
     std::erase_if(list, [&](const auto& t) { return now - t >= kWindow; });
     list.push_back(now);
@@ -217,7 +209,7 @@ bool checkBodyLimit(const Req& r, Res& res) {
         replyError(res, "Chunked transfer encoding is not supported on this endpoint", 411);
         return false;
     }
-    const size_t limit = r.path == "/api/clipboard" ? (4 * 1024 * 1024) : (512 * 1024);
+    const size_t limit = r.path == "/api/clipboard" ? (4 * 1024 * 1024) : r.path == "/api/auth" ? 4096 : (512 * 1024);
     if (r.contentLength > limit) {
         replyError(res, "Request body too large", 413);
         return false;
@@ -259,8 +251,12 @@ void registerTailnetAuth(http::Server& server, HostState& state) {
                 if (host == state.net.authority && !host.empty()) {
                     auto ip = peerIP(r);
                     if (!ip.empty()) {
+                        // This computer through its own tailnet address: any account on it can do that, and has no
+                        // local key to show. It gets to see the page and how things stand, and controls nothing.
                         if (std::find(state.net.selfIps.begin(), state.net.selfIps.end(), ip) != state.net.selfIps.end()) {
-                            allowed = true;
+                            allowed = (r.method == "GET" || r.method == "HEAD") &&
+                                      (!r.path.starts_with("/api/") || r.path == "/api/status" ||
+                                       r.path == "/api/device" || r.path == "/api/peers");
                         } else {
                             for (const auto& p : state.net.peers)
                                 if (std::find(p.ips.begin(), p.ips.end(), ip) != p.ips.end()) {allowed = true; break;}

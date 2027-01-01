@@ -2,6 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <sddl.h>
 #include <stdint.h>
 #include "LzmaBcj.h"
 #include "TarUnpack.h"
@@ -262,6 +263,18 @@ void WINAPI wWinMainCRTStartup(void) {
         ExitProcess(1);
     }
 
+    /* Only SYSTEM, administrators and whoever runs this may write here: what is unpacked is started from it,
+     * and the service's own temporary folder lets every user add files. */
+    SECURITY_ATTRIBUTES sa;
+    sa.nLength = sizeof(sa);
+    sa.bInheritHandle = FALSE;
+    sa.lpSecurityDescriptor = NULL;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            L"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OW)", SDDL_REVISION_1, &sa.lpSecurityDescriptor, NULL)) {
+        VirtualFree(tarBuf, 0, MEM_RELEASE);
+        fail_msg(L"Could not create temporary staging directory.", silent);
+        ExitProcess(1);
+    }
     static wchar_t stageDir[512];
     int createdDir = 0;
     LARGE_INTEGER qpc;
@@ -274,12 +287,13 @@ void WINAPI wWinMainCRTStartup(void) {
             break;
         }
         wappend_u64(stageDir, 512, nonce + attempt * 0x9E3779B97F4A7C15ULL);
-        if (CreateDirectoryW(stageDir, NULL)) {
+        if (CreateDirectoryW(stageDir, &sa)) {
             createdDir = 1;
             break;
         }
         if (GetLastError() != ERROR_ALREADY_EXISTS) break;
     }
+    LocalFree(sa.lpSecurityDescriptor);
     if (!createdDir) {
         VirtualFree(tarBuf, 0, MEM_RELEASE);
         fail_msg(L"Could not create temporary staging directory.", silent);

@@ -16,6 +16,9 @@ export class Tile {
   muted = false; // by the person
   popout = null;
   session = ''; // its id at the computer
+  sound = undefined; // the button in the page; older hosts do not tell
+  joined = false; // got what holds for all screens of its tab
+  watching = false; // view only: the page sends nothing that is pressed
   #crashed = 0;
   #active = true;
   #timer;
@@ -99,6 +102,8 @@ export class Tile {
     this.silent = false;
     this.phase = state.phase;
     this.session = state.session;
+    this.watching = state.watching;
+    this.sound = state.sound;
     if (state.displays.length) this.displays = state.displays;
     if (state.hostName) this.info.name = state.hostName;
     if (state.displayId && state.displayId !== this.info.display) {

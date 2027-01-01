@@ -216,6 +216,8 @@ typedef enum {
     TR_HIT_TAB_DIRECT,
     TR_HIT_CLOSE_BTN,
     TR_HIT_COPY_BTN,
+    TR_HIT_HOST_START,
+    TR_HIT_HOST_STOP,
     TR_HIT_GET_TAILSCALE,
     TR_HIT_AI_FIX,
     TR_HIT_QR_BADGE,
@@ -258,6 +260,7 @@ typedef struct {
     tr_rect_t close_btn;
 
     double share_title_y;
+    tr_rect_t host_stop;
     tr_rect_t share_card;
     /* Tailscale tab controls */
     tr_rect_t qr_badge;
@@ -355,6 +358,7 @@ void tr_panel_draw_dot_label(const tr_gfx_t *g, cairo_t *cr,
                              tr_rgba_t dot_col, tr_rgba_t text_col,
                              const char *text, const tr_text_style_t *style);
 tr_hit_kind_t tr_panel_tailscale_action(const tr_panel_state_t *st);
+bool tr_panel_shows_direct(const tr_panel_state_t *st);
 
 void tr_panel_draw_secondary_btn(const tr_gfx_t *g, cairo_t *cr, tr_rect_t r,
                                  const char *label, bool disabled, bool hot, bool pressed,

@@ -199,9 +199,9 @@ async function test() {
 
   await step('the list shows reachable computers and why others are not', async () => {
     await until('three computers', async () => (await ui('document.querySelectorAll(".card").length')) === 3);
-    const text = await until('list settled', async () => { const x = await ui('document.querySelector("#page").innerText'); return x.includes('응답하지') && x; });
-    for (const s of ['매장 계산대', '사무실 맥', '창고 리눅스', '가상 모니터', 'old-laptop', '꺼져 있어요', 'nas']) assert.ok(text.includes(s), s);
-    assert.ok(!text.includes('phone') && !text.includes('this-computer'));
+    const text = await until('list settled', async () => { const x = await ui('document.querySelector("#page").innerText'); return x.includes('꺼져 있을 수 있어요') && x; });
+    for (const s of ['매장 계산대', '사무실 맥', '창고 리눅스', '가상 모니터', 'old-laptop', '꺼져 있어요', 'nas', 'phone', 'iPhone과 iPad는 조종할 수 없어요']) assert.ok(text.includes(s), s);
+    assert.ok(!text.includes('this-computer'));
     assert.equal(fooled.length, 0, 'nothing is sent to a host with an unknown certificate');
     await shot('1-list');
   });
@@ -754,21 +754,21 @@ async function test() {
       }
       await click(act(['layouts']));
       await until('the list of layouts', () => menu);
-      assert.deepEqual(menu.items.map((i) => [i.label, i.checked]), [['한 화면', false], ['좌우로 두 화면', false], ['위아래로 두 화면', false], ['세 화면', false], ['네 화면', true], ['여섯 화면', false], ['아홉 화면', false]]);
+      assert.deepEqual(menu.items.map((i) => [i.label, i.checked]), [['한 화면', false], ['좌우로 두 화면', false], ['위아래로 두 화면', false], ['세 화면', false], ['네 화면', true], ['여섯 화면', false], ['아홉 화면', false], ['', false], ['여기 있는 화면 모두 보기만 하기', false]]);
       assert.ok(menu.x > 100 && menu.y > 30 && menu.y < 50, 'below its button');
       menu.items[5].click();
       await until('six', () => L.leaves(S().tabs[0].root).length === 6);
       menu.items[4].click();
       await until('four', () => L.leaves(S().tabs[0].root).length === 4);
     } finally { Menu.prototype.popup = popup; win.setContentSize(...size); }
-    await until('wide again', () => ui(`innerWidth >= ${size[0] - 2} && document.querySelector('.wide').checkVisibility()`));
+    await until('wide again', () => ui(`innerWidth >= ${size[0] - 2} && document.querySelector('#top [data-do*=layouts] span').checkVisibility()`));
   });
 
   await step('lists and fields have names that can be read out; a long name stays in its card', async () => {
     const tab = S().page;
     await ui(`app.do('go', 'settings')`);
     await until('settings', () => has('[data-set=keymap]'));
-    assert.equal(await ui('[...document.querySelectorAll("select")].map((e) => e.ariaLabel).join()'), '단축키 맞추기,언어,화면 색');
+    assert.equal(await ui('[...document.querySelectorAll("select")].map((e) => e.ariaLabel).join()'), '언어,화면 색,단축키 맞추기');
     assert.equal(await ui('[...document.querySelectorAll("dialog, dialog input")].map((e) => e.ariaLabelledByElements[0].textContent).join()'), '컴퓨터 주소로 추가하기,컴퓨터 주소로 추가하기');
     await ui(`app.do('go', 'home')`);
     await until('monitors', () => has('.screen .cut'));
@@ -795,6 +795,20 @@ async function test() {
     }
     win.setContentSize(...size);
     await ui(`app.do('go', '${page}')`);
+  });
+
+  await step('view only: nothing pressed reaches the computer, and its keys stay here', async () => {
+    const x = byDisplay('w2');
+    await ui(`app.do('focus', '${x.id}')`);
+    await until('its keyboard', () => S().target?.id === x.id);
+    await ui(`app.do('watch', '${x.id}')`);
+    await until('watching', () => x.watching);
+    assert.ok(!S().capture.armed, 'system shortcuts stay on this computer');
+    assert.equal(await x.wc.executeJavaScript('trViewer.state().watching'), true);
+    await until('said on its bar', () => has(act(['watch', x.id])));
+    await shot('4-view-only');
+    await click(act(['watch', x.id]));
+    await until('in control again', () => !x.watching);
   });
 
   await step('own window for one screen, and back', async () => {
@@ -895,6 +909,17 @@ async function test() {
         await ui(`app.do('applyUpdate')`);
         await until('replaced', () => asked.length === 2);
         assert.deepEqual([asked, readFileSync(self, 'utf8')], [[self, 'quit'], 'new version']);
+        // Without a question when nobody is there, and when the app is closed.
+        writeFileSync(self, 'old version');
+        S().update.phase = 'idle';
+        await ui(`app.do('checkUpdate')`);
+        await until('downloaded again', () => S().update.phase === 'ready');
+        assert.ok(!await has('#top .new'), 'it will install by itself');
+        await ui(`app.do('set', 'autoUpdate', false)`);
+        await until('a button for it', () => has('#top .new'));
+        await ui(`app.do('set', 'autoUpdate', true)`);
+        S().applyUpdate(false);
+        assert.deepEqual([asked.length, readFileSync(self, 'utf8')], [2, 'new version'], 'in place, and not started');
         delete process.env.APPIMAGE;
         app.quit = quit;
       } else await until('ready to restart', () => S().update.phase === 'ready');

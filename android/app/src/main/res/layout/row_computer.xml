@@ -3,58 +3,69 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="8dp"
+    android:layout_marginBottom="12dp"
     android:clickable="true"
     android:focusable="true"
     app:cardBackgroundColor="@color/card"
-    app:cardCornerRadius="16dp"
+    app:cardCornerRadius="20dp"
     app:cardElevation="0dp"
     app:strokeWidth="0dp">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:minHeight="76dp"
-        android:orientation="horizontal"
-        android:paddingVertical="12dp"
-        android:paddingStart="16dp"
-        android:paddingEnd="4dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
 
-        <com.google.android.material.imageview.ShapeableImageView
+        <ImageView
             android:id="@+id/picture"
-            android:layout_width="88dp"
-            android:layout_height="56dp"
+            android:layout_width="match_parent"
+            android:layout_height="168dp"
             android:background="@color/stage"
             android:importantForAccessibility="no"
             android:scaleType="fitCenter"
-            android:visibility="gone"
-            app:shapeAppearance="?attr/shapeAppearanceCornerSmall" />
-
-        <ImageView
-            android:id="@+id/icon"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:background="@drawable/tile"
-            android:importantForAccessibility="no"
-            android:padding="10dp"
-            android:src="@drawable/ic_computer"
-            app:tint="?attr/colorOnPrimaryContainer" />
+            android:visibility="gone" />
 
         <LinearLayout
-            android:id="@+id/texts"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginHorizontal="14dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:gravity="center_vertical"
+            android:minHeight="76dp"
+            android:orientation="horizontal"
+            android:paddingVertical="12dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="4dp">
 
-            <TextView android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textAppearance="?attr/textAppearanceTitleMedium" />
-            <TextView android:id="@+id/subtitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant" />
-            <com.dawunjung.tailremote.android.SkeletonView android:id="@+id/waiting" android:layout_width="132dp" android:layout_height="14dp" android:layout_marginTop="6dp" android:layout_marginBottom="2dp" android:visibility="gone" />
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/small"
+                android:layout_width="72dp"
+                android:layout_height="46dp"
+                android:layout_marginEnd="14dp"
+                android:background="@color/stage"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter"
+                android:visibility="gone"
+                app:shapeAppearance="?attr/shapeAppearanceCornerSmall" />
+
+            <ImageView
+                android:id="@+id/icon"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginEnd="14dp"
+                android:background="@drawable/tile"
+                android:importantForAccessibility="no"
+                android:padding="10dp"
+                android:src="@drawable/ic_computer"
+                app:tint="?attr/colorOnPrimaryContainer" />
+
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="8dp" android:layout_weight="1" android:orientation="vertical">
+
+                <TextView android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="2" android:textAppearance="?attr/textAppearanceTitleMedium" />
+                <TextView android:id="@+id/subtitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant" />
+                <com.dawunjung.tailremote.android.SkeletonView android:id="@+id/waiting" android:layout_width="132dp" android:layout_height="14dp" android:layout_marginTop="6dp" android:layout_marginBottom="2dp" android:visibility="gone" />
+            </LinearLayout>
+
+            <Button android:id="@+id/action" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="12dp" android:minWidth="0dp" android:paddingHorizontal="16dp" android:visibility="gone" />
+            <ImageButton android:id="@+id/menu" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/more" android:src="@drawable/ic_more" app:tint="?attr/colorOnSurfaceVariant" />
         </LinearLayout>
 
-        <Button android:id="@+id/action" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="0dp" android:paddingHorizontal="14dp" android:visibility="gone" />
-        <ImageButton android:id="@+id/menu" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/more" android:src="@drawable/ic_more" app:tint="?attr/colorOnSurfaceVariant" />
+        <!-- Each monitor is one tap away. -->
+        <com.google.android.material.chip.ChipGroup android:id="@+id/monitors" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="16dp" android:paddingBottom="8dp" android:visibility="gone" app:chipSpacingHorizontal="8dp" app:chipSpacingVertical="0dp" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

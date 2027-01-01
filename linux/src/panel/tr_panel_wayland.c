@@ -473,6 +473,9 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
 
     if (!tr_panel_wayland_connect(&p)) {
         if (!p.display) {
+            /* Started from its icon, nobody sees stderr. */
+            (void)tr_omarchy_notify("Lance Remote",
+                "This window needs Wayland. Here, use Lance Remote in a terminal: `lance-remote status`");
             tr_panel_gfx_unload(&p.gfx);
             return 1;
         }

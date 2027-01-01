@@ -53,6 +53,8 @@ typedef struct {
     char version[64];
     char network_error[192];
     bool host_running;
+    bool host_off;         /* Looked for and not there, unlike before the first look */
+    const char *host_busy; /* What the Start or Stop button says while it works */
     uint16_t host_port;
     int active_sessions;
     int display_count;
@@ -102,6 +104,7 @@ typedef struct {
     char update_pkg_url[320];
     char update_sha256[65];
 
+    int64_t stop_armed_until_ms;
     int64_t copied_until_ms;
     char toast_text[128];
     int64_t toast_until_ms;

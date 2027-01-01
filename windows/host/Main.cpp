@@ -58,8 +58,10 @@ std::wstring startupWarningText;
 struct TrayUpdateState {
     std::string state;
     std::string available;
+    uint64_t connections = 0;
 };
 
+bool trayServiceMode = false; // Written once, before the icon is there.
 std::mutex trayUpdateMutex;
 TrayUpdateState trayUpdateState;
 
@@ -98,6 +100,7 @@ bool fetchTrayUpdateState(TrayUpdateState& out) {
     if (!resp.transportOk || resp.truncated || resp.status != 200) return false;
     auto doc = tv::JsonDoc::parse(resp.body);
     if (!doc) return false;
+    out.connections = static_cast<uint64_t>((std::max)(int64_t{0}, doc.root().i64("connections")));
     auto u = doc.root()["update"];
     if (!u.isObject()) return false;
     out.state = u.str("state", "idle");
@@ -116,6 +119,20 @@ void sleepInterruptible(DWORD ms) {
     }
 }
 
+std::wstring connectedLabel(std::string_view lang, uint64_t connections) {
+    return tv::i18n::format(tv::i18n::tr(lang, tv::i18n::Key::StatusConnectedFmt), L"{n}", std::to_wstring(connections));
+}
+
+/** Whoever sits here sees on the icon that somebody is connected. */
+void showConnections(uint64_t connections) {
+    NOTIFYICONDATAW tip = icon;
+    tip.uFlags = NIF_TIP;
+    std::wstring text = L"Lance Remote";
+    if (connections) text += L" \u2014 " + connectedLabel(tv::resolvedLanguage(), connections);
+    wcsncpy_s(tip.szTip, text.c_str(), _TRUNCATE);
+    Shell_NotifyIconW(NIM_MODIFY, &tip);
+}
+
 void pollUpdateStateLoop() {
     sleepInterruptible(2000);
     while (!quitting) {
@@ -125,10 +142,16 @@ void pollUpdateStateLoop() {
             inFlight = (next.state == "downloading" ||
                         next.state == "verifying" ||
                         next.state == "installing");
+            showConnections(next.connections);
             std::lock_guard lock(trayUpdateMutex);
             trayUpdateState = std::move(next);
+        } else if (!quitting) {
+            // Nobody is connected to a host that does not answer.
+            showConnections(0);
+            std::lock_guard lock(trayUpdateMutex);
+            trayUpdateState.connections = 0;
         }
-        sleepInterruptible(inFlight ? 2000 : 15000);
+        sleepInterruptible(inFlight ? 2000 : 5000);
     }
 }
 
@@ -401,6 +424,7 @@ LRESULT CALLBACK messages(HWND window, UINT msg, WPARAM w, LPARAM l) {
         }
         std::wstring updateLabel = trayUpdateLabel(lang, cachedUpdate);
         HMENU menu = CreatePopupMenu();
+        if (cachedUpdate.connections) AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, connectedLabel(lang, cachedUpdate.connections).c_str());
         AppendMenuW(menu, MF_STRING, 1, tv::i18n::tr(lang, tv::i18n::Key::TrayOpen).c_str());
         if (!updateLabel.empty()) {
             AppendMenuW(menu, MF_STRING, 3, updateLabel.c_str());
@@ -418,7 +442,8 @@ LRESULT CALLBACK messages(HWND window, UINT msg, WPARAM w, LPARAM l) {
                         i ? choices[i].label : tv::i18n::tr(lang, tv::i18n::Key::LanguageFollowSystem).c_str());
         AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(languages), tv::i18n::tr(lang, tv::i18n::Key::Language).c_str());
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_STRING, 2, tv::i18n::tr(lang, tv::i18n::Key::TrayQuit).c_str());
+        if (trayServiceMode) AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, tv::i18n::tr(lang, tv::i18n::Key::TrayStopHint).c_str());
+        AppendMenuW(menu, MF_STRING, 2, tv::i18n::tr(lang, trayServiceMode ? tv::i18n::Key::TrayHide : tv::i18n::Key::TrayQuit).c_str());
         POINT pt{}; GetCursorPos(&pt); SetForegroundWindow(window);
         auto choice = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, window, nullptr);
         DestroyMenu(menu);
@@ -536,6 +561,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
 
     const bool managedService = tv::serviceManaged();
     const bool serviceMode = managedService || isServiceHostRunning();
+    trayServiceMode = serviceMode;
     HANDLE hostSingle = nullptr;
     if (!serviceMode) {
         hostSingle = CreateMutexW(nullptr, FALSE, L"Local\\TailRemote.Host");

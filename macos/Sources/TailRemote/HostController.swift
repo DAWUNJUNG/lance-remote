@@ -38,6 +38,7 @@ final class HostController {
     var restoreTask: Task<Void, Never>?
     private var restoreTaskID: UInt64 = 0
     var displayRestoreDelay: Duration = .seconds(3)
+    var onSessionCountChanged: ((Int) -> Void)?
     lazy var media: MediaEngine = {
         let engine = MediaEngine()
         engine.onAllSessionsClosed = { [weak self] in
@@ -46,6 +47,7 @@ final class HostController {
         engine.onSessionCountChanged = { [weak self] count in
             if count > 0 { self?.cancelDisplayRestore() }
             self?.transfer.setWatching(count > 0)
+            self?.onSessionCountChanged?(count)
         }
         transfer.onClipboardEvent = { [weak engine] frame in
             engine?.broadcastBinary(frame)
@@ -242,14 +244,17 @@ final class HostController {
                     break
                 }
                 let forceRefresh = req.query["refresh"] == "1"
+                let found: [[String: Any]]
                 if let peersDiscoverer {
-                    response = try await peersDiscoverer(access.peers, forceRefresh)
+                    found = try await peersDiscoverer(access.peers, forceRefresh)
                 } else {
-                    response = try await PeerDiscovery.discoverJSONPayload(
+                    found = try await PeerDiscovery.discoverJSONPayload(
                         nodes: access.peers,
                         forceRefresh: forceRefresh
                     )
                 }
+                // For apps that say what each device still needs; others would offer to open it.
+                response = req.query["all"] == "1" ? found + PeerDiscovery.othersJSONPayload(nodes: access.peers, found: found) : found
             case ("POST", "/api/wake"):
                 response = try await handleWake(req)
             case ("POST", "/api/update/check"):

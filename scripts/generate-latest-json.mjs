@@ -45,7 +45,8 @@ export function manifestKeys(file, version) {
   if ((r = m(`LanceRemote-Viewer-${v}-(mac|win|linux)-(x64|amd64|x86_64|arm64|aarch64)\\.(dmg|exe|deb|rpm|AppImage)`))) {
     return [`viewer-${viewerOs[r[1]]}-${cpu[r[2]]}${r[1] === 'linux' ? `-${r[3].toLowerCase()}` : ''}`];
   }
-  if (m(`LanceRemote-(?:Android-)?${v}(?:-android)?\\.apk`)) return ['android'];
+  // 'android' is what the app asked for before there were two kinds, and that one could be controlled.
+  if ((r = m(`LanceRemote-Android-(PhoneControl-)?${v}\\.apk`))) return [r[1] ? 'android' : 'android-view'];
   return [];
 }
 
@@ -56,7 +57,7 @@ export const REQUIRED = [
   'linux-rpm-x86_64', 'linux-rpm-aarch64', 'linux-arch-x86_64',
   ...['macos', 'windows'].flatMap((os) => [`viewer-${os}-x64`, `viewer-${os}-arm64`]),
   ...['x64', 'arm64'].flatMap((arch) => ['deb', 'rpm', 'appimage'].map((kind) => `viewer-linux-${arch}-${kind}`)),
-  'android',
+  'android', 'android-view',
 ];
 
 export function signManifest(manifest, privateKeyPem) {

@@ -294,4 +294,41 @@
     <string name="widget_last_monitor">上次查看的螢幕</string>
     <string name="widget_monitor_away">目前無法使用的螢幕</string>
     <string name="widget_no_computer">請先加入電腦，之後就能在這裡選擇。</string>
+
+    <!-- 2.5.107 -->
+    <string name="auto_update">自動更新</string>
+    <string name="auto_update_body">不使用 App 時自動安裝新版本</string>
+    <string name="auto_update_allow">允許 App 自行更新</string>
+    <string name="auto_update_allow_body">只要在下一個畫面開啟一次開關。</string>
+    <string name="later">稍後</string>
+    <string name="update_installing">正在安裝</string>
+    <string name="update_blocked">手機阻擋了安裝。請從 GitHub 頁面重新下載 App</string>
+    <string name="update_not_installed">無法安裝更新。請稍後再試</string>
+    <string name="monitor_all">全部顯示</string>
+    <string name="others_title">同一網路中的其他裝置</string>
+    <string name="peer_off">已關機或 Tailscale 已關閉</string>
+    <string name="peer_no_app">Lance Remote 未執行</string>
+    <string name="peer_phone_closed">遠端控制已關閉</string>
+    <string name="peer_off_help">請開啟該裝置並連線 Tailscale，之後即可在此連線。</string>
+    <string name="peer_no_app_help">請在該電腦上開啟 Lance Remote。若尚未安裝，可以把安裝連結傳送過去。</string>
+    <string name="peer_phone_help">請在該手機上開啟 Lance Remote 的設定，開啟「遠端控制這支手機」。</string>
+    <string name="screen">顯示</string>
+    <string name="updates">更新</string>
+    <string name="mac_keys">Mac 上的 Ctrl 與 ⌘</string>
+    <string name="keyboard_escape_title">本 App 的快速鍵</string>
+    <string name="keyboard_escape_body">用於外接鍵盤</string>
+    <string name="phone_edition">需要另一個版本</string>
+    <string name="phone_edition_body">此 App 只能連線到其他裝置。若也要控制這支手機，請從下載頁面取得名稱含 PhoneControl 的檔案並覆蓋安裝，清單會保留。\n\n該檔案包含代為點按的權限，Android 可能會阻擋安裝。</string>
+    <string name="open_downloads">開啟下載頁面</string>
+    <string name="watch_on">僅檢視</string>
+    <string name="watch_off">恢復控制</string>
+    <string name="watch_old">這台電腦需要 Lance Remote 2.5.107 或更新版本。</string>
+    <string name="help_gestures">手指操作方式</string>
+    <string-array name="help_gestures_steps">
+        <item>點一下：按一下。長按：按右鍵。</item>
+        <item>長按後移動：拖曳。</item>
+        <item>雙指上下滑動：捲動。張開或捏合：縮放。</item>
+        <item>底部的滑鼠圖案：不用手指擋住目標，也能使用按鍵和滾輪。</item>
+        <item>左下角的觸控／滑鼠：直接點按手指所在的位置，或像筆電觸控板一樣移動指標。</item>
+    </string-array>
 </resources>

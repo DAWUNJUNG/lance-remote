@@ -18,9 +18,10 @@ import java.util.Locale
 class Help(private val activity: Activity) {
     /** Each with the one button that helps from the phone. */
     private enum class Topic(val title: Int, val steps: Int, val button: Int, val fix: (Activity) -> Unit) {
+        GESTURES(R.string.help_gestures, R.array.help_gestures_steps, 0, {}),
         NO_ANSWER(R.string.help_no_answer, R.array.help_no_answer_steps, R.string.try_again, ::tryAgain),
         TAILSCALE(R.string.help_tailscale, R.array.help_tailscale_steps, R.string.open_tailscale, Tailscale::open),
-        NOT_INSTALLED(R.string.help_not_installed, R.array.help_not_installed_steps, R.string.send_link, { share(it, "${BuildConfig.RELEASES}/latest") }),
+        NOT_INSTALLED(R.string.help_not_installed, R.array.help_not_installed_steps, R.string.send_link, Help::shareInstallLink),
         UNSTABLE(R.string.help_unstable, R.array.help_unstable_steps, R.string.open_wifi, { open(it, android.provider.Settings.ACTION_WIFI_SETTINGS) }),
         BUSY(R.string.help_busy, R.array.help_busy_steps, R.string.try_again, ::tryAgain),
         CERTIFICATE(R.string.help_certificate, R.array.help_certificate_steps, R.string.open_date, { open(it, android.provider.Settings.ACTION_DATE_SETTINGS) }),
@@ -39,8 +40,8 @@ class Help(private val activity: Activity) {
 
     private fun steps(topic: Topic) {
         val sheet = Sheet(activity, activity.getString(topic.title))
-        activity.resources.getStringArray(topic.steps).forEachIndexed { index, step -> sheet.note("${index + 1}. $step") }
-        sheet.button(if (topic == Topic.TAILSCALE) tailscaleButton() else topic.button) { sheet.dismiss(); topic.fix(activity) }
+        activity.resources.getStringArray(topic.steps).forEachIndexed { index, step -> sheet.note(if (topic == Topic.GESTURES) step else "${index + 1}. $step") }
+        if (topic.button != 0) sheet.button(if (topic == Topic.TAILSCALE) tailscaleButton() else topic.button) { sheet.dismiss(); topic.fix(activity) }
         sheet.button(R.string.back, quiet = true) { sheet.dismiss(); show() }
         sheet.show()
     }
@@ -66,6 +67,8 @@ class Help(private val activity: Activity) {
     }
 
     companion object {
+        fun shareInstallLink(activity: Activity) = share(activity, "${BuildConfig.RELEASES}/latest")
+
         private fun share(activity: Activity, text: String) =
             activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
 

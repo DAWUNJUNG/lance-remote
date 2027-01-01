@@ -73,7 +73,7 @@ extension UpdaterMenuTests {
         XCTAssertTrue(losing.updateLosesPermissions)
         XCTAssertTrue(isWaiting(losing))
         let notes = try XCTUnwrap(losing.remoteStatusPayload()["notes"] as? String)
-        XCTAssertTrue(notes.hasPrefix(AppLanguage.t("update.permissionsLost")))
+        XCTAssertTrue(notes.hasPrefix(AppLanguage.t("update.permissionsLost", ["screen": AppLanguage.shared.screenPermissionName])))
     }
 
     func testExecutableSymlinkResolutionAndEqualVersionRejection() async throws {

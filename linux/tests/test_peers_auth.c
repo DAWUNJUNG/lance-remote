@@ -336,6 +336,8 @@ int main(void) {
     snprintf(host->direct_token, sizeof(host->direct_token), "A3K9M7");
     host->ts.running = true;
     snprintf(host->ts.url, sizeof(host->ts.url), "https://linux.ts.net:7443");
+    snprintf(host->ts.ipv4, sizeof(host->ts.ipv4), "100.64.0.10");
+    snprintf(host->ts.ipv6, sizeof(host->ts.ipv6), "fd7a:115c:a1e0::10");
     host->ts.peers = calloc(601, sizeof(*host->ts.peers));
     assert(host->ts.peers != NULL);
     host->ts.peer_count = 601;
@@ -514,7 +516,20 @@ int main(void) {
              "Host: 127.0.0.1:%u\r\nOrigin: http://127.0.0.1:%u\r\n"
              "Cookie: tr_auth=%s\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
              (unsigned)direct_port, (unsigned)direct_port, host->direct_token);
-    assert(send_http(direct_port, req).status == 200);
+    assert(send_http(direct_port, req).status == 403); /* a password never travels over plain HTTP */
+
+    /* Another account of this computer through its own tailnet address: it may look, and controls nothing. */
+    static const struct { const char *method, *path, *from; int status; } own[] = {
+        {"GET", "/api/status", "100.64.0.10", 200},    {"GET", "/api/peers", "fd7a:115c:a1e0::10", 200},
+        {"GET", "/api/clipboard", "100.64.0.10", 403}, {"POST", "/api/offer", "100.64.0.10", 403},
+        {"POST", "/api/unlock", "fd7a:115c:a1e0:0::10", 403}, {"POST", "/api/files/upload", "100.64.0.10", 403},
+    };
+    for (size_t i = 0; i < sizeof(own) / sizeof(own[0]); ++i) {
+        snprintf(req, sizeof(req), "%s %s HTTP/1.1\r\nHost: linux.ts.net:7443\r\nX-Forwarded-For: %s\r\n"
+                 "Origin: https://linux.ts.net:7443\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
+                 own[i].method, own[i].path, own[i].from);
+        assert(send_http(main_port, req).status == own[i].status);
+    }
 
     check_clipboard_of_session(host, main_port);
 

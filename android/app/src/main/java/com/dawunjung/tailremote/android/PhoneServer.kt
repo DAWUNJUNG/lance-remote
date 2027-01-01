@@ -34,7 +34,8 @@ class PhoneServer(
     private val lost: () -> Unit,
 ) : Closeable {
     class Request(val method: String, val path: String, val headers: Map<String, String>, val body: ByteArray, val from: String) {
-        val cookie: String? get() = headers["cookie"]?.split(';')?.map { it.trim() }?.firstOrNull { it.startsWith("$COOKIE=") }?.substringAfter('=')
+        /** Null with more than one: cookies do not know ports, so another program of this phone may have set one too. */
+        val cookie: String? get() = headers["cookie"]?.split(';')?.map { it.trim() }?.filter { it.startsWith("$COOKIE=") }?.singleOrNull()?.substringAfter('=')
     }
 
     class Response(val status: Int, val body: ByteArray = ByteArray(0), val type: String = "application/json", val headers: List<Pair<String, String>> = emptyList()) {

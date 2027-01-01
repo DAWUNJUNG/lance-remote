@@ -59,6 +59,8 @@ constexpr char kEnBlob[] =
     "Show Window\0"
     "Update Available (v{version})…\0"
     "Quit\0"
+    "Hide This Icon (Remote Access Stays On)\0"
+    "To stop: turn off “Remote unlock” in the window, then choose Quit\0"
     "Starting…\0"
     "Offline\0"
     "No display\0"

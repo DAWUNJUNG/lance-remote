@@ -48,7 +48,7 @@ if (!app.requestSingleInstanceLock()) app.exit(0);
 // --- Saved settings and workspace -------------------------------------------------------
 
 const DEFAULTS = {
-  keymap: 'smart', capsHangul: false, capture: true, lang: 'auto', theme: 'system', hideAccess: false, manual: [],
+  keymap: 'smart', capsHangul: false, capture: true, lang: 'auto', theme: 'system', hideAccess: false, autoUpdate: true, manual: [],
 };
 const VALID = {
   keymap: (v) => ['smart', 'swap', 'raw'].includes(v), lang: (v) => v === 'auto' || Object.hasOwn(LANGUAGES, v),
@@ -73,6 +73,7 @@ let net_ = { state: 'searching', suffix: '', self: null, computers: [] };
 let hostHere = 'none'; // none | installed | running
 let update = { phase: 'idle', version: '', notes: '' };
 let toast = null;
+let badHost = ''; // what was typed and is no name of a computer
 let undo = null; // how things were before something was closed, while the message about it is there
 let closedAt = 0;
 let win;
@@ -124,7 +125,7 @@ function saveNow() {
   clearTimeout(saveTimer);
   const kept = tabs.filter((x) => filled(x.root));
   writeJson('workspace.json', {
-    tabs: kept.map(({ root, max, active }) => { const ids = L.leaves(root).map((l) => l.id); return { root, max: ids.indexOf(max), active: ids.indexOf(active) }; }), current: kept.findIndex((x) => x.id === page),
+    tabs: kept.map(({ root, max, active, watch: all }) => { const ids = L.leaves(root).map((l) => l.id); return { root, watch: all || undefined, max: ids.indexOf(max), active: ids.indexOf(active) }; }), current: kept.findIndex((x) => x.id === page),
     bounds: win && !win.isDestroyed() ? { ...win.getNormalBounds(), max: win.isMaximized() } : undefined,
   });
 }
@@ -188,7 +189,7 @@ function render() {
     net: { ...net_, computers: net_.computers.map((c) => ({ ...c, placed: canPlace(c), displays: c.displays.map((d) => ({ ...d, name: monitorName(d.name) })) })) }, hostHere, update, toast, undo: Boolean(undo),
     tabs: tabs.map((x) => ({ id: x.id, name: tabName(x), n: L.leaves(x.root).filter((l) => l.tile).length })),
     slots: slots.map((s) => ({ ...s, ...describe(s.id), active: s.id === active, max: tab().max === s.id })), dividers,
-    several: tab() ? L.leaves(tab().root).length > 1 : false, layout: tab() && layoutName(tab().root),
+    several: tab() ? L.leaves(tab().root).length > 1 : false, layout: tab() && shownLayout(tab()), badHost,
   });
   save();
 }
@@ -198,9 +199,11 @@ const describe = (id) => {
   const tile = tiles.get(id);
   if (!place?.tile) return { empty: true };
   const { host, name, display, displayName } = tile?.info ?? place.tile;
-  return { host, name, display, displayName: monitorName(displayName), phase: tile?.phase ?? 'connecting', silent: tile?.silent ?? false, out: Boolean(tile?.popout), muted: tile?.muted ?? false, displays: tile?.displays.length ?? 0 };
+  return { host, name, display, displayName: monitorName(displayName), phase: tile?.phase ?? 'connecting', silent: tile?.silent ?? false, out: Boolean(tile?.popout), muted: quietTile(tile), watching: tile?.watching ?? false, displays: tile?.displays.length ?? 0 };
 };
+const quietTile = (tile) => Boolean(tile?.muted || tile?.sound === false);
 const tabName = (x) => [...new Set(L.leaves(x.root).filter((l) => l.tile).map((l) => l.tile.name))].join(' · ') || t('newTab');
+const shownLayout = (x) => (x.max ? '1' : layoutName(x.root));
 const layoutName = (root) => Object.keys(L.PRESETS).find((k) => {
   const shape = (n) => (n.dir ? `${n.dir}(${shape(n.a)},${shape(n.b)})` : '.');
   return shape(L.PRESETS[k].build(Array(L.PRESETS[k].n).fill({}))) === shape(root);
@@ -218,7 +221,12 @@ function mixSound(slots) {
 
 function openTile(id, info) {
   const tile = new Tile(id, info, BUNDLE, {
-    change: () => { updateCapture(); render(); },
+    change: (x) => {
+      // All screens of this tab only watch: so does one that came later.
+      if (x.bridge && !x.joined) { x.joined = true; if (tabOf(x.id)?.watch) x.call('setWatching', true, true); }
+      updateCapture();
+      render();
+    },
     focus: (x) => { x.used = Date.now(); Object.assign(kbOf(windowOf(x)), { view: x, bar: 0 }); setActive(x.id, false); },
     input: onInput,
     full: (x, on) => {
@@ -475,7 +483,7 @@ const kbOf = (w) => { if (!keyboards.has(w)) keyboards.set(w, { front: false, vi
 let target = null; // the tile typing goes to right now
 
 /** Shortcuts are meant for the remote computer, also while that one is away: they do nothing here. */
-const keysAway = () => Boolean(target && settings.capture && !target.editing);
+const keysAway = () => Boolean(target && settings.capture && !target.editing && !target.watching);
 
 // On Linux the window manager takes Alt+F4, and only asks the window to close: then Alt is down, or was just now.
 // Its release may go to the window manager and never come here, so it counts for a while only: the button of the window must work again.
@@ -574,12 +582,11 @@ function refresh(changed) {
     const seen = new Map(ts.peers.map((p) => [p.host, { ...p, manual: false }]));
     for (const host of settings.manual) if (!seen.has(host)) seen.set(host, { host, name: host.split('.')[0], os: '', online: true, manual: true });
     if (ts.self) seen.delete(ts.self.host);
-    const list = [...seen.values()].map((c) => ({ ...c, up: c.online ? known.get(c.host)?.up ?? null : false, displays: known.get(c.host)?.displays ?? [] }));
-    // Most phones cannot be controlled, so one is listed only once it has answered.
-    const listed = () => sort(list.filter((x) => !x.same && (x.up || x.manual || !G.isPhone(x.host))));
+    const list = [...seen.values()].map((c) => ({ ...c, up: c.online && !never(c) ? known.get(c.host)?.up ?? null : false, displays: known.get(c.host)?.displays ?? [] }));
+    const listed = () => sort(list.filter((x) => !x.same));
     net_ = { state: ts.state, suffix: ts.suffix, self: ts.self && { name: ts.self.name }, computers: listed() };
     render();
-    await Promise.all(list.filter((c) => c.online).map(async (c) => {
+    await Promise.all(list.filter((c) => c.online && !never(c)).map(async (c) => {
       const s = await probe(c.host, fetcher);
       Object.assign(c, s
         ? { up: true, name: s.name || c.name, os: s.platform || c.os, displays: s.displays, auth: s.auth, locked: s.locked, same: s.sameDevice }
@@ -590,7 +597,9 @@ function refresh(changed) {
     }));
   })().catch((e) => console.error('refresh', e.message)).finally(() => { if (mine === round) refreshing = null; }));
 }
-const rank = (c) => (c.up ? 0 : c.up === null ? 1 : c.online ? 2 : 3);
+/** No program can control one of these from outside. */
+const never = (c) => c.os === 'ios' || c.os === 'tvos';
+const rank = (c) => (c.up ? 0 : c.up === null ? 1 : never(c) ? 4 : c.online ? 2 : 3);
 const sort = (list) => [...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, lang(), { numeric: true }));
 const computer = (host) => net_.computers.find((c) => c.host === host && c.up);
 /** Every computer on view is asked now and then, once for all its screens: is it back, and are the monitors
@@ -680,6 +689,12 @@ async function unpack(dmg, dest) {
 const checkSignature = (dir) => run('/usr/bin/codesign', ['--verify', '--deep', '--strict',
   ...(PACKAGE.macCertificate ? [`-R=identifier "com.dawunjung.tailremote.viewer" and certificate leaf = H"${PACKAGE.macCertificate}"`] : []), dir]);
 
+/** A file that came over the network is marked as on any other way, so that the system asks before it runs. */
+function markForeign(f) {
+  if (mac) execFile('/usr/bin/xattr', ['-w', 'com.apple.quarantine', `0083;${Math.floor(Date.now() / 1000).toString(16)};${app.name};`, f], () => {});
+  else if (win32) try { writeFileSync(`${f}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n'); } catch { /* not NTFS */ }
+}
+
 function clearOldUpdate() {
   for (const p of [file('update'), ...(bundle() ? [beside('new')] : [])]) {
     try { rmSync(p, { recursive: true, force: true }); } catch { /* the Windows installer may still be closing */ }
@@ -695,7 +710,7 @@ async function checkUpdate(asked) {
     if (!U.newer(pkg.version, app.getVersion())) return setUpdate(asked ? 'latest' : 'idle');
     package_ = pkg;
     setUpdate('found', pkg);
-    if (selfInstalls()) await getUpdate();
+    if (selfInstalls() && settings.autoUpdate) await getUpdate();
   } catch { setUpdate(asked ? 'error' : 'idle'); }
 }
 
@@ -726,22 +741,33 @@ async function getUpdate() {
   }
 }
 
-function applyUpdate() {
-  if (!ready) return;
-  if (win32) spawn(ready, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+/** Put the new version in place. With `again` it starts at once, otherwise the next time the app is opened. */
+function applyUpdate(again = true) {
+  if (!ready || update.phase !== 'ready') return;
+  if (win32) spawn(ready, ['--updated', '/S', ...(again ? ['--force-run'] : [])], { detached: true, stdio: 'ignore' }).unref();
   else if (bundle()) {
     try { execFileSync(HELPER, ['swap', ready, bundle()]); } catch {
       // macOS may forbid an app to change what is in Applications: then the person does it.
+      if (!again) return;
       shell.openPath(installer);
       return setUpdate('opened');
     }
-    app.relaunch();
+    if (again) app.relaunch();
   } else {
     renameSync(ready, process.env.APPIMAGE);
-    hooks.startAgain(process.env.APPIMAGE);
+    if (again) hooks.startAgain(process.env.APPIMAGE);
   }
-  app.quit();
+  ready = null;
+  if (again) app.quit();
 }
+
+/** Nobody is at the computer and no remote screen is open: the new version takes over by itself, quietly. */
+function updateWhenIdle() {
+  if (!ready || !settings.autoUpdate || tiles.size || powerMonitor.getSystemIdleTime() < 300) return;
+  writeJson('state.json', { access, quiet: true });
+  applyUpdate();
+}
+let turningOff = false; // the computer itself: no moment to change a program
 
 // --- Menus and messages ------------------------------------------------------------------
 
@@ -785,9 +811,19 @@ function openPlaced(host) {
 }
 const canPlace = (c) => c?.displays.length > 1 && Boolean(L.likeMonitors(c.displays.slice(0, 9).map((d) => d.place), c.displays));
 
+const hereTiles = () => (tab() ? L.leaves(tab().root).map((l) => tiles.get(l.id)).filter((y) => y?.bridge) : []);
+const allWatching = () => hereTiles().length > 0 && hereTiles().every((y) => y.watching);
+
 const layoutMenu = (x, y) => tab() && popup([...Object.keys(L.PRESETS).sort((a, b) => parseInt(a) - parseInt(b)).map((k) => ({
-  label: t('layout' + k), type: 'checkbox', checked: layoutName(tab().root) === k, click: () => COMMANDS.layout[1](k),
-})), ...(canPlace(computer(tiles.get(tab().active)?.info.host)) ? [{ type: 'separator' }, { label: t('openPlaced'), click: () => openPlaced(tiles.get(tab().active).info.host) }] : [])], win, x, y);
+  label: t('layout' + k), type: 'checkbox', checked: shownLayout(tab()) === k, click: () => COMMANDS.layout[1](k),
+})), ...(canPlace(computer(tiles.get(tab().active)?.info.host)) ? [{ type: 'separator' }, { label: t('openPlaced'), click: () => openPlaced(tiles.get(tab().active).info.host) }] : []),
+  { type: 'separator' }, { label: t('watchAll'), type: 'checkbox', checked: allWatching(), enabled: hereTiles().length > 0, click: () => { const on = tab().watch = !allWatching(); for (const y of hereTiles()) y.call('setWatching', on, true); } }], win, x, y);
+
+function watch(id) {
+  const tile = tiles.get(id);
+  if (tile.watching && tabOf(id)) tabOf(id).watch = false;
+  tile.call('setWatching', !tile.watching);
+}
 
 function tileMenu(id, left, top) {
   const tile = tiles.get(id);
@@ -803,6 +839,7 @@ function tileMenu(id, left, top) {
       })),
     }] : []),
     { label: t('reload'), click: () => tile.reload() },
+    { label: t('watch'), type: 'checkbox', checked: tile.watching, enabled: tile.bridge, click: () => watch(id) },
     { type: 'separator' },
     ...(tile.popout ? [{ label: t('back'), click: () => bringBack(tile) }] : [
       { label: x.max === id ? t('restore') : t('maximize'), click: () => { x.max = x.max === id ? null : id; setActive(id); } },
@@ -864,7 +901,13 @@ const COMMANDS = {
   closeTab: [['tab'], undoable(closeTab)],
   undo: [[], takeBack],
   open: [['up', 'str'], (host, display) => show(openInfo(host, display))],
-  openMonitors: [['up'], (host) => newTab(screensOf(computer(host)).slice(0, 9).map((d) => infoOf(computer(host), d)))],
+  // As they stand on the desk where that is known. Together in a tab already, perhaps with others: that tab is shown as it is.
+  openMonitors: [['up'], (host) => {
+    const c = computer(host);
+    const infos = screensOf(c).slice(0, 9).map((d) => infoOf(c, d));
+    const at = infos.map((i) => tabOf(placeOf(i)?.id));
+    if (canPlace(c) && !(at[0] && at.every((x) => x === at[0]))) openPlaced(host); else newTab(infos);
+  }],
   openPlaced: [['up'], openPlaced],
   openAll: [[], () => newTab(net_.computers.filter((c) => c.up).flatMap((c) => screensOf(c).map((d) => infoOf(c, d))).slice(0, 9))],
   beside: [['up', 'str'], (host, display) => addBeside(openInfo(host, display))],
@@ -911,12 +954,22 @@ const COMMANDS = {
   menu: [['tile', 'num', 'num'], tileMenu],
   layouts: [['num', 'num'], layoutMenu],
   toastAt: [['num', 'num', 'num', 'num'], toastAt],
-  mute: [['tile'], (id) => { tiles.get(id).muted = !tiles.get(id).muted; tiles.get(id).used = Date.now(); render(); }],
+  watch: [['tile'], watch],
+  mute: [['tile'], (id) => {
+    const tile = tiles.get(id);
+    const on = quietTile(tile);
+    if (on && tile.sound === false) tile.call('setSound', true);
+    tile.muted = !on;
+    tile.used = Date.now();
+    render();
+  }],
   refresh: [[], () => refresh()],
   reload: [['tile'], (id) => tiles.get(id).reload()],
   add: [['str'], (s) => {
     const host = G.parseHost(s, net_.suffix);
-    if (!host) return say(t('addBad'));
+    badHost = host ? '' : s;
+    if (!host) return render();
+    if (settings.manual.includes(host) || net_.computers.some((c) => c.host === host)) say(t('addHave', { name: host.split('.')[0] }));
     const code = G.isPhone(host) && G.codeIn(s);
     if (code) session.fromPartition('persist:remote').cookies.set({ url: G.originOf(host), name: 'tr_auth', value: code, httpOnly: true, sameSite: 'strict', expirationDate: Date.now() / 1000 + 31536000 })
       .then(() => { for (const x of tiles.values()) if (x.info.host === host) x.reload(); }, () => {}); // it may be open already, asking for its link
@@ -942,7 +995,9 @@ const COMMANDS = {
   keyHelp: [[], () => { win.show(); win.focus(); go('settings'); }],
   checkUpdate: [[], () => checkUpdate(true)],
   getUpdate: [[], getUpdate],
-  applyUpdate: [[], applyUpdate],
+  applyUpdate: [[], () => applyUpdate()],
+  // Up there it is pressed by mistake easily, and every screen closes for a moment.
+  askUpdate: [['num', 'num'], (x, y) => popup([{ label: t('upClose'), enabled: false }, { label: t('upRestart'), click: () => applyUpdate() }], win, x, y)],
 };
 
 // Linux has no login item API in Electron: use the desktop's own autostart folder.
@@ -1027,7 +1082,10 @@ function secureSession() {
     let dest = path.join(app.getPath('downloads'), base);
     for (let n = 2; existsSync(dest); n++) dest = path.join(app.getPath('downloads'), `${name} (${n})${ext}`);
     item.setSavePath(dest);
-    item.once('done', (_x, state) => say(t(state === 'completed' ? 'saved' : 'saveFailed', { f: path.basename(dest) })));
+    item.once('done', (_x, state) => {
+      if (state === 'completed') markForeign(dest);
+      say(t(state === 'completed' ? 'saved' : 'saveFailed', { f: path.basename(dest) }));
+    });
   });
 }
 
@@ -1044,7 +1102,7 @@ export const hooks = {
   reveal: (w, quiet) => { if (!app.commandLine.hasSwitch('background')) w[quiet ? 'showInactive' : 'show'](); },
 };
 const reveal = (w, quiet) => hooks.reveal(w, quiet);
-export const inspect = () => ({ toast, win, tabs, tiles, page, capture, target, settings, update, net: net_, keyboards });
+export const inspect = () => ({ toast, win, tabs, tiles, page, capture, target, settings, update, net: net_, keyboards, applyUpdate });
 
 async function start() {
   const bounds = restore();
@@ -1058,7 +1116,9 @@ async function start() {
   capture = new Capture(HELPER);
   capture.on('key', onKey);
   capture.on('held', (code) => router.hold(code));
-  access = String(readJson('state.json').access ?? '');
+  const was_ = readJson('state.json');
+  access = String(was_.access ?? '');
+  if (was_.quiet) writeJson('state.json', { access });
   capture.on('trusted', (on) => {
     if (on && access !== app.getVersion()) writeJson('state.json', { access: (access = app.getVersion()) });
     updateCapture();
@@ -1079,7 +1139,7 @@ async function start() {
   win.on('close', (e) => { if (!quitting && byShortcut()) return e.preventDefault(); if (tiles.size || closing.size) { e.preventDefault(); app.quit(); } });
   win.on('closed', () => app.quit());
   win.once('ready-to-show', () => {
-    reveal(win);
+    reveal(win, was_.quiet);
     go(page);
     for (const l of tabs.flatMap((x) => L.leaves(x.root))) if (l.tile?.own?.out && !tiles.has(l.id)) openTile(l.id, l.tile);
   });
@@ -1091,7 +1151,8 @@ async function start() {
   for (const e of ['resume', 'unlock-screen']) powerMonitor.on(e, () => nudge('resume'));
   const network = () => JSON.stringify(Object.values(os.networkInterfaces()).flat().filter((a) => !a.internal && !a.address.startsWith('fe80')).map((a) => a.address).sort());
   // Holding up the end of the app would cancel a shutdown on a Mac: then the computers are only told.
-  powerMonitor.on('shutdown', leave);
+  powerMonitor.on('shutdown', () => { turningOff = true; leave(); });
+  win.on('session-end', () => { turningOff = true; });
   let was = network();
   // The window goes a moment before the app does; an error in between would show a message and keep the app open.
   const every = (ms, fn) => setInterval(() => win.isDestroyed() || fn(), ms).unref();
@@ -1100,7 +1161,7 @@ async function start() {
   every(15000, () => { if (win.isVisible() && (page === 'home' || net_.state !== 'ok')) refresh(); });
   clearOldUpdate();
   if (mac) every(120, watchEdge);
-  if (app.isPackaged) { setTimeout(checkUpdate, 20000); every(12 * 3600e3, checkUpdate); }
+  if (app.isPackaged) { setTimeout(checkUpdate, 20000); every(6 * 3600e3, checkUpdate); every(60000, updateWhenIdle); }
 }
 
 const comeForward = () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } };
@@ -1127,7 +1188,10 @@ function broken(e) {
   dialog.showErrorBox(app.name, translator(lang())('broken', { f }));
 }
 process.on('uncaughtException', broken);
-app.on('will-quit', () => capture?.stop());
+app.on('will-quit', () => {
+  capture?.stop();
+  if (settings.autoUpdate && !turningOff && (app.isPackaged || process.env.APPIMAGE)) try { applyUpdate(false); } catch (e) { console.error('update', e.message); }
+});
 app.on('window-all-closed', () => app.quit());
 app.on('web-contents-created', (_e, wc) => wc.on('will-attach-webview', (e) => e.preventDefault()));
 // A worker answers before onlyInterface() is asked: one that an earlier version let in goes before the first page.

@@ -16,6 +16,8 @@ enum class Key {
     TrayOpen,
     TrayUpdateAvailableFmt, // "Update Available (v{version})…"
     TrayQuit,
+    TrayHide, // The service keeps running: only the icon goes
+    TrayStopHint,
 
     // Panel header & status
     StatusStarting,

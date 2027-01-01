@@ -32,7 +32,8 @@ def run_trackpad_bottom_check(cdp: Any, base_url: str, status_state: dict[str, A
               const s = document.getElementById('stage').getBoundingClientRect();
               const d = document.getElementById('mouseDock').getBoundingClientRect();
               const keyboard = document.getElementById('dockKeyboard');
-              const keyboardInset = keyboard.hidden || keyboard.classList.contains('dock-hidden')
+              const bar = document.getElementById('touchBar');
+              const keyboardInset = keyboard.hidden || keyboard.classList.contains('dock-hidden') || bar.offsetHeight > bar.offsetWidth
                 ? 0 : s.bottom - keyboard.getBoundingClientRect().top;
               const c = new DOMMatrixReadOnly(getComputedStyle(document.getElementById('touchCursor')).transform);
               return {top: v.top, bottom: v.bottom, width: v.width, viewTop: s.top,
@@ -116,7 +117,7 @@ def run_trackpad_bottom_check(cdp: Any, base_url: str, status_state: dict[str, A
                     read()
                 touch('touchEnd', [])
                 wait_until(lambda: abs(read()['viewBottom'] - read()['bottom'] - expected) < 1,
-                           f'Canvas did not settle at bottom slack {expected}')
+                           lambda: f'Canvas did not settle at bottom slack {expected} ({width}x{height}, {visibility}): {read()}')
                 end = read()
                 slack = end['viewBottom'] - end['bottom']
                 if abs(slack - expected) > 1:

@@ -189,6 +189,7 @@ private final class HTTPStream: NWProtocolFramerImplementation {
 
 actor TailHTTPServer {
     typealias Handler = @Sendable (HTTPRequest) async -> HostResponse
+    static let maxConnections = 64
     private let host: String
     private let port: UInt16
     private let reuse: Bool
@@ -273,7 +274,8 @@ actor TailHTTPServer {
         }
     }
     private func accept(_ connection: NWConnection, handler: @escaping Handler) {
-        guard !stopping else { connection.cancel(); return }
+        // As many as the Windows and Linux hosts take, so that open connections cannot use up this Mac.
+        guard !stopping, connections.count < Self.maxConnections else { connection.cancel(); return }
         let id = UUID()
         connections[id] = connection
         let queue = DispatchQueue(label: "TailRemote.TailHTTPConnection", qos: .userInitiated)
@@ -333,6 +335,9 @@ final class TailHTTPConnection: @unchecked Sendable {
     private var bodyComplete = true
     private var bodyFailed = false
     private var expectContinue = false
+    /// A request that has begun has this long to finish its header, however slowly it trickles in.
+    private static let headerTime: TimeInterval = 30
+    private var headerDeadline: DispatchTime?
     struct FramingError: Error { let status: Int }
 
     init(_ connection: NWConnection, queue: DispatchQueue, timeout: TimeInterval, pacer: HTTPTransferPacer = .shared) {
@@ -345,7 +350,7 @@ final class TailHTTPConnection: @unchecked Sendable {
     }
     private func receive() async throws {
         guard !eof else { throw FramingError(status: 400) }
-        if timeout > 0 { timer.schedule(deadline: .now() + timeout) }
+        if timeout > 0 { timer.schedule(deadline: min(.now() + timeout, headerDeadline ?? .distantFuture)) }
         let (data, complete): (Data?, Bool) = try await withCheckedThrowingContinuation { continuation in
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, complete, error in
                 self.timer.schedule(deadline: .distantFuture)
@@ -386,9 +391,11 @@ final class TailHTTPConnection: @unchecked Sendable {
                 return result
             }
             guard buffer.count < limit else { throw FramingError(status: status) }
+            if limit == Self.headerLimit, !buffer.isEmpty, headerDeadline == nil { headerDeadline = .now() + Self.headerTime }
             try await receive()
         }
     }
+    private static let headerLimit = 32768
     private static func trimOWS(_ bytes: UnsafeBufferPointer<UInt8>, _ start: Int, _ end: Int) -> (Int, Int) {
         var s = start
         var e = end
@@ -641,7 +648,8 @@ final class TailHTTPConnection: @unchecked Sendable {
         while true {
             let request: HTTPRequest
             do {
-                let rawHeader = try await block(until: Self.headerEnd, limit: 32768, status: 431)
+                let rawHeader = try await block(until: Self.headerEnd, limit: Self.headerLimit, status: 431)
+                headerDeadline = nil
                 request = try parseRequest(rawHeader)
             } catch {
                 if !buffer.isEmpty || !eof {

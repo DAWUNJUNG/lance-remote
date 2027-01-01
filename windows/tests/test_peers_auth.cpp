@@ -257,6 +257,18 @@ int main() {
             break;
         }
 
+        // Another account of this computer through its own tailnet address: it may look at the state, and control nothing.
+        auto own = [&](const char* method, const char* path) {
+            return rawRequest(mainPort, method, path, "win.ts.net:7443",
+                              {{"X-Forwarded-For", "100.64.0.10"}, {"Origin", "https://win.ts.net:7443"}}).status;
+        };
+        if (own("GET", "/api/peers") != 200 || own("POST", "/api/offer") != 403 || own("POST", "/api/settings") != 403 ||
+            own("GET", "/api/clipboard") != 403 || own("GET", "/api/files/download") != 403) {
+            std::fprintf(stderr, "FAIL: this computer through its own tailnet address\n");
+            rc = 1;
+            break;
+        }
+
         // 3. Direct Network authenticated request -> 403
         auto rDirectAuth = rawRequest(directPort, "GET", "/api/peers",
                                       "127.0.0.1:" + std::to_string(directPort),

@@ -30,9 +30,9 @@ object Updates {
     }
 
     /** The newer release named by latest.json; null when up to date, malformed or hosted elsewhere. */
-    fun newer(manifest: String, current: String, language: String = "en"): Release? = runCatching {
+    fun newer(manifest: String, current: String, language: String = "en", kind: String = BuildConfig.UPDATE_ENTRY): Release? = runCatching {
         val json = JSONObject(manifest)
-        val entry = json.getJSONObject("platforms").getJSONObject("android")
+        val entry = json.getJSONObject("platforms").getJSONObject(kind)
         val version = entry.getString("version").removePrefix("v")
         val url = entry.getJSONArray("urls").getString(0)
         val sha256 = entry.getString("sha256").lowercase()

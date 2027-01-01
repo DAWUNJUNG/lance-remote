@@ -46,7 +46,7 @@
         history.replaceState(null, '', u.pathname + u.search + u.hash);
       }
       if (!window.__trInitialStatus) {
-        window.__trStatusFetch = fetch('/api/status', { cache: 'no-store' });
+        window.__trStatusFetch = fetch('/api/status', { cache: 'no-store', signal: AbortSignal.timeout?.(30000) });
         window.__trStatusFetch.catch(() => {});
       }
     </script>
@@ -144,13 +144,12 @@
           <path d="M6.25 9V3.4a1.15 1.15 0 0 1 2.3 0v3.9l3 .65a1.6 1.6 0 0 1 1.2 1.85l-.6 3.2a1.6 1.6 0 0 1-1.57 1.3H7.6a2 2 0 0 1-1.7-.95L3.7 9.9a1.05 1.05 0 0 1 1.7-1.2z" />
         </svg>
       </button>
-      <button id="padToggle" class="touch-only dockButton" type="button" aria-label="Mouse controls" data-i18n-aria="mouse.controls" aria-controls="mouseDock" hidden>
+      <button id="padToggle" class="touch-only dockButton" type="button" aria-label="Hide the controls" hidden>
         <svg class="icon padHide" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M3.5 6l4.5 4.5L12.5 6" />
         </svg>
         <svg class="icon padShow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="4" y="1.75" width="8" height="12.5" rx="4" />
-          <path d="M8 4.5v2.25" />
+          <path d="M3.5 10L8 5.5l4.5 4.5" />
         </svg>
       </button>
       <button id="dockKeyboard" class="touch-only dockButton" type="button" aria-label="Keyboard" data-i18n-aria="toolbar.keys" hidden>
@@ -159,6 +158,7 @@
           <path d="M4.25 6.5h.5M7 6.5h.5M9.75 6.5h.5M11.75 6.5h.5M5 9.5h6" />
         </svg>
       </button>
+      <div id="touchBar" class="touch-only" role="toolbar" aria-label="Controls" data-i18n-aria="bar.controls" hidden></div>
       <div id="keyBar" class="touch-only" role="toolbar" aria-label="Special keys" data-i18n-aria="keys.special" hidden></div>
       <div id="connection" role="status">
         <div class="connectionCard">
@@ -173,7 +173,7 @@
               <path d="M10 6.5v4.2M10 13.5h.01" />
             </svg>
           </div>
-          <div id="connectionTitle" data-i18n="conn.connecting">Connecting to the remote computer…</div>
+          <div id="connectionTitle" role="heading" aria-level="1" data-i18n="conn.connecting">Connecting to the remote computer…</div>
           <div id="connectionSub" class="connectionSub" hidden></div>
           <form id="authForm" class="authForm" hidden>
             <div class="authCode" role="group" aria-labelledby="connectionTitle">
@@ -238,6 +238,13 @@
           </svg>
           <span class="btnLabel" data-i18n="toolbar.stream">Stream</span>
         </button>
+        <button id="watchButton" aria-pressed="false" title="View only" data-i18n-title="watch.title">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M1.5 8S4 3.75 8 3.75 14.5 8 14.5 8 12 12.25 8 12.25 1.5 8 1.5 8Z" />
+            <circle cx="8" cy="8" r="1.9" />
+          </svg>
+          <span class="btnLabel" data-i18n="watch.button">View only</span>
+        </button>
         <button id="sound" aria-pressed="true">
           <svg class="icon icon-off" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M8 3.25 4.75 6H2.5v4h2.25L8 12.75V3.25Z" />
@@ -276,7 +283,11 @@
           <span class="btnLabel" data-i18n="toolbar.fullscreen">Full screen</span>
         </button>
       </nav>
-      <button id="revealBar" aria-label="Show controls" title="Show controls" data-i18n-aria="toolbar.showControls" data-i18n-title="toolbar.showControls"></button>
+      <button id="revealBar" aria-label="Show controls" title="Show controls" data-i18n-aria="toolbar.showControls" data-i18n-title="toolbar.showControls"><span></span></button>
+      <button id="watchBadge" type="button" title="Control the computer again" data-i18n-title="watch.stop" hidden>
+        <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8s2.4-4.25 6.5-4.25S14.5 8 14.5 8s-2.4 4.25-6.5 4.25S1.5 8 1.5 8z" /><circle cx="8" cy="8" r="1.9" /></svg>
+        <span data-i18n="watch.button">View only</span>
+      </button>
       <textarea
         id="softKeyboard"
         aria-label="Remote text input"
