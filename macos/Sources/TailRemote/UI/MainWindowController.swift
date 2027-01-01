@@ -290,10 +290,7 @@ final class InlineLinkLabel: NSView {
         linkRange = nil
         isHoveringLink = false
         isFocused = false
-        textField.maximumNumberOfLines = 1
-        textField.lineBreakMode = .byTruncatingTail
-        textField.cell?.usesSingleLineMode = true
-        textField.cell?.wraps = false
+        wrapLines()
         textField.textColor = color
         textField.stringValue = text
         textField.setAccessibilityElement(true)
@@ -307,14 +304,19 @@ final class InlineLinkLabel: NSView {
         linkPrefixColor = prefixColor
         linkTitle = linkText
         linkURL = url
-        textField.maximumNumberOfLines = 0
-        textField.lineBreakMode = .byWordWrapping
-        textField.cell?.usesSingleLineMode = false
-        textField.cell?.wraps = true
+        wrapLines()
         textField.setAccessibilityElement(false)
         textField.cell?.setAccessibilityElement(false)
         if changed || linkRange == nil { rebuildAttributedString() }
         noteFocusRingMaskChanged()
+    }
+
+    /// A sentence is longer in some languages; it is never cut off.
+    private func wrapLines() {
+        textField.maximumNumberOfLines = 0
+        textField.lineBreakMode = .byWordWrapping
+        textField.cell?.usesSingleLineMode = false
+        textField.cell?.wraps = true
     }
 
     @discardableResult

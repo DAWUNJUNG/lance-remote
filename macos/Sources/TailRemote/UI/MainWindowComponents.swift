@@ -317,8 +317,8 @@ private struct PermissionRow {
     let view = NSView()
     private let iconName: String
     private let badge: IconBadge
-    private let titleLabel = HubTheme.makeLabel("", size: 13, weight: .semibold)
-    private let subtitleLabel = HubTheme.makeLabel("", size: 11.5, color: .secondaryLabelColor)
+    private let titleLabel = HubTheme.makeLabel("", size: 13, weight: .semibold, singleLine: false)
+    private let subtitleLabel = HubTheme.makeLabel("", size: 11.5, color: .secondaryLabelColor, singleLine: false)
     private let grantedStack: NSStackView
     private let grantedText = HubTheme.makeLabel("", size: 12, weight: .medium, color: .systemGreen)
     private let grantButton = ModernButton(variant: .primary, compact: true, title: AppLanguage.shared.t("perm.grant"))

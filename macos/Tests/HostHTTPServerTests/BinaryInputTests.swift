@@ -547,6 +547,8 @@ final class BinaryInputTests: XCTestCase {
     func testDragsMoveAndClicksCountAsThisMacIsSet() {
         var posted: [CGEvent] = []
         let session = PlatformInputSession(bounds: CGRect(x: 0, y: 0, width: 1001, height: 501)) { posted.append($0) }
+        var now: TimeInterval = 1000
+        session.clock = { now }
         func at(_ x: Int, _ y: Int) -> [UInt8] {
             [x * 65535 / 1000, y * 65535 / 500].flatMap { [UInt8($0 & 255), UInt8($0 >> 8)] }
         }
@@ -560,7 +562,7 @@ final class BinaryInputTests: XCTestCase {
 
         // As slow as this Mac still takes for a double click, and later than the network may explain.
         for (wait, clicks) in [(0, 2), (NSEvent.doubleClickInterval, 3), (NSEvent.doubleClickInterval + 0.3, 1)] {
-            Thread.sleep(forTimeInterval: wait)
+            now += wait
             button(true)
             XCTAssertEqual(posted.last?.getIntegerValueField(.mouseEventClickState), Int64(clicks), "after \(wait) s")
             button(false)

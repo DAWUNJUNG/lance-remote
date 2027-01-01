@@ -126,6 +126,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     static let clickJitter: TimeInterval = 0.1
     private var lastClickButton: UInt8 = 0xFF
     private var lastClickTime: TimeInterval = 0
+    var clock: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     private var lastClickPoint: CGPoint = .zero
     private var lastClickCount: Int64 = 1
     private var wheelAccX: Double = 0
@@ -433,7 +434,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
                                   : buttonNumber == 1 ? (down ? .rightMouseDown : .rightMouseUp)
                                   : (down ? .otherMouseDown : .otherMouseUp)
             if down {
-                let now = ProcessInfo.processInfo.systemUptime
+                let now = clock()
                 let adjacent = hypot(point.x - lastClickPoint.x, point.y - lastClickPoint.y) < 5.0
                 if buttonCode == lastClickButton && (now - lastClickTime) < NSEvent.doubleClickInterval + Self.clickJitter && adjacent {
                     lastClickCount = min(3, lastClickCount + 1)

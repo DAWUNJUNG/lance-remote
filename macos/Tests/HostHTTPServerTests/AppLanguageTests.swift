@@ -82,6 +82,23 @@ final class AppLanguageTests: XCTestCase {
         XCTAssertFalse(offersTailscale(nil, app: app))
     }
 
+    @MainActor func testALongSentenceOnTheShareCardIsNotCutOff() {
+        _ = NSApplication.shared
+        let label = InlineLinkLabel(size: 12.5)
+        label.widthAnchor.constraint(equalToConstant: 260).isActive = true
+        func height(_ text: String) -> CGFloat {
+            label.setPlainText(text, color: .labelColor)
+            label.layoutSubtreeIfNeeded()
+            return label.fittingSize.height
+        }
+        let oneLine = height("OK")
+        for code in AppLanguage.names.map(\.0) {
+            let text = AppLanguage.strings[code]?["host.portConflict"] ?? ""
+            let width = (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12.5)]).width
+            if width > 260 { XCTAssertGreaterThan(height(text), oneLine * 1.5, code) }
+        }
+    }
+
     func testEnglishStandsInForOtherLanguages() {
         XCTAssertEqual(AppLanguage.resolveSystem(["it-IT"]), "en")
         XCTAssertEqual(AppLanguage.resolveSystem([]), "en")
