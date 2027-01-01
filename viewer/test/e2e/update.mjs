@@ -102,7 +102,7 @@ const beside = readdirSync(apps);
 const signed = (m, key = privateKey) => { const body = JSON.stringify(m).slice(0, -1); return `${body},"signature":"${sign(null, Buffer.from(body), key).toString('base64')}"}\n`; };
 const manifest = (o = {}) => ({ version: NEW, notes: 'English', notesI18n: { ko: '화면이 더 빨리 열려요.' }, platforms: { [it.key]: {
   version: NEW, urls: [`https://github.com/DAWUNJUNG/lance-version/releases/download/v${NEW}/${file}`], sha256, ...o } } });
-let latest = signed(manifest());
+let latest = signed(manifest({ version: OLD })); // 20 s after its start the app looks by itself: nothing new until the cases begin
 let send = (r) => r.end(pkg);
 let downloads = 0;
 const tls = certificate(work);
