@@ -427,7 +427,7 @@ class SessionTest {
         device.findObject(By.text("Esc")).click()
         expect("+Escape", "-Escape")
         // Hold a key: the same place offers it with each modifier, named as on a PC.
-        device.findObject(By.text("Tab")).click(700)
+        device.findObject(By.text("Tab")).click(3_000) // on a slow machine 700 ms counted as a tap
         assertEquals("the finger that held it presses nothing", emptyList<String>(), office.keys)
         shot("key-row-hold")
         assertTrue(device.wait(Until.hasObject(By.text("Win+Tab")), 8_000))
