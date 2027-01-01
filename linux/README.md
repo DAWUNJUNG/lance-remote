@@ -70,6 +70,8 @@ A desktop belongs to a login session, so what can be shown depends on that sessi
 | :--- | :--- |
 | Logged in | Works. |
 | Reboot with automatic login | Works; the service starts with the session. |
+| Locked, GNOME on Wayland | The lock screen itself is not shown. The page asks for the password of the signed-in user, unlocks the computer and goes on. |
+| Locked, X11 (seen with GNOME and XFCE) | The lock screen is shown. It can be black until you press a key; then type the password there. |
 | Login screen (GDM, SDDM, LightDM) | **Not visible.** It belongs to another user, and your user services are not running yet. Log in at the machine or enable automatic login. |
 | Server, or no monitor | Use the headless service below. You get a separate, empty desktop, not the one of a logged-in user. |
 
