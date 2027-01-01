@@ -97,8 +97,7 @@ jobs:
           [[ -n "$UPDATE_SIGNING_KEY" && "$SIGN_IDENTITY" != - ]] || { echo '::notice::Skipped: no signing keys here'; exit 0; }
           mkdir "$RUNNER_TEMP/release"; cp macos/dist/*.zip macos/dist/*.dmg "$RUNNER_TEMP/release/"
           node scripts/generate-latest-json.mjs --version "$VERSION" --artifacts-dir "$RUNNER_TEMP/release" --allow-missing
-          unset UPDATE_SIGNING_KEY # a build has no need of it
-          VERSION=1.0.0 ./macos/release.sh
+          VERSION=1.0.0 env -u UPDATE_SIGNING_KEY ./macos/release.sh # a build has no need of the key; the check below signs with it
           mv "macos/dist/LanceRemote-1.0.0-$ARCH.zip" "$RUNNER_TEMP/old.zip"; rm macos/dist/LanceRemote-1.0.0-*
           ./tests/macos/update_check.sh "$RUNNER_TEMP/old.zip" "$RUNNER_TEMP/release" "$VERSION"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
