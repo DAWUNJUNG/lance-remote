@@ -151,7 +151,9 @@ static void on_stream_state_changed(void *userdata,
                                     enum pw_stream_state state,
                                     const char *error) {
     (void)old_state;
-    (void)error;
+    if (state == PW_STREAM_STATE_ERROR) {
+        fprintf(stderr, "[capture] PipeWire stream error: %s\n", error ? error : "unknown");
+    }
     tr_capture_pw_t *pw = userdata;
     if (state == PW_STREAM_STATE_STREAMING && !pw->last_buffer && !pw->restart_asked &&
         tr_portal_session_uses_mutter(pw->portal)) {
@@ -412,6 +414,50 @@ static const struct pw_stream_events k_pw_stream_events = {
     .process       = on_stream_process,
 };
 
+struct core_sync {
+    struct pw_thread_loop *loop;
+    int seq;
+    bool done;
+    bool failed;
+};
+
+static void on_core_done(void *userdata, uint32_t id, int seq) {
+    struct core_sync *sync = userdata;
+    if (id != PW_ID_CORE || seq != sync->seq) return;
+    sync->done = true;
+    pw_thread_loop_signal(sync->loop, false);
+}
+
+static void on_core_error(void *userdata, uint32_t id, int seq, int res, const char *message) {
+    (void)seq;
+    (void)res;
+    (void)message;
+    struct core_sync *sync = userdata;
+    if (id != PW_ID_CORE) return;
+    sync->failed = true;
+    pw_thread_loop_signal(sync->loop, false);
+}
+
+static bool sync_core_locked(tr_capture_pw_t *pw) {
+    static const struct pw_core_events events = {
+        PW_VERSION_CORE_EVENTS,
+        .done = on_core_done,
+        .error = on_core_error,
+    };
+    struct timespec deadline;
+    if (pw_thread_loop_get_time(pw->loop, &deadline, 2 * SPA_NSEC_PER_SEC) < 0) return false;
+
+    struct core_sync sync = { .loop = pw->loop };
+    struct spa_hook listener = {0};
+    if (pw_core_add_listener(pw->core, &listener, &events, &sync) < 0) return false;
+    sync.seq = pw_core_sync(pw->core, PW_ID_CORE, 0);
+    while (sync.seq >= 0 && !sync.done && !sync.failed) {
+        if (pw_thread_loop_timed_wait_full(pw->loop, &deadline) < 0) break;
+    }
+    spa_hook_remove(&listener);
+    return sync.done && !sync.failed;
+}
+
 tr_capture_pw_t *tr_capture_pw_create_ex(tr_portal_session_t *portal, uint32_t node_id,
                                          uint32_t req_width,
                                          uint32_t req_height,
@@ -465,14 +511,10 @@ tr_capture_pw_t *tr_capture_pw_create_ex(tr_portal_session_t *portal, uint32_t n
     if (pw->cursor.shapes) tr_cursor_hash_load(pw->cursor.shapes, &pw->theme);
 
     pw->loop = pw_thread_loop_new("tailremote-pw-cap", NULL);
-    if (!pw->loop) {
+    if (!pw->loop || pw_thread_loop_start(pw->loop) < 0) {
         close(pw_fd);
-        tr_pw_cursor_state_destroy(&pw->cursor);
-        tr_portal_session_unref(pw->portal);
-        pthread_cond_destroy(&pw->size_cv);
-        pthread_mutex_destroy(&pw->size_mu);
-        pthread_mutex_destroy(&pw->ctrl_mu);
-        free(pw);
+        if (pw->loop) pw_thread_loop_destroy(pw->loop);
+        tr_capture_pw_unref(pw);
         return NULL;
     }
 
@@ -486,7 +528,7 @@ tr_capture_pw_t *tr_capture_pw_create_ex(tr_portal_session_t *portal, uint32_t n
     }
 
     pw->core = pw_context_connect_fd(pw->ctx, pw_fd, NULL, 0);
-    if (!pw->core) {
+    if (!pw->core || !sync_core_locked(pw)) {
         goto fail_locked;
     }
 
@@ -520,10 +562,6 @@ tr_capture_pw_t *tr_capture_pw_create_ex(tr_portal_session_t *portal, uint32_t n
     pw->restart_event = pw_loop_add_event(pw_thread_loop_get_loop(pw->loop), on_pw_restart_event, pw);
     pw->restart_timer = pw_loop_add_timer(pw_thread_loop_get_loop(pw->loop), on_pw_restart_timer, pw);
     if (!pw->settle_event || !pw->restart_event || !pw->restart_timer) goto fail_locked;
-    if (pw_thread_loop_start(pw->loop) < 0) {
-        pw_stream_disconnect(pw->stream);
-        goto fail_locked;
-    }
 
     pw_thread_loop_unlock(pw->loop);
     pthread_mutex_lock(&g_captures_mu);
@@ -561,13 +599,9 @@ fail_locked:
         pw->ctx = NULL;
     }
     pw_thread_loop_unlock(pw->loop);
+    pw_thread_loop_stop(pw->loop);
     pw_thread_loop_destroy(pw->loop);
-    tr_pw_cursor_state_destroy(&pw->cursor);
-    tr_portal_session_unref(pw->portal);
-    pthread_cond_destroy(&pw->size_cv);
-    pthread_mutex_destroy(&pw->size_mu);
-    pthread_mutex_destroy(&pw->ctrl_mu);
-    free(pw);
+    tr_capture_pw_unref(pw);
     return NULL;
 }
 
