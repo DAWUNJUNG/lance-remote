@@ -160,7 +160,7 @@ class SessionTest {
     }
 
     /** As [press], in the page. */
-    private fun tap(session: Session, id: String) {
+    private fun tap(session: Session, id: String, tries: Int = 3) {
         SystemClock.sleep(500)
         // For a moment after the keyboard has gone, its button is out of sight and not yet in its place.
         var at = ""
@@ -173,7 +173,13 @@ class SessionTest {
         }
         val (x, y) = at.split(',').map { it.toFloat().toInt() }
         val corner = IntArray(2).also { ui { _ -> session.webView!!.getLocationOnScreen(it) } }
+        // On a slow machine the finger is up too late: the page takes that for a long press, which clicks nothing.
+        js(session, "window.pressed = ''; for (const type of ['click', 'contextmenu']) addEventListener(type, () => { window.pressed = type; }, { capture: true, once: true })")
         FakeHost.note("tap $id at ${corner[0] + x},${corner[1] + y} taken: ${device.click(corner[0] + x, corner[1] + y)}")
+        val end = SystemClock.elapsedRealtime() + 3_000
+        var pressed: String
+        do { SystemClock.sleep(100); pressed = js(session, "window.pressed").trim('"') } while (pressed.isEmpty() && SystemClock.elapsedRealtime() < end)
+        if (pressed == "contextmenu" && tries > 1) tap(session, id, tries - 1)
     }
 
     /** The picture is playing, whichever viewer runs. */
