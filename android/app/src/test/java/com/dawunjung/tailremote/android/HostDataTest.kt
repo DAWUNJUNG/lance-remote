@@ -106,4 +106,10 @@ class HostDataTest {
         val found = HostInfo.parseDisplays(org.json.JSONArray(sent))
         assertEquals(listOf("" to false, "Virtual Display" to true, "DELL U2720Q" to false), found.map { it.name to it.virtual })
     }
+
+    @Test fun thePhoneKnowsItsOwnName() = kotlinx.coroutines.runBlocking {
+        assertTrue(Tailscale.isThisPhone("localhost"))
+        assertFalse(Tailscale.isThisPhone("192.0.2.1"))
+        assertFalse(Tailscale.isThisPhone("nowhere.invalid"))
+    }
 }

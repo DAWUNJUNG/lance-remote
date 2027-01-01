@@ -91,7 +91,7 @@ extension AppLanguage {
             "tailscale.connect": "Tailscale に接続してください。",
             "tailscale.reconnecting": "Tailscale に再接続中…",
             "tailscale.open": "Tailscale を開く",
-            "host.portConflict": "別のアプリ (または別の Lance Remote) がポート {port} を使用中です。先にそちらを終了してください。",
+            "host.portConflict": "ポート {port} は別のアプリが使用中です。先に終了してください。",
         ],
         "zh-Hans": [
             "menu.language": "语言",
