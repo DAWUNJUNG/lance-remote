@@ -306,8 +306,8 @@ async function test() {
     const mouse = (type, x, y) => S().win.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1, modifiers: type === 'mouseMove' ? ['leftButtonDown'] : [] });
     const drag = async (d, to, name) => {
       const r = await ui(`(() => { const r = document.querySelector('[data-drag="${byDisplay(d).id}"]').getBoundingClientRect(); return [r.x + 60, r.y + r.height / 2]; })()`);
-      mouse('mouseDown', ...r); mouse('mouseMove', r[0] + 20, r[1] + 8); mouse('mouseMove', ...to);
-      await until('the line', () => ui(`!document.querySelector('#aim').hidden`));
+      mouse('mouseDown', ...r); mouse('mouseMove', r[0] + 20, r[1] + 8);
+      await until('the line', () => { mouse('mouseMove', ...to); return ui(`!document.querySelector('#aim').hidden`); }); // a hand keeps moving
       if (name) await shot(name);
       mouse('mouseUp', ...to);
     };
