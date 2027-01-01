@@ -761,7 +761,7 @@ async function test() {
       menu.items[4].click();
       await until('four', () => L.leaves(S().tabs[0].root).length === 4);
     } finally { Menu.prototype.popup = popup; win.setContentSize(...size); }
-    await until('wide again', () => ui(`innerWidth >= ${size[0] - 2} && document.querySelector('#top [data-do*=layouts] span').checkVisibility()`));
+    await until('wide again', () => ui(`innerWidth >= ${size[0] - 2} && (innerWidth <= 1080 || document.querySelector('#top [data-do*=layouts] span').checkVisibility())`)); // the words need room, and a small screen has none
   });
 
   await step('lists and fields have names that can be read out; a long name stays in its card', async () => {

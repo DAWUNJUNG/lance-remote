@@ -66,6 +66,8 @@ h2 { font-size: 16px; line-height: 1.4; font-weight: 650; }
 .keys.on, .chip.on { color: var(--accent); background: var(--soft); }
 @media (max-width: 1080px) { #top .keys span, #top .chip span { display: none; } }
 @media (max-width: 900px) { .home span { display: none; } }
+/* Windows keeps 138 px of the bar for its own buttons. */
+@media (max-width: 560px) { #top { gap: 2px; } #top .keys, #top .chip { padding: 0 8px; } }
 .new { min-height: 30px; font-size: 12.5px; padding: 0 12px; flex: none; }
 .bar .eye { height: 22px; padding: 0 8px; gap: 5px; font-size: 11.5px; }
 .bar .eye svg { width: 14px; height: 14px; }
