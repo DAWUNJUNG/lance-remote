@@ -265,7 +265,8 @@ const primary = (c) => c.displays.find((d) => d.primary) ?? c.displays[0];
 
 const placeOf = ({ host, display }) => tabs.flatMap((x) => L.leaves(x.root)).find((l) => {
   const now = tiles.get(l.id)?.info ?? l.tile;
-  return now?.host === host && now.display === display;
+  // A phone has one screen, which is called main until its link is known.
+  return now?.host === host && (now.display === display || G.isPhone(host));
 });
 
 /** A screen is open only once (a second view would end the first one's session), so asking for it
@@ -895,7 +896,8 @@ const COMMANDS = {
     const host = G.parseHost(s, net_.suffix);
     if (!host) return say(t('addBad'));
     const code = G.isPhone(host) && G.codeIn(s);
-    if (code) session.fromPartition('persist:remote').cookies.set({ url: G.originOf(host), name: 'tr_auth', value: code, httpOnly: true, sameSite: 'strict', expirationDate: Date.now() / 1000 + 31536000 }).catch(() => {});
+    if (code) session.fromPartition('persist:remote').cookies.set({ url: G.originOf(host), name: 'tr_auth', value: code, httpOnly: true, sameSite: 'strict', expirationDate: Date.now() / 1000 + 31536000 })
+      .then(() => { for (const x of tiles.values()) if (x.info.host === host) x.reload(); }, () => {}); // it may be open already, asking for its link
     if (!settings.manual.includes(host)) change('manual', [...settings.manual, host]);
     refresh(true);
   }],

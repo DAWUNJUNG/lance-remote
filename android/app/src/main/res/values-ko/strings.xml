@@ -258,7 +258,7 @@
     <string name="phone_allow_body">다른 기기에서 화면 전체를 보고 누르고 입력할 수 있어요. 휴대폰을 손에 든 것과 같아요. Tailscale로만, 아래 접속 코드가 있어야 연결돼요.</string>
     <string name="phone_old_android">Android 13 이상에서 쓸 수 있어요. 이 휴대폰에서 다른 기기에 연결하는 건 그대로 돼요.</string>
     <string name="phone_access">접근성에서 Lance Version 켜기</string>
-    <string name="phone_access_body">화면을 보여 주고 대신 누르려면 필요해요. 설정을 열고, 다운로드한 앱에서 Lance Version을 찾아 켜 주세요.</string>
+    <string name="phone_access_body">화면을 보여 주고 대신 누르려면 필요해요. 설정을 열고, ‘다운로드한 앱’이나 ‘설치된 앱’에서 Lance Version을 찾아 켜 주세요.</string>
     <string name="phone_restricted">스위치가 회색이라 안 눌리나요?</string>
     <string name="phone_restricted_body">스위치를 한 번 눌러 본 다음, 여기서 앱 정보를 열어 주세요. 오른쪽 위 ⋮에서 ‘제한된 설정 허용’을 고르고 다시 켜면 돼요.</string>
     <string name="phone_battery">쉬고 있을 때도 연결되게 하기</string>

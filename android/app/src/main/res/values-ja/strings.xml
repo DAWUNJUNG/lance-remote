@@ -246,7 +246,7 @@
     <string name="phone_allow_body">ほかのデバイスから画面全体を見て、タップや入力ができます。手に持っているのと同じです。Tailscale経由で、下のアクセスコードがある場合だけ接続できます。</string>
     <string name="phone_old_android">Android 13以降で使えます。このスマートフォンからほかのデバイスへの接続は、これまでどおりできます。</string>
     <string name="phone_access">ユーザー補助でLance Versionをオンにする</string>
-    <string name="phone_access_body">画面を表示し、代わりにタップするために必要です。設定を開き、ダウンロードしたアプリからLance Versionを探してオンにしてください。</string>
+    <string name="phone_access_body">画面を表示し、代わりにタップするために必要です。設定を開き、「ダウンロードしたアプリ」または「インストール済みアプリ」からLance Versionを探してオンにしてください。</string>
     <string name="phone_restricted">スイッチがグレーで押せない場合</string>
     <string name="phone_restricted_body">一度スイッチを押してから、ここでアプリ情報を開いてください。右上の⋮で「制限付き設定を許可」を選び、もう一度オンにします。</string>
     <string name="phone_battery">スリープ中も接続できるようにする</string>

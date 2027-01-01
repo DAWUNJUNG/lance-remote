@@ -92,11 +92,14 @@ class PhoneGestures(private val service: AccessibilityService) {
             return send(StrokeDescription(Path().apply { moveTo(at.x, at.y) }, pause, 1, true))
         }
         if (steps.isEmpty()) return
+        val before = at
         val way = Path().apply { moveTo(at.x, at.y) }
         var time = 1L
         while (steps.firstOrNull()?.kind == Kind.MOVE) steps.removeFirst().let { at = PointF(it.x, it.y); way.lineTo(at.x, at.y); time = STEP }
         val ends = steps.firstOrNull()?.kind == Kind.UP
         if (ends) steps.removeFirst()
+        // A move to where the finger is makes no event, and Android calls that cancelled: the lift would be lost.
+        else if (at == before) return
         send(from.continueStroke(way, 0, time, !ends))
     }
 

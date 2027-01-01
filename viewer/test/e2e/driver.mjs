@@ -1097,7 +1097,8 @@ async function test() {
       await ui(`app.do('go', 'home')`);
       await ui(`app.do('refresh')`);
       await wait(300);
-      await ui(`app.do('add', 'extra')`);
+      await ui(`document.querySelector('[data-add]').click(); document.getElementById('addInput').value = 'extra'`);
+      for (const type of ['keyDown', 'char', 'keyUp']) S().win.webContents.sendInputEvent({ type, keyCode: type === 'char' ? '\u000d' : 'Enter' });
       await until('listed', listed, 1500);
       await ui(`app.do('forget', 'extra.fake.test')`);
       await until('taken off', async () => !(await listed()), 1500);

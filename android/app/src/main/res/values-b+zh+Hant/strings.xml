@@ -246,7 +246,7 @@
     <string name="phone_allow_body">其他裝置可以看到整個畫面，並能點按和輸入，就像拿著手機一樣。只能透過 Tailscale，而且需要下面的存取碼。</string>
     <string name="phone_old_android">需要 Android 13 或以上版本。仍可從這裡連線到其他裝置。</string>
     <string name="phone_access">在「無障礙」中開啟 Lance Version</string>
-    <string name="phone_access_body">顯示畫面和代為點按需要此權限。開啟設定，在已下載的應用程式中找到 Lance Version 並開啟。</string>
+    <string name="phone_access_body">顯示畫面和代為點按需要此權限。開啟設定，在「已下載的應用程式」或「已安裝的應用程式」中找到 Lance Version 並開啟。</string>
     <string name="phone_restricted">開關是灰色的？</string>
     <string name="phone_restricted_body">先點一次開關，再從這裡開啟應用程式資訊。點右上角的 ⋮，選擇「允許受限制的設定」，然後重新開啟。</string>
     <string name="phone_battery">待機時也保持可連線</string>

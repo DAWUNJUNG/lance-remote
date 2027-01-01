@@ -227,7 +227,8 @@ try {
   }
 
   await step('a click opens the search, and English and Korean arrive in it', async () => {
-    await page.mouse.click(...await at(...search));
+    // As long as a person presses: in no time at all the press and the lift go to the phone as one.
+    await page.mouse.click(...await at(...search), { delay: 80 });
     await until('the search', () => focus().includes('search'));
     await until('the keyboard', () => shell('dumpsys input_method').includes('mInputShown=true'));
     await page.keyboard.type('hi ');

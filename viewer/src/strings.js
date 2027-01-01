@@ -2,7 +2,7 @@
 const en = {
   app: 'Lance Version Viewer', home: 'My computers', settings: 'Settings', close: 'Close', cancel: 'Cancel', ok: 'OK', later: 'Later',
   homeSub: 'Click a computer to see its screen.', refresh: 'Refresh', add: 'Add computer', addTitle: 'Add a computer by its address',
-  addHelp: 'If a computer is not in the list, type its Tailscale name. Example: office-pc', addButton: 'Add', remove: 'Remove from list',
+  addHelp: 'If a computer is not in the list, type its Tailscale name. Example: office-pc. For a phone, paste the link it shows.', addButton: 'Add', remove: 'Remove from list',
   addBad: 'Please check the address. It must be a name shown in Tailscale; an IP number does not work.',
   openAll: 'Show all at once', openMonitors: 'Show all {n} monitors', beside: 'Show side by side',
   searching: 'Looking for computers…', ready: 'Ready to connect', needCode: 'Asks for an access code', locked: 'Screen is locked',
@@ -44,7 +44,7 @@ const en = {
 const ko = {
   app: 'Lance Version Viewer', home: '내 컴퓨터', settings: '설정', close: '닫기', cancel: '취소', ok: '확인', later: '나중에',
   homeSub: '컴퓨터를 누르면 바로 화면이 열려요.', refresh: '새로고침', add: '컴퓨터 추가', addTitle: '컴퓨터 주소로 추가하기',
-  addHelp: '목록에 안 보이는 컴퓨터는 Tailscale 이름을 적어 주세요. 예: office-pc', addButton: '추가', remove: '목록에서 지우기',
+  addHelp: '목록에 안 보이는 컴퓨터는 Tailscale 이름을 적어 주세요. 예: office-pc. 휴대폰은 휴대폰에 나오는 링크를 붙여 넣어 주세요.', addButton: '추가', remove: '목록에서 지우기',
   addBad: '주소를 다시 확인해 주세요. 숫자로 된 IP 주소는 쓸 수 없고, Tailscale에 나오는 이름이어야 해요.',
   openAll: '모두 한 화면에 보기', openMonitors: '모니터 {n}개 모두 보기', beside: '옆에 같이 보기',
   searching: '컴퓨터를 찾고 있어요…', ready: '연결할 수 있어요', needCode: '연결할 때 접속 코드가 필요해요', locked: '화면이 잠겨 있어요',
@@ -86,7 +86,7 @@ const ko = {
 const ja = {
   app: 'Lance Version Viewer', home: 'マイパソコン', settings: '設定', close: '閉じる', cancel: 'キャンセル', ok: 'OK', later: 'あとで',
   homeSub: 'パソコンをクリックすると、すぐに画面が開きます。', refresh: '再読み込み', add: 'パソコンを追加', addTitle: 'アドレスでパソコンを追加',
-  addHelp: '一覧にないパソコンは、Tailscale での名前を入力してください。例: office-pc', addButton: '追加', remove: '一覧から削除',
+  addHelp: '一覧にないパソコンは、Tailscale での名前を入力してください。例: office-pc。スマートフォンの場合は、そこに表示されるリンクを貼り付けてください。', addButton: '追加', remove: '一覧から削除',
   addBad: 'アドレスを確認してください。数字の IP アドレスは使えません。Tailscale に表示される名前を入力してください。',
   openAll: 'すべてまとめて表示', openMonitors: '{n} 台のディスプレイをすべて表示', beside: '横に並べて表示',
   searching: 'パソコンを探しています…', ready: '接続できます', needCode: '接続にはアクセスコードが必要です', locked: '画面がロックされています',
@@ -128,7 +128,7 @@ const ja = {
 const zhHans = {
   app: 'Lance Version Viewer', home: '我的电脑', settings: '设置', close: '关闭', cancel: '取消', ok: '确定', later: '以后',
   homeSub: '点击电脑即可打开画面。', refresh: '刷新', add: '添加电脑', addTitle: '按地址添加电脑',
-  addHelp: '如果列表中没有，请输入它在 Tailscale 中的名称。例如：office-pc', addButton: '添加', remove: '从列表中移除',
+  addHelp: '如果列表中没有，请输入它在 Tailscale 中的名称。例如：office-pc。如果是手机，请粘贴手机上显示的链接。', addButton: '添加', remove: '从列表中移除',
   addBad: '请检查地址。必须是 Tailscale 中显示的名称，不能使用数字 IP 地址。',
   openAll: '同时显示全部', openMonitors: '显示全部 {n} 台显示器', beside: '并排显示',
   searching: '正在查找电脑…', ready: '可以连接', needCode: '连接时需要访问码', locked: '屏幕已锁定',
@@ -170,7 +170,7 @@ const zhHans = {
 const zhHant = {
   app: 'Lance Version Viewer', home: '我的電腦', settings: '設定', close: '關閉', cancel: '取消', ok: '確定', later: '稍後',
   homeSub: '點一下電腦即可開啟畫面。', refresh: '重新整理', add: '加入電腦', addTitle: '以位址加入電腦',
-  addHelp: '如果清單中沒有，請輸入它在 Tailscale 中的名稱。例如：office-pc', addButton: '加入', remove: '從清單中移除',
+  addHelp: '如果清單中沒有，請輸入它在 Tailscale 中的名稱。例如：office-pc。如果是手機，請貼上手機上顯示的連結。', addButton: '加入', remove: '從清單中移除',
   addBad: '請檢查位址。必須是 Tailscale 中顯示的名稱，不能使用數字 IP 位址。',
   openAll: '同時顯示全部', openMonitors: '顯示全部 {n} 台顯示器', beside: '並排顯示',
   searching: '正在尋找電腦…', ready: '可以連線', needCode: '連線時需要存取碼', locked: '螢幕已鎖定',

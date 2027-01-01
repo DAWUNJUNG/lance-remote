@@ -251,7 +251,7 @@
     <string name="phone_allow_body">Your other devices see the whole screen and can tap and type, just as if they held the phone. It works only through Tailscale and only with the access code below.</string>
     <string name="phone_old_android">This needs Android 13 or newer. You can still connect to other devices from here.</string>
     <string name="phone_access">Turn on Lance Version in Accessibility</string>
-    <string name="phone_access_body">Android needs this to show the screen and to tap for you. Open the settings, find Lance Version under the downloaded apps and turn it on.</string>
+    <string name="phone_access_body">Android needs this to show the screen and to tap for you. Open the settings, find Lance Version under the downloaded or installed apps and turn it on.</string>
     <string name="phone_restricted">Is that switch greyed out?</string>
     <string name="phone_restricted_body">Try the switch once, then open the app info here. Tap ⋮ at the top right, choose “Allow restricted settings”, and turn it on again.</string>
     <string name="phone_battery">Keep it reachable while the phone rests</string>
