@@ -114,6 +114,7 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
         activity.renderAdd()
         if (hosts.isEmpty()) { welcome(); update() }
         hosts.forEach { row(it, hosts.size) }
+        allowUpdates() // below: nothing waits for it
         val (found, others) = peers.filter { peer -> hosts.none { it.address == peer.address } }.partition { it.available }
         if (found.isNotEmpty()) {
             heading(R.string.found_title)
@@ -125,7 +126,7 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
         }
     }
 
-    private fun update() = updater().found?.let { notice(activity.getString(R.string.update_title, it.version), null, R.string.update_see, false) { updater().offer() } } ?: allowUpdates()
+    private fun update() = updater().found?.let { notice(activity.getString(R.string.update_title, it.version), null, R.string.update_see, false) { updater().offer() } }
 
     /** Android asks for this once; without it every update needs the person. */
     private fun allowUpdates() {
