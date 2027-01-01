@@ -190,6 +190,8 @@ const EN_DICT = {
   "keys.modeDesc.swap": "Only Ctrl and ⌘ change places.",
   "keys.modeDesc.raw": "Every key is sent exactly as you press it.",
   "keys.capsHangul": "Caps Lock as Korean/English key",
+  "keys.typedText": "Show what I type above the keys",
+  "keys.typedHint": "Goes to the computer as you type",
   "combo.hangul": "Korean/English",
   "combo.hanja": "Hanja",
   "combo.esc": "Escape",
@@ -205,6 +207,30 @@ const EN_DICT = {
   "combo.ctrl-alt-del": "Security options",
   "combo.spotlight": "Spotlight",
   "combo.mission-control": "Mission Control",
+  "combo.back": "Back",
+  "combo.home": "Home",
+  "combo.recents": "Recent apps",
+  "combo.notifications": "Notifications",
+  "combo.wake": "Turn the screen on",
+  "phone.off": "The phone’s screen is off",
+  "phone.locked": "The phone is locked",
+  "phone.pin": "Enter the phone’s PIN",
+  "phone.password": "Enter the phone’s password",
+  "phone.padHint": "The lock screen stays black in the picture. What you enter here goes straight to the phone and isn’t kept.",
+  "phone.pattern": "It opens with a pattern, which can’t be drawn from here. Unlock it by hand, or switch the phone to a PIN.",
+  "phone.sim": "It asks for the SIM card’s PIN. Enter that on the phone itself.",
+  "phone.delete": "Delete",
+  "phone.enter": "Enter",
+  "phone.notPressed": "That didn’t reach the lock screen. Please try again",
+  "phone.wrong": "That didn’t open it. Please try again",
+  "phone.linkTitle": "This phone lets you in with its link",
+  "phone.linkWhere": "On the phone, open Lance Version, then Settings and “Control this phone”. Scan the QR code there, or open the link from there.",
+  "phone.slow": "This is a slow preview",
+  "phone.share": "Allow screen sharing",
+  "phone.byHand": "Please press the button in the picture to allow it",
+  "phone.black": "Some screens stay black, such as bank apps and passwords. Android protects them.",
+  "phone.ended": "This connection was ended on the phone. Reconnect to go on here.",
+  "phone.silent": "The phone isn’t allowed to show who is connected. On the phone, allow Lance Version’s notifications, then reconnect.",
   "split.title": "Split view",
   "split.panes": "{count} screens at once",
   "split.single": "One screen",
@@ -576,6 +602,8 @@ export function localizeError(raw, code, status, general = status ? 'err.request
   if (code === 'vdd-not-installed') return t('err.virtualMissing');
   if (code === 'reverse-control') return t('err.inUse');
   if (code === 'session-locked') return t('conn.sessionLocked');
+  if (code === 'session-ended') return t('phone.ended');
+  if (code === 'phone-silent') return t('phone.silent');
   const msg = typeof raw === 'string' ? raw.trim() : '';
   const cleaned = msg.replace(/\s*\(\s*(?:-?\d+|0x[0-9a-f]+)\s*\)/gi, '').replace(/\s+\./g, '.').trim();
   const known = HOST_SENTENCES.find(([pattern]) => pattern.test(msg));

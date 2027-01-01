@@ -487,7 +487,11 @@ class MainActivity : AppCompatActivity(), SessionHost {
 
     /** A line that comes and goes by itself and is in nobody's way, the viewer's buttons at the bottom included. */
     private fun tell(text: CharSequence, length: Int = Snackbar.LENGTH_LONG) =
-        Snackbar.make(binding.root, text, length).setAnchorView((if (strip) binding.keyRow else binding.dockRoom).takeIf { binding.sessionScreen.isVisible }).apply { show() }
+        Snackbar.make(binding.root, text, length).setAnchorView((if (strip) binding.keyRow else binding.dockRoom).takeIf { binding.sessionScreen.isVisible }).apply {
+            // The root keeps the insets for itself, so the notice would lie under the buttons beside a turned phone.
+            ViewCompat.getRootWindowInsets(binding.root)?.let { ViewCompat.dispatchApplyWindowInsets(view, it) }
+            show()
+        }
 
     private fun tell(text: Int) = tell(getString(text))
 
@@ -700,10 +704,14 @@ class MainActivity : AppCompatActivity(), SessionHost {
         renderKeyRow()
     }
 
+    /** Changed outside the page: every screen hears of it. */
+    fun settingsChanged() = sessions.forEach(Session::applySettings)
+
     override fun onKeySettings(session: Session, chosen: BridgeMessage.KeySettings) {
         if (session !== current || !hasWindowFocus()) return
         Settings.keymap = chosen.keymap
         Settings.capsHangul = chosen.capsHangul
+        Settings.typedText = chosen.typedText
         sessions.filter { it !== session }.forEach(Session::applySettings)
     }
 

@@ -13,23 +13,29 @@ export function createKeySettings() {
   const stored = {
     keymap: readStorage('localStorage', 'tailremote.keymap') || (swapped ? 'swap' : 'smart'),
     capsHangul: readStorage('localStorage', 'tailremote.capsHangul') === '1',
+    typedText: readStorage('localStorage', 'tailremote.typedText') !== '0',
   };
-  const settings = { keymap: 'smart', capsHangul: false };
+  const settings = { keymap: 'smart', capsHangul: false, typedText: true };
+  let onChange = null;
   const apply = (next) => {
     if (KEYMAP_MODES.includes(next?.keymap)) settings.keymap = next.keymap;
     if (typeof next?.capsHangul === 'boolean') settings.capsHangul = next.capsHangul;
+    if (typeof next?.typedText === 'boolean') settings.typedText = next.typedText;
+    onChange?.();
   };
   apply(stored);
   apply(nativeShell()?.settings);
   return {
     get: () => settings,
     apply,
+    setOnChange(fn) { onChange = fn; },
     save(next) {
       apply(next);
       writeStorage('localStorage', 'tailremote.keymap', settings.keymap);
       writeStorage('localStorage', 'tailremote.capsHangul', settings.capsHangul ? '1' : '0');
+      writeStorage('localStorage', 'tailremote.typedText', settings.typedText ? '1' : '0');
       // Optional: lets a shell remember a choice made in the page's own menu.
-      nativeShell()?.settingsChanged?.({ keymap: settings.keymap, capsHangul: settings.capsHangul });
+      nativeShell()?.settingsChanged?.({ keymap: settings.keymap, capsHangul: settings.capsHangul, typedText: settings.typedText });
     },
   };
 }

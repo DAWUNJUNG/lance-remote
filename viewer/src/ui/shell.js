@@ -63,7 +63,7 @@ function card(c) {
   const status = c.auth ? t('needCode') : c.locked ? t('locked') : t('ready');
   return `<section class="card"><button class="open" title="${esc(c.name)}" data-do='${esc(JSON.stringify(['open', c.host, main.id]))}'>
     <span class="art">${c.os === 'macos' ? I.laptop : I.monitor}</span>
-    <span class="grow"><b class="cut">${esc(c.name)}</b><span class="row dim"><i class="dot ${c.auth || c.locked ? 'auth' : 'ok'}"></i><span class="cut">${esc([{ macos: 'macOS', windows: 'Windows', linux: 'Linux' }[c.os], status].filter(Boolean).join(' · '))}</span></span></span></button>
+    <span class="grow"><b class="cut">${esc(c.name)}</b><span class="row dim"><i class="dot ${c.auth || c.locked ? 'auth' : 'ok'}"></i><span class="cut">${esc([{ macos: 'macOS', windows: 'Windows', linux: 'Linux', android: 'Android' }[c.os], status].filter(Boolean).join(' · '))}</span></span></span></button>
     ${c.displays.length > 1 ? `<div class="screens">${c.displays.map((d, i) => `<div class="row"><button class="screen" title="${esc(screenName(d, i))}" data-do='${esc(JSON.stringify(['open', c.host, d.id]))}'>${I.monitor}<span class="grow cut">${esc(screenName(d, i))}</span><span>${size(d)}</span></button>${s.tabs.length ? icon(['beside', c.host, d.id], I.plus, `${t('beside')}: ${screenName(d, i)}`) : ''}</div>`).join('')}</div>` : ''}
     ${c.displays.length > 1 || s.tabs.length ? `<div class="actions">${c.displays.length > 1 ? btn(['openMonitors', c.host], t('openMonitors', { n: c.displays.length }), 'soft') : ''}${s.tabs.length ? btn(['beside', c.host, main.id], t('beside'), 'soft') : ''}</div>` : ''}</section>`;
 }

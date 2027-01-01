@@ -212,6 +212,9 @@
     <string name="show_pad">方向パッドを表示</string>
     <string name="hide_pad">方向パッドを隠す</string>
     <string name="pad_body">画面の上に浮かぶ方向キーです</string>
+    <string name="show_typed">入力した文字を表示</string>
+    <string name="hide_typed">入力した文字を隠す</string>
+    <string name="typed_body">キーの上に1行で表示します。文字はすぐに届きます</string>
 
     <string name="thumbnails">一覧に最後の画面を表示</string>
     <string name="thumbnails_body">小さな画像はこのデバイスだけに保存されます。オフにすると削除されます</string>
@@ -235,4 +238,36 @@
         <item>そのパソコンでリンクを開き、Lance Version をダウンロードしてインストールしてください。</item>
         <item>インストールが終わったら、パソコンの画面に出る QR コードを読み取ってください。</item>
     </string-array>
+
+    <!-- This phone as the one that is controlled -->
+    <string name="phone_host">このスマートフォンの遠隔操作</string>
+    <string name="phone_host_body">ロック中でも、ほかのデバイスから画面を見て操作できます</string>
+    <string name="phone_allow">このスマートフォンの操作を許可する</string>
+    <string name="phone_allow_body">ほかのデバイスから画面全体を見て、タップや入力ができます。手に持っているのと同じです。Tailscale経由で、下のアクセスコードがある場合だけ接続できます。</string>
+    <string name="phone_old_android">Android 13以降で使えます。このスマートフォンからほかのデバイスへの接続は、これまでどおりできます。</string>
+    <string name="phone_access">ユーザー補助でLance Versionをオンにする</string>
+    <string name="phone_access_body">画面を表示し、代わりにタップするために必要です。設定を開き、「ダウンロードしたアプリ」または「インストール済みアプリ」からLance Versionを探してオンにしてください。</string>
+    <string name="phone_restricted">スイッチがグレーで押せない場合</string>
+    <string name="phone_restricted_body">一度スイッチを押してから、ここでアプリ情報を開いてください。右上の⋮で「制限付き設定を許可」を選び、もう一度オンにします。</string>
+    <string name="phone_battery">スリープ中も接続できるようにする</string>
+    <string name="phone_battery_body">このアプリの電池の制限を解除してください。そのままでは、しばらくするとAndroidが接続を止めます。</string>
+    <string name="phone_silent">通知を許可してください</string>
+    <string name="phone_silent_body">だれが接続しているかを Android が表示する必要があります。許可するまで、だれも接続できません。</string>
+    <string name="phone_taken">別のアプリが接続を妨げています</string>
+    <string name="phone_taken_body">このスマートフォンに必要な接続（ポート 7444）を別のアプリが使っています。そのアプリを終了または削除してから、ここに表示される新しいリンクを使ってください。</string>
+    <string name="phone_tailscale">Tailscaleをオンにする</string>
+    <string name="phone_tailscale_body">このスマートフォンにはTailscale経由でのみ接続できます。</string>
+    <string name="phone_link">ほかのデバイスでこのリンクを開く</string>
+    <string name="phone_link_body">QRコードを読み取るか、リンクを自分に送ってください。アクセスコードが含まれているので、ほかの人には見せないでください。</string>
+    <string name="phone_copied">リンクをコピーしました</string>
+    <string name="phone_new_code">新しいアクセスコードを作る</string>
+    <string name="phone_new_code_body">接続中のデバイスは切断され、前のリンクは使えなくなります</string>
+    <string name="phone_viewer">接続中: %s</string>
+    <string name="phone_nobody">接続中のデバイスはありません</string>
+    <string name="phone_end">切断</string>
+    <string name="phone_on">このスマートフォンは遠隔操作できます</string>
+    <string name="phone_stop">オフにする</string>
+    <string name="phone_sharing">自分のデバイスに画面を表示しています</string>
+    <string name="phone_limits">再起動したあとは、一度だけ手でロックを解除してください。それまではTailscaleもこのアプリも起動しません。銀行アプリやパスワードの画面は黒く表示されることがあります。Androidが保護しているためです。</string>
+    <string name="phone_service">Tailscaleとアクセスコードで接続した自分のデバイスに、このスマートフォンの画面を表示し、代わりにタップや入力をします。先にアプリの設定の「このスマートフォンの遠隔操作」でオンにしてください。</string>
 </resources>

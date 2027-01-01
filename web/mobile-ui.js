@@ -26,6 +26,7 @@ export function installMobileUI({
   closePanel,
   restoreStageFocus,
   tell,
+  keySettings,
 }) {
   const mouseDock = $('mouseDock');
   const dockKeyboard = $('dockKeyboard');
@@ -57,6 +58,7 @@ export function installMobileUI({
   // Below this the picture behind the keyboard needs all the room there is.
   const ROOM_FOR_DOCK = 320;
   const DOCK_TYPING_HEIGHT = 64;
+  const FIELD_HEIGHT = 52;
 
   let draggingCount = 0;
 
@@ -83,6 +85,8 @@ export function installMobileUI({
     }
     const padHidden = lowLandscape.matches && prefs.padHidden;
     const cramped = kbOpen && (window.visualViewport?.height || window.innerHeight) < ROOM_FOR_DOCK;
+    // What is typed can be read and changed on the phone; every letter still goes out as it is typed.
+    setClass($('viewer'), 'typed-text', kbOpen && !cramped && keySettings.get().typedText);
     setClass($('viewer'), 'dock-typing', kbOpen);
     setClass(mouseDock, 'wheel-only', !mouseOn);
     for (const key of mouseDock.querySelectorAll('.mouseKey')) key.inert = !mouseOn;
@@ -432,11 +436,13 @@ export function installMobileUI({
         }, KB_DISMISS_DEBOUNCE_MS);
       }
     }
-    const barHeight = nativeRow() ? 0 : keyBar.offsetHeight || 82;
+    if (!keyBar.hidden) refreshTouchMode();
+    const keysHeight = nativeRow() ? 0 : keyBar.offsetHeight || 82;
+    keyBar.parentElement.style.setProperty('--keys-height', keysHeight + 'px');
+    const barHeight = keysHeight + ($('viewer').classList.contains('typed-text') ? FIELD_HEIGHT : 0);
     const rowHeight = keyBar.firstElementChild?.offsetHeight || 32;
     const rowMargin = rowHeight + 4;
     keyBar.parentElement.style.setProperty('--keybar-height', (keyBar.hidden ? 0 : barHeight) + 'px');
-    if (!keyBar.hidden) refreshTouchMode();
     const dockHeight = keyBar.hidden || mouseDock.classList.contains('dock-hidden') ? 0 : DOCK_TYPING_HEIGHT;
     keyBar.parentElement.style.setProperty('--dock-height', dockHeight + 'px');
     // An app that shrinks the page instead still has a keyboard open.
@@ -444,6 +450,7 @@ export function installMobileUI({
     zoom?.setKeyboardInset?.(inset, input.getAnchorClientY?.(), rowMargin, input.getAnchor?.());
   }
   if (touchViewer) {
+    keySettings.setOnChange(() => { if (!keyBar.hidden) syncKeyBarPosition(); });
     window.addEventListener('resize', syncKeyBarPosition);
     window.visualViewport?.addEventListener('resize', syncKeyBarPosition);
     window.visualViewport?.addEventListener('scroll', syncKeyBarPosition);
@@ -474,7 +481,7 @@ export function installMobileUI({
     modButtons.clear();
     const platform = getHost()?.platform;
     const isWin = platform === 'windows';
-    const isLinux = platform === 'linux';
+    const isLinux = platform === 'linux' || platform === 'android';
     const mods = isWin
       ? [
           ['ControlLeft', 'Ctrl'],
@@ -488,7 +495,7 @@ export function installMobileUI({
             ['MetaLeft', 'Super'],
             ['AltLeft', 'Alt'],
             ['ShiftLeft', 'Shift'],
-          ]
+          ].filter(([code]) => platform !== 'android' || code !== 'MetaLeft')
         : [
             ['ControlLeft', '⌃'],
             ['AltLeft', '⌥'],

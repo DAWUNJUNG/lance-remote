@@ -25,7 +25,7 @@ object RowKeys {
 
     /** The order in which this computer's people know them. */
     fun modifiers(platform: String?) =
-        if (platform == "macos") listOf("MetaLeft", "AltLeft", "ControlLeft", "ShiftLeft") else MODIFIERS
+        if (platform == "macos") listOf("MetaLeft", "AltLeft", "ControlLeft", "ShiftLeft") else MODIFIERS - if (platform == "android") setOf("MetaLeft") else emptySet()
 
     /** Null: the name is a word that needs translating (한/영, Space); the caller has it. */
     fun label(key: String, platform: String?, word: (String) -> String?): String {

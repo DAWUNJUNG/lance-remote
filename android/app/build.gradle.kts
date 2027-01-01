@@ -24,6 +24,7 @@ android {
     namespace = "com.dawunjung.tailremote.android"
     compileSdk = 37
     buildToolsVersion = "36.0.0"
+    ndkVersion = "29.0.14206865"
 
     defaultConfig {
         applicationId = "com.dawunjung.tailremote.android"
@@ -34,7 +35,17 @@ android {
         versionName = appVersion
         buildConfigField("String", "RELEASES", "\"https://github.com/DAWUNJUNG/lance-version/releases\"")
         buildConfigField("String", "UPDATE_KEY", "\"fRN5QJKO9UKBT0Q3J4rcqFbVE7h3aYNYtYhpv+EQLGA=\"")
+        buildConfigField("String", "PHONE_DOOR", "\"\"")
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // tailrtc and its JNI layer, for a phone that is controlled.
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.31.6"
+        }
     }
 
     signingConfigs {
@@ -53,6 +64,10 @@ android {
             // Rehearse an update from a server of your own: -PtestReleases=https://localhost:8443 -PtestUpdateKey=…
             providers.gradleProperty("testReleases").orNull?.let { buildConfigField("String", "RELEASES", "\"$it\"") }
             providers.gradleProperty("testUpdateKey").orNull?.let { buildConfigField("String", "UPDATE_KEY", "\"$it\"") }
+
+            // A phone without Tailscale, such as an emulator, can be controlled at this address: -PtestHost=10.0.2.15
+            // Never in a release, whatever is passed; tests/check-release-door.sh looks.
+            providers.gradleProperty("testHost").orNull?.let { buildConfigField("String", "PHONE_DOOR", "\"$it\"") }
         }
         release {
             isMinifyEnabled = true

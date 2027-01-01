@@ -26,6 +26,11 @@ object Settings {
         get() = prefs.getBoolean("capsHangul", false)
         set(value) = prefs.edit { putBoolean("capsHangul", value) }
 
+    /** What is typed stays readable above the keys. */
+    var typedText: Boolean
+        get() = prefs.getBoolean("typedText", true)
+        set(value) = prefs.edit { putBoolean("typedText", value) }
+
     var nightMode: Int
         get() = prefs.getInt("nightMode", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
         set(value) = prefs.edit { putInt("nightMode", value) }
@@ -84,7 +89,16 @@ object Settings {
         get() = prefs.getBoolean("thumbnails", true)
         set(value) = prefs.edit { putBoolean("thumbnails", value) }
 
+    /** This phone may be controlled from other devices, by whoever has [phoneCode]. */
+    var phoneHost: Boolean
+        get() = prefs.getBoolean("phoneHost", false)
+        set(value) = prefs.edit { putBoolean("phoneHost", value) }
+
+    var phoneCode: String
+        get() = prefs.getString("phoneCode", null).orEmpty()
+        set(value) = prefs.edit { putString("phoneCode", value) }
+
     /** The part of the settings the viewer needs, as JSON. */
     fun forViewer(language: String): String =
-        JSONObject().put("keymap", keymap).put("capsHangul", capsHangul).put("lang", language).toString()
+        JSONObject().put("keymap", keymap).put("capsHangul", capsHangul).put("typedText", typedText).put("lang", language).toString()
 }

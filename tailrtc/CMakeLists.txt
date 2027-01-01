@@ -11,6 +11,12 @@ option(TAILRTC_DTLS_SERVER_ONLY "Build TailRTC with DTLS server role only (size 
 
 if(TAILRTC_CRYPTO_BACKEND STREQUAL "openssl")
     find_package(OpenSSL 3.0 REQUIRED)
+elseif(TAILRTC_CRYPTO_BACKEND STREQUAL "mbedtls" AND TARGET mbedtls)
+    # The project around this one builds Mbed TLS itself (Android); its targets carry their include paths.
+    set(MBEDTLS_INCLUDE_DIR "")
+    set(MBEDTLS_SSL_LIB mbedtls)
+    set(MBEDX509_LIB mbedx509)
+    set(MBEDCRYPTO_LIB mbedcrypto)
 elseif(TAILRTC_CRYPTO_BACKEND STREQUAL "mbedtls")
     set(MBEDTLS_HINTS "")
     if(DEFINED ENV{TAILRTC_MBEDTLS_PREFIX} AND NOT "$ENV{TAILRTC_MBEDTLS_PREFIX}" STREQUAL "")
@@ -138,7 +144,9 @@ else()
     target_link_libraries(tailrtc PUBLIC ${MBEDTLS_SSL_LIB} ${MBEDX509_LIB} ${MBEDCRYPTO_LIB})
 endif()
 
-if(UNIX AND NOT APPLE)
+if(ANDROID) # its C library holds the threads
+    target_link_libraries(tailrtc PUBLIC m)
+elseif(UNIX AND NOT APPLE)
     target_link_libraries(tailrtc PUBLIC pthread m)
 elseif(APPLE)
     target_link_libraries(tailrtc PUBLIC pthread "-framework Security" "-framework CoreFoundation")

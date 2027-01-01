@@ -98,7 +98,7 @@ export function installTouchInput({
   function renderCursor() {
     if (!touchViewer || !touchCursor) return;
     const { frame, viewport } = zoom;
-    const visible = Boolean(!hardwarePointer && mode() !== 'direct' && frame && viewport);
+    const visible = Boolean(!hardwarePointer && mode() === 'mouse' && frame && viewport);
     touchCursor.hidden = !visible;
     if (!visible) {
       if (mouseDock?.classList.contains('cursor-under')) mouseDock.classList.remove('cursor-under');
@@ -477,11 +477,19 @@ export function installTouchInput({
     }
   }
 
+  /** A phone's screen takes the finger itself: down where it landed, and from then on wherever it goes. */
+  function press(g) {
+    g.drag = true;
+    pointer('move', 0, modifiers());
+    pointer('down', 0, modifiers());
+  }
+
   /** A finger that has rested so long drags when it moves on, and is a right click when it lifts. */
   function awaitHold(ms) {
     holdTimer = setTimeout(() => {
       if (!gesture || gesture.moved || state.buttons) return;
       gesture.held = true;
+      if (gesture.finger) press(gesture);
       renderCursor(); // seen as pressed, also where nothing vibrates
       try { navigator.vibrate?.(4); } catch {}
     }, ms);
@@ -510,11 +518,13 @@ export function installTouchInput({
       const count = touches.length;
       if (!count) return;
       const p = center(touches);
-      const direct = mode() === 'direct' && !state.buttons;
+      const direct = mode() !== 'mouse' && !state.buttons;
+      const finger = direct && mode() === 'finger';
       const now = performance.now();
       const zoomArm = Boolean(
         !state.buttons &&
         count === 1 &&
+        !finger &&
         !caughtInertia &&
         pendingTap &&
         Math.hypot(p.x - pendingTap.x, p.y - pendingTap.y) <= THUMB_ZOOM_RADIUS,
@@ -531,6 +541,7 @@ export function installTouchInput({
         last: p,
         start: p,
         direct,
+        finger,
         moved: false,
         drag: false,
         caughtInertia,
@@ -556,7 +567,7 @@ export function installTouchInput({
         gesture.target = target;
         if (target) {
           state.pos = target;
-          if (!zoomArm) awaitHold(380);
+          if (!zoomArm) awaitHold(finger ? 200 : 380);
         }
       } else {
         moveMouse(0, 0);
@@ -642,8 +653,11 @@ export function installTouchInput({
           if (travel < TAP_SLOP) return;
           clearTimeout(holdTimer);
           g.moved = true;
-          g.last = p;
-          return;
+          if (g.finger && g.target && g.kind !== 'pan') press(g);
+          else {
+            g.last = p;
+            return;
+          }
         }
         clearTimeout(holdTimer);
         if (g.kind === 'pan' || (g.direct && !g.drag)) {
@@ -691,7 +705,8 @@ export function installTouchInput({
         } else if (softKb.takeMissedTap()) {} // brought the keyboard back
         else if (gesture.count === 1 && !state.buttons) {
           const target = gesture.direct ? gesture.target : { ...state.pos };
-          if (gesture.zoomArm) {
+          // A tap right after another is the phone's own affair: nothing waits for a second one here.
+          if (gesture.zoomArm || gesture.finger) {
             flushPendingTap();
             if (target) {
               const mods = modifiers();

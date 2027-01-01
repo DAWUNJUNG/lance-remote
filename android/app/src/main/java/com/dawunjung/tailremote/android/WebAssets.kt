@@ -17,6 +17,9 @@ object WebAssets {
         return path.takeIf(SAFE_PATH::matches).orEmpty()
     }
 
+    /** Whether a path names a plain file of the viewer. */
+    fun isSafe(path: String) = SAFE_PATH.matches(path)
+
     /** Only the viewer's own pages may load in a session; everything else opens outside. */
     fun isViewerPage(url: String, address: HostAddress): Boolean {
         val uri = runCatching { URI(url) }.getOrNull() ?: return false
@@ -28,7 +31,7 @@ object WebAssets {
         runCatching { URI(url) }.getOrNull()?.let { isOrigin(it, address) } ?: false
 
     private fun isOrigin(uri: URI, address: HostAddress): Boolean =
-        uri.scheme.equals("https", ignoreCase = true) && uri.rawUserInfo == null &&
+        uri.scheme.equals(address.origin.substringBefore(':'), ignoreCase = true) && uri.rawUserInfo == null &&
             uri.host.equals(address.host, ignoreCase = true) && (if (uri.port == -1) 443 else uri.port) == address.port
 
     private fun isDisplay(path: String) = path.startsWith("display/") && path.count { it == '/' } == 1

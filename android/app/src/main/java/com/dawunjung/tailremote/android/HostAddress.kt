@@ -3,11 +3,15 @@ package com.dawunjung.tailremote.android
 import java.net.URI
 
 /**
- * A computer's address, always `https://name:port`. Certificates are issued for the full tailnet name,
+ * A computer's address, `https://name:port`. Certificates are issued for the full tailnet name,
  * so an IP address can never be opened safely and is refused with its own reason.
+ * Only a phone that is controlled is http: see [isPhone].
  */
 data class HostAddress(val host: String, val port: Int) {
-    val origin: String get() = if (port == 443) "https://$host" else "https://$host:$port"
+    val origin: String get() = if (port == 443) "https://$host" else "${if (isPhone) "http" else "https"}://$host:$port"
+
+    /** A phone has no certificate. Tailscale encrypts on the way, and nothing is sent to such a name unless it leads into Tailscale. */
+    val isPhone: Boolean get() = port == PHONE_PORT && tailnet != null
 
     /** What people read and type. */
     val label: String get() = if (port == DEFAULT_PORT) host else "$host:$port"
@@ -26,6 +30,9 @@ data class HostAddress(val host: String, val port: Int) {
 
     companion object {
         const val DEFAULT_PORT = 7443
+
+        /** Phones that can be controlled. They have no certificate: http, inside Tailscale's own encryption. */
+        const val PHONE_PORT = 7444
         private val URL_IN_TEXT = Regex("""[a-zA-Z][a-zA-Z0-9+.-]*://\S+""")
         private val LABEL = Regex("""[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?""")
         private val IPV4 = Regex("""\d{1,3}(\.\d{1,3}){3}""")

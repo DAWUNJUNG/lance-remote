@@ -1097,7 +1097,8 @@ async function test() {
       await ui(`app.do('go', 'home')`);
       await ui(`app.do('refresh')`);
       await wait(300);
-      await ui(`app.do('add', 'extra')`);
+      // The key Enter presses the first button that submits.
+      await ui(`document.querySelector('[data-add]').click(); document.getElementById('addInput').value = 'extra'; [...document.querySelector('#add form').elements].find((e) => e.type === 'submit').click()`);
       await until('listed', listed, 1500);
       await ui(`app.do('forget', 'extra.fake.test')`);
       await until('taken off', async () => !(await listed()), 1500);

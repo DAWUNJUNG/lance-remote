@@ -438,6 +438,15 @@ const combos = {
     'task-manager': ['AM', 'Escape'],
     lock: ['CM', 'KeyQ'],
   },
+  android: {
+    hangul: ['', 'Lang1'],
+    back: ['', 'BrowserBack'],
+    home: ['', 'BrowserHome'],
+    recents: ['', 'AppSwitch'],
+    notifications: ['', 'Notifications'],
+    lock: ['', 'Sleep'],
+    wake: ['', 'WakeUp'],
+  },
 };
 
 export const comboIds = (hostOS) => Object.keys(combos[hostOS] || {});

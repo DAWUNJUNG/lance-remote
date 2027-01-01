@@ -61,7 +61,7 @@ test('names a host makes up for its monitors are said in the language of the per
 
 test('Korean is Korean: only names and keys are in Latin letters, and none leans on a particle that depends on the name', async () => {
   const pack = (await import('../web/i18n-ko.js')).default;
-  const names = /https?:\/\/\S+|\{\w+\}|Lance Version( Viewer)?|Tailscale|GitHub|macOS|Mac|Retina|Spotlight|Mission Control|LAN|VPN|QR|AI|root|Ctrl|Alt|Shift|Del|Esc|Caps Lock|\bms\b/g;
+  const names = /https?:\/\/\S+|\{\w+\}|Lance Version( Viewer)?|Tailscale|GitHub|Android|PIN|SIM|macOS|Mac|Retina|Spotlight|Mission Control|LAN|VPN|QR|AI|root|Ctrl|Alt|Shift|Del|Esc|Caps Lock|\bms\b/g;
   for (const [key, value] of Object.entries(pack)) {
     assert.doesNotMatch(value.replace(names, ''), /[A-Za-z]{2}/, `${key}: ${value}`);
     assert.doesNotMatch(value, /\{(?!shortcut)\w+\}(?:은|는|이|가|을|를|과|와|으로|로)(?![가-힣])/, `${key}: ${value}`);
@@ -70,7 +70,7 @@ test('Korean is Korean: only names and keys are in Latin letters, and none leans
 });
 
 test('Japanese and Chinese: only names and keys are in Latin letters, and the terms are the same throughout', async () => {
-  const names = /https?:\/\/\S+|\{\w+\}|Lance Version( Viewer)?|Tailscale|GitHub|macOS|Mac|Retina|Spotlight|Mission Control|LAN|VPN|QR|AI|P2P|root|Ctrl|Alt|Shift|Del|Esc|Caps Lock|\b(?:ms|fps)\b/g;
+  const names = /https?:\/\/\S+|\{\w+\}|Lance Version( Viewer)?|Tailscale|GitHub|Android|PIN|SIM|macOS|Mac|Retina|Spotlight|Mission Control|LAN|VPN|QR|AI|P2P|root|Ctrl|Alt|Shift|Del|Esc|Caps Lock|\b(?:ms|fps)\b/g;
   const never = {
     ja: /ウインドウ|コンピュータ|モニタ|ホスト|アクティブ化|[가-힣]/,
     'zh-Hans': /计算机|监视器|主机|窗体|激活|对方电脑|「|[ぁ-んァ-ヶ가-힣]|[電腦顯連線檔視應設]/,

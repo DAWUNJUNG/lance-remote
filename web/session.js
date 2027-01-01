@@ -54,6 +54,7 @@ export function initSession({
   onFirstFrame,
   onDisplayChange,
   onDisplayRefused,
+  onHostText,
   onSessionReady,
   onHealing,
   getInput,
@@ -290,6 +291,7 @@ export function initSession({
       pauseResumeAttempts = 0;
       getInput().linkDown();
       getTransfer?.()?.resetSession?.();
+      onHostText?.(null);
     }
     session.pc.close();
     if (healing && session === current) video.srcObject = null;
@@ -355,7 +357,8 @@ export function initSession({
   if (viewerHdr?.addEventListener) viewerHdr.addEventListener('change', onHdrChange);
   else viewerHdr?.addListener?.(onHdrChange);
 
-  async function connect(switchDirection = false, takeOver = false) {
+  /** `asked`: somebody wants it now; everything in here only keeps going what was asked for before. */
+  async function connect(switchDirection = false, takeOver = false, asked = false) {
     suppressAutoReconnect = false;
     clearAutoReconnect(false);
     const generation = ++version;
@@ -462,12 +465,14 @@ export function initSession({
           await getTransfer().handleRemoteMessage(msg);
           return;
         }
+        if (onHostText?.(data)) return;
         if (data === 'display-configuration-changed') {
           await onDisplayConfigChanged();
           return;
         }
         if (data === 'session-locked') { stopSession(); ov()?.showLocked(); return; }
         if (data === 'session-replaced' && performance.now() - ownTakeOverAt < 30000 && scheduleAutoReconnect()) return;
+        if (data === 'session-ended') { directionSwitched(t('phone.ended')); return; }
         if (data === 'direction-switched' || data === 'session-replaced') directionSwitched(data === 'session-replaced' ? t('conn.takenOver') : t('conn.directionSwitched'));
       };
       const stream = new MediaStream();
@@ -747,6 +752,7 @@ export function initSession({
       else if (hevcAutoFallback && prefs.codec === 'auto') request.preferredCodec = 'H264';
       if (offerMeta?.hevcLevel) request.hevcLevel = offerMeta.hevcLevel;
       if (switchDirection) request.switchDirection = true;
+      if (!asked) request.again = true; // a phone whose person ended it then stays closed
       // Hosts close every session of another clientId for an offer that carries one; ordinary offers have none.
       if (takeOver) {
         request.clientId = 'takeover-' + Math.random().toString(36).slice(2);
@@ -1012,7 +1018,7 @@ export function initSession({
     hdrChanged,
     onHdrChange,
     stopSession,
-    connect,
+    connect: (switchDirection, takeOver) => connect(switchDirection, takeOver, true),
     retireOnPageHide,
   };
 }

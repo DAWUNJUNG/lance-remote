@@ -61,6 +61,22 @@ for i in 1 2 3; do SHARD=$i/3 node tests/e2e/viewer/run.mjs & done; wait   # in 
 
 ---
 
+## A Phone as the Host
+
+These need an emulator of your own, API 35 or 36, and the debug build with the door that lets an emulator in without Tailscale:
+
+```sh
+(cd android && ./gradlew assembleDebug -PtestHost=10.0.2.15 && adb -s emulator-5584 install -r -g app/build/outputs/apk/debug/app-debug.apk)
+export SERIAL=emulator-5584 ANDROID_HOME=<sdk>
+node tests/e2e/phone/run.mjs        # picture, sharing, gestures, lock and PIN, Korean
+node tests/e2e/phone/safety.mjs     # what ends a viewer, and what keeps it out
+tests/check-release-door.sh         # that door is never in a release
+```
+
+They set and clear a PIN on that emulator. Only the last one runs in CI.
+
+---
+
 ## End-to-End Tests
 
 With a virtual display active on macOS, run the visual input fixture on the host:

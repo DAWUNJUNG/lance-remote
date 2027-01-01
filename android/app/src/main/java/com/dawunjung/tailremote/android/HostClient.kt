@@ -6,7 +6,6 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -15,25 +14,28 @@ object HostClient {
     private const val MAX_BODY = 1_000_000
 
     suspend fun status(address: HostAddress): HostInfo? = withContext(Dispatchers.IO) {
-        val answer = runCatching { HostInfo.parseStatus(get("${address.origin}/api/status")) ?: throw IOException() }
+        val answer = runCatching { HostInfo.parseStatus(get(address.origin + if (address.isPhone) "/api/device" else "/api/status")) ?: throw IOException() }
         ConnectionLog.add(if (answer.isSuccess) R.string.log_answered else R.string.log_no_answer, address, answer.exceptionOrNull()?.javaClass?.simpleName)
         answer.getOrNull()
     }
 
     /** Android apps cannot ask Tailscale for the device list, but a computer already added can. */
-    suspend fun peers(address: HostAddress): List<HostInfo.Peer> = withContext(Dispatchers.IO) {
+    suspend fun peers(address: HostAddress): List<HostInfo.Peer> = if (address.isPhone) emptyList() else withContext(Dispatchers.IO) {
         runCatching { HostInfo.parsePeers(get("${address.origin}/api/peers?refresh=1", 15_000), address) }.getOrDefault(emptyList())
     }
 
     suspend fun manifest(): String = withContext(Dispatchers.IO) { get(Updates.MANIFEST, 15_000, redirects = true) }
 
-    fun open(url: String, timeout: Int, redirects: Boolean = false): HttpsURLConnection =
-        (URL(url).openConnection() as HttpsURLConnection).apply {
+    fun open(url: String, timeout: Int, redirects: Boolean = false): HttpURLConnection {
+        val to = URL(url)
+        if (to.protocol != "https" && !Tailscale.leadsInside(to.host)) throw IOException("not in Tailscale")
+        return (to.openConnection() as HttpURLConnection).apply {
             connectTimeout = timeout
             readTimeout = timeout
             instanceFollowRedirects = redirects
             useCaches = false
         }
+    }
 
     private fun get(url: String, timeout: Int = 6_000, redirects: Boolean = false): String {
         val connection = open(url, timeout, redirects)
@@ -76,6 +78,14 @@ object HostClient {
             connection.disconnect()
         }
     }
+
+    /** What a phone's link signs in with, kept as the phone itself would have it kept. */
+    fun signIn(address: HostAddress, link: String) {
+        val code = ACCESS_CODE.find(link)?.groupValues?.get(1)?.takeIf { address.isPhone } ?: return
+        CookieManager.getInstance().setCookie(address.origin, "${PhoneServer.COOKIE}=$code; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000")
+    }
+
+    private val ACCESS_CODE = Regex("""/T/([0-9a-f]{32})\b""")
 
     fun addCookies(connection: HttpURLConnection, address: HostAddress) {
         CookieManager.getInstance().getCookie(address.origin)?.let { connection.setRequestProperty("Cookie", it) }

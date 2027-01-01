@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { onlyInsideAnswers } from '../src/assets.js';
 import * as G from '../src/guard.js';
 import * as L from '../src/layout.js';
 import { KeyRouter, chord } from '../src/keyrouter.js';
-import { parseTailscale, probe, readTailscale } from '../src/tailnet.js';
+import { allInside, parseTailscale, probe, readTailscale } from '../src/tailnet.js';
 import * as U from '../src/update.js';
 
 test('host names: what people paste is accepted, anything else is not', () => {
@@ -17,6 +18,30 @@ test('host names: what people paste is accepted, anything else is not', () => {
   for (const s of ['pc', '', '100.64.0.1', 'http://pc.tail.ts.net', 'a@b.ts.net', 'pc.tail.ts.net:80', '-a.ts.net', 'a..net', 'a b.net', null, 5]) {
     assert.equal(G.parseHost(s), null, String(s));
   }
+});
+
+test('a phone is http on its own port of a tailnet name, and only inside Tailscale', () => {
+  const host = 'phone.tail.ts.net:7444';
+  for (const s of [host, `http://${host}/T/0123456789abcdef0123456789abcdef`, `https://${host}/`]) assert.equal(G.parseHost(s), host, s);
+  assert.ok(G.isHost(host));
+  for (const s of ['pc.example.com:7444', '100.64.0.1:7444', 'http://phone.tail.ts.net', '-a.ts.net:7444']) assert.equal(G.parseHost(s), null, s);
+  assert.equal(G.originOf(host), `http://${host}`);
+  assert.ok(G.mayNavigate(host, `http://${host}/display/1`) && !G.mayNavigate(host, `https://${host}/`) && !G.mayNavigate('pc.t.net', 'http://pc.t.net:7443/'));
+  assert.equal(G.codeIn(`http://${host}/T/0123456789abcdef0123456789abcdef`), '0123456789abcdef0123456789abcdef');
+  assert.equal(G.codeIn(`http://${host}/T/0123`), '');
+  const at = (address, family = 'ipv4') => ({ address, family });
+  assert.ok(allInside([at('100.64.0.1'), at('fd7a:115c:a1e0::5', 'ipv6')]));
+  for (const list of [[], [at('100.128.0.1')], [at('100.64.0.1'), at('192.0.2.1')], [at('2001:db8::1', 'ipv6')]]) assert.ok(!allInside(list));
+  assert.equal(parseTailscale(JSON.stringify({ BackendState: 'Running', Peer: { a: { DNSName: 'phone.tail.ts.net.', OS: 'android', Online: true } } })).peers[0].host, host);
+});
+
+test('an unencrypted answer counts only from inside Tailscale, whatever the name said before', () => {
+  let rule;
+  onlyInsideAnswers({ webRequest: { onHeadersReceived: (filter, f) => { assert.deepEqual(filter.urls, ['http://*/*']); rule = f; } } }, allInside);
+  const refused = (ip, path = '/api/status') => { let answer; rule({ url: 'http://phone.tail.ts.net:7444' + path, ip }, (a) => { answer = a.cancel; }); return answer; };
+  assert.deepEqual(['100.64.0.9', 'fd7a:115c:a1e0::5'].map((ip) => refused(ip)), [false, false]);
+  assert.deepEqual(['192.0.2.1', '2001:db8::1', '127.0.0.1', undefined, ''].map((ip) => refused(ip)), [true, true, true, true, true]);
+  assert.equal(refused(undefined, '/display/1'), false); // from the bundle
 });
 
 test('navigation stays on the viewer pages of the same host', () => {

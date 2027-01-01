@@ -30,6 +30,15 @@ class HostAddressTest {
         assertNull(Tailscale.tailnetOf(null))
     }
 
+    @Test fun onlyAPhoneOfATailnetIsPlainHttp() {
+        val phone = ok("http://phone.tail0000.ts.net:7444/T/0123456789abcdef0123456789abcdef")
+        assertEquals("http://phone.tail0000.ts.net:7444", phone.origin)
+        assertEquals("index.html", WebAssets.pathFor("GET", "${phone.origin}/", phone))
+        assertFalse(WebAssets.isOrigin("https://phone.tail0000.ts.net:7444/", phone))
+        for (other in listOf("http://phone.tail0000.ts.net:7443", "http://phone.tail0000.ts.net", "http://phone.example.com:7444", "http://localhost:7444"))
+            assertTrue(other, ok(other).origin.startsWith("https://"))
+    }
+
     @Test fun refusesWhatCannotBeOpenedSafely() {
         assertEquals(Problem.EMPTY, problem("  "))
         assertEquals(Problem.INVALID, problem("javascript://alert"))

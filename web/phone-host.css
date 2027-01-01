@@ -1,0 +1,57 @@
+.phoneCard {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: calc(var(--above, 16px) + env(safe-area-inset-bottom) + var(--kb-offset, 0px) + var(--keybar-height, 0px));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(320px, calc(100vw - 32px));
+  max-height: calc(100% - var(--above, 16px) - 16px);
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid rgb(var(--tint) / 0.12);
+  border-radius: 20px;
+  background: rgb(var(--glass) / 0.9);
+  color: rgb(var(--fg));
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
+  text-align: center;
+}
+/* Clear of the buttons at the lower edge. */
+body.touch-mode .phoneCard { --above: 96px; }
+.phoneCard p { margin: 0 0 10px; }
+.phoneCard .phoneTitle { font-weight: 600; }
+.phoneCard .phoneNote { min-height: 1.45em; }
+.phoneCard .phoneHint { margin: 10px 0 0; font-size: 13px; color: rgb(var(--fg) / 0.72); }
+.phoneCard button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  background: rgb(var(--tint) / 0.12);
+  cursor: pointer;
+}
+.phoneCard button:hover { background: rgb(var(--tint) / 0.2); }
+.phoneCard button:active { background: rgb(var(--tint) / 0.3); }
+.phoneCard button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.phoneCard .primary { background: var(--accent); color: #fff; font-weight: 600; }
+.phoneCard .primary:hover { background: #2563eb; }
+.phoneCard[data-kind='share'] { padding: 10px 12px; }
+.phoneCard[data-kind='share'] .phoneTitle { margin: 0 44px 8px; }
+.phoneCard .phoneClose { position: absolute; top: 0; right: 0; width: 44px; padding: 0; background: none; }
+.phonePad { display: grid; grid-template-columns: repeat(3, 72px); gap: 8px; justify-content: center; }
+.phonePad button { min-height: 52px; padding: 0; font-size: 20px; }
+.phonePassword { display: flex; gap: 8px; }
+.phonePassword input {
+  min-width: 0;
+  flex: 1;
+  padding: 0 12px;
+  border: 1px solid rgb(var(--tint) / 0.25);
+  border-radius: 12px;
+  background: transparent;
+  font-size: 16px;
+}
+/* One hand and a low window: the pad keeps its size, the words around it go. */
+@media (max-height: 420px) {
+  .phoneCard .phoneHint { display: none; }
+  .phonePad button { min-height: 40px; }
+}

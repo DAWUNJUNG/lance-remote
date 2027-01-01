@@ -1,7 +1,12 @@
 // Everything a remote computer or a page says is untrusted: parse it here, once.
 export const PORT = 7443;
+/** A phone that is controlled has no certificate: http, inside Tailscale's own encryption. Its host is `name.ts.net:7444`. */
+const PHONE = /\.ts\.net:7444$/;
+export const isPhone = (host) => PHONE.test(host);
+/** What the link of a phone signs in with. */
+export const codeIn = (link) => (typeof link === 'string' && /\/T\/([0-9a-f]{32})(?![0-9a-z])/.exec(link)?.[1]) || '';
 const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
-const PLATFORMS = new Set(['macos', 'windows', 'linux']);
+const PLATFORMS = new Set(['macos', 'windows', 'linux', 'android']);
 const PHASES = new Set(['connecting', 'connected', 'auth', 'locked', 'failed']);
 
 const plain = (v, max) =>
@@ -10,8 +15,10 @@ const plain = (v, max) =>
 export const text = (v, max = 120) => plain(v, max * 4).normalize('NFC').slice(0, max);
 const px = (v) => (Number.isFinite(v) && v > 0 && v < 1e5 ? Math.round(v) : 0);
 
-/** A full DNS name, or null. Accepts what people paste: a bare name, a URL, a trailing dot. */
+/** A full DNS name (and a phone's port), or null. Accepts what people paste: a bare name, a URL, a trailing dot. */
 export function parseHost(input, suffix = '') {
+  const phone = text(input, 300).toLowerCase().replace(/^https?:\/\//, '').replace(/[/?#].*$/, '');
+  if (PHONE.test(phone)) return parseHost(phone.slice(0, -5)) && phone;
   let s = text(input, 300).toLowerCase().replace(/^https:\/\//, '').replace(/[/?#].*$/, '');
   s = s.replace(new RegExp(`:${PORT}$`), '').replace(/\.$/, '');
   if (s && !s.includes('.') && suffix) s += '.' + suffix.toLowerCase().replace(/^\.|\.$/g, '');
@@ -23,7 +30,7 @@ export function parseHost(input, suffix = '') {
 
 export const isHost = (v) => typeof v === 'string' && parseHost(v) === v;
 export const isDisplay = (v) => typeof v === 'string' && v.length > 0 && v.length <= 200 && v === plain(v, 200);
-export const originOf = (host) => `https://${host}:${PORT}`;
+export const originOf = (host) => (isPhone(host) ? `http://${host}` : `https://${host}:${PORT}`);
 export const displayUrl = (host, display) => `${originOf(host)}/display/${encodeURIComponent(display)}`;
 
 /** May a tile showing `host` go to `url` by itself? Only to viewer pages of the same host. */

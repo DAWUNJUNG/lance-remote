@@ -3,9 +3,13 @@
 A Kotlin shell around the shared viewer in `web/`. Every remote screen is a WebView on the computer's own
 origin; the viewer's files come from the app, only `/api/*` goes to the computer. Android 9 or newer.
 
+From Android 13 on the phone can also be controlled itself (`Phone*.kt`, `Rtc.kt`, `src/main/cpp`); see
+[DESIGN.md](../DESIGN.md) and [SECURITY.md](../SECURITY.md).
+
 ## Build and test
 
-JDK 17 and the Android SDK are enough.
+JDK 17 and the Android SDK with `ndk;29.0.14206865` and `cmake;3.31.6` are enough. The first build downloads
+Mbed TLS, whose checksum is pinned.
 
 ```sh
 ./gradlew testDebugUnitTest            # keys, addresses, updates, bridge messages

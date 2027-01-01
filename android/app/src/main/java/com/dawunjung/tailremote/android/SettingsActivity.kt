@@ -69,6 +69,9 @@ class SettingsActivity : AppCompatActivity() {
             if (!it) Thumbnails(this).clear()
         }
 
+        heading(R.string.phone_host)
+        button(R.string.phone_host, getString(R.string.phone_host_body)) { startActivity(Intent(this, PhoneActivity::class.java)) }
+
         heading(R.string.about)
         note(R.string.about_body)
         button(R.string.check_update, getString(R.string.version, BuildConfig.VERSION_NAME)) {

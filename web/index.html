@@ -10,6 +10,7 @@
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/phone-host.css" />
     <link rel="modulepreload" href="/app.js" />
     <link rel="modulepreload" href="/api.js" />
     <link rel="modulepreload" href="/codec.js" />
@@ -29,6 +30,7 @@
     <link rel="modulepreload" href="/panel-keys.js" />
     <link rel="modulepreload" href="/panel-stream.js" />
     <link rel="modulepreload" href="/panels.js" />
+    <link rel="modulepreload" href="/phone-host.js" />
     <link rel="modulepreload" href="/presentation-watchdog.js" />
     <link rel="modulepreload" href="/rtc-stats.js" />
     <link rel="modulepreload" href="/session.js" />
@@ -284,6 +286,7 @@
         spellcheck="false"
       ></textarea>
       <div id="heldText" aria-hidden="true" hidden></div>
+      <div id="typedHint" aria-hidden="true" data-i18n="keys.typedHint">Goes to the computer as you type</div>
       <dialog id="panel">
         <div id="panelContent"></div>
         <template id="displayMode">

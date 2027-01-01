@@ -17,7 +17,7 @@
 | Windows 10/11 | `LanceVersion-<version>-windows-x64-setup.exe` / `-arm64-setup.exe` | `LanceVersion-Viewer-<version>-win-<arch>.exe` |
 | Debian, Ubuntu | `lance-version-host_<version>_<arch>.deb` (Ubuntu 22.04와 Debian 12는 `_compat.deb`) | `LanceVersion-Viewer-<version>-linux-<arch>.deb` |
 | RHEL, Rocky, Alma, Fedora | `lance-version-host-<version>-1.<arch>.rpm` | `LanceVersion-Viewer-<version>-linux-<arch>.rpm` |
-| 안드로이드 9+ | – | `LanceVersion-Android-<version>.apk` |
+| 안드로이드 | `LanceVersion-Android-<version>.apk` (안드로이드 13+) | `LanceVersion-Android-<version>.apk` (안드로이드 9+) |
 | iPhone, iPad | – | 브라우저에서 원격 컴퓨터의 주소를 여세요 |
 
 Mac 파일은 Apple 칩이면 `arm64`, Intel이면 `x86_64`나 `x64`예요.
@@ -30,6 +30,17 @@ Mac 파일은 Apple 칩이면 `arm64`, Intel이면 `x86_64`나 `x64`예요.
 2. 이 기기에서 Lance Version Viewer를 켜고 원격 컴퓨터를 고르세요. 휴대폰에서는 원격 컴퓨터의 Lance Version 창에 있는 QR 코드를 찍으면 돼요. 이 기기가 Mac이면 손쉬운 사용만 허용하면 돼요.
 
 기본 설정에서는 원격 컴퓨터에 같은 Tailscale에 있는 기기에서만 연결할 수 있어요.
+
+## 안드로이드 휴대폰을 원격으로 쓰기
+
+처음에는 꺼져 있어요. 휴대폰의 Lance Version에서 설정 → 「이 휴대폰 원격 조종」을 열어 스위치를 켜고, 안드로이드의 접근성과 알림에서 Lance Version을 허용해 주세요. 거기 나오는 링크를 다른 기기에서 열거나 QR 코드를 찍으면 연결돼요. 링크에 접속 코드가 들어 있으니 다른 사람에게 보내지 마세요.
+
+- 화면을 보고 누르고 밀고 글자를 입력할 수 있어요. 한글도 돼요.
+- 「화면 공유 허용」을 한 번 누르면 화면이 부드러워져요. 그 전에는 1초에 세 장쯤 보여요.
+- PIN이나 비밀번호로 잠긴 휴대폰은 멀리서도 풀 수 있어요. 푼 사람이 나가면 다시 잠겨요. 패턴은 안 되니 PIN으로 바꿔 주세요.
+- 휴대폰을 다시 켠 뒤에는 한 번 직접 잠금을 풀어야 해요.
+- 은행 앱이나 비밀번호 화면은 검게 보여요.
+- 휴대폰에서 Tailscale이 켜져 있어야 해요. 링크를 여는 기기에서도 켜 두세요.
 
 ## 단축키
 
