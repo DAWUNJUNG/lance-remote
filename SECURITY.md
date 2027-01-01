@@ -27,3 +27,13 @@ Only the latest release and `main` receive fixes.
 - **Framing**: pages can be framed by the same origin only.
 - **Updates**: the release manifest is signed with Ed25519 and names the SHA-256 of every package; hosts accept nothing else. Packages have no commercial code signature, so check a first download against `SHA256SUMS`, or with `gh attestation verify FILE --repo DAWUNJUNG/lance-remote`.
 - No telemetry. Hosts contact GitHub for updates and, when used, Tailscale.
+
+## Known and accepted
+
+- **Another user of the same Windows computer can keep the host from starting**: they can occupy the name of its lock before it starts, or end its service loop. They gain no access and see nothing.
+- **A harmful program of your own account** can do what you can do. It can read the key for local requests and change the settings; nothing here protects against it.
+- **Who may connect may also control.** The host does not tell people apart and keeps no record of who connected. In a company, read [docs/COMPANIES.md](docs/COMPANIES.md) first.
+
+## What has been checked
+
+Before each release the code goes through CodeQL, Semgrep, OSV-Scanner, gitleaks and zizmor, and the C code runs its tests with AddressSanitizer and UndefinedBehaviorSanitizer. That finds known kinds of mistakes. It does not replace an audit by people from outside, which this project has not had.
