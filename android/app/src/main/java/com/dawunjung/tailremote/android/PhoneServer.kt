@@ -114,17 +114,19 @@ class PhoneServer(
         val length = headers["content-length"]?.let { it.toIntOrNull()?.takeIf { size -> size >= 0 } ?: throw Refused(error(400, "Bad request.")) } ?: 0
         val request = Request(first[0], first[1].substringBefore('?'), headers, ByteArray(0), from)
         if (length == 0) return request
-        // Only who is signed in may send more than a code.
-        if (length > MAX_CODE_BODY && (length > MAX_BODY || signedIn(request) != PhoneAccess.Answer.YES)) throw Refused(error(413, "Request too large."))
-        val body = ByteArray(length)
+        if (length > MAX_BODY) throw Refused(error(413, "Request too large."))
+        // Only who is signed in may send more than a code. Of anybody else it is read past, so that they learn what is missing.
+        val kept = length <= MAX_CODE_BODY || signedIn(request) == PhoneAccess.Answer.YES
+        val body = ByteArray(if (kept) length else MAX_CODE_BODY)
         var at = 0
         while (at < length) {
-            val count = input.read(body, at, length - at)
+            val start = if (kept) at else 0
+            val count = input.read(body, start, minOf(length - at, body.size - start))
             if (count < 0) throw IOException("ended")
             at += count
             late()
         }
-        return Request(request.method, request.path, headers, body, from)
+        return Request(request.method, request.path, headers, if (kept) body else ByteArray(0), from)
     }
 
     private fun signedIn(request: Request): PhoneAccess.Answer? = request.cookie?.let { access.check(request.from, it) }

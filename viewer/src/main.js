@@ -12,7 +12,7 @@ import * as G from './guard.js';
 import { KeyRouter, chord } from './keyrouter.js';
 import * as L from './layout.js';
 import { LANGUAGES, pickLang, translator } from './strings.js';
-import { probe, readTailscale } from './tailnet.js';
+import { allInside, probe, readTailscale } from './tailnet.js';
 import { Tile } from './tile.js';
 import * as U from './update.js';
 
@@ -546,7 +546,11 @@ function doAct({ do: what, to }, w = target ? windowOf(target) : win) {
 
 let refreshing = null;
 let round = 0;
-const fetcher = (url, o) => net.fetch(url, { ...o, bypassCustomProtocolHandlers: true });
+const inside = (name) => hooks.inside(name);
+const fetcher = async (url, o) => {
+  if (!url.startsWith('https:') && !(await inside(new URL(url).hostname))) throw new Error('not in Tailscale');
+  return net.fetch(url, { ...o, bypassCustomProtocolHandlers: true });
+};
 
 /** Search again; a search that is running goes on, unless the list itself has `changed`. */
 function refresh(changed) {
@@ -560,7 +564,9 @@ function refresh(changed) {
     for (const host of settings.manual) if (!seen.has(host)) seen.set(host, { host, name: host.split('.')[0], os: '', online: true, manual: true });
     if (ts.self) seen.delete(ts.self.host);
     const list = [...seen.values()].map((c) => ({ ...c, up: c.online ? known.get(c.host)?.up ?? null : false, displays: known.get(c.host)?.displays ?? [] }));
-    net_ = { state: ts.state, suffix: ts.suffix, self: ts.self && { name: ts.self.name }, computers: sort(list) };
+    // Most phones cannot be controlled, so one is listed only once it has answered.
+    const listed = () => sort(list.filter((x) => !x.same && (x.up || x.manual || !G.isPhone(x.host))));
+    net_ = { state: ts.state, suffix: ts.suffix, self: ts.self && { name: ts.self.name }, computers: listed() };
     render();
     await Promise.all(list.filter((c) => c.online).map(async (c) => {
       const s = await probe(c.host, fetcher);
@@ -568,7 +574,7 @@ function refresh(changed) {
         ? { up: true, name: s.name || c.name, os: s.platform || c.os, displays: s.displays, auth: s.auth, locked: s.locked, same: s.sameDevice }
         : { up: false });
       if (mine !== round) return;
-      net_ = { ...net_, computers: sort(list.filter((x) => !x.same)) };
+      net_ = { ...net_, computers: listed() };
       render();
     }));
   })().catch((e) => console.error('refresh', e.message)).finally(() => { if (mine === round) refreshing = null; }));
@@ -888,6 +894,8 @@ const COMMANDS = {
   add: [['str'], (s) => {
     const host = G.parseHost(s, net_.suffix);
     if (!host) return say(t('addBad'));
+    const code = G.isPhone(host) && G.codeIn(s);
+    if (code) session.fromPartition('persist:remote').cookies.set({ url: G.originOf(host), name: 'tr_auth', value: code, httpOnly: true, sameSite: 'strict', expirationDate: Date.now() / 1000 + 31536000 }).catch(() => {});
     if (!settings.manual.includes(host)) change('manual', [...settings.manual, host]);
     refresh(true);
   }],
@@ -984,7 +992,7 @@ function secureSession() {
     return Boolean(x) && URL.parse(wc.getURL())?.origin === x.origin && (FREE.has(permission) || (FOCUSED.has(permission) && x === target));
   };
   const remote = session.fromPartition('persist:remote');
-  onlyInterface(remote, BUNDLE);
+  onlyInterface(remote, BUNDLE, inside);
   remote.setPermissionRequestHandler((wc, permission, done) => done(allowed(wc, permission)));
   remote.setPermissionCheckHandler((wc, permission) => allowed(wc, permission));
   session.defaultSession.setPermissionRequestHandler((_wc, _p, done) => done(false));
@@ -1000,13 +1008,14 @@ function secureSession() {
 
 // --- Start -------------------------------------------------------------------------------
 
-/** Tests replace `reveal`, so that no window comes to the front, and the key that signs updates. */
+/** Tests replace `reveal`, so that no window comes to the front, the key that signs updates, and what is Tailscale. */
 export const hooks = {
   /** app.relaunch() never brought an AppImage back: its helper runs from the mount that goes away with
    *  this app. bash is what an AppImage starts with anyway; it lets go of our sockets and files first. */
   startAgain: (file) => spawn('/usr/bin/env', ['bash', '-c', 'for f in /proc/$$/fd/*; do n=${f##*/}; ((n > 2)) && eval "exec $n>&-"; done; while kill -0 "$0" 2>/dev/null; do sleep 0.1; done; exec "$@"',
     String(process.pid), file, ...process.argv.slice(1)], { cwd: '/', detached: true, stdio: 'ignore' }).unref(),
   updateKey: PACKAGE.updateKey,
+  inside: (name) => session.defaultSession.resolveHost(name).then((r) => allInside(r.endpoints), () => false),
   reveal: (w, quiet) => { if (!app.commandLine.hasSwitch('background')) w[quiet ? 'showInactive' : 'show'](); },
 };
 const reveal = (w, quiet) => hooks.reveal(w, quiet);

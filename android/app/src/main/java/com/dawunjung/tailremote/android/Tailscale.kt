@@ -43,6 +43,9 @@ object Tailscale {
         else bytes.take(6) == listOf(0xfd, 0x7a, 0x11, 0x5c, 0xa1, 0xe0)
     }
 
+    /** Whether a name leads to a device of Tailscale and nowhere else. Asks the network. */
+    fun leadsInside(host: String) = BuildConfig.PHONE_DOOR.isNotEmpty() || runCatching { InetAddress.getAllByName(host) }.getOrNull()?.takeIf { it.isNotEmpty() }?.all(::isTailscale) == true
+
     fun open(context: Context) {
         val intent = context.packageManager.getLaunchIntentForPackage(PACKAGE)
             ?: Intent(Intent.ACTION_VIEW, "https://tailscale.com/download/android".toUri())

@@ -17,14 +17,25 @@ class PhoneKeys(private val service: AccessibilityService, private val lock: () 
     private var korean = false
     private val layout by lazy { KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD) }
 
+    private var keySent = false
+
     private fun field() = service.inputMethod?.currentInputConnection
+
+    /**
+     * The field to put text into. The app that owns it queues a key once more but takes text at once, so text would
+     * overtake an arrow. Once the app has answered a question, the key is in its queue and the text comes after it.
+     */
+    private fun fieldForText() = field()?.also {
+        if (keySent) it.getCursorCapsMode(0)
+        keySent = false
+    }
 
     /** The place to type may be another one now. */
     fun settle() = hangul.reset()
 
     fun text(text: String) {
         settle()
-        field()?.commitText(text, 1, null)
+        fieldForText()?.commitText(text, 1, null)
     }
 
     fun press(code: String, mods: Int) {
@@ -60,10 +71,11 @@ class PhoneKeys(private val service: AccessibilityService, private val lock: () 
         val now = SystemClock.uptimeMillis()
         field.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, key, 0, meta))
         field.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, key, 0, meta))
+        keySent = true
     }
 
     private fun change(change: Hangul.Change) {
-        val field = field() ?: return
+        val field = fieldForText() ?: return
         if (change.replace) field.deleteSurroundingText(1, 0)
         if (change.text.isNotEmpty()) field.commitText(change.text, 1, null)
     }

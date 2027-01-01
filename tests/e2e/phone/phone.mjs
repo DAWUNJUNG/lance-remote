@@ -39,10 +39,12 @@ export async function turnOn() {
   shell(`settings put secure enabled_accessibility_services ${SERVICE}`);
   shell('settings put secure accessibility_enabled 1');
   for (const line of adb('emu', 'redir', 'list').split('\n')) {
-    const old = line.match(/^(tcp|udp):(\d+)/);
+    const old = line.match(/\b(tcp|udp):(\d+) +=>/);
     if (old) adb('emu', 'redir', 'del', `${old[1]}:${old[2]}`);
   }
-  adb('emu', 'redir', 'add', `tcp:${PORT}:${PORT}`);
+  // Another emulator that has the port would answer in this one's place.
+  const added = adb('emu', 'redir', 'add', `tcp:${PORT}:${PORT}`);
+  if (!added.includes('OK')) throw new Error(`port ${PORT} of this computer is taken: ${added.trim()}`);
   await until('the phone answers', () => fetch(`http://127.0.0.1:${PORT}/api/device`).then((r) => r.ok, () => false));
 }
 

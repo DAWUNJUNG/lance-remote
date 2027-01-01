@@ -312,7 +312,7 @@ class Session(private val host: SessionHost, private val context: android.conten
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             val url = request.url.toString()
             // A posted form gets here without shouldOverrideUrlLoading. No document comes from the computer, also not below /api/.
-            val path = if (request.isForMainFrame && !WebAssets.isViewerPage(url, address)) "" else WebAssets.pathFor(request.method, url, address) ?: return null
+            val path = if (request.isForMainFrame && !WebAssets.isViewerPage(url, address)) "" else WebAssets.pathFor(request.method, url, address) ?: return refusal(request)
             val body = try {
                 context.assets.open("web/$path")
             } catch (_: IOException) {
@@ -321,6 +321,11 @@ class Session(private val host: SessionHost, private val context: android.conten
             val headers = mapOf("Cache-Control" to "no-store", "Content-Security-Policy" to POLICY, "X-Content-Type-Options" to "nosniff")
             return WebResourceResponse(WebAssets.mimeType(path), "utf-8", 200, "OK", headers, body)
         }
+
+        /** A name that leads out of Tailscale, such as while that is off, gets nothing that is not encrypted. */
+        private fun refusal(request: WebResourceRequest): WebResourceResponse? =
+            if (request.url.scheme == "https" || Tailscale.leadsInside(request.url.host.orEmpty())) null
+            else WebResourceResponse("application/json", "utf-8", 502, "Bad Gateway", emptyMap(), ByteArrayInputStream("{}".toByteArray()))
 
         override fun onPageFinished(view: WebView, url: String) {
             if (url == "about:blank") return

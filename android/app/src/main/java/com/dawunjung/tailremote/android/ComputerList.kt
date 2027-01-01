@@ -263,7 +263,8 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
         }
         val submit = submit@{
             val tailnet = Tailscale.tailnet(activity) ?: Settings.hosts.firstNotNullOfOrNull { it.address.tailnet }
-            val address = when (val parsed = HostAddress.parse(views.address.text.toString(), tailnet)) {
+            val link = views.address.text.toString()
+            val address = when (val parsed = HostAddress.parse(link, tailnet)) {
                 is HostAddress.Parsed.Ok -> parsed.address
                 is HostAddress.Parsed.Failed -> return@submit refuse(when (parsed.problem) {
                     HostAddress.Problem.EMPTY -> R.string.error_empty
@@ -280,7 +281,7 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
                 views.next.setText(R.string.next)
                 if (info != null) {
                     sheet.dismiss()
-                    return@launch confirm(address, info)
+                    return@launch confirm(address, info, link)
                 }
                 refuse(if ('.' in address.host) R.string.error_unreachable else R.string.error_short_name)
                 views.anyway.isVisible = true
@@ -319,7 +320,7 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
     }
 
     /** A QR code can come from anyone, so the person sees which computer it is before anything opens. */
-    private fun confirm(address: HostAddress, info: HostInfo) {
+    private fun confirm(address: HostAddress, info: HostInfo, link: String) {
         val host = SavedHost(address, info.name ?: address.host.substringBefore('.'), info.platform)
         val sheet = Sheet(activity, activity.getString(R.string.confirm_title))
         sheet.note(listOfNotNull(host.name, platformName(host.platform)).joinToString(" · ") + "\n" + address.label)
@@ -327,6 +328,7 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
         sheet.button(R.string.connect) {
             Buzz.DONE.on(it)
             sheet.dismiss()
+            HostClient.signIn(address, link)
             save(host)
             openLast(Settings.hosts.first { saved -> saved.address == address }, info.displays)
         }
@@ -341,6 +343,7 @@ class ComputerList(private val activity: MainActivity, var list: ViewGroup, priv
             "macos" -> "Mac"
             "windows" -> "Windows"
             "linux" -> "Linux"
+            "android" -> "Android"
             else -> null
         }
     }

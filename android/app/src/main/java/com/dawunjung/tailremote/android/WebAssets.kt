@@ -31,7 +31,7 @@ object WebAssets {
         runCatching { URI(url) }.getOrNull()?.let { isOrigin(it, address) } ?: false
 
     private fun isOrigin(uri: URI, address: HostAddress): Boolean =
-        uri.scheme.equals("https", ignoreCase = true) && uri.rawUserInfo == null &&
+        uri.scheme.equals(address.origin.substringBefore(':'), ignoreCase = true) && uri.rawUserInfo == null &&
             uri.host.equals(address.host, ignoreCase = true) && (if (uri.port == -1) 443 else uri.port) == address.port
 
     private fun isDisplay(path: String) = path.startsWith("display/") && path.count { it == '/' } == 1

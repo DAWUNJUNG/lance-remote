@@ -23,10 +23,11 @@ const fileFor = (bundle, method, path) => (method === 'GET' ? bundle.get(path ==
 
 /** A computer is only ever asked for its interface, never for a page, a script or a worker: those would get
  *  the bridge to this app. A download is `other`. What the bundle has is let through here and answered below. */
-export const onlyInterface = (session, bundle) => session.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, ({ url, method, resourceType }, done) => {
+export const onlyInterface = (session, bundle, inside) => session.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, async ({ url, method, resourceType }, done) => {
   const u = URL.parse(url);
   const wanted = !u || !/^(https?|wss?):$/.test(u.protocol) || (u.pathname.startsWith('/api/') ? /^(xhr|other)$/.test(resourceType) : fileFor(bundle, method, u.pathname));
-  done({ cancel: !wanted });
+  // Unencrypted only for a phone, and only while its name leads into Tailscale.
+  done({ cancel: !wanted || (u?.protocol === 'http:' && !(await inside(u.hostname))) });
 });
 
 /**

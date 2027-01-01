@@ -684,9 +684,12 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
   });
   // `problem` is said under the boxes; they turn red only for a code that is wrong.
   const showAuth = (problem = '', invalid = false) => {
-    showConnection(t('conn.authPrompt'));
-    $('connectionSub').textContent = t('conn.authWhere');
+    // Only a phone is reached on this port. Its code is too long to type and comes as a link.
+    const phone = location.port === '7444';
+    showConnection(t(phone ? 'phone.linkTitle' : 'conn.authPrompt'), phone);
+    $('connectionSub').textContent = t(phone ? 'phone.linkWhere' : 'conn.authWhere');
     $('connectionSub').hidden = false;
+    if (phone) return;
     authForm.reset();
     legacyToken = '';
     authForm.hidden = false;

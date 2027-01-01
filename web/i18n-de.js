@@ -203,6 +203,8 @@ export default {
   "phone.enter": "Eingabe",
   "phone.notPressed": "Das kam nicht am Sperrbildschirm an. Bitte erneut versuchen",
   "phone.wrong": "Damit ging es nicht auf. Bitte erneut versuchen",
+  "phone.linkTitle": "Dieses Telefon öffnet sich mit seinem Link",
+  "phone.linkWhere": "Öffnen Sie auf dem Telefon Lance Version, dann die Einstellungen und „Control this phone“. Scannen Sie dort den QR-Code oder öffnen Sie den Link.",
   "phone.slow": "Das ist eine langsame Vorschau",
   "phone.share": "Bildschirmfreigabe erlauben",
   "phone.byHand": "Bitte erlauben Sie es mit der Schaltfläche im Bild",

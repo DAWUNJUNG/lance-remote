@@ -1,9 +1,15 @@
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { parseHost, parseStatus, originOf, text } from './guard.js';
+import { BlockList } from 'node:net';
+import { isPhone, parseHost, parseStatus, originOf, text } from './guard.js';
 
-const MOBILE = new Set(['ios', 'android', 'tvos']);
+const MOBILE = new Set(['ios', 'tvos']);
+const RANGES = new BlockList();
+RANGES.addSubnet('100.64.0.0', 10);
+RANGES.addSubnet('fd7a:115c:a1e0::', 48, 'ipv6');
+/** Whether a name leads to devices of Tailscale and nowhere else, from session.resolveHost(). */
+export const allInside = (endpoints) => endpoints.length > 0 && endpoints.every(({ address, family }) => RANGES.check(address, family));
 
 function candidates() {
   const saved = process.env.TAILREMOTE_VIEWER_TAILSCALE; // tests: a saved answer, never a program
@@ -27,8 +33,9 @@ export function parseTailscale(json) {
     : backend === 'NeedsLogin' || backend === 'NeedsMachineAuth' ? 'login'
       : backend === 'Stopped' || backend === 'Starting' || backend === 'NoState' ? 'stopped' : 'error';
   const peer = (p) => {
-    const host = parseHost(p?.DNSName);
     const os = text(p?.OS, 20).toLowerCase();
+    const name = parseHost(p?.DNSName);
+    const host = name && os === 'android' ? parseHost(`${name}:7444`) : name;
     return host && { host, name: text(p.HostName) || host.split('.')[0], os: os === 'darwin' ? 'macos' : os, online: p.Online === true };
   };
   return {
@@ -53,10 +60,10 @@ export async function readTailscale() {
   });
 }
 
-/** Ask one computer whether it runs a Lance Version host. Certificates are always checked. */
+/** Ask one computer whether it runs a Lance Version host. Certificates are always checked. A phone is asked who it is. */
 export async function probe(host, fetcher, timeout = 6000) {
   try {
-    const res = await fetcher(`${originOf(host)}/api/status`, {
+    const res = await fetcher(`${originOf(host)}/api/${isPhone(host) ? 'device' : 'status'}`, {
       signal: AbortSignal.timeout(timeout), cache: 'no-store', credentials: 'omit', redirect: 'error',
     });
     const body = await res.text();

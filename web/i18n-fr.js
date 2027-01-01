@@ -203,6 +203,8 @@ export default {
   "phone.enter": "Entrée",
   "phone.notPressed": "L’écran de verrouillage ne l’a pas reçu. Réessayez",
   "phone.wrong": "Le téléphone est resté verrouillé. Réessayez",
+  "phone.linkTitle": "Ce téléphone s’ouvre avec son lien",
+  "phone.linkWhere": "Sur le téléphone, ouvrez Lance Version, puis les réglages et « Control this phone ». Scannez le code QR ou ouvrez le lien affiché.",
   "phone.slow": "Ceci est un aperçu lent",
   "phone.share": "Autoriser le partage d’écran",
   "phone.byHand": "Appuyez sur le bouton dans l’image pour l’autoriser",

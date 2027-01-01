@@ -203,6 +203,8 @@ export default {
   "phone.enter": "확인",
   "phone.notPressed": "잠금 화면에 전해지지 않았어요. 다시 해 주세요",
   "phone.wrong": "잠금이 풀리지 않았어요. 다시 해 주세요",
+  "phone.linkTitle": "이 휴대폰은 링크로 연결해요",
+  "phone.linkWhere": "휴대폰의 Lance Version에서 설정, ‘이 휴대폰 원격 조종’을 열어 주세요. 거기 있는 QR 코드를 찍거나 링크를 열면 연결돼요.",
   "phone.slow": "지금은 느린 미리보기예요",
   "phone.share": "화면 공유 허용",
   "phone.byHand": "화면에 보이는 허용 버튼을 직접 눌러 주세요",

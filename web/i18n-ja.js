@@ -203,6 +203,8 @@ export default {
   "phone.enter": "確定",
   "phone.notPressed": "ロック画面に届きませんでした。もう一度お試しください",
   "phone.wrong": "ロックを解除できませんでした。もう一度お試しください",
+  "phone.linkTitle": "このスマートフォンにはリンクで接続します",
+  "phone.linkWhere": "スマートフォンの Lance Version で「設定」から「このスマートフォンの遠隔操作」を開いてください。表示される QR コードを読み取るか、リンクを開くと接続できます。",
   "phone.slow": "ゆっくりしたプレビューを表示中です",
   "phone.share": "画面の共有を許可",
   "phone.byHand": "映像の中のボタンを押して許可してください",

@@ -203,6 +203,8 @@ export default {
   "phone.enter": "確定",
   "phone.notPressed": "未能送達鎖定畫面，請再試一次",
   "phone.wrong": "未能解鎖，請再試一次",
+  "phone.linkTitle": "這支手機需透過連結連線",
+  "phone.linkWhere": "請在手機上開啟 Lance Version，進入「設定」中的「遠端控制這支手機」，掃描其中的 QR 碼或開啟其中的連結。",
   "phone.slow": "目前是慢速預覽",
   "phone.share": "允許分享螢幕",
   "phone.byHand": "請點按畫面中的按鈕以允許",

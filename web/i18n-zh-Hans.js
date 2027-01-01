@@ -203,6 +203,8 @@ export default {
   "phone.enter": "确定",
   "phone.notPressed": "未能送达锁屏，请重试",
   "phone.wrong": "未能解锁，请重试",
+  "phone.linkTitle": "这部手机需通过链接连接",
+  "phone.linkWhere": "请在手机上打开 Lance Version，进入“设置”中的“远程控制此手机”，扫描其中的二维码或打开其中的链接。",
   "phone.slow": "当前是慢速预览",
   "phone.share": "允许共享屏幕",
   "phone.byHand": "请点按画面中的按钮以允许",

@@ -221,6 +221,8 @@ const EN_DICT = {
   "phone.enter": "Enter",
   "phone.notPressed": "That didn’t reach the lock screen. Please try again",
   "phone.wrong": "That didn’t open it. Please try again",
+  "phone.linkTitle": "This phone lets you in with its link",
+  "phone.linkWhere": "On the phone, open Lance Version, then Settings and “Control this phone”. Scan the QR code there, or open the link from there.",
   "phone.slow": "This is a slow preview",
   "phone.share": "Allow screen sharing",
   "phone.byHand": "Please press the button in the picture to allow it",

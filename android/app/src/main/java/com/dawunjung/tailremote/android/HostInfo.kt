@@ -49,7 +49,7 @@ data class HostInfo(val name: String?, val platform: String?, val displays: List
             ?.filterNot { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
             ?.trim()?.take(60)?.ifEmpty { null }
 
-        fun cleanPlatform(value: Any?): String? = (value as? String)?.lowercase()?.takeIf { it in setOf("macos", "windows", "linux") }
+        fun cleanPlatform(value: Any?): String? = (value as? String)?.lowercase()?.takeIf { it in setOf("macos", "windows", "linux", "android") }
 
         /** Display ids are numbers on macOS and short strings elsewhere. */
         fun cleanId(value: Any?): String? = when (value) {

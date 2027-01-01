@@ -203,6 +203,8 @@ export default {
   "phone.enter": "Confirmar",
   "phone.notPressed": "Não chegou à tela de bloqueio. Tente novamente",
   "phone.wrong": "Não desbloqueou. Tente novamente",
+  "phone.linkTitle": "Este telefone abre com o próprio link",
+  "phone.linkWhere": "No telefone, abra o Lance Version, depois as configurações e “Control this phone”. Leia o código QR ou abra o link que aparece ali.",
   "phone.slow": "Esta é uma prévia lenta",
   "phone.share": "Permitir compartilhar a tela",
   "phone.byHand": "Toque no botão da imagem para permitir",

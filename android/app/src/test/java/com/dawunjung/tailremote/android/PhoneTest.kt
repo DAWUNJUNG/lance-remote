@@ -98,7 +98,10 @@ class PhoneServerTest {
 
     @Test fun limits() {
         assertEquals(431, status(send("GET / HTTP/1.1\n$host\nX: ${"a".repeat(17_000)}")))
-        assertEquals("nobody yet may send much", 413, status(send("POST /api/auth HTTP/1.1\n$own\nContent-Length: 1025")))
+        val offer = "x".repeat(5000)
+        assertEquals("an old code is told apart from a large request", 401, status(send("POST /api/offer HTTP/1.1\n$own\nCookie: tr_auth=${"0".repeat(32)}\nContent-Length: 5000", offer)))
+        assertEquals("nothing large is kept of somebody without the code", 401, status(send("POST /api/auth HTTP/1.1\n$own\nContent-Length: 5000", """{"token":"$code","x":"${"y".repeat(5000 - 51)}"}""")))
+        assertEquals(413, status(send("POST /api/offer HTTP/1.1\n$own\nContent-Length: 1000001")))
         assertEquals(413, status(send("POST /api/offer HTTP/1.1\n$own\nCookie: tr_auth=$code\nContent-Length: 1000001")))
         assertEquals(400, status(send("POST /api/offer HTTP/1.1\n$own\nContent-Length: -1")))
         assertEquals(400, status(send("GET / HTTP/1.1\n$host\n$host")))
