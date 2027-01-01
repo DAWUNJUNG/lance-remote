@@ -570,7 +570,16 @@ export function installSoftKeyboard({
     const unreported = !isComposing && !androidProxy && inputType === 'insertText' && /\p{Script=Hangul}$/u.test(fieldText());
     mirror(isComposing && !androidProxy ? 'all' : isComposing || unreported ? 'syllable' : 'none');
     if (unreported && held) holdTimer = setTimeout(mirror, UNREPORTED_HOLD_MS);
-    if (!isComposing && !held && (!fieldText() || sent.length > MAX_FIELD_TEXT)) resetField();
+    // Letting go of a long text puts the next letters at its end, so not while the caret is inside it.
+    const atEnd = softKeyboard.selectionEnd === softKeyboard.value.length;
+    if (!isComposing && !held && (!fieldText() || (sent.length > MAX_FIELD_TEXT && atEnd))) resetField();
+  });
+  // The caret belongs behind the spacer: in front of it a Backspace finds nothing to delete and is lost. A keyboard
+  // that puts its caret back after the refill leaves it there. A selection is left alone, or its menu would close.
+  document.addEventListener?.('selectionchange', () => {
+    if (composing || document.activeElement !== softKeyboard) return;
+    const lead = softKeyboard.value.match(/^\u200b*/)[0].length;
+    if (softKeyboard.selectionEnd < lead) softKeyboard.setSelectionRange(lead, lead);
   });
   softKeyboard.addEventListener('compositionend', () => {
     composing = false;

@@ -81,6 +81,24 @@ export default function ({ check, open, arrived, shot, connected, assert }) {
     await close();
   });
 
+  check('a long text is corrected in the middle where it was touched, and the caret never gets lost in the spacer', async () => {
+    const { page, commit, close } = await start();
+    const field = page.locator('#softKeyboard');
+    await commit('a'.repeat(250));
+    await typed(page);
+    await field.evaluate((node) => node.setSelectionRange(node.value.length - 2, node.value.length - 2));
+    for (const word of ['one ', 'two ', 'three']) await commit(word);
+    assert.match(await typed(page), /'threeaa'$/, 'past the limit of the field the rest still comes after it');
+    // A keyboard that puts its caret back in front of the spacer after everything was deleted.
+    await field.evaluate((node) => { node.select(); document.execCommand('delete'); });
+    await typed(page);
+    await field.evaluate((node) => node.setSelectionRange(0, 0));
+    await page.waitForTimeout(100);
+    await page.evaluate(() => document.execCommand('delete'));
+    assert.equal(await typed(page), 'Backspace');
+    await close();
+  });
+
   check('Korean on an iPhone, which reports no composition, waits a moment and corrects', async () => {
     const { page, commit, held, close } = await start({
       agent: IPHONE,
