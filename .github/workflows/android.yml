@@ -3,9 +3,9 @@ name: Android app
 on:
   push:
     branches: [main, lane/android]
-    paths: ['android/**', 'web/**', '.github/workflows/android.yml']
+    paths: ['android/**', 'tailrtc/**', 'web/**', 'tests/check-release-door.sh', '.github/workflows/android.yml']
   pull_request:
-    paths: ['android/**', 'web/**', '.github/workflows/android.yml']
+    paths: ['android/**', 'tailrtc/**', 'web/**', 'tests/check-release-door.sh', '.github/workflows/android.yml']
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -31,8 +31,12 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: The compiler for tailrtc
+        run: &ndk $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" "cmake;3.31.6" > /dev/null
       - name: Unit tests and lint
         run: ./gradlew testDebugUnitTest lintRelease -PappVersion="$VERSION"
+      - name: The door for emulators is not in a release
+        run: ../tests/check-release-door.sh
       - name: Build the APK
         env:
           KEYSTORE_B64: ${{ secrets.TAILREMOTE_KEYSTORE_B64 }}
@@ -66,6 +70,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: The compiler for tailrtc
+        run: *ndk
       - run: ./gradlew assembleDebug assembleDebugAndroidTest
       # The emulator's default renderer, swiftshader_indirect, crashes on this page: a SIGSEGV in the emulator's own
       # RenderThread on the runner, in the kernel's trace of 38 out of 38 lost emulators and of none that lived. With one
