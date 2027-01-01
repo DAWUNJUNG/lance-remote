@@ -466,11 +466,12 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   /** Down until the next key or click; with `lock` until it is toggled again. */
   function toggleModifier(code, lock = false) {
     if (!modifierBits[code]) return;
+    // Handing over a held syllable uses up the modifier; it must not be pressed again for that.
+    const wasLatched = latched.has(code);
     endText();
     if (lock && latched.has(code)) latched.set(code, true);
-    else if (latched.has(code)) {
-      latched.delete(code);
-      if (!keymap.holds(code)) key('up', code, 0);
+    else if (wasLatched && !lock) {
+      if (latched.delete(code) && !keymap.holds(code)) key('up', code, 0);
     } else {
       latched.set(code, Boolean(lock));
       key('down', code, 0);
