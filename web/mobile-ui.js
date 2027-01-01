@@ -474,7 +474,7 @@ export function installMobileUI({
     modButtons.clear();
     const platform = getHost()?.platform;
     const isWin = platform === 'windows';
-    const isLinux = platform === 'linux';
+    const isLinux = platform === 'linux' || platform === 'android';
     const mods = isWin
       ? [
           ['ControlLeft', 'Ctrl'],
@@ -488,7 +488,7 @@ export function installMobileUI({
             ['MetaLeft', 'Super'],
             ['AltLeft', 'Alt'],
             ['ShiftLeft', 'Shift'],
-          ]
+          ].filter(([code]) => platform !== 'android' || code !== 'MetaLeft')
         : [
             ['ControlLeft', '⌃'],
             ['AltLeft', '⌥'],

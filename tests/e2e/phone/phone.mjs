@@ -46,11 +46,13 @@ export async function turnOn() {
   await until('the phone answers', () => fetch(`http://127.0.0.1:${PORT}/api/device`).then((r) => r.ok, () => false));
 }
 
-export const url = `http://127.0.0.1:${PORT}`;
+// As on a real tailnet: plain http under a name, where the page has fewer rights than on 127.0.0.1.
+const NAME = 'phone.example.ts.net';
+export const url = `http://${NAME}:${PORT}`;
 export async function openViewer({ touch = false, size = { width: 1280, height: 800 }, locale = 'en-US', at = `/T/${CODE}` } = {}) {
   const browser = await chromium.launch({
     ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : { channel: 'chrome' }),
-    args: ['--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'],
+    args: ['--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns', `--host-resolver-rules=MAP ${NAME} 127.0.0.1`],
   });
   const context = await browser.newContext({ viewport: size, screen: size, locale, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1,
     ...(touch && { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36' }) });
@@ -77,7 +79,7 @@ export async function openViewer({ touch = false, size = { width: 1280, height: 
   page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
   page.on('console', (m) => { if (m.type() === 'error') problems.push(`console: ${m.text()} ${m.location().url}`); });
   await page.route('**/api/offer', async (route) => {
-    const answer = await route.fetch();
+    const answer = await route.fetch({ url: `http://127.0.0.1:${PORT}/api/offer`, headers: { ...route.request().headers(), cookie: `tr_auth=${CODE}`, host: `${NAME}:${PORT}` } });
     const body = await answer.text();
     // Each session has its own UDP port; the emulator has to let it in.
     const port = body.match(/127\.0\.0\.1 (\d+) typ host/)?.[1];

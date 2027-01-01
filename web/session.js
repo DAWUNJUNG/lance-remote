@@ -54,6 +54,7 @@ export function initSession({
   onFirstFrame,
   onDisplayChange,
   onDisplayRefused,
+  onHostText,
   onSessionReady,
   onHealing,
   getInput,
@@ -290,6 +291,7 @@ export function initSession({
       pauseResumeAttempts = 0;
       getInput().linkDown();
       getTransfer?.()?.resetSession?.();
+      onHostText?.(null);
     }
     session.pc.close();
     if (healing && session === current) video.srcObject = null;
@@ -462,6 +464,7 @@ export function initSession({
           await getTransfer().handleRemoteMessage(msg);
           return;
         }
+        if (onHostText?.(data)) return;
         if (data === 'display-configuration-changed') {
           await onDisplayConfigChanged();
           return;

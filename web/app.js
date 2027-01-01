@@ -10,6 +10,7 @@ import { TOUCH_KEY, installMobileUI } from './mobile-ui.js';
 import { createKeySettings, installBridge, nativeShell } from './native-bridge.js';
 import { installPanels } from './panels.js';
 import { $, initOverlay } from './overlay.js';
+import { installPhoneHost, isPhoneHost } from './phone-host.js';
 import { initSession } from './session.js';
 import { isPane, isSplitPage, startSplit } from './split.js';
 
@@ -445,7 +446,8 @@ function startViewer() {
       if (parsed && typeof parsed === 'object') saved = parsed;
     } catch {}
     prefs = Object.fromEntries(Object.entries(DEFAULTS).map(([key, value]) => [key, saved[key] ?? value]));
-    prefs.touch = readStorage('localStorage', TOUCH_KEY) ?? prefs.touch;
+    // On a phone's screen a finger is a finger, unless the person chose otherwise.
+    prefs.touch = readStorage('localStorage', TOUCH_KEY) ?? (isPhoneHost(host) ? 'direct' : prefs.touch);
     if (saved.dataSaver === undefined) {
       const oldBitrate = String(saved.maxBitrate ?? '');
       prefs.dataSaver = oldBitrate === '1' || oldBitrate === '6' || (typeof saved.fps === 'number' && saved.fps <= 30);
@@ -554,6 +556,7 @@ function startViewer() {
       }
     },
     onDisplayChange: createDisplayConfigHandler,
+    onHostText: (text) => phone?.hear(text),
     onDisplayRefused: async () => {
       const gen = selectionGeneration;
       const status = await api('/api/status').catch(() => null);
@@ -658,7 +661,7 @@ function startViewer() {
     stage,
     touchCursor: $('touchCursor'),
     softKeyboard: $('softKeyboard'),
-    mode: () => (prefs?.touch === 'direct' ? 'direct' : 'mouse'),
+    mode: () => (prefs?.touch !== 'direct' ? 'mouse' : isPhoneHost(host) ? 'finger' : 'direct'),
     getHost,
     getKeySettings: keySettings.get,
     onLeave: focusToolbar,
@@ -667,6 +670,12 @@ function startViewer() {
     onBeforePaste: transfer.syncClipboardBeforePaste,
     onRemoteClipboardAction: transfer.noteRemoteClipboardAction,
     onTypingLost: () => transfer.showToast(t('conn.typingLost'), 8000),
+  });
+  const phone = installPhoneHost({
+    parent: $('viewer'),
+    video,
+    send: (words) => getCurrent()?.sendRaw(words),
+    showToast: transfer.showToast,
   });
   panels = installPanels({
     panel,

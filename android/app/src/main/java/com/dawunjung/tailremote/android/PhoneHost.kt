@@ -326,8 +326,14 @@ class PhoneHost : AccessibilityService() {
                 val grow = resources.displayMetrics.density
                 if (dx.isFinite() && dy.isFinite()) gestures.scroll(if (there) across(3) else screen.width() / 2f, if (there) below(5) else screen.height() / 2f, dx * grow, dy * grow, screen.width().toFloat(), screen.height().toFloat())
             }
-            5 -> if (data.size >= 5 && data.size >= 4 + (data[3].toInt() and 0xff)) keys.press(String(data, 4, data[3].toInt() and 0xff), data[1].toInt())
-            7 -> if (data.size > 3) keys.text(String(data, 3, minOf(data.size - 3, view.getShort(1).toInt() and 0xffff)).replace("\u0000", ""))
+            5 -> if (data.size >= 5 && data.size >= 4 + (data[3].toInt() and 0xff)) {
+                val code = String(data, 4, data[3].toInt() and 0xff)
+                if (!padTakes(PAD[code] ?: code.takeIf { it.startsWith("Digit") || it.startsWith("Numpad") }?.takeLast(1))) keys.press(code, data[1].toInt())
+            }
+            7 -> if (data.size > 3) {
+                val text = String(data, 3, minOf(data.size - 3, view.getShort(1).toInt() and 0xffff)).replace("\u0000", "")
+                if (!padTakes(text)) keys.text(text)
+            }
             else -> if (data.size in 7..600 && data[0] in 'a'.code..'z'.code) ask(String(data))
         }
     }
@@ -338,7 +344,7 @@ class PhoneHost : AccessibilityService() {
             words == "request-keyframe" -> picture.keyframe()
             words == "phone:wake" -> wake()
             words == "phone:unlock" -> unlock()
-            words == "phone:share" -> PhoneShare.ask(this)
+            words == "phone:share" -> share()
             words.startsWith("phone:key ") -> pressPad(words.substring(10))
             words.startsWith("phone:password ") -> typePassword(words.substring(15))
         }
@@ -367,10 +373,19 @@ class PhoneHost : AccessibilityService() {
         dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 250)).build(), null, null)
     }
 
+    /** A keyboard's digits go to the pad while that is up. */
+    private fun padTakes(key: String?): Boolean {
+        if (key == null || key !in PAD.values && key.singleOrNull()?.isDigit() != true) return false
+        if (!keyguard.isKeyguardLocked || PhoneNodes.key(lockWindows(), "0", WORDS) == null) return false
+        pressPad(key)
+        return true
+    }
+
     private fun pressPad(key: String) {
         if (!keyguard.isKeyguardLocked) return
         val pressed = PhoneNodes.key(lockWindows(), key, WORDS)?.click() == true
-        tell { put("pressed", pressed) }
+        // Which digit it was goes nowhere.
+        tell { put("pressed", if (!pressed) false else if (key.length == 1) "digit" else key) }
     }
 
     private fun typePassword(password: String) {
@@ -420,6 +435,33 @@ class PhoneHost : AccessibilityService() {
 
     private fun tell(change: JSONObject.() -> Unit) { viewer?.rtc?.sendText("phone:" + JSONObject().apply(change)) }
 
+    // ---- The smooth picture ----
+
+    /**
+     * One press of the remote person stands for both: bringing up Android's question and agreeing to it. Without
+     * that press nothing here ever agrees to anything.
+     */
+    private fun share() {
+        if (sharing || keyguard.isKeyguardLocked) return
+        PhoneShare.ask(this)
+        main.removeCallbacks(agree)
+        agreeUntil = SystemClock.uptimeMillis() + 8_000
+        main.postDelayed(agree, 200)
+    }
+
+    private var agreeUntil = 0L
+    private val agree = object : Runnable {
+        override fun run() {
+            if (viewer == null || sharing) return
+            // Only there: other parts of the system have dialogs about this app too, such as the one that removes it.
+            val question = windows.mapNotNull { it.root }.filter { it.packageName == SYSTEM_UI }.map(::Live)
+            if (PhoneNodes.consent(question, getString(R.string.app_name))?.click() == true) return
+            // The picture shows the question, so the person can still tap its button.
+            if (SystemClock.uptimeMillis() > agreeUntil) return tell { put("byHand", true) }
+            main.postDelayed(this, 200)
+        }
+    }
+
     fun share(projection: MediaProjection) = picture.share(projection)
 
     private fun changed() {
@@ -449,6 +491,8 @@ class PhoneHost : AccessibilityService() {
         private const val STOP = "com.dawunjung.tailremote.android.PHONE_STOP"
         private const val AGAIN = "com.dawunjung.tailremote.android.PHONE_AGAIN"
         private const val MAX_SIDE = 4096
+        private const val SYSTEM_UI = "com.android.systemui"
+        private val PAD = mapOf("Enter" to "enter", "NumpadEnter" to "enter", "Backspace" to "delete")
 
         private val WORDS by lazy {
             fun system(name: String) = Resources.getSystem().run { getIdentifier(name, "string", "android").takeIf { it != 0 }?.let(::getString).orEmpty() }

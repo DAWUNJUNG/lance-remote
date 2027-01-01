@@ -16,7 +16,8 @@ const KEY_NAMES = {
 /** What to press on the host's own keyboard, e.g. "Win+Shift+S" or "⌘⇧4"; empty when it adds nothing. */
 export function comboHint(id, hostOS) {
   const codes = resolveCombo(id, hostOS);
-  if (!codes) return '';
+  // A phone has no keyboard whose keys could be named.
+  if (!codes || hostOS === 'android') return '';
   if (codes === 'sas') return 'Ctrl+Alt+Del';
   return codes
     .map((code) => SYMBOLS[hostOS][code] ?? KEY_NAMES[code] ?? code.replace(/^(Key|Digit)/, '').replace('Delete', 'Del'))
