@@ -35,7 +35,7 @@ jobs:
       - name: The compiler for tailrtc
         run: &ndk $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" "cmake;3.31.6" > /dev/null
       - name: Unit tests and lint
-        run: ./gradlew testControlDebugUnitTest lintViewRelease lintControlRelease -PappVersion="$VERSION"
+        run: ./gradlew testControlDebugUnitTest testViewDebugUnitTest lintViewRelease lintControlRelease -PappVersion="$VERSION"
       - name: The door for emulators is not in a release
         run: ../tests/check-release-door.sh
       - name: Build the APK

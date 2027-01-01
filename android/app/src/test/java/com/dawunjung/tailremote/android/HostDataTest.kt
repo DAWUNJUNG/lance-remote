@@ -50,7 +50,7 @@ class HostDataTest {
     }
 
     private fun manifest(version: String = "2.7.0", url: String = "https://github.com/DAWUNJUNG/lance-version/releases/download/v2.7.0/LanceRemote-Android-2.7.0.apk", sha: String = "a".repeat(64)) =
-        """{"version":"$version","platforms":{"android":{"version":"$version","urls":["$url"],"sha256":"$sha"}}}"""
+        """{"version":"$version","platforms":{"${BuildConfig.UPDATE_ENTRY}":{"version":"$version","urls":["$url"],"sha256":"$sha"}}}"""
 
     @Test fun offersOnlyNewerReleasesFromThisRepository() {
         assertEquals("2.7.0", Updates.newer(manifest(), "2.6.9")!!.version)
