@@ -240,4 +240,32 @@
         <item>Open the link on the computer, then download and install Lance Version.</item>
         <item>When it is installed, scan the QR code on the computer’s screen.</item>
     </string-array>
+
+    <!-- This phone as the one that is controlled -->
+    <string name="phone_host">Control this phone</string>
+    <string name="phone_host_body">See and use it from your other devices, even while it’s locked</string>
+    <string name="phone_allow">Allow this phone to be controlled</string>
+    <string name="phone_allow_body">Your other devices see the whole screen and can tap and type, just as if they held the phone. It works only through Tailscale and only with the access code below.</string>
+    <string name="phone_old_android">This needs Android 13 or newer. You can still connect to other devices from here.</string>
+    <string name="phone_access">Turn on Lance Version in Accessibility</string>
+    <string name="phone_access_body">Android needs this to show the screen and to tap for you. Open the settings, find Lance Version under the downloaded apps and turn it on.</string>
+    <string name="phone_restricted">Is that switch greyed out?</string>
+    <string name="phone_restricted_body">Try the switch once, then open the app info here. Tap ⋮ at the top right, choose “Allow restricted settings”, and turn it on again.</string>
+    <string name="phone_battery">Keep it reachable while the phone rests</string>
+    <string name="phone_battery_body">Let this app run without battery limits. Otherwise Android cuts it off after a while.</string>
+    <string name="phone_tailscale">Turn on Tailscale</string>
+    <string name="phone_tailscale_body">This phone can be reached only through it.</string>
+    <string name="phone_link">Open this link on your other device</string>
+    <string name="phone_link_body">Scan the code, or send yourself the link. The access code is in it, so keep it to yourself.</string>
+    <string name="phone_copied">Link copied</string>
+    <string name="phone_new_code">Make a new access code</string>
+    <string name="phone_new_code_body">Disconnects whoever is connected. The old link stops working</string>
+    <string name="phone_viewer">Connected: %s</string>
+    <string name="phone_nobody">Nobody is connected</string>
+    <string name="phone_end">Disconnect</string>
+    <string name="phone_on">This phone can be controlled</string>
+    <string name="phone_stop">Turn off</string>
+    <string name="phone_sharing">Sharing the screen with your device</string>
+    <string name="phone_limits">After a restart, unlock the phone once by hand. Until then Android starts neither Tailscale nor this app. Bank apps and password screens can stay black: Android protects them.</string>
+    <string name="phone_service">Shows this phone’s screen to your own devices and taps and types for them, over Tailscale and only with your access code. Turn it on in the app first: Settings, then Control this phone.</string>
 </resources>

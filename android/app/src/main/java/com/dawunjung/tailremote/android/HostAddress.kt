@@ -26,6 +26,9 @@ data class HostAddress(val host: String, val port: Int) {
 
     companion object {
         const val DEFAULT_PORT = 7443
+
+        /** Phones that can be controlled. They have no certificate: http, inside Tailscale's own encryption. */
+        const val PHONE_PORT = 7444
         private val URL_IN_TEXT = Regex("""[a-zA-Z][a-zA-Z0-9+.-]*://\S+""")
         private val LABEL = Regex("""[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?""")
         private val IPV4 = Regex("""\d{1,3}(\.\d{1,3}){3}""")

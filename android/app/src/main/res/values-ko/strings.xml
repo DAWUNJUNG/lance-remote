@@ -247,4 +247,32 @@
         <item>그 컴퓨터에서 주소를 열어 Lance Version을 내려받고 설치해 주세요.</item>
         <item>설치가 끝나면 그 컴퓨터 화면에 나오는 QR 코드를 찍어 주세요.</item>
     </string-array>
+
+    <!-- This phone as the one that is controlled -->
+    <string name="phone_host">이 휴대폰 원격 조종</string>
+    <string name="phone_host_body">잠겨 있어도 다른 기기에서 보고 쓸 수 있어요</string>
+    <string name="phone_allow">이 휴대폰을 조종할 수 있게 하기</string>
+    <string name="phone_allow_body">다른 기기에서 화면 전체를 보고 누르고 입력할 수 있어요. 휴대폰을 손에 든 것과 같아요. Tailscale로만, 아래 접속 코드가 있어야 연결돼요.</string>
+    <string name="phone_old_android">Android 13 이상에서 쓸 수 있어요. 이 휴대폰에서 다른 기기에 연결하는 건 그대로 돼요.</string>
+    <string name="phone_access">접근성에서 Lance Version 켜기</string>
+    <string name="phone_access_body">화면을 보여 주고 대신 누르려면 필요해요. 설정을 열고, 다운로드한 앱에서 Lance Version을 찾아 켜 주세요.</string>
+    <string name="phone_restricted">스위치가 회색이라 안 눌리나요?</string>
+    <string name="phone_restricted_body">스위치를 한 번 눌러 본 다음, 여기서 앱 정보를 열어 주세요. 오른쪽 위 ⋮에서 ‘제한된 설정 허용’을 고르고 다시 켜면 돼요.</string>
+    <string name="phone_battery">쉬고 있을 때도 연결되게 하기</string>
+    <string name="phone_battery_body">이 앱의 배터리 제한을 풀어 주세요. 그대로 두면 잠시 뒤 Android가 연결을 막아요.</string>
+    <string name="phone_tailscale">Tailscale 켜기</string>
+    <string name="phone_tailscale_body">이 휴대폰에는 Tailscale로만 연결할 수 있어요.</string>
+    <string name="phone_link">다른 기기에서 이 링크 열기</string>
+    <string name="phone_link_body">QR 코드를 찍거나 링크를 나에게 보내 주세요. 접속 코드가 들어 있으니 다른 사람에게는 보여 주지 마세요.</string>
+    <string name="phone_copied">링크를 복사했어요</string>
+    <string name="phone_new_code">접속 코드 새로 만들기</string>
+    <string name="phone_new_code_body">연결된 기기가 끊기고, 예전 링크는 더는 쓸 수 없어요</string>
+    <string name="phone_viewer">연결됨: %s</string>
+    <string name="phone_nobody">연결된 기기가 없어요</string>
+    <string name="phone_end">연결 끊기</string>
+    <string name="phone_on">이 휴대폰을 원격으로 조종할 수 있어요</string>
+    <string name="phone_stop">끄기</string>
+    <string name="phone_sharing">내 기기에 화면을 보여 주고 있어요</string>
+    <string name="phone_limits">휴대폰을 다시 시작한 뒤에는 한 번 직접 잠금을 풀어 주세요. 그전에는 Tailscale도 이 앱도 켜지지 않아요. 은행 앱이나 비밀번호 화면은 검게 보일 수 있어요. Android가 보호하는 화면이에요.</string>
+    <string name="phone_service">Tailscale과 접속 코드로 연결한 내 기기에 이 휴대폰 화면을 보여 주고, 대신 누르고 입력해요. 먼저 앱의 설정 › ‘이 휴대폰 원격 조종’에서 켜 주세요.</string>
 </resources>

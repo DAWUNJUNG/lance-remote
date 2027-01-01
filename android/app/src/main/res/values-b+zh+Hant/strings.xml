@@ -235,4 +235,32 @@
         <item>在那台電腦上開啟連結，下載並安裝 Lance Version。</item>
         <item>安裝完成後，掃描電腦螢幕上的 QR 碼。</item>
     </string-array>
+
+    <!-- This phone as the one that is controlled -->
+    <string name="phone_host">遠端控制這支手機</string>
+    <string name="phone_host_body">即使已鎖定，也能從其他裝置檢視和使用</string>
+    <string name="phone_allow">允許控制這支手機</string>
+    <string name="phone_allow_body">其他裝置可以看到整個畫面，並能點按和輸入，就像拿著手機一樣。只能透過 Tailscale，而且需要下面的存取碼。</string>
+    <string name="phone_old_android">需要 Android 13 或以上版本。仍可從這裡連線到其他裝置。</string>
+    <string name="phone_access">在「無障礙」中開啟 Lance Version</string>
+    <string name="phone_access_body">顯示畫面和代為點按需要此權限。開啟設定，在已下載的應用程式中找到 Lance Version 並開啟。</string>
+    <string name="phone_restricted">開關是灰色的？</string>
+    <string name="phone_restricted_body">先點一次開關，再從這裡開啟應用程式資訊。點右上角的 ⋮，選擇「允許受限制的設定」，然後重新開啟。</string>
+    <string name="phone_battery">待機時也保持可連線</string>
+    <string name="phone_battery_body">請取消此應用程式的電池限制，否則 Android 過一會兒會切斷連線。</string>
+    <string name="phone_tailscale">開啟 Tailscale</string>
+    <string name="phone_tailscale_body">只能透過它連線到這支手機。</string>
+    <string name="phone_link">在其他裝置上開啟此連結</string>
+    <string name="phone_link_body">掃描 QR 碼，或把連結傳給自己。其中包含存取碼，請勿給別人看。</string>
+    <string name="phone_copied">已複製連結</string>
+    <string name="phone_new_code">產生新的存取碼</string>
+    <string name="phone_new_code_body">會中斷目前的連線，舊連結將失效</string>
+    <string name="phone_viewer">已連線：%s</string>
+    <string name="phone_nobody">沒有裝置連線</string>
+    <string name="phone_end">中斷連線</string>
+    <string name="phone_on">這支手機可被遠端控制</string>
+    <string name="phone_stop">關閉</string>
+    <string name="phone_sharing">正在向裝置顯示畫面</string>
+    <string name="phone_limits">重新啟動後，請先手動解鎖一次。在此之前，Tailscale 和本應用程式都不會啟動。銀行應用程式和密碼畫面可能顯示為黑色，這是 Android 的保護。</string>
+    <string name="phone_service">透過 Tailscale 和存取碼，向自己的裝置顯示這支手機的畫面，並代為點按和輸入。請先在應用程式的設定中開啟「遠端控制這支手機」。</string>
 </resources>

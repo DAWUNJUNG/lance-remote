@@ -235,4 +235,32 @@
         <item>在那台电脑上打开链接，下载并安装 Lance Version。</item>
         <item>安装完成后，扫描电脑屏幕上的二维码。</item>
     </string-array>
+
+    <!-- This phone as the one that is controlled -->
+    <string name="phone_host">远程控制此手机</string>
+    <string name="phone_host_body">即使锁屏，也能从其他设备查看和使用</string>
+    <string name="phone_allow">允许控制此手机</string>
+    <string name="phone_allow_body">其他设备可以看到整个画面，并能点按和输入，就像拿着手机一样。只能通过 Tailscale，并且需要下面的访问码。</string>
+    <string name="phone_old_android">需要 Android 13 或更高版本。仍可从这里连接其他设备。</string>
+    <string name="phone_access">在“无障碍”中开启 Lance Version</string>
+    <string name="phone_access_body">显示画面和代为点按需要此权限。打开设置，在已下载的应用中找到 Lance Version 并开启。</string>
+    <string name="phone_restricted">开关是灰色的？</string>
+    <string name="phone_restricted_body">先点一次开关，再从这里打开应用信息。点右上角的 ⋮，选择“允许受限制的设置”，然后重新开启。</string>
+    <string name="phone_battery">待机时也保持可连接</string>
+    <string name="phone_battery_body">请取消此应用的电池限制，否则 Android 过一会儿会切断连接。</string>
+    <string name="phone_tailscale">开启 Tailscale</string>
+    <string name="phone_tailscale_body">只能通过它连接此手机。</string>
+    <string name="phone_link">在其他设备上打开此链接</string>
+    <string name="phone_link_body">扫描二维码，或把链接发给自己。其中包含访问码，请勿给别人看。</string>
+    <string name="phone_copied">已复制链接</string>
+    <string name="phone_new_code">生成新的访问码</string>
+    <string name="phone_new_code_body">会断开当前连接，旧链接将失效</string>
+    <string name="phone_viewer">已连接：%s</string>
+    <string name="phone_nobody">没有设备连接</string>
+    <string name="phone_end">断开连接</string>
+    <string name="phone_on">此手机可被远程控制</string>
+    <string name="phone_stop">关闭</string>
+    <string name="phone_sharing">正在向设备显示画面</string>
+    <string name="phone_limits">重新启动后，请先手动解锁一次。在此之前，Tailscale 和本应用都不会启动。银行应用和密码画面可能显示为黑色，这是 Android 的保护。</string>
+    <string name="phone_service">通过 Tailscale 和访问码，向自己的设备显示此手机的画面，并代为点按和输入。请先在应用的设置中开启“远程控制此手机”。</string>
 </resources>
