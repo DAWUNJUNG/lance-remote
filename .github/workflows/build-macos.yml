@@ -37,6 +37,9 @@ jobs:
           cmake -S tailrtc -B build-tailrtc -DTAILRTC_BUILD_TESTS=ON
           cmake --build build-tailrtc --target test_session_dualstack
           ./build-tailrtc/test_session_dualstack
+      # Here and not in a job of its own, which would wait for one more of the few machines.
+      - name: Which signature keeps permissions across updates
+        run: ./tests/macos/signing_identity_check.sh
 
   package:
     name: Package ${{ matrix.arch }}
@@ -112,11 +115,3 @@ jobs:
       - name: Delete the temporary keychain
         if: always()
         run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
-
-  signing-identity:
-    name: Which signature keeps permissions across updates
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { persist-credentials: false }
-      - run: ./tests/macos/signing_identity_check.sh
