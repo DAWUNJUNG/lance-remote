@@ -3,6 +3,8 @@ import { installSoftKeyboard } from './input-soft-keyboard.js';
 
 const clamp = (n) => Math.max(0, Math.min(1, n));
 
+const SWIPE_PX = 48;
+
 export function mouseGain(frameWidth, speedPxPerMs) {
   if (!Number.isFinite(frameWidth) || !Number.isFinite(speedPxPerMs)) return 1;
   const t = clamp((speedPxPerMs - 0.35) / 1.15);
@@ -21,6 +23,7 @@ export function installTouchInput({
   pointAt,
   pointer,
   commitTap,
+  combo,
   send,
   transmit,
   emitKey,
@@ -499,6 +502,10 @@ export function installTouchInput({
   function endDrag() {
     stopEdgeAutoPan();
     if (gesture?.drag) pointer('up', 0, modifiers());
+    if (gesture?.kind === 'spread') {
+      send({ type: 'magnify', phase: 'end', ...gesture.target, amount: 0 });
+      gesture.kind = 'pan';
+    }
     clearTimeout(holdTimer);
   }
 
@@ -557,7 +564,8 @@ export function installTouchInput({
         velTs: now,
       };
       if (count >= 3) {
-        gesture.kind = 'pan';
+        // With the whole picture in sight there is nothing to move, and three fingers mean what they do on a trackpad.
+        gesture.kind = count === 3 && !direct && !state.buttons && !zoom.isZoomed ? 'swipe' : 'pan';
       } else if (count === 2) {
         gesture.kind = 'pair';
         gesture.span = span(touches);
@@ -595,6 +603,14 @@ export function installTouchInput({
       const dx = p.x - g.last.x,
         dy = p.y - g.last.y;
       const travel = Math.hypot(dx, dy);
+      if (g.kind === 'swipe') {
+        const across = p.x - g.start.x, along = p.y - g.start.y;
+        if (!g.moved && Math.max(Math.abs(across), Math.abs(along)) >= SWIPE_PX) {
+          g.moved = true; // once, until the fingers lift
+          combo('swipe-' + (Math.abs(across) > Math.abs(along) ? (across < 0 ? 'left' : 'right') : along < 0 ? 'up' : 'down'));
+        }
+        return;
+      }
       if (g.count === 2) {
         const distance = span(touches);
         if (g.kind === 'pair') {
@@ -603,12 +619,20 @@ export function installTouchInput({
           if (Math.max(totalSpread, totalTravel) < 12) return;
           // Lock once using cumulative motion: spread zooms, parallel motion scrolls.
           g.kind = totalSpread >= totalTravel * 0.7 && totalSpread >= 10 ? 'pinch' : 'scroll';
+          if (g.kind === 'pinch' && g.finger && g.target && !zoom.isZoomed) {
+            g.kind = 'spread';
+            g.span = g.startSpan;
+            send({ type: 'magnify', phase: 'begin', ...g.target, amount: 0 });
+          }
           if (g.kind === 'pinch') {
             g.pinchStartScale = zoom.scale;
             g.pinchStartSpan = distance;
           }
         }
-        if (g.kind === 'pinch') {
+        if (g.kind === 'spread') {
+          // Another phone zooms what is on it, as it would under two fingers of its own.
+          if (g.span > 0 && distance > 0) send({ type: 'magnify', phase: 'change', ...g.target, amount: distance / g.span - 1 });
+        } else if (g.kind === 'pinch') {
           if (g.pinchStartSpan > 0) zoom.zoomAt((g.pinchStartScale * distance) / g.pinchStartSpan, g.last, p, true);
           if (!g.direct) {
             clampCursorToViewport();
@@ -690,7 +714,7 @@ export function installTouchInput({
       stopEdgeAutoPan();
       clearTimeout(holdTimer);
       if (event.targetTouches.length) return;
-      if (gesture.drag) endDrag();
+      if (gesture.drag || gesture.kind === 'spread') endDrag();
       else if (gesture.kind === 'oneHandZoom') {
         zoom.settle?.();
       } else if (gesture.kind === 'pinch' || gesture.kind === 'pan') {

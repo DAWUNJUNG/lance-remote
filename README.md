@@ -89,10 +89,16 @@ An Android phone cannot ask Tailscale itself which devices there are. It learns 
 | Unlock with a PIN or password | yes, on a number pad in the viewer. The phone locks again when the one who unlocked it is gone |
 | Unlock with a pattern | no, use a PIN |
 | After the phone restarted | unlock it once by hand; before that Android starts neither Tailscale nor this app |
-| Bank apps, password fields and other protected screens | stay black |
+| Bank apps, password fields and other protected screens | stay black. Where such a screen tells Android its buttons, they are drawn on the black picture with their names, and can be pressed. After a page that asks for the PIN, Android 16 may hide everything until you have changed the app once or twice |
+| Questions that Android 16 reserves for a hand at the phone: installing an app, permissions, Play Protect | seen, but not pressed. The viewer says so, and the key Back closes them |
+| Spread two fingers, on the phone or on a trackpad | zooms what the phone shows |
 | Sound, files to the phone | no |
 
 Tailscale has to run on the phone. Open the link only while Tailscale is on. Older versions of Android (9 to 12) can control other devices, not be controlled.
+
+## Fingers on a phone that controls a computer
+
+The first button of the bar at the bottom opens the choice between a trackpad (the finger moves the pointer) and touch (you press right on the picture), the size of the mouse buttons (hidden, small, large) and the list of all gestures. On the trackpad two fingers scroll and spread to enlarge the picture, two fingers tapped are a right click, and three fingers up, down or sideways show all windows, show the desktop or change it, as far as the system at the other end has that.
 
 ## Keys
 

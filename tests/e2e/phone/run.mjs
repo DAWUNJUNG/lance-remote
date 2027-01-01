@@ -162,9 +162,10 @@ try {
   };
 
   await step('a drag from the upper edge opens the notifications, the key Back closes them', async () => {
-    await page.mouse.move(...await at(0.3, 0.002));
+    // Not on the left, where Android 16 shows that the screen is shared: that sign keeps the finger for itself.
+    await page.mouse.move(...await at(0.6, 0.002));
     await page.mouse.down();
-    await page.mouse.move(...await at(0.3, 0.6), { steps: 15 });
+    await page.mouse.move(...await at(0.6, 0.6), { steps: 15 });
     await page.mouse.up();
     await until('the notifications', () => focus().includes('NotificationShade'));
     await special('back');
@@ -218,6 +219,22 @@ try {
       await page.keyboard.press('Enter');
       await state((s) => !s.locked);
     });
+    await step('a screen that Android shows black has its buttons drawn on it', async () => {
+      await share();
+      shell('am start -a android.app.action.SET_NEW_PASSWORD'); // asks for the PIN first, and that page is never in a picture
+      const drawn = page.locator('.phoneMap:not([hidden]) span');
+      await until('the buttons', async () => await drawn.count() > 0, 20000);
+      await shot('6-black');
+      const names = await drawn.allTextContents();
+      assert.ok(names.every((name) => name && !name.includes(PIN)), names.join());
+      // Android 16 marks everything on the screen as secure, and takes that back one or two changes of the app later.
+      shell('am force-stop com.android.settings');
+      await until('no buttons', async () => {
+        shell('input keyevent KEYCODE_HOME; sleep 2; am start -a android.settings.SETTINGS');
+        await sleep(2500);
+        return await drawn.count() === 0;
+      }, 40000);
+    });
     await step('the PIN is in no log', () => {
       const own = shell(`dumpsys package com.dawunjung.tailremote.android`).match(/appId=(\d+)|userId=(\d+)/);
       assert.ok(!shell(`logcat -d --uid=${own[1] || own[2]}`).includes(PIN));
@@ -239,8 +256,13 @@ try {
     for (const key of ['Backspace', 'Backspace', 'ArrowLeft', 'ArrowLeft', 'KeyR', 'KeyK']) await page.keyboard.press(key);
     await sleep(700);
     await shot('7-typed');
-    shell('uiautomator dump /sdcard/screen.xml');
-    assert.match(shell('cat /sdcard/screen.xml'), /text="hi 안녕가하세"/);
+    let read = '';
+    // Android 16 sometimes has no window for it at first.
+    await until('hi 안녕가하세', () => {
+      shell('rm -f /sdcard/screen.xml; uiautomator dump /sdcard/screen.xml 2>&1; true');
+      read = shell('cat /sdcard/screen.xml 2>/dev/null; true');
+      return read.includes('text="hi 안녕가하세"');
+    }).catch((error) => { throw new Error(`${error.message}, but read ${[...read.matchAll(/ text="([^"]+)"/g)].map((m) => m[1]).join(' | ').slice(0, 300)}`); });
     assert.deepEqual(viewer.problems, []);
   });
   await viewer.close();

@@ -764,6 +764,7 @@ function startViewer() {
     tell: transfer.showToast,
     keySettings,
     guardSecondTap: panels.guardSecondTap,
+    openTouchPanel: panels.openTouchPanel,
   });
 
   /** For someone who only keeps an eye on the screen: a slip of the hand changes nothing there. */

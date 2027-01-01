@@ -449,11 +449,19 @@ const combos = {
   },
 };
 
+// What three fingers on a trackpad do there: up shows all windows, sideways changes the desktop the way the fingers push it.
+const swipes = {
+  windows: { 'swipe-up': ['M', 'Tab'], 'swipe-down': ['M', 'KeyD'], 'swipe-left': ['CM', 'ArrowRight'], 'swipe-right': ['CM', 'ArrowLeft'] },
+  linux: { 'swipe-up': ['', 'MetaLeft'], 'swipe-down': ['M', 'KeyD'], 'swipe-left': ['CA', 'ArrowRight'], 'swipe-right': ['CA', 'ArrowLeft'] },
+  macos: { 'swipe-up': ['C', 'ArrowUp'], 'swipe-down': ['', 'F11'], 'swipe-left': ['C', 'ArrowRight'], 'swipe-right': ['C', 'ArrowLeft'] },
+  android: { 'swipe-up': ['', 'AppSwitch'], 'swipe-down': ['', 'Notifications'], 'swipe-right': ['', 'BrowserBack'] },
+};
+
 export const comboIds = (hostOS) => Object.keys(combos[hostOS] || {});
 
 /** Codes to press in order (and release in reverse), 'sas', or null when the host has no such key. */
 export function resolveCombo(id, hostOS) {
-  const combo = Object.hasOwn(combos[hostOS] || {}, id) ? combos[hostOS][id] : null;
+  const combo = [combos, swipes].map((all) => (Object.hasOwn(all[hostOS] || {}, id) ? all[hostOS][id] : null)).find(Boolean) ?? null;
   if (!combo || combo === 'sas') return combo;
   return [...[...combo[0]].map((letter) => leftCodes[letterBits[letter]]), combo[1]];
 }

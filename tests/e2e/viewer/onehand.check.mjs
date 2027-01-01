@@ -1,5 +1,12 @@
 // A phone in one hand: everything needed all the time is one finger away, in both ways of touching.
 export default function ({ check, open, wire, shot, connected, assert }) {
+  /** As in the panel behind the button, which closes it again. */
+  const setTouch = (page, to) => page.evaluate((to) => {
+    const button = document.getElementById('mouseButton');
+    button.click();
+    document.querySelectorAll('#panel .segmented')[0].children[to === 'direct' ? 1 : 0].click();
+    button.click();
+  }, to);
   const seen = (page, ...ids) => page.evaluate((list) => list.filter((id) => {
     const node = document.getElementById(id);
     return node.checkVisibility() && !node.classList.contains('dock-hidden');
@@ -11,7 +18,7 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
     await page.waitForTimeout(300);
     if (options.direct) {
-      await page.locator('#mouseButton').tap();
+      await setTouch(page, 'direct');
       await page.waitForTimeout(500);
     }
     await wire(page);
@@ -285,7 +292,7 @@ export default function ({ check, open, wire, shot, connected, assert }) {
   check('how a finger works holds for every monitor of a computer, and for the other panes', async () => {
     const { page, close } = await open({ size: { width: 390, height: 844 }, touch: true });
     const mode = (frame) => frame.evaluate(() => document.getElementById('mouseButton').getAttribute('aria-pressed'));
-    await page.locator('#mouseButton').tap();
+    await setTouch(page, 'direct');
     assert.equal(await mode(page), 'false');
     await page.evaluate(() => window.trViewer.selectDisplay('d2'));
     await page.waitForFunction(() => location.pathname === '/display/d2');
@@ -295,7 +302,7 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     await page.locator('#split iframe').nth(1).waitFor();
     const panes = page.frames().slice(1);
     for (const pane of panes) await connected(pane);
-    await panes[0].evaluate(() => document.getElementById('mouseButton').click());
+    await setTouch(panes[0], 'mouse');
     await page.waitForTimeout(200);
     assert.deepEqual([await mode(panes[0]), await mode(panes[1])], ['true', 'true']);
     await close();
@@ -469,8 +476,8 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     const { page, touch, width, close } = await start({ native, size: { width: 860, height: 330 } });
     const before = await width();
     const screen = await page.evaluate(() => { const r = document.getElementById('screen').getBoundingClientRect(); return { x: r.left + r.width * 0.3, y: r.top + r.height * 0.75 }; });
-    await page.locator('#mouseButton').tap();
-    await page.waitForTimeout(300);
+    await setTouch(page, 'direct');
+    await page.waitForTimeout(500); // a tap right after belongs to the panel
     await touch('touchStart', screen.x, screen.y);
     await touch('touchEnd');
     await page.waitForTimeout(400);
@@ -512,4 +519,42 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     assert.deepEqual(await seen(page, 'dockKeyboard'), ['dockKeyboard']);
     await close();
   });
+
+  for (const [lang, title, names, right] of [['ko-KR', '조작 방법', ['숨김', '작게', '크게'], '오른쪽 클릭'], ['en-US', 'Gestures', ['Hidden', 'Small', 'Large'], 'Right click']]) {
+    check(`the mouse buttons can be small, large or gone, and the gestures are explained (${lang})`, async () => {
+      const { page, close } = await start({ locale: lang });
+      const dock = () => page.evaluate(() => { const d = document.getElementById('mouseDock'); return d.classList.contains('dock-hidden') ? 0 : Math.round(d.getBoundingClientRect().width); });
+      const small = await dock();
+      assert.ok(small > 0 && small < 140, `${small} px wide at first`);
+      await page.locator('#mouseButton').tap();
+      await page.waitForTimeout(600);
+      const panel = page.locator('#panel');
+      assert.ok((await panel.innerText()).includes(title));
+      assert.ok((await panel.innerText()).includes(right));
+      const box = await panel.boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= 390 && box.y >= 0 && box.y + box.height <= 844, JSON.stringify(box));
+      assert.deepEqual(await page.evaluate(() => { const c = document.getElementById('panel'); return c.scrollWidth - c.clientWidth; }), 0, 'wider than the panel');
+      await shot(page, `finger-guide-${lang}`);
+      for (const [name, test] of [[names[2], (w) => w > small], [names[0], (w) => w === 0]]) {
+        await panel.getByRole('button', { name, exact: true }).tap();
+        await page.waitForTimeout(450);
+        assert.ok(test(await dock()), `${name}: ${await dock()} px`);
+      }
+      await panel.locator('.segmented').first().locator('button').nth(1).tap();
+      assert.ok(!(await panel.innerText()).includes(lang === 'ko-KR' ? '세 손가락 위로' : 'Three fingers up'), 'the guide is that of the other way');
+      await panel.locator('.segmented').first().locator('button').nth(0).tap();
+      await page.keyboard.press('Escape');
+      await page.evaluate(() => document.getElementById('panel').open && document.getElementById('mouseButton').click());
+      await page.waitForTimeout(500);
+      await shot(page, `no-mouse-buttons-${lang}`);
+      await page.reload();
+      await connected(page);
+      await page.waitForTimeout(400);
+      assert.equal(await dock(), 0, 'it came back with the page');
+      await page.locator('#dockKeyboard').tap();
+      await page.waitForTimeout(400);
+      assert.equal(await dock(), 0, 'it came back with the keyboard');
+      await close();
+    });
+  }
 }

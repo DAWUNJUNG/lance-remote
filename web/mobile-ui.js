@@ -1,4 +1,4 @@
-import { writeStorage } from './api.js';
+import { readStorage, writeStorage } from './api.js';
 import { t } from './i18n.js';
 import { modifierBits } from './input-keymap.js';
 import { nativeShell } from './native-bridge.js';
@@ -6,6 +6,9 @@ import { isPane } from './split.js';
 
 /** How a finger works belongs to the computer, not to one of its monitors. */
 export const TOUCH_KEY = 'tailremote.touch';
+/** How large the mouse buttons are, if they are there at all: a matter of this phone. */
+const DOCK_KEY = 'tailremote.mouseDock';
+const dockSize = () => (['off', 'large'].includes(readStorage('localStorage', DOCK_KEY)) ? readStorage('localStorage', DOCK_KEY) : 'small');
 
 const $ = (id) => document.getElementById(id);
 
@@ -28,6 +31,7 @@ export function installMobileUI({
   tell,
   keySettings,
   guardSecondTap,
+  openTouchPanel,
 }) {
   const mouseDock = $('mouseDock');
   const dockKeyboard = $('dockKeyboard');
@@ -104,7 +108,8 @@ export function installMobileUI({
     setClass($('viewer'), 'dock-typing', kbOpen);
     setClass(mouseDock, 'wheel-only', !mouseOn);
     for (const key of mouseDock.querySelectorAll('.mouseKey')) key.inert = !mouseOn;
-    setDockHidden(mouseDock, watch || cramped || folded);
+    mouseDock.dataset.size = dockSize();
+    setDockHidden(mouseDock, watch || cramped || folded || dockSize() === 'off');
     setDockHidden(mouseButton, watch || cramped || folded);
     setDockHidden(keysButton, watch || kbOpen || folded);
     for (const id of ['displayButton', 'qualityButton']) setDockHidden($(id), kbOpen || folded);
@@ -131,15 +136,30 @@ export function installMobileUI({
     input.flushPendingTap?.();
   });
 
-  mouseButton.onclick = () => {
-    input.flushPendingTap?.();
+  function setTouch(value) {
     const prefs = getPrefs();
     if (!prefs) return;
-    prefs.touch = prefs.touch === 'direct' ? 'mouse' : 'direct';
+    prefs.touch = value;
     writeStorage('localStorage', TOUCH_KEY, prefs.touch);
     save();
     refreshTouchMode();
     syncKeyBarPosition();
+  }
+
+  mouseButton.onclick = () => {
+    input.flushPendingTap?.();
+    const prefs = getPrefs();
+    if (!prefs) return;
+    // Over the keyboard there is no room for a panel, and it would take the focus from the text.
+    if (keyBar.hidden) {
+      return openTouchPanel({
+        touch: prefs.touch,
+        dock: dockSize(),
+        setTouch,
+        setDock: (size) => { writeStorage('localStorage', DOCK_KEY, size); refreshTouchMode(); },
+      });
+    }
+    setTouch(prefs.touch === 'direct' ? 'mouse' : 'direct');
     tell(t(prefs.touch === 'direct' ? 'touch.direct' : 'touch.mouse'), 5000);
     restoreStageFocus?.(mouseButton);
   };
@@ -147,8 +167,8 @@ export function installMobileUI({
   // The other screens of this computer that are open.
   window.addEventListener('storage', ({ key, newValue }) => {
     const prefs = getPrefs();
-    if (key !== TOUCH_KEY || !newValue || !prefs) return;
-    prefs.touch = newValue;
+    if (![TOUCH_KEY, DOCK_KEY].includes(key) || !newValue || !prefs) return;
+    if (key === TOUCH_KEY) prefs.touch = newValue;
     refreshTouchMode();
   });
 

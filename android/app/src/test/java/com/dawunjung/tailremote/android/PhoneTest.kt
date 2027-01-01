@@ -267,11 +267,30 @@ class PhoneServerTest {
 
 class PhoneNodesTest {
     private class Node(override val id: String = "", override val text: String = "", override val description: String = "", private val inside: List<Node> = emptyList(),
-        override val isClickable: Boolean = false, override val isEditable: Boolean = false, override val isPassword: Boolean = false, override val packageName: String = "com.android.systemui") : PhoneNode {
+        override val isClickable: Boolean = false, override val isEditable: Boolean = false, override val isPassword: Boolean = false, override val packageName: String = "com.android.systemui",
+        override val place: IntArray? = intArrayOf(0, 0, 9, 9)) : PhoneNode {
         override val children get() = inside.asSequence()
         override fun click() = true
     }
     private val ui = "com.android.systemui:id/"
+
+    @Test fun aBlackScreenTellsItsButtonsButNotWhatIsTyped() {
+        val app = "com.example.bank"
+        fun one(text: String = "", description: String = "", inside: List<Node> = emptyList(), clickable: Boolean = true, editable: Boolean = false, password: Boolean = false, place: IntArray? = intArrayOf(1, 2, 3, 4)) =
+            Node("", text, description, inside, clickable, editable, password, app, place)
+        val root = one(clickable = false, inside = listOf(one("Balance 1,000", clickable = false), one("  Go\n on "), one("1234", "PIN", password = true, editable = true), one("me@example.com", editable = true),
+            one(inside = listOf(one("Pay", clickable = false))), one("Gone", place = null)))
+        assertEquals(listOf("Go on", "PIN", "", "Pay"), PhoneNodes.buttons(listOf(root)).map { it.text })
+    }
+
+    @Test fun whatOnlyAHandMayPress() {
+        val installer = "com.google.android.packageinstaller"
+        fun dialog(vararg ids: String, app: String = installer) = Node(inside = ids.map { Node("android:id/$it", isClickable = true, packageName = app) }, packageName = app)
+        assertTrue("permissions and Play Protect hide the whole window", PhoneNodes.handOnly(null))
+        assertTrue("\"Install\" alone is hidden", PhoneNodes.handOnly(dialog("button2")))
+        assertFalse("removing an app", PhoneNodes.handOnly(dialog("button1", "button2")))
+        assertFalse("another app's \"Cancel\"", PhoneNodes.handOnly(dialog("button2", app = "com.example")))
+    }
     private fun key(id: String, text: String = "", description: String = "", inside: List<Node> = emptyList()) = Node(id, text, description, inside, isClickable = true)
     private val words = PhoneNodes.Words("Enter", "Delete")
 
@@ -388,5 +407,28 @@ class PictureSizeTest {
         assertTrue(PhonePicture.startsWithParameters(at(0, 0, 0, 1, 0x67, 1), 0, 6))
         assertTrue(PhonePicture.startsWithParameters(at(9, 0, 0, 1, 0x27, 1), 1, 5))
         assertFalse(PhonePicture.startsWithParameters(at(0, 0, 0, 1, 0x65, 1), 0, 6))
+    }
+}
+
+class PinchTest {
+    private fun pinch(y: Float, grows: Boolean) = Pinch(540f, y, grows, 2400f, 2.625f)
+
+    @Test fun fingersStayOnTheScreenAndFarEnoughApart() {
+        for (y in listOf(0f, 1200f, 2400f)) for (times in listOf(1.1f, 0.9f, 4f, 0.25f)) {
+            val fingers = pinch(y, times > 1)
+            var steps = 0
+            do {
+                assertTrue("$y $times", fingers.top >= 2400 * 0.109f && fingers.top + fingers.span <= 2400 * 0.891f)
+                assertTrue("$y $times", fingers.span >= 179 * 2.625f)
+            } while (fingers.grow(times) && ++steps < 100)
+            assertTrue("$y $times moves, and ends", steps in 1..99)
+        }
+    }
+
+    @Test fun itGrowsAsMuchAsAsked() {
+        val fingers = pinch(1200f, true)
+        val before = fingers.span
+        assertTrue(fingers.grow(1.5f))
+        assertEquals(before * 1.5f, fingers.span, 0.01f)
     }
 }

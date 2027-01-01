@@ -200,7 +200,8 @@ export default function ({ check, open, wire, shot, connected, assert }) {
     assert.deepEqual(box, { inside: true, end: true, wide: false });
     await text.evaluate((pre) => { pre.scrollTop = 0; });
     await shot(page, 'phone-licences');
-    await page.touchscreen.tap(30, 720);
+    await page.waitForTimeout(400);
+    await page.touchscreen.tap(30, await page.evaluate(() => document.getElementById('panel').getBoundingClientRect().top - 12));
     await page.waitForTimeout(100);
     assert.equal(await page.locator('#panel').evaluate((panel) => panel.open), false, 'a tap outside closes it');
     await close();

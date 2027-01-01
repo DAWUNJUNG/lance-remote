@@ -812,6 +812,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     softKeyboard,
     mode,
     state,
+    combo,
     modifiers,
     pointAt,
     pointer,
@@ -947,7 +948,9 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       return;
     }
     endText();
-    if (codes.length === 2 && codes[1] === 'Tab' && modifierBits[codes[0]] & 12) return switchWindow(codes[0]);
+    // Win+Tab opens its view of all windows at once and keeps it.
+    const stays = modifierBits[codes[0]] === 8 && getHost?.()?.platform === 'windows';
+    if (codes.length === 2 && codes[1] === 'Tab' && modifierBits[codes[0]] & 12 && !stays) return switchWindow(codes[0]);
     if (!mayType(false)) return;
     // A latched modifier joins in. Letting go of it first would be a press of its own: Win opens the Start menu.
     const consumed = consumeLatched();

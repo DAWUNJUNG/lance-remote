@@ -519,3 +519,13 @@ test('a chord puts modifiers first and refuses anything that is no key', () => {
     }
   }
 });
+
+test('three fingers do on every host what its own trackpad does, and are no menu entry', () => {
+  for (const host of ['windows', 'linux', 'macos', 'android']) {
+    for (const way of ['up', 'down', 'right']) assert.ok(resolveCombo('swipe-' + way, host), host + way);
+    assert.ok(!comboIds(host).some((id) => id.startsWith('swipe')));
+  }
+  assert.deepEqual(resolveCombo('swipe-left', 'macos'), ['ControlLeft', 'ArrowRight']);
+  assert.equal(resolveCombo('swipe-left', 'android'), null);
+  assert.equal(resolveCombo('toString', 'android'), null);
+});

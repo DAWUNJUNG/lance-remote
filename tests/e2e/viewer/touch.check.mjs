@@ -39,6 +39,13 @@ export default function ({ check, open, wire, shot, assert }) {
         await touch('touchEnd', []);
         await page.waitForTimeout(400);
       },
+      async three(dx, dy) {
+        const at = (part) => [0, 1, 2].map((id) => ({ x: 120 + id * 60 + dx * part, y: 420 + dy * part, id: id + 1 }));
+        await touch('touchStart', at(0));
+        for (let i = 1; i <= 6; i++) await touch('touchMove', at(i / 6));
+        await touch('touchEnd', []);
+        await page.waitForTimeout(250);
+      },
       async drag(from, to) {
         await touch('touchStart', [from]);
         for (let i = 1; i <= 8; i++) await touch('touchMove', [{ x: from.x + ((to.x - from.x) * i) / 8, y: from.y + ((to.y - from.y) * i) / 8 }]);
@@ -179,6 +186,44 @@ export default function ({ check, open, wire, shot, assert }) {
     await page.waitForTimeout(500);
     const after = await frame();
     assert.deepEqual([after.left, after.top, after.width].map(Math.round), [fit.left, fit.top, fit.width].map(Math.round));
+    await close();
+  });
+
+  for (const [platform, up, left] of [
+    ['macos', '+ControlLeft:2 +ArrowUp:2 -ArrowUp:2 -ControlLeft:0', '+ControlLeft:2 +ArrowRight:2 -ArrowRight:2 -ControlLeft:0'],
+    ['windows', '+MetaLeft:8 +Tab:8 -Tab:8 -MetaLeft:0', null],
+  ]) {
+    check(`three fingers do what they do on a ${platform} trackpad, once per swipe, and move a zoomed picture`, async () => {
+      const { page, three, pinch, clicks, close } = await start(platform);
+      await wire(page);
+      await three(0, -140);
+      assert.equal(await wire(page), up);
+      await three(-140, 5);
+      const went = await wire(page);
+      if (left) assert.equal(went, left);
+      else assert.match(went, /ArrowRight/);
+      assert.equal(await clicks(), 0);
+      await pinch({ x: 195, y: 400 }, 40, 120);
+      await wire(page);
+      await three(0, -140);
+      assert.equal(await wire(page), '', 'a zoomed picture is moved');
+      await close();
+    });
+  }
+
+  check('two fingers on the picture of another phone zoom what that phone shows', async () => {
+    const { page, pinch, close } = await start('android');
+    const width = () => page.evaluate(() => document.getElementById('screen').getBoundingClientRect().width);
+    const before = await width();
+    await page.evaluate(() => window.__wire.splice(0));
+    await pinch({ x: 195, y: 180 }, 40, 120);
+    const all = await page.evaluate(() => window.__wire.splice(0).filter((e) => e.op === 'raw' && e.bytes[0] === 8).map((e) => [e.bytes[1], new DataView(new Uint8Array(e.bytes).buffer).getFloat32(7, true)]));
+    assert.deepEqual([all[0]?.[0], all.at(-1)?.[0]], [0, 2], JSON.stringify(all));
+    const times = all.filter(([phase]) => phase === 1).reduce((sum, [, amount]) => sum * (1 + amount), 1);
+    assert.ok(Math.abs(times - 3) < 0.05, `three times as far apart, but ${times}`);
+    assert.equal(await width(), before, 'the picture itself was zoomed too');
+    await pinch({ x: 195, y: 500 }, 40, 120);
+    assert.ok(await width() > before * 1.5, 'beside the picture two fingers zoom the picture');
     await close();
   });
 

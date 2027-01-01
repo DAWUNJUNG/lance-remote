@@ -55,3 +55,18 @@ body.touch-mode .phoneCard { --above: 168px; }
   .phoneCard .phoneHint { display: none; }
   .phonePad button { min-height: 40px; }
 }
+.phoneMap { position: absolute; z-index: 1; pointer-events: none; }
+.phoneMap span {
+  position: absolute;
+  box-sizing: border-box;
+  display: grid;
+  place-content: center;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.55);
+  border-radius: 8px;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}

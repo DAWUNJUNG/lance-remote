@@ -361,7 +361,7 @@ class PhoneHost : AccessibilityService() {
     private fun input(data: ByteArray) {
         val view = ByteBuffer.wrap(data).order(java.nio.ByteOrder.LITTLE_ENDIAN)
         val own = viewer ?: return
-        if (data.isNotEmpty() && data[0] in 1..7) stayLit()
+        if (data.isNotEmpty() && data[0] in 1..8) stayLit()
         val screen = screen()
         fun across(at: Int) = (view.getShort(at).toInt() and 0xffff) / 65535f * (screen.width() - 1)
         fun below(at: Int) = (view.getShort(at).toInt() and 0xffff) / 65535f * (screen.height() - 1)
@@ -394,6 +394,14 @@ class PhoneHost : AccessibilityService() {
                 val text = String(data, 3, minOf(data.size - 3, view.getShort(1).toInt() and 0xffff)).replace("\u0000", "")
                 if (!padTakes(text)) keys.text(text)
             }
+            8 -> if (data.size == 11) {
+                val amount = view.getFloat(7)
+                val there = data[2].toInt() and 1 != 0
+                if (data[1].toInt() == 2) gestures.endPinch()
+                else if (data[1].toInt() == 1 && amount.isFinite() && amount != 0f) {
+                    gestures.pinch(if (there) across(3) else screen.width() / 2f, if (there) below(5) else screen.height() / 2f, (1 + amount).coerceIn(0.25f, 4f), screen.height().toFloat())
+                }
+            }
             else -> if (data.size in 7..600 && data[0] in 'a'.code..'z'.code) ask(String(data))
         }
     }
@@ -405,6 +413,7 @@ class PhoneHost : AccessibilityService() {
             words == "phone:wake" -> wake()
             words == "phone:unlock" -> unlock()
             words == "phone:share" -> share()
+            words == "phone:buttons" -> tellButtons()
             words.startsWith("phone:key ") -> pressPad(words.substring(10))
             words.startsWith("phone:password ") -> typePassword(words.substring(15))
         }
@@ -486,6 +495,7 @@ class PhoneHost : AccessibilityService() {
         override val isPassword get() = node.isPassword
         override val isEditable get() = node.isEditable
         override val isClickable get() = node.isClickable
+        override val place get() = if (node.isVisibleToUser) Rect().also(node::getBoundsInScreen).takeUnless { it.isEmpty }?.let { intArrayOf(it.left, it.top, it.right, it.bottom) } else null
         override val children get() = (0 until node.childCount).asSequence().mapNotNull(node::getChild).map(::Live)
         override fun click() = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
@@ -512,8 +522,28 @@ class PhoneHost : AccessibilityService() {
             val roots = lockWindows()
             state.put("lock", PhoneNodes.lock(roots).name.lowercase()).put("note", PhoneNodes.message(roots))
         } else if (locked) state.put("secure", keyguard.isDeviceSecure)
+        // For a moment every window that opens has nothing in it.
+        handOnly = if (Build.VERSION.SDK_INT >= 36 && lit && !locked && handOnly()) handOnly + 1 else 0
+        if (handOnly >= 3) state.put("hand", true)
         val words = "phone:$state"
         if (words != told && viewer?.rtc?.sendText(words) == true) told = words
+    }
+
+    private var handOnly = 0
+    private fun handOnly() = windows.firstOrNull { it.isActive && it.type == AccessibilityWindowInfo.TYPE_APPLICATION }?.let { PhoneNodes.handOnly(it.root?.let(::Live)) } == true
+
+    /** Asked for by a viewer whose picture is black. */
+    private fun tellButtons() {
+        if (keyguard.isKeyguardLocked) return
+        val screen = screen()
+        val roots = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION || it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }.mapNotNull { it.root }.map(::Live)
+        val all = JSONArray()
+        for (button in PhoneNodes.buttons(roots)) {
+            val (left, top, right, bottom) = button.place
+            fun part(at: Int, of: Int) = Math.round(at.coerceIn(0, of) * 10_000.0 / of)
+            all.put(JSONArray().put(button.text).put(part(left, screen.width())).put(part(top, screen.height())).put(part(right, screen.width())).put(part(bottom, screen.height())))
+        }
+        tell { put("buttons", all) }
     }
 
     private fun tell(change: JSONObject.() -> Unit) { viewer?.rtc?.sendText("phone:" + JSONObject().apply(change)) }

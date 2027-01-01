@@ -1317,6 +1317,7 @@ body.view-mode {
 #mouseDock { --dock-scale: 0.88; }
 @media (min-width: 390px) { #mouseDock { --dock-scale: 1; } }
 @media (min-width: 430px) { #mouseDock { --dock-scale: 1.16; } }
+#mouseDock[data-size='small'] { --dock-scale: 0.72; }
 /* A pane of a split phone screen: no room for the words, and two rows. */
 @media (max-width: 300px) {
   #viewer { --bar-height: 104px; }
@@ -2311,6 +2312,11 @@ body.touch-mode #transferToast.visible button { pointer-events: auto; }
 }
 
 /* Special keys */
+dialog[data-kind='touch'] { width: min(420px, calc(100% - 20px)); }
+.touchGuideTitle { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.touchGuide { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; margin: 0; font-size: 14px; line-height: 1.35; }
+.touchGuide dt { color: rgb(var(--fg) / 0.72); }
+.touchGuide dd { margin: 0; font-weight: 600; }
 dialog[data-kind='keys'] { width: min(420px, calc(100% - 20px)); }
 /* On a phone it opens where its button is. */
 @media (orientation: portrait) {

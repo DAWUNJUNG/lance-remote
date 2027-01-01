@@ -9,6 +9,8 @@ interface PhoneNode {
     val isPassword: Boolean
     val isEditable: Boolean
     val isClickable: Boolean
+    /** Left, top, right and bottom on the screen; null when nobody can see it. */
+    val place: IntArray?
     val children: Sequence<PhoneNode>
     fun click(): Boolean
 }
@@ -75,6 +77,33 @@ object PhoneNodes {
         nodes.firstOrNull { node -> node.isClickable && words.any { it.isNotEmpty() && (node.description.equals(it, true) || node.text.equals(it, true)) } }
 
     fun passwordField(roots: List<PhoneNode>): PhoneNode? = all(roots).firstOrNull { it.isEditable && it.isPassword }
+
+    class Button(val text: String, val place: IntArray)
+
+    /**
+     * What can be pressed on a screen that is black in the picture, and where. Only the names of buttons: what stands
+     * in a field is nobody's business, and other texts are not read.
+     */
+    fun buttons(roots: List<PhoneNode>): List<Button> = all(roots).filter { it.isClickable }.mapNotNull { node ->
+        val place = node.place ?: return@mapNotNull null
+        Button(title(node).replace(Regex("""\s+"""), " ").trim().take(40), place)
+    }.take(80).toList()
+
+    private fun title(node: PhoneNode): String = when {
+        node.isPassword || node.isEditable -> node.description
+        else -> node.text.ifEmpty { node.description }.ifEmpty { node.children.filter { !it.isClickable }.take(4).map(::title).filter { it.isNotEmpty() }.take(2).joinToString(" ") }
+    }
+
+    /**
+     * Since Android 16 some windows take no touch from a program, only from a hand on the phone: questions about
+     * permissions, Play Protect, and "Install". Android hides the whole window or that one button from us.
+     */
+    fun handOnly(window: PhoneNode?): Boolean {
+        if (window == null) return true
+        if (!window.packageName.endsWith(".packageinstaller")) return false
+        val ids = all(listOf(window)).map { it.id }.toList()
+        return "android:id/button2" in ids && "android:id/button1" !in ids
+    }
 
     /** What the lock screen says, such as "Wrong PIN": the picture of it is black. */
     fun message(roots: List<PhoneNode>): String = all(roots).filter { MESSAGE.matches(name(it)) }

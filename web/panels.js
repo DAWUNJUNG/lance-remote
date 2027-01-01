@@ -4,6 +4,8 @@ import { LANGUAGE_NAMES, chooseLanguage, chosenLanguage, localizeError, onLangua
 import { LICENSES } from './licenses.js';
 import { nativeShell } from './native-bridge.js';
 import { renderKeysPanel } from './panel-keys.js';
+import { renderTouchPanel } from './panel-touch.js';
+import { isPhoneHost } from './phone-host.js';
 import { el, formatNetworkPath, renderStreamPanel, segmentedField } from './panel-stream.js';
 import { MAX_PANES, chooseDisplays, isPane, splitUrl } from './split.js';
 
@@ -448,7 +450,8 @@ export function installPanels({
         renderModeControls(hostSnapshot);
       }
     }
-    content.append(el('p', t(touchViewer ? 'panel.zoomHint' : 'panel.sendHint'), 'sub'));
+    // Right on the picture of another phone two fingers zoom what that phone shows.
+    if (!(touchViewer && isPhoneHost(getHost()) && getPrefs()?.touch === 'direct')) content.append(el('p', t(touchViewer ? 'panel.zoomHint' : 'panel.sendHint'), 'sub'));
     const generation = getSelectionGeneration();
     const listSignature = (h) =>
       JSON.stringify([
@@ -522,6 +525,9 @@ export function installPanels({
     if (!openPanel(t('keys.special'), $('keysButton'), 'keys')) return;
     renderKeysPanel({ content, hostOS: getHost()?.platform, keySettings, input, closePanel });
   };
+  function openTouchPanel(settings) {
+    if (openPanel(t('guide.mode'), $('mouseButton'), 'touch')) renderTouchPanel({ content, hostOS: getHost()?.platform, ...settings });
+  }
   $('displayButton').onclick = () => openDisplayPanel($('displayButton'));
 
   function updateLiveStream(payload, onSuccess) {
@@ -621,7 +627,7 @@ export function installPanels({
     content.append(licenses);
   };
 
-  return { guardSecondTap, closePanel, openDisplayPanel, refreshUpdate, setDataSaver };
+  return { guardSecondTap, closePanel, openDisplayPanel, openTouchPanel, refreshUpdate, setDataSaver };
 }
 
 export function initConnectionAuth({ showConnection, getHost, load }) {
