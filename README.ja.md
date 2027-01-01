@@ -17,7 +17,7 @@
 | Windows 10/11 | `LanceVersion-<version>-windows-x64-setup.exe` / `-arm64-setup.exe` | `LanceVersion-Viewer-<version>-win-<arch>.exe` |
 | Debian, Ubuntu | `lance-version-host_<version>_<arch>.deb`（Ubuntu 22.04 と Debian 12 は `_compat.deb`） | `LanceVersion-Viewer-<version>-linux-<arch>.deb` |
 | RHEL, Rocky, Alma, Fedora | `lance-version-host-<version>-1.<arch>.rpm` | `LanceVersion-Viewer-<version>-linux-<arch>.rpm` |
-| Android 9+ | – | `LanceVersion-Android-<version>.apk` |
+| Android | `LanceVersion-Android-<version>.apk`（Android 13+） | `LanceVersion-Android-<version>.apk`（Android 9+） |
 | iPhone, iPad | – | ブラウザでリモートのパソコンのアドレスを開きます |
 
 Mac 用のファイルは、Apple シリコンなら `arm64`、Intel なら `x86_64` または `x64` です。
@@ -30,6 +30,17 @@ Mac 用のファイルは、Apple シリコンなら `arm64`、Intel なら `x86
 2. このデバイスで Lance Version Viewer を起動し、リモートのパソコンを選びます。スマートフォンでは、リモートのパソコンの Lance Version ウィンドウにある QR コードを読み取ります。このデバイスが Mac の場合は、アクセシビリティだけを許可してください。
 
 初期設定では、リモートのパソコンに接続できるのは、同じ Tailscale にあるデバイスだけです。
+
+## Android スマートフォンをリモートで操作する
+
+初期設定ではオフです。スマートフォンの Lance Version で「設定」→「このスマートフォンの遠隔操作」を開いてスイッチをオンにし、Android のユーザー補助と通知で Lance Version を許可してください。表示されたリンクを別のデバイスで開くか、QR コードを読み取ると接続できます。リンクにはアクセスコードが含まれるため、ほかの人に送らないでください。
+
+- 画面を見て、タップ、スワイプ、文字入力ができます。韓国語も入力できます。
+- 「画面の共有を許可」を一度押すと、滑らかに表示されます。それまでは 1 秒に 3 枚ほどです。
+- PIN またはパスワードのロックは離れた場所から解除できます。解除した人が接続を終えると、再びロックされます。パターンには対応していないため、PIN に変更してください。
+- スマートフォンを再起動したあとは、一度手元でロックを解除する必要があります。
+- 銀行アプリやパスワードの画面は黒く表示されます。
+- スマートフォンで Tailscale がオンになっている必要があります。リンクを開くデバイスでもオンにしてください。
 
 ## ショートカット
 

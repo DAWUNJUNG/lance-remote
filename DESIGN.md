@@ -12,7 +12,7 @@ viewer's fingers expect.
 | `macos/ windows/ linux/` | Host (upstream native hosts) | macOS, Windows, Debian/Ubuntu, RHEL/Fedora, Arch |
 | `web/` | THE viewer UI. Single source, used by all viewers | any browser |
 | `viewer/` | Desktop viewer app (Electron) | macOS, Windows, Linux (deb, rpm, AppImage) |
-| `android/` | Android viewer app (Kotlin + WebView) | Android 9+ |
+| `android/` | Android viewer app (Kotlin + WebView); also a host for the phone itself | Android 9+, as a host 13+ |
 
 **One viewer UI.** `viewer/` and `android/` do not reimplement streaming or input. Each remote
 screen is a web view on the host's own origin (`https://host:7443/display/<id>`). The app
@@ -25,6 +25,15 @@ host protocol in a way that breaks unmodified upstream hosts.
 X-Frame-Options and third-party storage rules do not apply. Browsers without the app get
 same-origin split view only (several displays of one host), so hosts send
 `X-Frame-Options: SAMEORIGIN` instead of `DENY`.
+
+**A phone as the host** (`android/…/Phone*.kt`, `web/phone-host.js`) speaks the same protocol as the computers, so
+every viewer works with it. An accessibility service takes the input; a small HTTP server answers on port 7444 of the
+phone's Tailscale addresses, with Direct mode's access code; `tailrtc`, through JNI, carries picture and input. The
+picture comes from MediaProjection or, on the lock screen and before anybody allowed that, from the service's
+screenshots (about three a second), both through the same H.264 encoder. What only a phone has goes over the input
+channel as text: `phone:{…}` tells the page about the lock, `phone:wake`, `phone:key 7` and the like ask for something.
+The page draws the number pad, because Android keeps the lock screen black, and the phone finds the real buttons by
+what they are. One viewer at a time. How it is protected is in [SECURITY.md](SECURITY.md).
 
 **Several viewers at once.** Hosts close the sessions of every *other* `clientId` when an offer
 carries one, and close nothing when it carries none. Our web viewer omits `clientId`, so phone,

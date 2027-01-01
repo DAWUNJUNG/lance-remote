@@ -72,7 +72,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
-Mbed TLS (macOS and Windows hosts)
+Mbed TLS (macOS, Windows and Android hosts)
 Apache-2.0 OR GPL-2.0-or-later
 https://github.com/Mbed-TLS/mbedtls
 

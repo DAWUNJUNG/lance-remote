@@ -5,7 +5,7 @@ English · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中�
 Lance Version, an unofficial modified fork of [TailRemote](https://github.com/LewisOrton/tailremote).
 
 Self-hosted remote desktop over [Tailscale](https://tailscale.com), for macOS, Windows,
-Debian/Ubuntu and RHEL/Fedora hosts, with desktop and Android viewer apps.
+Debian/Ubuntu and RHEL/Fedora hosts, with desktop and Android viewer apps. An Android phone can be controlled too.
 
 > Not affiliated with or endorsed by the author of TailRemote.
 
@@ -28,6 +28,7 @@ Every computer and phone needs [Tailscale](https://tailscale.com/download), sign
 | Windows 10/11 | `LanceVersion-<version>-windows-x64-setup.exe` or `-arm64-setup.exe` |
 | Debian 12+, Ubuntu 22.04+ | `lance-version-host_<version>_amd64.deb` or `_arm64.deb`; Ubuntu 22.04 and Debian 12 need the `_compat.deb` |
 | RHEL, Rocky, Alma 9+, Fedora | `lance-version-host-<version>-1.x86_64.rpm` or `.aarch64.rpm`; details in [linux/README.md](linux/README.md) |
+| Android 13+ | `LanceVersion-Android-<version>.apk`, then Settings → Control this phone; see [below](#controlling-an-android-phone) |
 
 **On the computer or phone you control it from:**
 
@@ -50,6 +51,22 @@ Later updates come from this repository's releases and are only installed when t
 A host is reachable over your tailnet only. Direct mode (plain HTTP in the local network, with an access token) is off unless you turn it on.
 
 If the upstream TailRemote was installed before: this build keeps Direct mode off until you turn it on again, on the computer itself or with `lance-version direct on`. Do that before you leave if it is your only way in.
+
+## Controlling an Android phone
+
+Off until you turn it on. In the app open Settings → Control this phone, flip the switch, allow Lance Version under Android's Accessibility settings and allow its notifications. Then open the link shown there on your other device, or scan its QR code. The link holds the access code: whoever has it and is in your tailnet can use the phone. A new code ends the old link.
+
+| | |
+| --- | --- |
+| See, tap, swipe and type, Korean included | yes |
+| Smooth picture | yes, after one press on "Allow screen sharing". Until then, and on the lock screen of some Android versions, about three pictures a second |
+| Unlock with a PIN or password | yes, on a number pad in the viewer. The phone locks again when the one who unlocked it is gone |
+| Unlock with a pattern | no, use a PIN |
+| After the phone restarted | unlock it once by hand; before that Android starts neither Tailscale nor this app |
+| Bank apps, password fields and other protected screens | stay black |
+| Sound, files to the phone | no |
+
+Tailscale has to run on the phone. Open the link only while Tailscale is on. Older versions of Android (9 to 12) can control other devices, not be controlled.
 
 ## Keys
 

@@ -65,6 +65,10 @@ https://github.com/Kotlin/kotlinx.serialization
 https://github.com/JetBrains/java-annotations
 Copyright JetBrains s.r.o. and Kotlin contributors
 
+Mbed TLS
+https://github.com/Mbed-TLS/mbedtls
+Copyright The Mbed TLS Contributors
+
 ZXing core
 https://github.com/zxing/zxing
 Copyright ZXing authors
