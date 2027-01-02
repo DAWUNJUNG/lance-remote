@@ -186,6 +186,7 @@ let userJS = \"\"\"
         pdhWrites: window.__pdhWrites,
         dec: [dec0, dec1, dec2],
         rvfc: [rvfc0, rvfc1, rvfc2],
+        visible: document.visibilityState === 'visible',
       }};
       if (drawTimer) clearInterval(drawTimer);
       host?.close();
@@ -232,15 +233,17 @@ app.run()
     if "Apple" not in str(result.get("vendor", "")) or "AppleWebKit" not in str(result.get("ua", "")):
         raise RuntimeError(f"Expected real WebKit environment, got: {result!r}")
     if (
-        result.get("hasJbt") is not True
-        or "jbt" not in result
-        or result["jbt"] is not None
+        # Not every WebKit has the property; one that has it must be left at its own value.
+        result.get("jbt", "") != (None if result.get("hasJbt") else "missing")
         or result.get("jbtWrites")
         or result.get("pdhWrites")
     ):
         raise RuntimeError(f"WebKit viewer unexpectedly wrote jitter buffer target: {result!r}")
     dec0, dec1, dec2 = result["dec"]
     rvfc0, rvfc1, rvfc2 = result["rvfc"]
+    if not result.get("visible"):
+        print("web_smoke.py: WebKit frame pace not checked, the screen is locked or asleep")
+        return
     if not (dec1 > dec0 and dec2 > dec1 and (rvfc1 - rvfc0) >= 10 and (rvfc2 - rvfc1) >= 10):
         raise RuntimeError(f"WebKit viewer presented frames stalled across probe windows: {result!r}")
     print(f"WKWebView WebRTC presentation check: dec={result['dec']}, rvfc={result['rvfc']}, jbt={result['jbt']}")
