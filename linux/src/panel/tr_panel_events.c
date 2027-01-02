@@ -454,7 +454,7 @@ static void on_pointer_leave(void *data, struct wl_pointer *pointer, uint32_t se
 
 static void drag_scrollbar(tr_wl_panel_t *p) {
     tr_rect_t track, thumb;
-    if (p->state.update_sheet_open || !tr_panel_scrollbar(&p->layout, p->scroll_y, &track, &thumb)) {
+    if (tr_panel_sheet_open(&p->state) || !tr_panel_scrollbar(&p->layout, p->scroll_y, &track, &thumb)) {
         p->scroll_dragging = false;
         return;
     }
@@ -486,7 +486,7 @@ static void on_pointer_button(void *data, struct wl_pointer *pointer, uint32_t s
 
     if (state == WL_POINTER_BUTTON_STATE_PRESSED) {
         tr_rect_t track, thumb;
-        if (!p->state.update_sheet_open && tr_panel_scrollbar(&p->layout, p->scroll_y, &track, &thumb) &&
+        if (!tr_panel_sheet_open(&p->state) && tr_panel_scrollbar(&p->layout, p->scroll_y, &track, &thumb) &&
             p->ptr_x >= track.x - 3.0 && p->ptr_x <= track.x + track.w + 3.0 &&
             p->ptr_y >= track.y && p->ptr_y <= track.y + track.h) {
             p->scroll_dragging = true;
@@ -533,7 +533,7 @@ static void on_pointer_axis(void *data, struct wl_pointer *pointer, uint32_t tim
                             uint32_t axis, wl_fixed_t value) {
     (void)pointer; (void)time;
     tr_wl_panel_t *p = (tr_wl_panel_t *)data;
-    if (axis != WL_POINTER_AXIS_VERTICAL_SCROLL || p->state.update_sheet_open ||
+    if (axis != WL_POINTER_AXIS_VERTICAL_SCROLL || tr_panel_sheet_open(&p->state) ||
         p->ptr_x < p->layout.body_viewport.x ||
         p->ptr_x >= p->layout.body_viewport.x + p->layout.body_viewport.w ||
         p->ptr_y < p->layout.body_viewport.y || p->ptr_y >= p->layout.footer.y) return;
@@ -652,7 +652,9 @@ static void on_keyboard_key(void *data, struct wl_keyboard *kbd, uint32_t serial
     bool ctrl_or_super = (p->kbd_mods & (0x04U | 0x40U)) != 0;
 
     if (key == TR_KEY_ESC) {
-        if (p->state.update_sheet_open) {
+        if (p->state.ask_id[0]) {
+            tr_panel_handle_click(p, (tr_hit_t){ TR_HIT_ASK_REFUSE, -1 });
+        } else if (p->state.update_sheet_open) {
             p->state.update_sheet_open = false;
             tr_panel_relayout(p);
         } else {

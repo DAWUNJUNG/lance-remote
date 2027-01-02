@@ -306,7 +306,15 @@ void tr_panel_relayout(tr_wl_panel_t *p) {
     tr_panel_compute_layout(&p->gfx, p->width, p->height, &p->state, &p->layout);
     double max_sc = tr_panel_max_content_scroll(&p->layout);
     if (p->scroll_y > max_sc) p->scroll_y = max_sc;
-    if (max_sc <= 0.0 || p->state.update_sheet_open) p->scroll_dragging = false;
+    if (max_sc <= 0.0 || tr_panel_sheet_open(&p->state)) p->scroll_dragging = false;
+    /* A question comes and goes by itself: what was half done before belongs to what was there before. */
+    bool asked = p->focused.kind == TR_HIT_ASK_REFUSE || p->focused.kind == TR_HIT_ASK_ALLOW;
+    if (p->focus_ask_ms != (p->state.ask_id[0] ? p->state.ask_since_ms : 0) || asked != (p->state.ask_id[0] != 0)) {
+        p->focus_ask_ms = p->state.ask_id[0] ? p->state.ask_since_ms : 0;
+        p->pressed = (tr_hit_t){ TR_HIT_NONE, -1 };
+        p->focused = (tr_hit_t){ p->state.ask_id[0] ? TR_HIT_ASK_REFUSE : TR_HIT_NONE, -1 };
+        if (p->state.ask_id[0]) p->state.port_editing = p->state.port_err = false;
+    }
     p->hovered = tr_panel_hit_test(&p->layout, &p->state, p->scroll_y, p->ptr_x, p->ptr_y);
     p->dirty = true;
 }
@@ -638,6 +646,19 @@ static void action_peer_copy_url(tr_wl_panel_t *p, int idx) {
     }
 }
 
+static void action_answer_device(tr_wl_panel_t *p, bool allow) {
+    char err[128] = {0};
+    if (!p->state.ask_id[0] || (allow && !tr_panel_ask_ready(&p->state, tr_panel_monotonic_ms()))) return;
+    if (p->cfg.fuzz_steps == 0) {
+        if (!tr_panel_post_device_answer(p->state.host_port, p->state.ask_id, allow, err, sizeof(err)))
+            tr_panel_show_toast(p, err, 2400);
+        tr_panel_invalidate_refresh(p);
+    }
+    p->state.ask_id[0] = '\0';
+    tr_panel_relayout(p);
+    if (p->cfg.fuzz_steps == 0) tr_panel_start_refresh_async(p); /* another one may be waiting */
+}
+
 void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
     if (p->state.port_editing && hit.kind != TR_HIT_DIRECT_PORT) {
         p->state.port_editing = false;
@@ -696,6 +717,10 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
         if (p->state.update_available && p->state.update_latest[0]) {
             action_run_update(p, true);
         }
+        break;
+    case TR_HIT_ASK_REFUSE:
+    case TR_HIT_ASK_ALLOW:
+        action_answer_device(p, hit.kind == TR_HIT_ASK_ALLOW);
         break;
     case TR_HIT_UPDATE_SHEET_NOW:
         p->state.update_sheet_open = false;

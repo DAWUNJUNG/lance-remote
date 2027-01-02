@@ -76,10 +76,19 @@ bool tr_tailscale_is_trusted_loopback_proxy(const char *peer_ip, uint16_t peer_p
 }
 
 /* Minimal stubs for non-/api/peers host symbols referenced by tr_host_http.c */
+static atomic_uint_fast64_t g_clock_ahead_ms;
 uint64_t tr_host_now_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint64_t)ts.tv_sec * 1000 + (uint64_t)ts.tv_nsec / 1000000;
+    return (uint64_t)ts.tv_sec * 1000 + (uint64_t)ts.tv_nsec / 1000000 + atomic_load(&g_clock_ahead_ms);
+}
+static char g_notified[512];
+static atomic_int g_notifications;
+int tr_omarchy_notify(const char *title, const char *body) {
+    assert(!strcmp(title, "A new device is asking"));
+    snprintf(g_notified, sizeof(g_notified), "%s", body);
+    atomic_fetch_add(&g_notifications, 1);
+    return 0;
 }
 int tr_host_generate_direct_token(char *out, size_t cap) {
     snprintf(out, cap, "A3K9M7");
@@ -91,12 +100,16 @@ bool tr_host_direct_token_matches(const char *candidate, const char *expected) {
 void tr_host_refresh_idle_inhibit_locked(tr_host_t *host) { (void)host; }
 void tr_host_sync_sleep_inhibit(tr_host_t *host) { (void)host; }
 void tr_host_sync_direct_mdns(tr_host_t *host) { (void)host; }
-bool tr_host_detach_session_locked(tr_host_t *host, tr_session_t *s) { (void)host; (void)s; return false; }
+bool tr_host_detach_session_locked(tr_host_t *host, tr_session_t *s) {
+    for (int i = 0; i < TR_MAX_SESSIONS; ++i)
+        if (host->sessions[i] == s) host->sessions[i] = NULL;
+    return true;
+}
 void tr_host_wake_reaper(tr_host_t *host) { (void)host; }
 bool tr_host_update_idle_state_locked(tr_host_t *host) { (void)host; return false; }
 void tr_host_reap_stale_sessions(tr_host_t *host) { (void)host; }
 void tr_host_free_vanished_session(tr_host_t *host) { (void)host; }
-void tr_host_teardown_session_resources(tr_session_t *s) { (void)s; }
+void tr_host_teardown_session_resources(tr_session_t *s) { free(s); }
 int tr_capture_list_displays_cached(tr_display_t *out, int max_out) { (void)out; (void)max_out; return 0; }
 bool tr_host_restart_asks_consent(void) { return false; }
 tr_capture_backend_t tr_capture_detect_backend(void) { return TR_CAPTURE_BACKEND_NONE; }
@@ -123,8 +136,11 @@ void tr_host_handle_unlock(tr_host_t *host, tailhttp_conn_t *conn, const tailhtt
     tailhttp_send_json(conn, 200, "{}", 2, NULL);
 }
 
-void tr_host_handle_offer(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t *r, bool d, uint64_t g) {
+static char g_offer_from[TR_DEVICE_ID_CAP];
+void tr_host_handle_offer(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t *r, bool d, uint64_t g,
+                          const char *device) {
     (void)h; (void)r; (void)d; (void)g;
+    snprintf(g_offer_from, sizeof(g_offer_from), "%s", device ? device : "(none)");
     tailhttp_send_error(c, 400, "stub", NULL, false);
 }
 void tr_host_handle_control_state(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t *r, bool d) {
@@ -143,6 +159,7 @@ void tr_host_handle_displays(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_re
 typedef struct {
     int status;
     int discovery_complete;
+    int retry_after;
     char body[4096];
 } http_reply_t;
 
@@ -180,6 +197,8 @@ static http_reply_t send_http(uint16_t port, const char *raw_req) {
 
     rep.discovery_complete = strstr(buf, "X-Discovery-Complete: 1\r\n") ? 1 :
                              strstr(buf, "X-Discovery-Complete: 0\r\n") ? 0 : -1;
+    const char *retry = strstr(buf, "Retry-After: ");
+    if (retry) rep.retry_after = atoi(retry + 13);
     char *sp = strchr(buf, ' ');
     if (sp) rep.status = atoi(sp + 1);
     char *sep = strstr(buf, "\r\n\r\n");
@@ -225,6 +244,205 @@ static void check_clipboard_of_session(tr_host_t *host, uint16_t port) {
     for (int i = 0; i < 2; ++i) { free(host->sessions[i]); host->sessions[i] = NULL; }
 }
 
+static double precise_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec * 1000 + (double)ts.tv_nsec / 1000000;
+}
+
+/* The devices of the tailnet, as Tailscale would list them now. */
+static tr_ts_peer_t g_tailnet[4];
+static size_t g_tailnet_count;
+static bool read_tailnet(tr_ts_status_t *out, void *userdata) {
+    (void)userdata;
+    tr_ts_status_t now = {.running = true, .peers = g_tailnet, .peer_count = g_tailnet_count};
+    return tr_ts_status_copy(out, &now);
+}
+static void joins_tailnet(size_t i, const char *id, const char *name, const char *ip) {
+    memset(&g_tailnet[i], 0, sizeof(g_tailnet[i]));
+    snprintf(g_tailnet[i].id, sizeof(g_tailnet[i].id), "%s", id);
+    snprintf(g_tailnet[i].hostname, sizeof(g_tailnet[i].hostname), "%s", name);
+    snprintf(g_tailnet[i].ipv4, sizeof(g_tailnet[i].ipv4), "%s", ip);
+    if (g_tailnet_count <= i) g_tailnet_count = i + 1;
+}
+
+/* from: an address in the tailnet, or NULL for this computer with its key. */
+static http_reply_t call(tr_host_t *host, uint16_t port, const char *from, const char *method, const char *path,
+                         const char *body) {
+    char req[2048], who[256], length[64] = "";
+    if (from) {
+        snprintf(who, sizeof(who), "Host: linux.ts.net:7443\r\nOrigin: https://linux.ts.net:7443\r\n"
+                 "X-Forwarded-For: %s\r\n", from);
+    } else {
+        snprintf(who, sizeof(who), "Host: 127.0.0.1:%u\r\nOrigin: http://127.0.0.1:%u\r\nX-TailRemote-Local: %s\r\n",
+                 (unsigned)port, (unsigned)port, host->local_key);
+    }
+    if (body) snprintf(length, sizeof(length), "Content-Length: %zu\r\n", strlen(body));
+    snprintf(req, sizeof(req), "%s %s HTTP/1.1\r\n%s%sConnection: close\r\n\r\n%s", method, path, who, length,
+             body ? body : "");
+    return send_http(port, req);
+}
+static const char *text_of(const char *json, const char *key) {
+    static char out[128];
+    tr_jv_t *root = tr_json_parse(json, strlen(json));
+    snprintf(out, sizeof(out), "%s", tr_jv_str(tr_jv_get(root, key), ""));
+    tr_json_free(root);
+    return out;
+}
+static tr_session_t *watches(tr_host_t *host, int slot, const char *ip, const char *device) {
+    tr_session_t *s = host->sessions[slot] = calloc(1, sizeof(*s));
+    assert(s);
+    snprintf(s->owner, sizeof(s->owner), "%s", ip);
+    snprintf(s->device, sizeof(s->device), "%s", device);
+    pthread_mutex_init(&s->media_mu, NULL);
+    return s;
+}
+
+/* A device that joins the tailnet later gets the page and its question, and nothing else until somebody says yes. */
+static void check_new_devices(tr_host_t *host, uint16_t port, uint16_t direct_port) {
+    static const char old[] = "100.64.0.99", fresh[] = "100.64.0.77", nobody[] = "100.64.0.66";
+    static const char not_allowed[] = "{\"error\":\"This device is not allowed yet.\",\"code\":\"device\",\"authRequired\":true}";
+#define CALL(...) call(host, port, __VA_ARGS__)
+#define AFTER(ms) atomic_fetch_add(&g_clock_ahead_ms, ms)
+    joins_tailnet(2, "nNEW", "new <b>phone", fresh);
+    AFTER(6000);
+
+    static const struct { const char *method, *path; } closed[] = {
+        {"GET", "/api/status"}, {"POST", "/api/offer"}, {"POST", "/api/files/upload"}, {"GET", "/api/files/download?id=1"},
+        {"GET", "/api/clipboard"}, {"POST", "/api/clipboard"}, {"GET", "/api/displays"}, {"POST", "/api/displays"},
+        {"DELETE", "/api/displays/1"}, {"GET", "/api/sessions/1/stats"}, {"DELETE", "/api/sessions/1"},
+        {"POST", "/api/update/install"}, {"GET", "/api/peers"}, {"GET", "/api/devices"}, {"POST", "/api/devices"},
+        {"GET", "/api/control-state"}, {"POST", "/api/control-state"}, {"POST", "/api/unlock"}, {"POST", "/api/wake"},
+        {"POST", "/api/drop-target"}, {"POST", "/api/direct"}, {"HEAD", "/api/status"}, {"GET", "/api/ask"},
+        {"GET", "/api/whatever"}, {"POST", "/index.html"}, {"POST", "/api/device"},
+    };
+    for (size_t i = 0; i < sizeof(closed) / sizeof(closed[0]); ++i) {
+        http_reply_t r = CALL(fresh, closed[i].method, closed[i].path, "{\"on\":false}");
+        if (r.status != 401) fprintf(stderr, "%s %s: %d\n", closed[i].method, closed[i].path, r.status);
+        assert(r.status == 401 && (closed[i].method[0] == 'H' || !strcmp(r.body, not_allowed)));
+        assert(CALL(nobody, closed[i].method, closed[i].path, "{}").status == 401);
+    }
+    /* Refused before the body: only the head of it is ever sent here. */
+    double start = precise_ms();
+    assert(send_http(port, "POST /api/files/upload HTTP/1.1\r\nHost: linux.ts.net:7443\r\nX-Forwarded-For: 100.64.0.77\r\n"
+                           "Origin: https://linux.ts.net:7443\r\nContent-Length: 999999999\r\n\r\nabc").status == 401);
+    assert(send_http(port, "POST /api/ask HTTP/1.1\r\nHost: linux.ts.net:7443\r\nX-Forwarded-For: 100.64.0.77\r\n"
+                           "Origin: https://linux.ts.net:7443\r\nContent-Length: 257\r\n\r\n{").status == 413);
+    assert(send_http(port, "POST /api/ask HTTP/1.1\r\nHost: linux.ts.net:7443\r\nX-Forwarded-For: 100.64.0.77\r\n"
+                           "Origin: https://linux.ts.net:7443\r\nTransfer-Encoding: chunked\r\n\r\n").status == 413);
+    assert(precise_ms() - start < 1000);
+    /* ... and today's checks come first. */
+    assert(send_http(port, "POST /api/ask HTTP/1.1\r\nHost: linux.ts.net:7443\r\nX-Forwarded-For: 100.64.0.77\r\n"
+                           "Origin: https://other.example\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}").status == 403);
+
+    /* The page, without the state of this computer in it */
+    static const char *const pages[] = {"/", "/index.html", "/display/1"};
+    for (int i = 0; i < 3; ++i) {
+        http_reply_t r = CALL(fresh, "GET", pages[i], NULL);
+        assert(r.status == 200 && strstr(r.body, "app.js") && !strstr(r.body, "__trInitialStatus"));
+        r = CALL(nobody, "GET", pages[i], NULL);
+        assert(r.status == 200 && !strstr(r.body, "__trInitialStatus"));
+        assert(strstr(CALL(old, "GET", pages[i], NULL).body, "__trInitialStatus"));
+    }
+    http_reply_t r = CALL(fresh, "GET", "/api/device", NULL);
+    assert(r.status == 200 && !strcmp(text_of(r.body, "name"), "Omarchy-Test") && text_of(r.body, "deviceId")[0]);
+    assert(!strstr(r.body, "\"lan\"") && !strstr(r.body, "viewing"));
+    assert(strstr(CALL(old, "GET", "/api/device", NULL).body, "viewing"));
+    assert(CALL(nobody, "GET", "/api/device", NULL).status == 200 && CALL(nobody, "POST", "/api/ask", "{}").status == 401);
+
+    /* Ask, and a no */
+    char id[64], body[128], number[8];
+    assert(strstr(CALL(NULL, "GET", "/api/status", NULL).body, "\"asking\":0"));
+    r = CALL(fresh, "POST", "/api/ask", "{}");
+    assert(r.status == 200 && strlen(text_of(r.body, "number")) == 2);
+    snprintf(id, sizeof(id), "%s", text_of(r.body, "id"));
+    for (int i = 0; i < 100 && !atomic_load(&g_notifications); ++i) usleep(1000); /* it comes after the answer */
+    assert(atomic_load(&g_notifications) == 1);
+    assert(!strcmp(g_notified, "new  b phone wants to use this computer. Answer in the Lance Remote window."));
+    assert(strstr(CALL(NULL, "GET", "/api/status", NULL).body, "\"asking\":1"));
+    assert(strstr(CALL(old, "GET", "/api/status", NULL).body, "\"asking\":1"));
+    assert(!strstr(CALL("100.64.0.10", "GET", "/api/status", NULL).body, "asking")); /* any account on this computer */
+    assert(CALL("100.64.0.10", "POST", "/api/ask", "{}").status == 403);
+    assert(!strcmp(CALL(old, "POST", "/api/ask", "{}").body, "{\"waiting\":false}"));
+    assert(!strcmp(CALL(NULL, "POST", "/api/ask", "{}").body, "{\"waiting\":false}"));
+    snprintf(body, sizeof(body), "{\"id\":\"%s\"}", id);
+    assert(!strcmp(CALL(fresh, "POST", "/api/ask", body).body, "{\"waiting\":true}"));
+    snprintf(body, sizeof(body), "{\"refuse\":\"%s\"}", id);
+    assert(CALL(old, "POST", "/api/devices", body).status == 200);
+    snprintf(body, sizeof(body), "{\"id\":\"%s\"}", id);
+    r = CALL(fresh, "POST", "/api/ask", body);
+    assert(r.status == 403 && !strcmp(text_of(r.body, "code"), "refused"));
+    r = CALL(fresh, "POST", "/api/ask", "{}");
+    assert(r.status == 429 && r.retry_after > 50 && r.retry_after <= 60);
+    AFTER(60000);
+
+    /* A question that nobody answered, then a yes */
+    r = CALL(fresh, "POST", "/api/ask", "{}");
+    snprintf(body, sizeof(body), "{\"id\":\"%s\"}", text_of(r.body, "id"));
+    AFTER(120000);
+    r = CALL(fresh, "POST", "/api/ask", body);
+    assert(r.status == 410 && !strcmp(text_of(r.body, "code"), "unanswered"));
+    r = CALL(fresh, "POST", "/api/ask", "{}");
+    snprintf(number, sizeof(number), "%s", text_of(r.body, "number"));
+    snprintf(body, sizeof(body), "{\"allow\":\"%s\"}", text_of(r.body, "id"));
+    char shown[32];
+    snprintf(shown, sizeof(shown), "\"number\":\"%s\"", number);
+    assert(strstr(CALL(NULL, "GET", "/api/devices", NULL).body, shown));
+    r = CALL(NULL, "POST", "/api/devices", body);
+    assert(r.status == 200 && strstr(r.body, "\"asking\":[]"));
+    assert(CALL(fresh, "GET", "/api/status", NULL).status == 200);
+    assert(strstr(CALL(fresh, "GET", "/", NULL).body, "__trInitialStatus"));
+    assert(CALL(fresh, "POST", "/api/offer", "{}").status == 400 && !strcmp(g_offer_from, "nNEW"));
+    assert(strstr(CALL(fresh, "GET", "/api/devices", NULL).body, "\"here\":true"));
+
+    /* Removing it ends what it watches, and nothing else. */
+    watches(host, 0, fresh, "nNEW");
+    watches(host, 1, old, "nOLD");
+    watches(host, 2, "100.64.0.50", "")->direct = true;
+    watches(host, 3, "127.0.0.1", "");
+    assert(CALL(fresh, "POST", "/api/devices", "{\"remove\":\"nNEW\"}").status == 400 && host->sessions[0]);
+    assert(CALL(old, "POST", "/api/devices", "{\"remove\":\"nNEW\"}").status == 200);
+    assert(!host->sessions[0] && host->sessions[1] && host->sessions[2] && host->sessions[3]);
+    assert(CALL(fresh, "GET", "/api/status", NULL).status == 401);
+
+    /* Off: as it always was. On again: only who is in the list. */
+    assert(CALL(NULL, "POST", "/api/devices", "{\"on\":false}").status == 200);
+    assert(CALL(fresh, "GET", "/api/status", NULL).status == 200 && CALL(nobody, "GET", "/api/status", NULL).status == 200);
+    watches(host, 0, fresh, "nNEW");
+    watches(host, 4, nobody, "");
+    assert(CALL(NULL, "POST", "/api/devices", "{\"on\":true}").status == 200);
+    assert(!host->sessions[0] && !host->sessions[4] && host->sessions[1] && host->sessions[2] && host->sessions[3]);
+    assert(CALL(fresh, "GET", "/api/status", NULL).status == 401);
+    for (int i = 1; i < 4; ++i) { free(host->sessions[i]); host->sessions[i] = NULL; }
+
+    /* Another device with the address of an allowed one */
+    joins_tailnet(1, "nEVIL", "old", old);
+    AFTER(60000);
+    assert(CALL(old, "GET", "/api/status", NULL).status == 401);
+    joins_tailnet(1, "nOLD", "old", old);
+    AFTER(60000);
+    assert(CALL(old, "GET", "/api/status", NULL).status == 200);
+
+    /* Direct has its own token and no say here. */
+    char req[512];
+    static const char *const paths[] = {"GET /api/devices", "POST /api/devices", "POST /api/ask"};
+    for (int i = 0; i < 3; ++i) {
+        snprintf(req, sizeof(req), "%s HTTP/1.1\r\nHost: 127.0.0.1:%u\r\nOrigin: http://127.0.0.1:%u\r\nCookie: tr_auth=%s\r\n"
+                 "Content-Length: 12\r\nConnection: close\r\n\r\n{\"on\":false}", paths[i], (unsigned)direct_port,
+                 (unsigned)direct_port, host->direct_token);
+        assert(send_http(direct_port, req).status == 403);
+    }
+    snprintf(req, sizeof(req), "GET /api/status HTTP/1.1\r\nHost: 127.0.0.1:%u\r\nCookie: tr_auth=%s\r\nConnection: close\r\n\r\n",
+             (unsigned)direct_port, host->direct_token);
+    r = send_http(direct_port, req);
+    assert(r.status == 200 && !strstr(r.body, "\"asking\""));
+    snprintf(req, sizeof(req), "POST /api/auth HTTP/1.1\r\nHost: 127.0.0.1:%u\r\nOrigin: http://127.0.0.1:%u\r\n"
+             "Content-Length: 18\r\nConnection: close\r\n\r\n{\"token\":\"A3K9M7\"}", (unsigned)direct_port, (unsigned)direct_port);
+    assert(send_http(direct_port, req).status == 200);
+#undef CALL
+#undef AFTER
+}
+
 static void assert_peer_row_json(const char *body) {
     tr_jv_t *arr = tr_json_parse(body, strlen(body));
     assert(tr_jv_is_arr(arr));
@@ -252,12 +470,6 @@ static void assert_peer_row_json(const char *body) {
     assert(strcmp(tr_jv_str(tr_jv_get(legacy, "id"), ""), "peer-legacy") == 0);
     assert(tr_jv_get(legacy, "deviceId") == NULL);
     tr_json_free(arr);
-}
-
-static double precise_ms(void) {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (double)ts.tv_sec * 1000 + (double)ts.tv_nsec / 1000000;
 }
 
 static atomic_int probe_count;
@@ -378,6 +590,17 @@ int main(void) {
     snprintf(host->ts.peers[255].dns, sizeof(host->ts.peers[255].dns), "127.0.0.1");
     snprintf(host->ts.peers[255].os, sizeof(host->ts.peers[255].os), "linux");
     host->ts.peers[255].online = true;
+
+    char devices_path[512], index_path[512];
+    assert(tr_settings_devices_path(devices_path, sizeof(devices_path)));
+    joins_tailnet(0, "nOTHER", "other", "100.64.0.98");
+    joins_tailnet(1, "nOLD", "old", "100.64.0.99");
+    host->devices = tr_devices_create(devices_path, tr_host_now_ms, read_tailnet, NULL);
+    assert(host->devices);
+    snprintf(host->web_dir, sizeof(host->web_dir), "%s", dir);
+    snprintf(index_path, sizeof(index_path), "%s/index.html", dir);
+    FILE *page = fopen(index_path, "w");
+    assert(page && fputs("<html><script src=\"/app.js\"></script></html>", page) >= 0 && fclose(page) == 0);
 
     host->transfer = tr_transfer_create();
     assert(host->transfer != NULL);
@@ -561,6 +784,7 @@ int main(void) {
     }
 
     check_clipboard_of_session(host, main_port);
+    check_new_devices(host, main_port, direct_port);
 
     /* 3. Direct Network authenticated remote request -> 403 */
     snprintf(req, sizeof(req),
@@ -671,6 +895,7 @@ int main(void) {
     pthread_mutex_destroy(&host->mu);
     tr_ts_status_free(&host->ts);
     tr_transfer_destroy(host->transfer);
+    tr_devices_free(host->devices);
     free(host);
     shutdown(slow, SHUT_RDWR);
     close(slow);
@@ -679,6 +904,8 @@ int main(void) {
     char wol_path[512];
     snprintf(wol_path, sizeof(wol_path), "%s/wol-cache.json", dir);
     (void)unlink(wol_path);
+    (void)unlink(devices_path);
+    (void)unlink(index_path);
     (void)unlink(settings_path);
     (void)rmdir(dir);
     unsetenv("TAILREMOTE_SETTINGS_PATH");

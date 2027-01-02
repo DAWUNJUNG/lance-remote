@@ -238,6 +238,8 @@ typedef enum {
     TR_HIT_UPDATE_SHEET_CARD,
     TR_HIT_UPDATE_SHEET_NOW,
     TR_HIT_UPDATE_SHEET_LATER,
+    TR_HIT_ASK_REFUSE,
+    TR_HIT_ASK_ALLOW,
 } tr_hit_kind_t;
 
 typedef struct {
@@ -284,7 +286,7 @@ typedef struct {
     tr_rect_t launch_login_hit;
     tr_rect_t launch_login_box;
 
-    tr_rect_t update_sheet_card;
+    tr_rect_t update_sheet_card; /* also the sheet of a device that asks: refuse at now_btn, allow at later_btn */
     tr_rect_t update_sheet_now_btn;
     tr_rect_t update_sheet_later_btn;
 } tr_layout_t;
@@ -387,6 +389,10 @@ void tr_panel_draw_seg_active_pill(const tr_gfx_t *g, cairo_t *cr,
 void tr_panel_draw_icon_update_arrow(const tr_gfx_t *g, cairo_t *cr,
                                      double cx, double cy, double r,
                                      tr_rgba_t circle_col, tr_rgba_t arrow_col);
+void tr_panel_draw_ask_sheet(const tr_gfx_t *g, cairo_t *cr,
+                             const tr_layout_t *l, const tr_palette_t *pal,
+                             const tr_panel_state_t *st, int64_t now_ms,
+                             tr_hit_t hovered, tr_hit_t pressed);
 void tr_panel_draw_update_sheet(const tr_gfx_t *g, cairo_t *cr,
                                 const tr_layout_t *l, const tr_palette_t *pal,
                                 const tr_panel_state_t *st,

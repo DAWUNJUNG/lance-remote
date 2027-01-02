@@ -368,6 +368,25 @@ bool tr_panel_local_http_request(uint16_t port, const char *method, const char *
     return status > 0;
 }
 
+/* The oldest open question. */
+static void fetch_question(uint16_t port, tr_panel_state_t *st) {
+    const size_t cap = 262144; /* the answer has every device in it */
+    char *buf = malloc(cap);
+    const char *body = NULL;
+    size_t blen = 0;
+    int status = 0;
+    if (buf && tr_panel_local_http_request(port, "GET", "/api/devices", NULL, 350, buf, cap, &body, &blen, &status) &&
+        status == 200) {
+        tr_jv_t *root = tr_json_parse(body, blen);
+        const tr_jv_t *q = tr_jv_at(tr_jv_get(root, "asking"), 0);
+        snprintf(st->ask_id, sizeof(st->ask_id), "%s", tr_jv_str(tr_jv_get(q, "id"), ""));
+        snprintf(st->ask_name, sizeof(st->ask_name), "%s", tr_jv_str(tr_jv_get(q, "name"), ""));
+        snprintf(st->ask_number, sizeof(st->ask_number), "%s", tr_jv_str(tr_jv_get(q, "number"), ""));
+        tr_json_free(root);
+    }
+    free(buf);
+}
+
 static bool fetch_local_status_port(uint16_t port, tr_panel_state_t *st) {
     char buf[32768];
     const char *body = NULL;
@@ -456,8 +475,23 @@ static bool fetch_local_status_port(uint16_t port, tr_panel_state_t *st) {
         st->display_count = (int)tr_jv_len(disps);
     }
 
+    if (tr_jv_i64(tr_jv_get(root, "asking"), 0) > 0) fetch_question(port, st);
     tr_json_free(root);
     return true;
+}
+
+bool tr_panel_post_device_answer(uint16_t port, const char *id, bool allow, char *err_out, size_t err_cap) {
+    char json[80], buf[4096]; /* only the beginning of a good answer is needed, and that is the status */
+    const char *body = NULL;
+    size_t blen = 0;
+    int status = 0;
+    snprintf(json, sizeof(json), "{\"%s\":\"%s\"}", allow ? "allow" : "refuse", id);
+    if (tr_panel_local_http_request(port, "POST", "/api/devices", json, 1500, buf, sizeof(buf), &body, &blen, &status) &&
+        status == 200) return true;
+    tr_jv_t *root = body ? tr_json_parse(body, blen) : NULL;
+    snprintf(err_out, err_cap, "%s", tr_jv_str(tr_jv_get(root, "error"), "Lance Remote host is not running"));
+    tr_json_free(root);
+    return false;
 }
 
 bool tr_panel_post_local_direct(uint16_t port, const char *json_body, tr_panel_state_t *st,
@@ -557,6 +591,7 @@ void tr_panel_refresh_live_state(tr_panel_state_t *st, uint16_t host_port, bool 
     }
 
     st->host_running = false;
+    st->ask_id[0] = '\0';
     uint16_t p1 = host_port ? host_port : 7442;
     /* Twice: a busy host may answer late, and that is not "Off". */
     for (int i = 0; i < 2 && !st->host_running; ++i) {
@@ -659,6 +694,13 @@ bool tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *sr
     } else if (dst->active_sessions || dst->incoming_ip_count) {
         dst->active_sessions = 0;
         dst->incoming_ip_count = 0;
+        changed = true;
+    }
+
+    if (copy_str_changed(dst->ask_id, sizeof(dst->ask_id), src->ask_id)) {
+        snprintf(dst->ask_name, sizeof(dst->ask_name), "%s", src->ask_name);
+        snprintf(dst->ask_number, sizeof(dst->ask_number), "%s", src->ask_number);
+        dst->ask_since_ms = tr_panel_monotonic_ms();
         changed = true;
     }
 

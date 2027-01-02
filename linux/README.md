@@ -41,6 +41,21 @@ Rocky and Alma, OpenH264 comes with EPEL:
 - **LAN / VPN (Direct)**: plain HTTP on port 7444, protected by a token. It is **off** and the port is
   closed until you run `lance-remote direct on`. Use it only on a network you trust.
 
+### New devices
+
+Devices that are in your tailnet when the host starts for the first time may connect. One that joins later
+gets only a page to ask from, until somebody says yes: in the Lance Remote window, on a device that is
+allowed already, or here:
+
+```sh
+lance-remote devices                  # who may connect, who is asking, the last entries
+lance-remote devices allow 42         # the number that the new device shows; or: refuse 42
+lance-remote devices remove my-phone  # its name or ID; also ends its session
+lance-remote devices off              # let in every device of the tailnet without asking
+```
+
+One device at a time uses the computer; another one is told so and can take over.
+
 ### Firewall
 
 Packages never change the firewall. The page uses TCP; the picture uses UDP on a port the system picks.

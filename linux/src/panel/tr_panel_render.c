@@ -601,8 +601,10 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
         tr_panel_draw_text_box(g, cr, st->toast_text, box_x, box_y, box_w, box_h, &f_toast, pal->bg);
     }
 
-    /* 9. In-panel Update Available modal sheet */
-    if (st->update_sheet_open) {
+    /* 9. A device that asks to be let in, or the In-panel Update Available modal sheet */
+    if (st->ask_id[0]) {
+        tr_panel_draw_ask_sheet(g, cr, l, pal, st, now_ms, hovered, pressed);
+    } else if (st->update_sheet_open) {
         tr_panel_draw_update_sheet(g, cr, l, pal, st, hovered, pressed);
     }
 

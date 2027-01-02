@@ -43,6 +43,7 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
             tr_capture_display_hdr(&displays[i]) && tr_encoder_supports_hdr10();
 
     bool local = tr_host_is_local_request(host, req, is_direct_req);
+    int asking = tr_host_asking(host, req, is_direct_req);
     bool hevc = tr_encoder_supports_hevc();
 #ifdef TAILREMOTE_HAS_X11
     bool x11_backend = tr_capture_is_x11();
@@ -88,6 +89,7 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
 
     tr_jb_kv_bool(&jb, "sameDevice", local && !host->cfg.allow_local_offer);
     tr_jb_kv_bool(&jb, "localSettings", local);
+    if (asking >= 0) tr_jb_kv_int(&jb, "asking", asking);
 
     tr_jb_kv_arr_begin(&jb, "displays");
     for (int i = 0; i < disp_count; ++i) {
@@ -462,7 +464,7 @@ void tr_host_handle_index_html(tr_host_t *host, tailhttp_conn_t *conn, const tai
 }
 
 void tr_host_handle_device(tr_host_t *host, tailhttp_conn_t *conn,
-                           const tailhttp_req_t *req, bool is_direct_req) {
+                           const tailhttp_req_t *req, bool is_direct_req, bool stranger) {
     char caller[64];
     tr_host_get_caller_ip(host, req, is_direct_req, caller, sizeof(caller));
     tr_host_reap_stale_sessions(host);
@@ -487,9 +489,12 @@ void tr_host_handle_device(tr_host_t *host, tailhttp_conn_t *conn,
     }
     tr_jb_kv_str(&jb, "name", hostname);
     tr_jb_kv_str(&jb, "deviceType", host->device_type ? host->device_type : "desktop");
-    tr_jb_kv_str(&jb, "language", "en");
-    tr_jb_kv_bool(&jb, "viewing", viewing);
-    if (!is_direct_req) {
+    /* A device that is not allowed yet has to know whom it asks, and nothing about the network here. */
+    if (!stranger) {
+        tr_jb_kv_str(&jb, "language", "en");
+        tr_jb_kv_bool(&jb, "viewing", viewing);
+    }
+    if (!is_direct_req && !stranger) {
         tr_lan_iface_t lans[16];
         size_t lan_n = tr_wol_active_lan_interfaces(lans, 16);
         tr_jb_kv_arr_begin(&jb, "lan");

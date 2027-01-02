@@ -31,6 +31,24 @@ static bool accum_chunk(const uint8_t *data, size_t len, void *userdata) {
     return true;
 }
 
+bool tailhttp_read_body(tailhttp_conn_t *conn, const tailhttp_req_t *req) {
+    if (!req->chunked && req->content_length <= 0) return true;
+    body_accum_t acc = {0};
+    bool too_large = !req->chunked && req->content_length > TAILHTTP_MAX_BODY_BYTES;
+    if (too_large || tailhttp_stream_body(conn, accum_chunk, &acc) != 0) {
+        free(acc.buf);
+        conn->keep_alive = false;
+        too_large = too_large || acc.overflow;
+        tailhttp_send_error(conn, too_large ? 413 : 400, too_large ? "Payload too large" : "Invalid request body",
+                            NULL, false);
+        return false;
+    }
+    tailhttp_req_t *own = (tailhttp_req_t *)req; /* const for handlers; conn_worker owns it and frees the body */
+    own->body = acc.buf;
+    own->body_len = acc.len;
+    return true;
+}
+
 static int wait_for_request_bytes(tailhttp_conn_t *conn, int timeout_ms) {
     if (conn->rx_pos < conn->rx_len) return 1;
     ssize_t n = tailhttp_recv_interruptible(conn, conn->rx_buf, conn->rx_cap, timeout_ms);
@@ -96,27 +114,7 @@ static void *conn_worker(void *arg) {
 
         req_count++;
         bool streaming = srv->is_streaming && srv->is_streaming(&req, srv->userdata);
-        bool body_ok = true;
-        if (!streaming && (req.chunked || req.content_length > 0)) {
-            if (!req.chunked && req.content_length > TAILHTTP_MAX_BODY_BYTES) {
-                conn->keep_alive = false;
-                tailhttp_send_error(conn, 413, "Payload too large", NULL, false);
-                body_ok = false;
-            } else {
-                body_accum_t acc = {0};
-                if (tailhttp_stream_body(conn, accum_chunk, &acc) != 0) {
-                    free(acc.buf);
-                    conn->keep_alive = false;
-                    tailhttp_send_error(conn, acc.overflow ? 413 : 400,
-                                        acc.overflow ? "Payload too large" : "Invalid request body",
-                                        NULL, false);
-                    body_ok = false;
-                } else {
-                    req.body = acc.buf;
-                    req.body_len = acc.len;
-                }
-            }
-        }
+        bool body_ok = streaming || tailhttp_read_body(conn, &req);
         if (body_ok && srv->on_request) {
             srv->on_request(conn, &req, srv->userdata);
             if (!conn->response_sent) {

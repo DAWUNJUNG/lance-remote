@@ -63,6 +63,34 @@ static bool check_peer_reverse_control(const char *peer_dns, uint16_t https_port
     return viewing && !switch_direction;
 }
 
+/* For offers and sessions. An address decides only where a device is not known in the tailnet. */
+#define IS_SAME_DEVICE(a, b) \
+    ((a)->direct == (b)->direct && ((a)->device[0] && (b)->device[0] ? strcmp((a)->device, (b)->device) == 0 \
+                                                                     : strcmp((a)->owner, (b)->owner) == 0))
+
+/* Another device that has a session here, or NULL. */
+static const tr_session_t *other_device_locked(const tr_host_t *host, const pending_offer_t *me) {
+    for (int i = 0; i < TR_MAX_SESSIONS; ++i)
+        if (host->sessions[i] && !IS_SAME_DEVICE(me, host->sessions[i])) return host->sessions[i];
+    return NULL;
+}
+
+static void send_in_use(tr_host_t *host, tailhttp_conn_t *conn, const char *by) {
+    char name[TR_DEVICE_NAME_CAP] = "";
+    if (by[0] && host->devices) tr_devices_name(host->devices, by, name);
+    tr_jb_t jb;
+    tr_jb_init(&jb, 128);
+    tr_jb_obj_begin(&jb);
+    tr_jb_kv_str(&jb, "error", "Another device is using this computer.");
+    tr_jb_kv_str(&jb, "code", "in-use");
+    if (name[0]) tr_jb_kv_str(&jb, "by", name);
+    tr_jb_obj_end(&jb);
+    size_t len = 0;
+    char *json = tr_jb_take(&jb, &len);
+    tailhttp_send_json(conn, 409, json, len, NULL);
+    free(json);
+}
+
 static void release_pending_offer_locked(tr_host_t *host, uint64_t offer_id,
                                          bool *out_invalidated, bool *out_replaced) {
     bool invalidated = false;
@@ -99,7 +127,7 @@ static bool is_desktop_peer_os(const char *os) {
 }
 
 void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req,
-                          bool is_direct_req, uint64_t offer_direct_gen) {
+                          bool is_direct_req, uint64_t offer_direct_gen, const char *device) {
     if (!is_direct_req && !host->cfg.allow_local_offer && tr_host_is_local_request(host, req, is_direct_req)) {
         tailhttp_send_error(conn, 403, "Open Lance Remote from another tailnet device", NULL, false);
         return;
@@ -145,6 +173,7 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
     bool want_audio = tr_jv_bool(tr_jv_get(body, "audio"), false);
     bool show_cursor = tr_jv_bool(tr_jv_get(body, "showCursor"), false);
     bool switch_direction = tr_jv_bool(tr_jv_get(body, "switchDirection"), false);
+    bool take_over = tr_jv_bool(tr_jv_get(body, "takeOver"), false);
     char client_id[65] = {0};
     const char *raw_cid = tr_jv_str(tr_jv_get(body, "clientId"), NULL);
     if (raw_cid) {
@@ -183,6 +212,10 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
 
     char owner[64];
     tr_host_get_caller_ip(host, req, is_direct_req, owner, sizeof(owner));
+    pending_offer_t me = { .active = true, .direct = is_direct_req };
+    snprintf(me.owner, sizeof(me.owner), "%s", owner);
+    snprintf(me.device, sizeof(me.device), "%s", device ? device : "");
+    snprintf(me.client_id, sizeof(me.client_id), "%s", client_id);
 
     /* Check capacity and reserve pending offer before reverse-control probe and display enumeration */
     tr_host_reap_stale_sessions(host);
@@ -203,7 +236,7 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
     if (!is_stopping && !direct_revoked) {
         int sess_slot = -1;
         int pend_slot = -1;
-        bool replaceable = false;
+        bool replaceable = other_device_locked(host, &me) != NULL; /* or this offer is refused below */
         for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
             if (!host->sessions[i] && sess_slot < 0) sess_slot = i;
             if (client_id[0] && host->sessions[i] && strcmp(host->sessions[i]->client_id, client_id) != 0) {
@@ -213,15 +246,8 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
         }
         if ((sess_slot >= 0 || replaceable) && pend_slot >= 0) {
             has_slot = true;
-            offer_id = ++host->next_pending_offer_id;
-            host->pending_offers_list[pend_slot].active = true;
-            host->pending_offers_list[pend_slot].id = offer_id;
-            snprintf(host->pending_offers_list[pend_slot].owner,
-                     sizeof(host->pending_offers_list[pend_slot].owner), "%s", owner);
-            snprintf(host->pending_offers_list[pend_slot].client_id,
-                     sizeof(host->pending_offers_list[pend_slot].client_id), "%s", client_id);
-            host->pending_offers_list[pend_slot].invalidated = false;
-            host->pending_offers_list[pend_slot].replaced = false;
+            offer_id = me.id = ++host->next_pending_offer_id;
+            host->pending_offers_list[pend_slot] = me;
             host->pending_offers++;
             host->vdisp.idle_since_ms = 0;
         }
@@ -266,6 +292,20 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
                                 "reverse-control", false);
             return;
         }
+    }
+
+    /* One device at a time */
+    char used_by[TR_DEVICE_ID_CAP] = "";
+    pthread_mutex_lock(&host->mu);
+    const tr_session_t *other = take_over ? NULL : other_device_locked(host, &me);
+    bool in_use = other != NULL;
+    if (in_use) snprintf(used_by, sizeof(used_by), "%s", other->device);
+    pthread_mutex_unlock(&host->mu);
+    if (in_use) {
+        release_pending_offer(host, offer_id);
+        tr_json_free(body);
+        send_in_use(host, conn, used_by);
+        return;
     }
 
     /* Verify display exists */
@@ -337,6 +377,7 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
         return;
     }
     snprintf(s->owner, sizeof(s->owner), "%s", owner);
+    snprintf(s->device, sizeof(s->device), "%s", device ? device : "");
     snprintf(s->client_id, sizeof(s->client_id), "%s", client_id);
     snprintf(s->display_id, sizeof(s->display_id), "%s", display_id);
     s->host_ip_count = ip_count;
@@ -434,18 +475,25 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
          host->direct_auth_gen != offer_direct_gen)) {
         direct_revoked = true;
     }
-    if (!stopping_now && !session_locked && !direct_revoked && !offer_invalidated && !offer_replaced) {
-        if (s->client_id[0]) {
-            for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
-                tr_session_t *existing = host->sessions[i];
-                if (existing && strcmp(existing->client_id, s->client_id) != 0) {
-                    tr_host_detach_session_locked(host, existing);
-                    displaced[displaced_count++] = existing;
-                }
-                pending_offer_t *po = &host->pending_offers_list[i];
-                if (po->active && strcmp(po->client_id, s->client_id) != 0) {
-                    po->replaced = true;
-                }
+    /* Somebody may have removed it while the connection was being made. */
+    bool device_removed = device && !tr_devices_may(host->devices, device);
+    /* Another device may have been faster. */
+    other = take_over ? NULL : other_device_locked(host, &me);
+    in_use = other != NULL;
+    if (in_use) snprintf(used_by, sizeof(used_by), "%s", other->device);
+    if (!stopping_now && !session_locked && !direct_revoked && !device_removed && !offer_invalidated && !in_use &&
+        !offer_replaced) {
+        for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
+            tr_session_t *existing = host->sessions[i];
+            if (existing && (!IS_SAME_DEVICE(&me, existing) ||
+                             (s->client_id[0] && strcmp(existing->client_id, s->client_id) != 0))) {
+                tr_host_detach_session_locked(host, existing);
+                displaced[displaced_count++] = existing;
+            }
+            /* What another device is about to open finds this one in use, or takes over itself. */
+            pending_offer_t *po = &host->pending_offers_list[i];
+            if (po->active && IS_SAME_DEVICE(&me, po) && s->client_id[0] && strcmp(po->client_id, s->client_id) != 0) {
+                po->replaced = true;
             }
         }
         for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
@@ -483,12 +531,16 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
         tr_host_teardown_session_resources(s);
         if (direct_revoked) {
             tailhttp_send_error(conn, 401, "Direct Network token revoked", NULL, false);
+        } else if (device_removed) {
+            tailhttp_send_error(conn, 401, "This device is not allowed yet.", "device", true);
         } else if (session_locked) {
             tailhttp_send_error(conn, 409, "The host is locked. Unlock it on the host, then reconnect.",
                                 "session-locked", false);
         } else if (offer_invalidated) {
             tailhttp_send_error(conn, 409, "The other desktop is controlling this one.",
                                 "reverse-control", false);
+        } else if (in_use) {
+            send_in_use(host, conn, used_by);
         } else if (offer_replaced) {
             tailhttp_send_error(conn, 404, "Session closed", NULL, false);
         } else if (startup_error) {
@@ -500,6 +552,8 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
         }
         return;
     }
+
+    if (device) tr_devices_connected(host->devices, device);
 
     tr_jb_t jb;
     tr_jb_init(&jb, strlen(answer_sdp) + 128);

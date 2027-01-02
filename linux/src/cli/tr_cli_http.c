@@ -171,7 +171,7 @@ tr_cli_http_err_t tr_cli_local_http(uint16_t port, const char *method, const cha
     }
     free(req);
 
-    const size_t cap = 65536;
+    const size_t cap = 262144; /* a full list of devices with long names */
     char *buf = (char *)malloc(cap);
     if (!buf) {
         close(fd);

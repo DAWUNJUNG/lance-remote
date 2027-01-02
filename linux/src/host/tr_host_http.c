@@ -4,6 +4,7 @@
 #include "tr_tailscale_proxy_peer.h"
 
 #include <arpa/inet.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -81,6 +82,43 @@ static bool own_address_may(const tailhttp_req_t *req) {
     if (strcmp(req->method, "GET") != 0 && strcmp(req->method, "HEAD") != 0) return false;
     return strncmp(req->path, "/api/", 5) != 0 || strcmp(req->path, "/api/status") == 0 ||
            strcmp(req->path, "/api/device") == 0 || strcmp(req->path, "/api/peers") == 0;
+}
+
+static bool is_own_address_locked(const tr_host_t *host, const char *ip) {
+    return is_same_ip(ip, host->ts.ipv4) || is_same_ip(ip, host->ts.ipv6);
+}
+
+static bool read_peers(tr_ts_status_t *out, void *userdata) {
+    const tr_host_t *host = userdata;
+    return tr_tailscale_query(out, host->cfg.https_port) == 0;
+}
+
+void tr_host_open_devices(tr_host_t *host) {
+    char path[PATH_MAX];
+    if (tr_settings_devices_path(path, sizeof(path)))
+        host->devices = tr_devices_create(path, tr_host_now_ms, read_peers, host);
+}
+
+int tr_host_asking(tr_host_t *host, const tailhttp_req_t *req, bool is_direct_req) {
+    if (!host->devices || is_direct_req || host->cfg.direct_mode) return -1;
+    if (!tr_host_is_local_request(host, req, is_direct_req)) {
+        char ip[64];
+        tr_host_get_caller_ip(host, req, is_direct_req, ip, sizeof(ip));
+        pthread_mutex_lock(&host->mu);
+        bool own = is_own_address_locked(host, ip);
+        pthread_mutex_unlock(&host->mu);
+        if (own) return -1;
+    }
+    return tr_devices_asking(host->devices);
+}
+
+/* What a device gets that nobody has allowed yet: the page to ask from. */
+static bool stranger_may(const tailhttp_req_t *req, const char *device) {
+    bool get = strcmp(req->method, "GET") == 0;
+    if (strncmp(req->path, "/api/", 5) != 0) return get || strcmp(req->method, "HEAD") == 0;
+    /* An address that no device has cannot be asked about either. */
+    return (get && strcmp(req->path, "/api/device") == 0) ||
+           (device[0] && strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/ask") == 0);
 }
 
 static int auth_rate_limit_retry_after(tr_host_t *host, const char *ip) {
@@ -168,9 +206,14 @@ static void auth_clear_all_failures_locked(tr_host_t *host) {
     memset(host->auth_fails, 0, sizeof(host->auth_fails));
 }
 
-static bool host_is_streaming(const tailhttp_req_t *req, void *userdata) {
-    (void)userdata;
+static bool is_upload(const tailhttp_req_t *req) {
     return strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/files/upload") == 0;
+}
+
+/* Nothing that somebody sends is taken in before host_handle_request knows who it is. */
+static bool host_is_streaming(const tailhttp_req_t *req, void *userdata) {
+    (void)req; (void)userdata;
+    return true;
 }
 
 static void host_on_direct_request(tailhttp_conn_t *conn, const tailhttp_req_t *req, void *userdata);
@@ -339,6 +382,63 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
     free(json);
 }
 
+/* Ends what a device still has open here once it may not use this computer any more. */
+static void close_sessions_of_strangers(tr_host_t *host, const char *removed) {
+    tr_session_t *to_close[TR_MAX_SESSIONS];
+    int close_count = 0;
+    bool need_wake = false;
+    pthread_mutex_lock(&host->mu);
+    for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
+        tr_session_t *s = host->sessions[i];
+        if (!s || s->direct || is_loopback_ip(s->owner)) continue;
+        if ((removed[0] && strcmp(s->device, removed) == 0) || !tr_devices_may(host->devices, s->device)) {
+            tr_host_detach_session_locked(host, s);
+            to_close[close_count++] = s;
+        }
+    }
+    if (close_count > 0) {
+        tr_host_refresh_idle_inhibit_locked(host);
+        need_wake = tr_host_update_idle_state_locked(host);
+    }
+    pthread_mutex_unlock(&host->mu);
+    if (close_count > 0) tr_host_sync_sleep_inhibit(host);
+    for (int i = 0; i < close_count; ++i) tr_host_teardown_session_resources(to_close[i]);
+    if (need_wake) tr_host_wake_reaper(host);
+}
+
+static void handle_devices(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req, const char *device) {
+    char *json = NULL;
+    int status;
+    if (strcmp(req->method, "POST") == 0) {
+        char removed[TR_DEVICE_ID_CAP];
+        status = tr_devices_change(host->devices, device, req->body, req->body_len, &json, removed);
+        close_sessions_of_strangers(host, removed);
+    } else {
+        status = tr_devices_list(host->devices, device, &json);
+    }
+    if (json) tailhttp_send_json(conn, status, json, strlen(json), NULL);
+    else tailhttp_send_error(conn, 500, "Out of memory", NULL, false);
+    free(json);
+}
+
+static void handle_ask(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req, const char *device) {
+    char *json = NULL;
+    char name[TR_DEVICE_NAME_CAP], extra[64] = "";
+    int retry_after = 0;
+    int status = tr_devices_ask(host->devices, device, req->body, req->body_len, &json, &retry_after, name);
+    if (retry_after > 0) snprintf(extra, sizeof(extra), "Retry-After: %d\r\n", retry_after);
+    if (json) tailhttp_send_json(conn, status, json, strlen(json), extra[0] ? extra : NULL);
+    else tailhttp_send_error(conn, 500, "Out of memory", NULL, false);
+    free(json);
+    if (!name[0]) return;
+    /* Some desktops read a notification as markup. */
+    for (char *c = name; *c; ++c)
+        if (*c == '<' || *c == '>' || *c == '&') *c = ' ';
+    char text[TR_DEVICE_NAME_CAP + 96];
+    snprintf(text, sizeof(text), "%s wants to use this computer. Answer in the Lance Remote window.", name);
+    (void)tr_omarchy_notify("A new device is asking", text);
+}
+
 static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
                                 const tailhttp_req_t *req, bool is_direct_req) {
     /* Reject public Tailscale Funnel requests */
@@ -354,6 +454,8 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
     }
 
     bool local = tr_host_is_local_request(host, req, is_direct_req);
+    char caller_ip[64] = {0};
+    bool own = false;
     char expected_origin[320];
     expected_origin[0] = '\0';
 
@@ -364,7 +466,6 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
         snprintf(expected_origin, sizeof(expected_origin), "http://127.0.0.1:%u",
                  (unsigned)bound_port);
     } else {
-        char caller_ip[64] = {0};
         uint16_t bound_port = host->http ? tailhttp_port(host->http) : host->cfg.port;
         if (!is_loopback_ip(req->peer_ip) ||
             !tr_tailscale_is_trusted_loopback_proxy(req->peer_ip, req->peer_port, bound_port) ||
@@ -373,9 +474,8 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
             return;
         }
         bool allowed = false;
-        bool own = false;
         pthread_mutex_lock(&host->mu);
-        own = is_same_ip(caller_ip, host->ts.ipv4) || is_same_ip(caller_ip, host->ts.ipv6);
+        own = is_own_address_locked(host, caller_ip);
         if (strncmp(host->ts.url, "https://", 8) == 0 && host->ts.url[8] != '\0') {
             const char *ts_authority = host->ts.url + 8;
             if (strcmp(host_hdr, ts_authority) == 0 && is_tailnet_ip(caller_ip)) {
@@ -405,6 +505,29 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
             return;
         }
     }
+
+    /* A device that joined the tailnet later waits until somebody allowed it. */
+    const bool tailnet = !is_direct_req && !local && !own;
+    bool stranger = false;
+    char device[TR_DEVICE_ID_CAP] = "";
+    if (tailnet) {
+        tr_device_verdict_t verdict =
+            host->devices ? tr_devices_check(host->devices, caller_ip, device) : TR_DEVICE_UNREADY;
+        if (verdict == TR_DEVICE_UNREADY) {
+            tailhttp_send_error(conn, 403, "Unknown host.", NULL, false);
+            return;
+        }
+        stranger = verdict == TR_DEVICE_STRANGER;
+        if (stranger && !stranger_may(req, device)) {
+            tailhttp_send_error(conn, 401, "This device is not allowed yet.", "device", true);
+            return;
+        }
+        if (stranger && (req->chunked || req->content_length > 256)) {
+            tailhttp_send_error(conn, 413, "Payload too large", NULL, false);
+            return;
+        }
+    }
+    if (!is_upload(req) && !tailhttp_read_body(conn, req)) return;
 
     /* Direct Network authentication */
     uint64_t direct_auth_gen = 0;
@@ -548,7 +671,24 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
 
     /* API Routes */
     if (strcmp(req->method, "GET") == 0 && strcmp(req->path, "/api/device") == 0) {
-        tr_host_handle_device(host, conn, req, is_direct_req);
+        tr_host_handle_device(host, conn, req, is_direct_req, stranger);
+        return;
+    }
+
+    bool asks = strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/ask") == 0;
+    if (asks || ((strcmp(req->method, "GET") == 0 || strcmp(req->method, "POST") == 0) &&
+                 strcmp(req->path, "/api/devices") == 0)) {
+        if (is_direct_req) {
+            tailhttp_send_error(conn, 403, "Tailnet access required.", NULL, false);
+        } else if (!host->devices) {
+            tailhttp_send_error(conn, 503, "The list of devices is not ready yet.", NULL, false);
+        } else if (!asks) {
+            handle_devices(host, conn, req, device);
+        } else if (local) {
+            tailhttp_send_json(conn, 200, "{\"waiting\":false}", 17, NULL);
+        } else {
+            handle_ask(host, conn, req, device);
+        }
         return;
     }
 
@@ -592,7 +732,7 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
     }
 
     if (strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/offer") == 0) {
-        tr_host_handle_offer(host, conn, req, is_direct_req, direct_auth_gen);
+        tr_host_handle_offer(host, conn, req, is_direct_req, direct_auth_gen, tailnet ? device : NULL);
         return;
     }
 
@@ -637,7 +777,7 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
     /* SPA entry points & static web/ assets */
     if (strcmp(req->path, "/") == 0 || strcmp(req->path, "/index.html") == 0 ||
         strncmp(req->path, "/display/", 9) == 0) {
-        bool allow_inline = !is_direct_req || direct_cookie_auth;
+        bool allow_inline = !stranger && (!is_direct_req || direct_cookie_auth);
         const char *extra = clear_stale_cookie
             ? "Cache-Control: no-store\r\n" TR_CLEAR_AUTH_COOKIE_HDR
             : NULL;

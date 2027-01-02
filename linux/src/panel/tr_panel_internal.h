@@ -81,6 +81,8 @@ typedef struct {
     tr_hit_t hovered;
     tr_hit_t pressed;
     tr_hit_t focused;
+    bool ask_ready;
+    int64_t focus_ask_ms; /* ask_since_ms of the question that focus and pressed are about, or 0 */
     uint32_t kbd_mods;
 
     /* Live Omarchy theme inotify */

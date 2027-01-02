@@ -143,6 +143,7 @@ set(TR_LINUX_SOURCES
   src/host/tr_host.c
   src/host/tr_host_lock.c
   src/host/tr_host_tailscale.c
+  src/host/tr_host_devices.c
   src/host/tr_host_http.c
   src/host/tr_tailscale_proxy_peer.c
   src/host/tr_host_status.c
@@ -225,6 +226,7 @@ set(TR_LINUX_SOURCES
   src/cli/tr_cli_http.c
   src/cli/tr_cli_service.c
   src/cli/tr_cli_direct_wake.c
+  src/cli/tr_cli_devices.c
   "${TR_SHARED_DIR}/MiniQr.c"
   src/main.c
   ${TR_WL_GENERATED_SRCS}
@@ -656,6 +658,7 @@ if(BUILD_TESTING)
 
   add_executable(test_peers_auth
     tests/test_peers_auth.c
+    src/host/tr_host_devices.c
     src/host/tr_host_http.c
     src/host/tr_host_peers.c
     src/host/tr_host_status.c
@@ -688,6 +691,49 @@ if(BUILD_TESTING)
   )
   target_link_libraries(test_peers_auth PRIVATE tailhttp dl pthread)
   add_test(NAME test_peers_auth COMMAND test_peers_auth)
+
+  add_executable(test_offer
+    tests/test_offer.c
+    src/host/tr_host_offer.c
+    src/tr_json.c
+  )
+  target_include_directories(test_offer PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${TR_SHARED_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../tailrtc/include"
+  )
+  target_compile_definitions(test_offer PRIVATE
+    TAILREMOTE_VERSION="${TAILREMOTE_VERSION}"
+    _GNU_SOURCE
+  )
+  target_compile_options(test_offer PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_offer PRIVATE pthread)
+  add_test(NAME test_offer COMMAND test_offer)
+
+  add_executable(test_devices
+    tests/test_devices.c
+    src/host/tr_host_devices.c
+    src/tr_tailscale.c
+    src/tr_settings.c
+    src/tr_json.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+  )
+  target_include_directories(test_devices PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_devices PRIVATE _GNU_SOURCE)
+  target_compile_options(test_devices PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_devices PRIVATE pthread)
+  add_test(NAME test_devices COMMAND test_devices)
 
   add_executable(test_mdns
     tests/test_mdns.c

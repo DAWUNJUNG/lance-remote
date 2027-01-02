@@ -289,7 +289,7 @@ static void test_help_and_unknown(const char *bin) {
     static const char *const k_help_tokens[] = {
         "lance-remote start", "lance-remote stop", "lance-remote status",
         "lance-remote direct on", "lance-remote direct off", "lance-remote direct rotate-token",
-        "lance-remote update", "lance-remote wake", "lance-remote panel", "lance-remote up", "SKILL.md"
+        "lance-remote update", "lance-remote devices", "lance-remote wake", "lance-remote panel", "lance-remote up", "SKILL.md"
     };
     const char *a_help1[] = { "--help", NULL };
     run_cli(bin, a_help1, NULL, &r);
@@ -789,6 +789,57 @@ static void test_update_check(const char *bin, const char *path_nosd) {
     CHECK(strstr(r.out, "Release:  https://github.com/DAWUNJUNG/lance-version/releases/tag/v9.9.9") != NULL);
 }
 
+static void test_devices(const char *bin) {
+    cmd_result_t r;
+    char port_env[64];
+    snprintf(port_env, sizeof(port_env), "TAILREMOTE_HOST_PORT=%u", (unsigned)pick_unused_port());
+    const char *env_off[] = { port_env, NULL };
+    const char *a_list[] = { "devices", NULL };
+    run_cli(bin, a_list, env_off, &r);
+    CHECK(r.exit_code == 1 && strstr(r.err, "Lance Remote is not running.") != NULL);
+    static const char *const a_bad[][4] = {
+        { "devices", "bogus", NULL, NULL }, { "devices", "allow", NULL, NULL },
+        { "devices", "on", "1", NULL },     { "devices", "remove", NULL, NULL },
+    };
+    for (size_t i = 0; i < sizeof(a_bad) / sizeof(a_bad[0]); ++i) {
+        run_cli(bin, a_bad[i], env_off, &r);
+        CHECK(r.exit_code == 1 && strstr(r.err, "Usage: lance-remote devices") != NULL);
+    }
+
+    /* The stub of test_update_check still answers; now it is a host with these devices. */
+    struct sockaddr_in addr;
+    socklen_t alen = sizeof(addr);
+    CHECK(g_clean.stub_started && getsockname(g_clean.stub.srv_fd, (struct sockaddr *)&addr, &alen) == 0);
+    snprintf(port_env, sizeof(port_env), "TAILREMOTE_HOST_PORT=%u", (unsigned)ntohs(addr.sin_port));
+    g_clean.stub.body =
+        "{\"on\":true,\"allowed\":[{\"id\":\"nA\",\"name\":\"desk\",\"since\":0,\"online\":true,\"here\":false},"
+        "{\"id\":\"nB\",\"name\":\"twin\",\"since\":0,\"online\":false,\"here\":false},"
+        "{\"id\":\"nC\",\"name\":\"Twin\",\"since\":0,\"online\":false,\"here\":false}],"
+        "\"asking\":[{\"id\":\"00ff\",\"name\":\"phone\",\"number\":\"42\",\"left\":90}],"
+        "\"log\":[{\"at\":0,\"id\":\"nA\",\"name\":\"desk\",\"what\":\"connected\"}]}";
+    run_cli(bin, a_list, env_off, &r);
+    CHECK(r.exit_code == 0);
+    CHECK(strstr(r.out, "New devices: wait for a yes\n") && strstr(r.out, "  - 42: phone\n"));
+    CHECK(strstr(r.out, "  - desk (online, ID nA)\n") && strstr(r.out, ", connected, desk\n"));
+
+    static const struct { const char *args[4]; const char *error; } k_cases[] = {
+        { { "devices", "allow", "42", NULL }, NULL },
+        { { "devices", "refuse", "42", NULL }, NULL },
+        { { "devices", "allow", "43", NULL }, "Nobody is asking with the number " },
+        { { "devices", "allow", "phone", NULL }, "Nobody is asking with the number " },
+        { { "devices", "remove", "DESK", NULL }, NULL },
+        { { "devices", "remove", "nC", NULL }, NULL },
+        { { "devices", "remove", "twin", NULL }, "More than one device has this name." },
+        { { "devices", "remove", "phone", NULL }, "This device is not in the list." },
+        { { "devices", "off", NULL, NULL }, NULL },
+    };
+    for (size_t i = 0; i < sizeof(k_cases) / sizeof(k_cases[0]); ++i) {
+        run_cli(bin, k_cases[i].args, env_off, &r);
+        CHECK(r.exit_code == (k_cases[i].error ? 1 : 0));
+        if (k_cases[i].error) CHECK(strstr(r.err, k_cases[i].error) != NULL);
+    }
+}
+
 int main(int argc, char **argv) {
     CHECK(argc >= 2 && argv[1] && argv[1][0]);
     const char *bin = argv[1];
@@ -823,6 +874,7 @@ int main(int argc, char **argv) {
     test_start_stop_systemd(bin, settings_path, web_dir, bin_dir);
     test_wake_validation(bin, bin_nosd);
     test_update_check(bin, bin_nosd);
+    test_devices(bin);
 
     printf("[test_cli_subcommands] PASS (%d checks)\n", g_checks);
     return 0;

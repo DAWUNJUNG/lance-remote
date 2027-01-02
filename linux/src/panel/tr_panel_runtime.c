@@ -207,6 +207,43 @@ static void fuzz_click_body_rect(tr_wl_panel_t *p, tr_rect_t r) {
     fuzz_click_rect(p, r);
 }
 
+static void fuzz_check_ask_sheet(tr_wl_panel_t *p) {
+#define ASK_CHECK(expr) do { if (!(expr)) { \
+    fprintf(stderr, "ask sheet check failed: %s\n", #expr); abort(); } } while (0)
+    tr_panel_state_t *fresh = malloc(sizeof(*fresh));
+    ASK_CHECK(fresh);
+    *fresh = p->state;
+    for (int round = 0; round < 4; ++round) {
+        snprintf(fresh->ask_id, sizeof(fresh->ask_id), "question%d", round);
+        snprintf(fresh->ask_name, sizeof(fresh->ask_name), "phone");
+        snprintf(fresh->ask_number, sizeof(fresh->ask_number), "42");
+        p->focused = (tr_hit_t){ TR_HIT_NONE, -1 };
+        ASK_CHECK(tr_panel_merge_live_state(&p->state, fresh) && !strcmp(p->state.ask_number, "42"));
+        tr_panel_relayout(p);
+        tr_rect_t allow = p->layout.update_sheet_later_btn;
+        ASK_CHECK(p->focused.kind == TR_HIT_ASK_REFUSE);
+        fuzz_click_rect(p, allow); /* too early */
+        ASK_CHECK(p->state.ask_id[0]);
+        tr_panel_inject_keyboard_key(p, TR_KEY_TAB);
+        if (p->focused.kind != TR_HIT_ASK_ALLOW) tr_panel_inject_keyboard_key(p, TR_KEY_TAB);
+        ASK_CHECK(p->focused.kind == TR_HIT_ASK_ALLOW);
+        tr_panel_inject_keyboard_key(p, TR_KEY_ENTER);
+        ASK_CHECK(p->state.ask_id[0]);
+        p->state.ask_since_ms -= 1000;
+        if (round == 0) fuzz_click_rect(p, allow);
+        else if (round == 1) tr_panel_inject_keyboard_key(p, TR_KEY_ENTER);
+        else if (round == 2) tr_panel_inject_keyboard_key(p, TR_KEY_ESC);
+        else {
+            fresh->ask_id[0] = '\0'; /* answered somewhere else */
+            ASK_CHECK(tr_panel_merge_live_state(&p->state, fresh));
+            tr_panel_relayout(p);
+        }
+        ASK_CHECK(!p->state.ask_id[0] && p->running && p->focused.kind == TR_HIT_NONE);
+    }
+    free(fresh);
+#undef ASK_CHECK
+}
+
 static void fuzz_check_body_scroll(tr_wl_panel_t *p) {
 #define SCROLL_CHECK(expr) do { if (!(expr)) { \
     fprintf(stderr, "body scroll check failed: %s\n", #expr); abort(); } } while (0)
@@ -222,6 +259,7 @@ static void fuzz_check_body_scroll(tr_wl_panel_t *p) {
     p->height = 448;
     p->state.shadow_pad = 0;
     p->state.update_sheet_open = false;
+    fuzz_check_ask_sheet(p);
     p->state.peer_count = 16;
     for (size_t i = 1; i < p->state.peer_count; ++i) p->state.peers[i] = p->state.peers[0];
     for (int mode = 0; mode < 3; ++mode) {
@@ -484,7 +522,7 @@ bool tr_panel_focus_key(tr_wl_panel_t *p, uint32_t key) {
                 break;
             }
         }
-    } else if (!p->state.update_sheet_open &&
+    } else if (!tr_panel_sheet_open(&p->state) &&
                (key == TR_KEY_HOME || key == TR_KEY_END || key == TR_KEY_PAGEUP || key == TR_KEY_PAGEDOWN)) {
         double page = p->layout.body_viewport.h * 0.9;
         if (key == TR_KEY_HOME) p->scroll_y = 0.0;
