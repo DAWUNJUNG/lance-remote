@@ -233,8 +233,10 @@ final class MediaEngine {
         let device = Self.device(viewer: viewer, direct: direct, address: ownerClientIP)
         let other = sessions.values.first { $0.device != device }
         if let other, !takeOver { throw InUseByAnother(name: other.viewer.map(DeviceGate.name(of:))) }
-        if !Self.hasFreeSlot(among: sessions.values.map(\.clientID), for: clientID) { closeVanishedViewer() }
-        guard Self.hasFreeSlot(among: sessions.values.map(\.clientID), for: clientID) else {
+        // The places of another device are free as soon as this one takes over.
+        var clientIDs: [String?] { sessions.values.filter { $0.device == device }.map(\.clientID) }
+        if !Self.hasFreeSlot(among: clientIDs, for: clientID) { closeVanishedViewer() }
+        guard Self.hasFreeSlot(among: clientIDs, for: clientID) else {
             throw PlatformError("Host session limit reached", status: 429)
         }
         let id = UUID().uuidString
@@ -272,7 +274,6 @@ final class MediaEngine {
                 }
             }
             guard sessions[id] != nil else { throw MediaError("Session closed.") }
-            if takeOver { endSessions { $0.device != device } }
 
             #if !TAILREMOTE_RELEASE_APP
             let fixedRateBps: Int? = capture.trace != nil &&
@@ -297,6 +298,8 @@ final class MediaEngine {
                 session.startPreparing(displayID: displayID, fps: fps, limits: limits, maxSize: maxCaptureSize, showCursor: showCursor)
             }
             guard sessions[id] != nil else { throw MediaError("Session closed.") }
+            // Only now: an offer that fails must not cost the other device its picture.
+            if takeOver { endSessions(except: id) { $0.device != device } }
             if let clientID, !clientID.isEmpty {
                 endSessions(except: id) { $0.clientID != clientID }
             }

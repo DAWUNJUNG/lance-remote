@@ -285,7 +285,7 @@ final class DirectSameDeviceTests: XCTestCase {
             ""
         ].joined(separator: "\r\n")
 
-        func sendOffer(clientIP: String, clientId: String?, sdp: String = sampleSDP) async throws -> HostResponse {
+        func sendOffer(clientIP: String, clientId: String?, sdp: String = sampleSDP, takeOver: Bool = false) async throws -> HostResponse {
             var payload: [String: Any] = [
                 "sdp": sdp,
                 "displayID": displayID,
@@ -294,6 +294,7 @@ final class DirectSameDeviceTests: XCTestCase {
                 "showCursor": false
             ]
             if let clientId { payload["clientId"] = clientId }
+            if takeOver { payload["takeOver"] = true }
             let body = try JSONSerialization.data(withJSONObject: payload)
             return await host.handle(HostRequest(
                 method: "POST", path: "/api/offer", body: body,
@@ -325,11 +326,17 @@ final class DirectSameDeviceTests: XCTestCase {
         XCTAssertEqual(a1Alive, 200)
         XCTAssertEqual(a2Alive, 200)
 
-        let badB = try await sendOffer(clientIP: "203.0.113.9", clientId: "device-b-22222222", sdp: "invalid-sdp")
+        let badB = try await sendOffer(clientIP: "203.0.113.9", clientId: "device-b-22222222", sdp: "invalid-sdp", takeOver: true)
         XCTAssertNotEqual(badB.status, 200)
         XCTAssertEqual(host.media.sessionCount, 2)
 
-        let bResp = try await sendOffer(clientIP: "203.0.113.9", clientId: "device-b-22222222")
+        // Nobody is pushed out by a device that only came by.
+        let asked = try await sendOffer(clientIP: "203.0.113.9", clientId: "device-b-22222222")
+        XCTAssertEqual(asked.status, 409)
+        XCTAssertEqual(try parseJSON(asked.body)["code"] as? String, "in-use")
+        XCTAssertEqual(host.media.sessionCount, 2)
+
+        let bResp = try await sendOffer(clientIP: "203.0.113.9", clientId: "device-b-22222222", takeOver: true)
         XCTAssertEqual(bResp.status, 200)
         let bID = try XCTUnwrap(try parseJSON(bResp.body)["sessionID"] as? String)
         XCTAssertEqual(host.media.sessionCount, 1)
@@ -340,20 +347,12 @@ final class DirectSameDeviceTests: XCTestCase {
         XCTAssertEqual(a2After, 404)
         XCTAssertEqual(bAlive, 200)
 
-        let legacyResp = try await sendOffer(clientIP: "203.0.113.12", clientId: nil)
+        let legacyAsked = try await sendOffer(clientIP: "203.0.113.12", clientId: nil)
+        XCTAssertEqual(legacyAsked.status, 409)
+        let legacyResp = try await sendOffer(clientIP: "203.0.113.12", clientId: nil, takeOver: true)
         XCTAssertEqual(legacyResp.status, 200)
-        let legacyID = try XCTUnwrap(try parseJSON(legacyResp.body)["sessionID"] as? String)
-        XCTAssertEqual(host.media.sessionCount, 2)
-
-        let cResp = try await sendOffer(clientIP: "203.0.113.15", clientId: "device-c-33333333")
-        XCTAssertEqual(cResp.status, 200)
-        let cID = try XCTUnwrap(try parseJSON(cResp.body)["sessionID"] as? String)
         XCTAssertEqual(host.media.sessionCount, 1)
         let bAfter = await statsStatus(bID, clientIP: "203.0.113.9")
-        let legacyAfter = await statsStatus(legacyID, clientIP: "203.0.113.12")
-        let cAlive = await statsStatus(cID, clientIP: "203.0.113.15")
         XCTAssertEqual(bAfter, 404)
-        XCTAssertEqual(legacyAfter, 404)
-        XCTAssertEqual(cAlive, 200)
     }
 }

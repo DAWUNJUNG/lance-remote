@@ -33,7 +33,7 @@
 1. 원격 컴퓨터에서 Lance Remote를 켜세요. 원격 컴퓨터가 Mac이면 화면 기록과 손쉬운 사용을 허용해 주세요. Linux에서는 평소 쓰는 계정으로 실행하세요: `systemctl --user enable --now lance-remote-host.service` (자세한 내용은 [linux/README.md](linux/README.md))
 2. 이 기기에서 Lance Remote Viewer를 켜고 원격 컴퓨터를 고르세요. 휴대폰에서는 원격 컴퓨터의 Lance Remote 창에 있는 QR 코드를 찍으면 돼요. 이 기기가 Mac이면 손쉬운 사용만 허용하면 돼요.
 
-기본 설정에서는 원격 컴퓨터에 같은 Tailscale에 있는 기기에서만 연결할 수 있어요. 비밀번호는 따로 없어요. 내 Tailscale에 들어온 기기는 모두 그 컴퓨터를 조종할 수 있으니, 믿는 기기만 넣어 주세요. 자세한 내용은 [SECURITY.md](SECURITY.md)에 있어요.
+기본 설정에서는 원격 컴퓨터에 같은 Tailscale에 있는 기기에서만 연결할 수 있어요. 비밀번호는 따로 없어요. 처음 켤 때 내 Tailscale에 있던 기기는 바로 연결되고, 나중에 새로 들어온 기기는 처음 한 번 허용해 줘야 해요. 허용한 기기는 화면의 「화질」 → 「기기 관리」에서 보고 뺄 수 있어요. 컴퓨터 한 대는 한 번에 한 기기만 쓸 수 있고, 다른 기기에서는 「여기서 사용하기」를 누르면 이어서 쓸 수 있어요. 자세한 내용은 [SECURITY.md](SECURITY.md)에 있어요.
 
 ## 보기만 하기
 

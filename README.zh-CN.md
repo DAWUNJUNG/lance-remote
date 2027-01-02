@@ -33,7 +33,7 @@ Android 有两个文件。名称中不带 `PhoneControl` 的文件只能连接�
 1. 在远程电脑上启动 Lance Remote。如果是 Mac，请允许录屏和辅助功能。在 Linux 上，请用日常账户运行：`systemctl --user enable --now lance-remote-host.service`（详见 [linux/README.md](linux/README.md)）
 2. 在此设备上启动 Lance Remote Viewer，然后选择远程电脑。在手机上，请扫描远程电脑 Lance Remote 窗口中的二维码。如果此设备是 Mac，只需允许辅助功能。
 
-默认情况下，只有同一 Tailscale 网络中的设备才能连接到远程电脑。没有单独的密码：进入您 Tailscale 网络的每台设备都可以控制这台电脑，因此请只加入可信的设备。详见 [SECURITY.md](SECURITY.md)。
+默认情况下，只有同一 Tailscale 网络中的设备才能连接到远程电脑。没有单独的密码：首次启动时已在您 Tailscale 网络中的设备可以直接连接，之后加入的设备首次连接时需要允许一次。一台电脑同一时间只能由一台设备使用，在另一台设备上可以接着使用。详见 [SECURITY.md](SECURITY.md)。
 
 ## 仅查看
 

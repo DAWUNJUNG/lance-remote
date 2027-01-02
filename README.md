@@ -60,7 +60,7 @@ If the upstream TailRemote was installed before: this build keeps Direct mode of
 1. Start Lance Remote on the computer you want to control. A Mac asks for Screen Recording and Accessibility. On Linux, start it as your own user: `systemctl --user enable --now lance-remote-host.service`
 2. Start Lance Remote Viewer on this computer and pick the other one in the list. On a phone, scan the QR code in the Lance Remote window of the computer, or type its address.
 
-There is no password in between: every device your tailnet lets in can control the computer. [SECURITY.md](SECURITY.md) says what that means and what the person at the computer sees. For the computers of several people, read [In a company](docs/COMPANIES.md) first.
+There is no password in between. The devices in your tailnet at the first start can control the computer; one that joins later has to be let in once. One device uses a computer at a time, and another one can take over with a press. [SECURITY.md](SECURITY.md) says what that means and what the person at the computer sees. For the computers of several people, read [In a company](docs/COMPANIES.md) first.
 
 ## Only watching
 
