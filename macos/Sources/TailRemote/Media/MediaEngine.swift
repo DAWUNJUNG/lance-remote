@@ -551,8 +551,15 @@ private final class ActiveSession {
         if fps != nil || showCursor != nil {
             try await capture.update(fps: fps, showCursor: showCursor)
         }
+        // Asked for from afar while the displays are off: wake them first, which takes a moment.
+        for _ in 0..<30 where CGDisplayIsAsleep(displayID) == 1 {
+            PlatformPower.wakeDisplay(minInterval: 1)
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        controls.setWakesDisplay(false)
         capture.resetFrameStateForRestart()
         try await createAndStartStream(displayID: displayID)
+        if !closed { transport.restartSystemAudioCapture() }
     }
 
     private func createAndStartStream(displayID: CGDirectDisplayID) async throws {
@@ -588,8 +595,10 @@ private final class ActiveSession {
             }
             capture.removeOutput(from: oldStream)
         }
-        capture.resetFrameStateForRestart()
         guard !closed else { return }
+        if displayIsOff() { return waitForDisplay() }
+        controls.setWakesDisplay(false)
+        capture.resetFrameStateForRestart()
 
         let retryDelaysMs = [0, 350, 750, 1500]
         var lastError: Error?
@@ -598,10 +607,10 @@ private final class ActiveSession {
                 try? await Task.sleep(for: .milliseconds(delayMs))
             }
             guard !closed else { return }
-            // Escape on the lock screen puts the displays to sleep, and a display that sleeps cannot be captured.
-            PlatformPower.wakeDisplay()
+            if displayIsOff() { return waitForDisplay() }
             do {
                 try await createAndStartStream(displayID: displayID)
+                if !closed { transport.restartSystemAudioCapture() }
                 return
             } catch {
                 lastError = error
@@ -613,6 +622,15 @@ private final class ActiveSession {
             didFinish?()
         }
     }
+
+    /// Escape on the lock screen turns the displays off, and off they stay, as on any Mac. Nothing can be captured
+    /// then, so the viewer sees black until a key or the mouse, here or from afar, wakes them (screensDidWake).
+    private func waitForDisplay() {
+        capture.showBlack()
+        controls.setWakesDisplay(true)
+    }
+
+    private func displayIsOff() -> Bool { CGDisplayIsAsleep(displayID) == 1 } // -1: no such display
 
     func wireCallbacks() {
         capture.didStop = { [weak self] in

@@ -95,6 +95,7 @@ final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     private var firstPictureBuffer: CVPixelBuffer?
     private var lastPixelBuffer: CVPixelBuffer?
     private var lastSubmissionNs: Int64 = 0
+    private var lastSize = (width: 0, height: 0)
     private var lastContentFrameNs: Int64 = 0
     private var lastContentHostNs: Int64 = 0
     private var lastFrameWasMotion = false
@@ -172,6 +173,36 @@ final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
         }
     }
 
+    /// The displays went off: a black picture of the same size, also for whoever asks again while they are.
+    func showBlack() {
+        queue.async {
+            guard let image = Self.black(width: self.lastSize.width, height: self.lastSize.height, color: self.queueColor) else { return }
+            self.firstPictureBuffer = nil
+            self.handleCapturedFrameLocked(image, timestampNs: Self.monotonicHostNs(), forceKeyFrame: true)
+        }
+    }
+
+    static func black(width: Int, height: Int, color: MediaColor) -> CVPixelBuffer? {
+        var created: CVPixelBuffer?
+        guard width > 0, height > 0 else { return nil }
+        CVPixelBufferCreate(nil, width, height, color.pixelFormat, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &created)
+        guard let created, CVPixelBufferLockBaseAddress(created, []) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(created, []) }
+        color.tag(created)
+        for plane in 0..<CVPixelBufferGetPlaneCount(created) {
+            guard let base = CVPixelBufferGetBaseAddressOfPlane(created, plane) else { return nil }
+            let size = CVPixelBufferGetBytesPerRowOfPlane(created, plane) * CVPixelBufferGetHeightOfPlane(created, plane)
+            // Video range: black is 16 for the light, 128 for the colors. With 10 bits they sit at the top of 16.
+            let value: UInt8 = plane == 0 ? 16 : 128
+            if color == .hdr10 {
+                base.bindMemory(to: UInt16.self, capacity: size / 2).update(repeating: UInt16(value) << 8, count: size / 2)
+            } else {
+                memset(base, Int32(value), size)
+            }
+        }
+        return created
+    }
+
     @MainActor
     func removeOutput(from stream: SCStream) {
         try? stream.removeStreamOutput(self, type: .screen)
@@ -237,6 +268,7 @@ final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     private func pushFrameLocked(_ image: CVPixelBuffer, timestampNs: Int64, forceKeyFrame: Bool) {
         let stampNs = max(lastSubmissionNs + 1_000_000, timestampNs)
         lastSubmissionNs = stampNs
+        lastSize = (CVPixelBufferGetWidth(image), CVPixelBufferGetHeight(image))
         transport.pushVideoFrame(image, timestampNs: stampNs, forceKeyFrame: forceKeyFrame)
     }
 

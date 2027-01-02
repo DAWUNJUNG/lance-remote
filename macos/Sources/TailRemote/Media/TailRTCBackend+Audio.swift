@@ -292,6 +292,14 @@ extension TailRTCSession {
         }
     }
 
+    /// macOS ends the capture of sound too when the displays go off, and nobody starts it again.
+    @MainActor
+    func restartSystemAudioCapture() {
+        guard systemAudioCaptureTask != nil else { return }
+        stopSystemAudioCapture()
+        enableAudioPipeline()
+    }
+
     @MainActor
     private func stopSystemAudioCapture() {
         let output = systemAudioOutput

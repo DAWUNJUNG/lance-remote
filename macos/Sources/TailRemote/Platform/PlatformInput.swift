@@ -144,6 +144,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     private var silencedModifiers: [String] = []
     private var pinchLocation: CGPoint?
     private var forwardedToDaemon = false
+    private var wakesDisplay = false
     private var lastPointerSeq: UInt32 = 0
     private var hasPointerSeq = false
     private var lastPointerLocation: CGPoint?
@@ -164,6 +165,9 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     var isSecureEventInputEnabled: () -> Bool = { IsSecureEventInputEnabled() }
     var forwardPrivilegedInput: (String, CGDirectDisplayID, Data, (() -> Void)?) -> Bool = {
         PrivilegedInputClient.shared.forward(sessionID: $0, display: $1, data: $2, willSend: $3)
+    }
+    var wakeDisplay: () -> Void = {
+        Task { @MainActor in PlatformPower.wakeDisplay(minInterval: 1) }
     }
     var releasePrivilegedInput: (String) -> Void = {
         PrivilegedInputClient.shared.release(sessionID: $0)
@@ -319,6 +323,17 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     }
 
     /// The session selects the display. Coordinates are normalized within its captured image.
+    /// While the displays are off, a key, a click or a move wakes them. Letting go of the key that turned them off does not.
+    func setWakesDisplay(_ on: Bool) {
+        Self.enqueue { [self] in wakesDisplay = on }
+    }
+    private static func wakes(_ frame: BinaryInputFrame) -> Bool {
+        switch frame {
+        case .key(false, _, _, _), .mouseButton(false, _, _, _, _, _): return false
+        default: return true
+        }
+    }
+
     func handle(_ data: Data) {
         data.withUnsafeBytes { handle($0) }
     }
@@ -328,6 +343,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
             guard !stopped else { return }
             let frame = BinaryInputFrame.decode(bytes)
             if let frame { trackModifiers(frame) }
+            if wakesDisplay, frame.map(Self.wakes) ?? true { wakeDisplay() }
             deliver(bytes, frame)
         }
     }

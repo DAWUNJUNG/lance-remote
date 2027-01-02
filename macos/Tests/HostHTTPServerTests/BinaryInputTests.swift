@@ -1,3 +1,4 @@
+import CoreImage
 import AppKit
 import Foundation
 import XCTest
@@ -914,5 +915,36 @@ final class BinaryInputTests: XCTestCase {
         XCTAssertEqual(posted[0].getIntegerValueField(.keyboardEventKeycode), 0x3D)
         XCTAssertEqual(posted[1].type, .flagsChanged)
         XCTAssertEqual(posted[1].getIntegerValueField(.keyboardEventKeycode), 0x3D)
+    }
+
+    /// Escape on the lock screen turns the displays off. Letting go of it must not turn them on again.
+    func testOnlyANewKeyClickOrMoveWakesDisplaysThatAreOff() {
+        let session = PlatformInputSession(bounds: CGRect(x: 0, y: 0, width: 1001, height: 1001)) { _ in }
+        session.isSecureEventInputEnabled = { false }
+        var woken = 0
+        session.wakeDisplay = { woken += 1 }
+        session.handle(Self.makeKeyFrame(down: true, code: "Escape"))
+        XCTAssertEqual(woken, 0, "the displays are on")
+        session.setWakesDisplay(true)
+        session.handle(Self.makeKeyFrame(down: false, code: "Escape"))
+        XCTAssertEqual(woken, 0, "letting go")
+        session.handle(Self.makeKeyFrame(down: true, code: "ShiftLeft"))
+        XCTAssertEqual(woken, 1)
+        session.setWakesDisplay(false)
+        session.handle(Self.makeKeyFrame(down: false, code: "ShiftLeft"))
+        session.handle(Self.makeKeyFrame(down: true, code: "ShiftLeft"))
+        XCTAssertEqual(woken, 1, "on again")
+    }
+
+    func testTheBlackPictureIsBlackInBothFormats() throws {
+        for color in [MediaColor.standard, .hdr10] {
+            let image = try XCTUnwrap(MediaCapture.black(width: 64, height: 36, color: color))
+            XCTAssertEqual(CVPixelBufferGetPixelFormatType(image), color.pixelFormat)
+            let picture = CIImage(cvPixelBuffer: image)
+            var pixel = [UInt8](repeating: 9, count: 4)
+            CIContext().render(picture, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 20, y: 20, width: 1, height: 1), format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+            XCTAssertTrue(pixel[0] <= 1 && pixel[1] <= 1 && pixel[2] <= 1, "\(pixel)")
+        }
+        XCTAssertNil(MediaCapture.black(width: 0, height: 0, color: .standard))
     }
 }
