@@ -598,6 +598,8 @@ private final class ActiveSession {
                 try? await Task.sleep(for: .milliseconds(delayMs))
             }
             guard !closed else { return }
+            // Escape on the lock screen puts the displays to sleep, and a display that sleeps cannot be captured.
+            PlatformPower.wakeDisplay()
             do {
                 try await createAndStartStream(displayID: displayID)
                 return
