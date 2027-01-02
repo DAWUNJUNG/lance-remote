@@ -373,6 +373,7 @@ export function initSession({
   else viewerHdr?.addListener?.(onHdrChange);
 
   /** `asked`: somebody wants it now; everything in here only keeps going what was asked for before. */
+  let usedElsewhere = false; // by another device, not by too many windows of this one
   async function connect(switchDirection = false, takeOver = false, asked = false) {
     suppressAutoReconnect = false;
     clearAutoReconnect(false);
@@ -769,8 +770,12 @@ export function initSession({
       if (!asked) request.again = true; // a phone whose person ended it then stays closed
       // Hosts close every session of another clientId for an offer that carries one; ordinary offers have none.
       if (takeOver) {
-        request.clientId = 'takeover-' + Math.random().toString(36).slice(2);
-        others?.postMessage('');
+        if (usedElsewhere) request.takeOver = true;
+        else {
+          request.clientId = 'takeover-' + Math.random().toString(36).slice(2);
+          others?.postMessage('');
+        }
+        usedElsewhere = false;
       }
       const maxSize = resolveOfferMaxSize(touchViewer, streamGeometry, prefs);
       if (maxSize) {
@@ -806,7 +811,7 @@ export function initSession({
       if (error.status === 401 || error.authRequired) {
         suppressAutoReconnect = true;
         clearAutoReconnect(true);
-        ov()?.showAuth();
+        ov()?.showAuth('', false, error.code);
       } else if (error.code === 'session-locked') {
         suppressAutoReconnect = true;
         clearAutoReconnect(true);
@@ -817,6 +822,14 @@ export function initSession({
         ov()?.showConnection(t('conn.reverseControl', { name: host.name }), true);
         $('reconnect').hidden = $('addVirtualButton').hidden = true;
         $('switchDirection').hidden = $('keepDirection').hidden = false;
+      } else if (error.code === 'in-use') {
+        suppressAutoReconnect = true;
+        clearAutoReconnect(true);
+        usedElsewhere = true;
+        ov()?.showConnection(error.by ? t('conn.inUse', { name: error.by }) : t('err.inUse'), true);
+        $('connectionSub').textContent = t('conn.inUseWhere');
+        $('reconnect').hidden = true;
+        $('connectionSub').hidden = $('takeOver').hidden = false;
       } else if (error.status === 429) {
         if (fullTriesLeft > 0 && scheduleAutoReconnect(error.message, FULL_WAIT_MS)) {
           fullTriesLeft--;

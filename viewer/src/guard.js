@@ -52,7 +52,7 @@ function parseDisplays(list) {
 /** GET /api/status, reduced to what the app shows. Null when it is not a Lance Remote host. */
 export function parseStatus(s) {
   if (!s || typeof s !== 'object') return null;
-  if (s.authRequired === true) return { name: '', platform: '', displays: [], auth: true, sameDevice: false };
+  if (s.authRequired === true) return { name: '', platform: '', displays: [], auth: true, ask: s.code === 'device', sameDevice: false };
   if (!PLATFORMS.has(s.platform)) return null;
   return {
     name: text(s.name), platform: s.platform, displays: parseDisplays(s.displays),

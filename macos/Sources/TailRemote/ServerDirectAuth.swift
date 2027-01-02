@@ -103,7 +103,7 @@ extension HostHTTPServer {
             if clearStaleCookie { extra["Set-Cookie"] = makeClearDirectCookie() }
             return .error("Authentication required.", status: 401, authRequired: true, extraHeaders: extra)
         }
-        if request.path == "/api/peers" {
+        if ["/api/peers", "/api/devices"].contains(request.path) {
             return .error("Tailnet access required.", status: 403)
         }
 

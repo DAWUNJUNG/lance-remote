@@ -589,7 +589,7 @@ function refresh(changed) {
     await Promise.all(list.filter((c) => c.online && !never(c)).map(async (c) => {
       const s = await probe(c.host, fetcher);
       Object.assign(c, s
-        ? { up: true, name: s.name || c.name, os: s.platform || c.os, displays: s.displays, auth: s.auth, locked: s.locked, same: s.sameDevice }
+        ? { up: true, name: s.name || c.name, os: s.platform || c.os, displays: s.displays, auth: s.auth, ask: s.ask, locked: s.locked, same: s.sameDevice }
         : { up: false });
       if (mine !== round) return;
       net_ = { ...net_, computers: listed() };

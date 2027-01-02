@@ -3,6 +3,7 @@ import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, sameOf
 import { LANGUAGE_NAMES, chooseLanguage, chosenLanguage, localizeError, onLanguageChange, t } from './i18n.js';
 import { LICENSES } from './licenses.js';
 import { nativeShell } from './native-bridge.js';
+import { renderDevices } from './panel-devices.js';
 import { renderKeysPanel } from './panel-keys.js';
 import { renderTouchPanel } from './panel-touch.js';
 import { isPhoneHost } from './phone-host.js';
@@ -616,7 +617,8 @@ export function installPanels({
       getLatestRtcStats,
     });
     syncDataSaverUi = streamPanel.syncDataSaverUi;
-    disposeStream = streamPanel.dispose;
+    const stopDevices = isPhoneHost(getHost()) ? null : renderDevices(content);
+    disposeStream = () => { streamPanel.dispose(); stopDevices?.(); };
     // An app that shows this page has said which language to use.
     if (!nativeShell()?.settings?.lang) content.append(languageField());
     const licenses = el('details', null, 'licenses');
@@ -702,14 +704,18 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
       }
     };
   });
-  // A phone asks the person who holds it. Only on a press: a page left open must not ask by itself.
+  // A phone asks the person who holds it, a computer whoever sits there or uses it already. Only on a press: a page left
+  // open must not ask by itself.
   let asking = 0;
+  const onPhone = () => location.port === '7444'; // only a phone is reached on this port
+  const askText = (key, params) => t((onPhone() ? 'phone.' : 'gate.') + key, params);
   const showAsk = (problem = '') => {
     asking++;
-    showConnection(problem || t('phone.askTitle'), Boolean(problem));
-    $('connectionSub').textContent = t('phone.askWhere');
+    showConnection(problem || askText('askTitle'), Boolean(problem));
+    $('connectionSub').textContent = askText('askWhere');
     $('connectionSub').hidden = false;
     $('reconnect').hidden = true;
+    $('askPhone').textContent = askText('ask');
     $('askPhone').hidden = false;
   };
   $('askPhone').onclick = async () => {
@@ -720,8 +726,8 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
     try {
       const { id, number } = await ask({});
       if (!waits()) return;
-      showConnection(t('phone.askedTitle'));
-      $('connectionSub').textContent = t('phone.askedWhere', { number });
+      showConnection(askText('askedTitle'));
+      $('connectionSub').textContent = askText('askedWhere', { number });
       $('connectionSub').hidden = false;
       while ((await ask({ id })).waiting) {
         await new Promise((resolve) => setTimeout(resolve, 1500));
@@ -732,7 +738,7 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
       await load();
     } catch (error) {
       if (!waits()) return;
-      if (!error.authRequired) return showAsk(problemOf(error));
+      if (!error.authRequired || !onPhone()) return showAsk(error.code === 'device' ? '' : problemOf(error));
       // An older version on the phone knows only its link.
       showConnection(t('phone.linkTitle'), true);
       $('connectionSub').textContent = t('phone.linkWhere');
@@ -740,8 +746,8 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
     }
   };
   // `problem` is said under the boxes; they turn red only for a code that is wrong.
-  const showAuth = (problem = '', invalid = false) => {
-    if (location.port === '7444') return showAsk(); // only a phone is reached on this port
+  const showAuth = (problem = '', invalid = false, code = '') => {
+    if (onPhone() || code === 'device') return showAsk();
     showConnection(t('conn.authPrompt'));
     $('connectionSub').textContent = t('conn.authWhere');
     $('connectionSub').hidden = false;
@@ -756,6 +762,7 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
     setTimeout(() => authCells[0].focus(), 0);
   };
   onLanguageChange(() => {
+    if (!$('askPhone').hidden) showAsk();
     if (!authForm.hidden) {
       $('connectionTitle').textContent = t('conn.authPrompt');
       $('connectionSub').textContent = t('conn.authWhere');
@@ -777,7 +784,7 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
       showConnection(t('conn.connecting'));
       await load();
     } catch (error) {
-      showAuth(problemOf(error), error.status === 401);
+      showAuth(problemOf(error), error.status === 401, error.code);
     } finally {
       authPending = false;
       authReady();
@@ -814,7 +821,7 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
       showConnection(t('conn.connecting'));
       await load();
     } catch (error) {
-      if (error.authRequired) showAuth();
+      if (error.authRequired) showAuth('', false, error.code);
       else {
         const wrong = error.status === 401;
         unlockForm.classList.remove('invalid');

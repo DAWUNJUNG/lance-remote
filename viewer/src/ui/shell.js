@@ -66,7 +66,7 @@ const screenName = (d, i) => d.name || t('monitorN', { n: i + 1 });
 
 function card(c) {
   const main = c.displays.find((d) => d.primary) ?? screensOf(c)[0];
-  const status = c.auth ? t('needCode') : c.locked ? t('locked') : t('ready');
+  const status = c.ask ? t('needAllow') : c.auth ? t('needCode') : c.locked ? t('locked') : t('ready');
   return `<section class="card"><button class="open" title="${esc(c.name)}" data-do='${esc(JSON.stringify(['open', c.host, main.id]))}'>
     <span class="art">${c.os === 'macos' ? I.laptop : c.os === 'android' ? I.phone : I.monitor}</span>
     <span class="grow"><b class="cut">${esc(c.name)}</b><span class="row dim"><i class="dot ${c.auth || c.locked ? 'auth' : 'ok'}"></i><span class="cut">${esc([{ macos: 'macOS', windows: 'Windows', linux: 'Linux', android: 'Android' }[c.os], status].filter(Boolean).join(' · '))}</span></span></span></button>

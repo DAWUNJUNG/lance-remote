@@ -14,6 +14,7 @@ import android.widget.RemoteViews
 class ScreensWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) drawAll(context)
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
         val screens = intent.getStringArrayListExtra(SCREENS)
         if (intent.action == PLACED && id != 0 && screens != null) set(context, id, screens)
@@ -33,6 +34,14 @@ class ScreensWidget : AppWidgetProvider() {
         fun set(context: Context, id: Int, widget: List<String>) {
             Settings.setWidget(id, widget)
             render(context, id)
+        }
+
+        /**
+         * An update of the app empties its widgets, and Android asks only once for new content. A home screen that
+         * misses the answer would show the app's name from then on, so they are drawn again whenever there is a chance.
+         */
+        fun drawAll(context: Context) {
+            runCatching { AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, ScreensWidget::class.java)).forEach { render(context, it) } }
         }
 
         fun isOurs(context: Context, id: Int) =

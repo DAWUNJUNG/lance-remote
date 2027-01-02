@@ -153,6 +153,9 @@ final class MediaEngine {
 
     var supportedCodecs: [String] { backend.supportedCodecs }
     var sessionCount: Int { sessions.count }
+    #if !TAILREMOTE_RELEASE_APP
+    var sessionOwners: [String?] { sessions.values.map(\.ownerClientIP) }
+    #endif
     var lastSessionError: String?
 
     func sessionSummaries() async -> [[String: Any]] {
@@ -195,6 +198,11 @@ final class MediaEngine {
         for id in ids { close(sessionID: id) }
     }
 
+    func endViewers(otherThan allowed: Set<String>) {
+        let ids = sessions.filter { !$0.value.direct && !allowed.contains($0.value.viewer?.ID ?? "") }.map(\.key)
+        for id in ids { close(sessionID: id) }
+    }
+
     func endViewers(address: String?) {
         guard let address else { return }
         for (id, session) in sessions where session.viewer?.TailscaleIPs?.contains(address) == true {
@@ -220,7 +228,11 @@ final class MediaEngine {
     }
 
     func answer(sdp: String, displayID: CGDirectDisplayID, fps: Int, maxBitrateMbps: Int? = nil, showCursor: Bool = false, codec: String?,
-                preferredCodec: String? = nil, hdr: Bool = false, hevcLevel: Int? = nil, maxCaptureSize: (width: Int, height: Int)? = nil, audio: Bool, hostIPs: [String], viewer: TSAccess.Node?, direct: Bool = false, ownerClientIP: String? = nil, switchDirection: Bool, clientID: String? = nil, trace: Bool = false) async throws -> (sessionID: String, sdp: String) {
+                preferredCodec: String? = nil, hdr: Bool = false, hevcLevel: Int? = nil, maxCaptureSize: (width: Int, height: Int)? = nil, audio: Bool, hostIPs: [String], viewer: TSAccess.Node?, direct: Bool = false, ownerClientIP: String? = nil, switchDirection: Bool, clientID: String? = nil, takeOver: Bool = false, trace: Bool = false) async throws -> (sessionID: String, sdp: String) {
+        // One device at a time. Nothing waits between this and the new entry in `sessions`, so two never both get in.
+        let device = Self.device(viewer: viewer, direct: direct, address: ownerClientIP)
+        let other = sessions.values.first { $0.device != device }
+        if let other, !takeOver { throw InUseByAnother(name: other.viewer.map(DeviceGate.name(of:))) }
         if !Self.hasFreeSlot(among: sessions.values.map(\.clientID), for: clientID) { closeVanishedViewer() }
         guard Self.hasFreeSlot(among: sessions.values.map(\.clientID), for: clientID) else {
             throw PlatformError("Host session limit reached", status: 429)
@@ -260,6 +272,7 @@ final class MediaEngine {
                 }
             }
             guard sessions[id] != nil else { throw MediaError("Session closed.") }
+            if takeOver { endSessions { $0.device != device } }
 
             #if !TAILREMOTE_RELEASE_APP
             let fixedRateBps: Int? = capture.trace != nil &&
@@ -285,7 +298,7 @@ final class MediaEngine {
             }
             guard sessions[id] != nil else { throw MediaError("Session closed.") }
             if let clientID, !clientID.isEmpty {
-                closeOtherClients(keeping: clientID, excluding: id)
+                endSessions(except: id) { $0.clientID != clientID }
             }
             return (id, result.sdp)
         } catch {
@@ -401,12 +414,13 @@ final class MediaEngine {
         }
     }
 
-    private func closeOtherClients(keeping clientID: String, excluding currentID: String) {
-        let displaced = sessions.compactMap { (sessionID, session) -> (String, ActiveSession)? in
-            guard sessionID != currentID, session.clientID != clientID else { return nil }
-            return (sessionID, session)
-        }
-        for (sessionID, session) in displaced {
+    /// Who holds a session: the page names only itself, so its clientID says nothing about the device.
+    nonisolated static func device(viewer: TSAccess.Node?, direct: Bool, address: String?) -> String {
+        direct ? "direct \(address ?? "")" : viewer?.ID ?? address ?? ""
+    }
+
+    private func endSessions(except currentID: String? = nil, _ isDisplaced: (ActiveSession) -> Bool) {
+        for (sessionID, session) in sessions where sessionID != currentID && isDisplaced(session) {
             session.sendMessage("session-replaced")
             close(sessionID: sessionID)
         }
@@ -422,6 +436,9 @@ final class MediaEngine {
     }
 }
 
+/// Another device holds a session, and nobody said to take over from it.
+struct InUseByAnother: Error { let name: String? }
+
 @MainActor
 private final class ActiveSession {
     private static let pictureReady = "video-ready".data(using: .utf8)!
@@ -433,6 +450,7 @@ private final class ActiveSession {
     let viewer: TSAccess.Node?
     let direct: Bool
     let ownerClientIP: String?
+    var device: String { MediaEngine.device(viewer: viewer, direct: direct, address: ownerClientIP) }
     let clientID: String?
     private let controls: PlatformInputSession
 

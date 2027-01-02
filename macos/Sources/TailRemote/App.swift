@@ -101,6 +101,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let resources = Bundle.main.resourceURL!.appendingPathComponent("Web")
         let transfer = host.transfer
+        let gate = DeviceGate()
+        host.gate = gate
+        watchDevices(gate)
         server = HostHTTPServer(
             webRoot: resources,
             port: serverPort,
@@ -125,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     return (entry.url, entry.name)
                 }
             },
+            gate: gate,
             localKeyURL: localKeyURL
         )
         host.onDirectConfigChanged = { [server] config, done in
@@ -243,6 +247,79 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         mainWindow?.model.refreshLocal()
     }
 
+    private var devices = DeviceGate.Overview()
+
+    /// Who may connect to this Mac. A press on a name takes it out, after a question.
+    private func makeDevicesItem() -> NSMenuItem {
+        let list = NSMenu()
+        for device in devices.devices {
+            let item = list.addItem(withTitle: device.name, action: #selector(removeDevice), keyEquivalent: "")
+            item.target = self
+            item.representedObject = device.id
+            item.toolTip = AppLanguage.t("gate.remove", ["name": device.name])
+        }
+        list.addItem(.separator())
+        let ask = list.addItem(withTitle: AppLanguage.t("gate.askFirst"), action: #selector(toggleAskFirst), keyEquivalent: "")
+        ask.target = self
+        ask.state = devices.on ? .on : .off
+        let item = NSMenuItem(title: AppLanguage.t("gate.menu"), action: nil, keyEquivalent: "")
+        item.submenu = list
+        return item
+    }
+
+    @objc private func removeDevice(_ item: NSMenuItem) {
+        guard let id = item.representedObject as? String else { return }
+        let alert = NSAlert()
+        alert.messageText = AppLanguage.t("gate.remove", ["name": item.title])
+        alert.informativeText = AppLanguage.t("gate.removeBody")
+        alert.addButton(withTitle: AppLanguage.t("gate.keep")).keyEquivalent = "\r"
+        alert.addButton(withTitle: AppLanguage.t("gate.removeButton")).keyEquivalent = ""
+        NonModalAlert.present(alert, tag: "remove-" + id) { [weak self] response in
+            if response == .alertSecondButtonReturn { self?.changeDevices(["remove": id]) }
+        }
+    }
+
+    @objc private func toggleAskFirst() { changeDevices(["on": !devices.on]) }
+
+    private func changeDevices(_ body: [String: any Sendable]) {
+        Task {
+            do { try await host.gate?.change(body, caller: nil) }
+            catch {
+                let alert = NSAlert()
+                alert.messageText = AppLanguage.shared.hostError(error.localizedDescription)
+                NonModalAlert.present(alert, tag: "devices") { _ in }
+            }
+        }
+    }
+
+    private func watchDevices(_ gate: DeviceGate) {
+        let ask: @MainActor (DeviceGate.Question) -> Void = { [weak gate] question in
+            let alert = NSAlert()
+            alert.messageText = AppLanguage.t("gate.title")
+            alert.informativeText = AppLanguage.t("gate.body").replacingOccurrences(of: "{number}", with: question.number)
+                .replacingOccurrences(of: "{name}", with: question.name)
+            alert.addButton(withTitle: AppLanguage.t("gate.refuse")).keyEquivalent = "\r"
+            let allow = alert.addButton(withTitle: AppLanguage.t("gate.allow"))
+            allow.keyEquivalent = ""
+            // A click meant for what was under this window is no yes.
+            allow.isEnabled = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { allow.isEnabled = true }
+            NonModalAlert.present(alert, tag: question.id, takesFocus: false) { response in
+                let key = response == .alertFirstButtonReturn ? "refuse" : response == .alertSecondButtonReturn ? "allow" : nil
+                guard let key, let gate else { return }
+                Task { try? await gate.change([key: question.id], caller: nil) }
+            }
+        }
+        Task {
+            await gate.observe(
+                asked: { question in Task { @MainActor in ask(question) } },
+                settled: { id in Task { @MainActor in NonModalAlert.dismiss(tag: id) } },
+                shutOut: { [host] allowed in Task { @MainActor in host.media.endViewers(otherThan: allowed) } },
+                changed: { [weak self] overview in Task { @MainActor in self?.devices = overview } }
+            )
+        }
+    }
+
     private var logTailnetErrors = false
     private lazy var tailnetRecovery = TailnetRecoveryController(
         sync: { [weak self] in
@@ -329,6 +406,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let access = try await TSAccess.connectWithGrace(wasConnected: wasConnected)
             guard !Task.isCancelled else { return isTailnetOnline }
             await server.setRemoteURL(access.url, ownAddresses: access.addresses)
+            await host.gate?.learn(access.peers)
             host.access = access
             host.networkError = access.online ? nil : TSAccess.AccessError.reconnecting.errorDescription
         } catch is CancellationError {
@@ -414,6 +492,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(item)
         }
         menu.addItem(.separator())
+        menu.addItem(makeDevicesItem())
         menu.addItem(withTitle: AppLanguage.t("menu.open"), action: #selector(openMainWindow), keyEquivalent: ",").target = self
         if host.networkError != nil {
             menu.addItem(withTitle: AppLanguage.t("menu.connectTailscale"), action: #selector(connectAgain), keyEquivalent: "").target = self

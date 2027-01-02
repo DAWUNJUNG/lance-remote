@@ -15,6 +15,7 @@ object Settings {
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        openCode = null
     }
 
     /** `smart`, `swap` or `raw`, as the viewer names them. */
@@ -113,8 +114,18 @@ object Settings {
         set(value) = prefs.edit { putBoolean("phoneHost", value) }
 
     var phoneCode: String
-        get() = prefs.getString("phoneCode", null).orEmpty()
-        set(value) = prefs.edit { putString("phoneCode", value) }
+        @Synchronized get() = openCode ?: run {
+            val plain = prefs.getString("phoneCode", null) // until 2.5.109, and where the Keystore does not work
+            val code = plain ?: prefs.getString("phoneCodeSealed", null)?.let(Sealed::open)
+            if (plain != null) phoneCode = plain
+            code.orEmpty().also { openCode = it }
+        }
+        @Synchronized set(value) {
+            val sealed = Sealed.seal(value)
+            prefs.edit { putString("phoneCodeSealed", sealed); putString("phoneCode", value.takeIf { sealed == null }) }
+            openCode = value
+        }
+    private var openCode: String? = null
 
     /** The part of the settings the viewer needs, as JSON. */
     fun forViewer(language: String): String =

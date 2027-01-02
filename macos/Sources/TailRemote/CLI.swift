@@ -55,6 +55,8 @@ enum TailRemoteCLI {
             code = runDirect(args: rest)
         case "wake":
             code = runWake(args: rest)
+        case "devices":
+            code = runDevices(args: rest)
         default:
             printHelp()
             code = 2
@@ -80,6 +82,11 @@ enum TailRemoteCLI {
           lance-remote direct on [--port N]    Enable Direct Network (LAN / VPN) listener
           lance-remote direct off              Disable Direct Network listener
           lance-remote direct rotate-token     Generate a new Direct Network access token
+          lance-remote devices                 Show who may control this Mac, and who is asking
+          lance-remote devices allow <number>  Say yes to the device that shows this number
+          lance-remote devices refuse <number> Say no to it
+          lance-remote devices remove <device> Take a device off the list
+          lance-remote devices on|off          Ask before a new device may connect, or do not
           lance-remote wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC
           lance-remote --help                  Show this help message
 
@@ -352,6 +359,67 @@ enum TailRemoteCLI {
             if enabled, !urls.isEmpty { printSectionC("URLs:", urls) }
             return 0
         }
+    }
+
+    @inline(never)
+    private static func runDevices(args: [String]) -> Int32 {
+        let action = args.first
+        let named = action.map(["allow", "refuse", "remove"].contains) == true
+        guard args.count == (action == nil ? 0 : named ? 2 : 1), named || [nil, "on", "off"].contains(action) else {
+            return failC("Usage: lance-remote devices [allow <number> | refuse <number> | remove <device> | on | off]")
+        }
+        var list: [String: Any] = [:]
+        func call(_ method: StaticString, _ body: [String: Any]? = nil) -> Int32? {
+            let data = body.flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+            let result = method.withUTF8Buffer { bytes in
+                String(decoding: bytes, as: UTF8.self).withCString { localRequest(method: $0, path: "/api/devices", body: data) }
+            }
+            guard case .response(let code, let answer) = result else { return failRequest(result, fallback: "Could not read the list of devices.") }
+            guard code == 200, let answer, let object = try? JSONObject.decode(answer) else {
+                return fail(extractError(answer) ?? "Could not read the list of devices.")
+            }
+            list = object
+            return nil
+        }
+        func rows(_ key: String) -> [[String: Any]] { list[key] as? [[String: Any]] ?? [] }
+        func text(_ row: [String: Any], _ key: String) -> String { row[key] as? String ?? "" }
+
+        if let failed = call("GET") { return failed }
+        if let action {
+            let body: [String: Any]
+            if !named {
+                body = ["on": action == "on"]
+            } else if action == "remove" {
+                let exact = rows("allowed").filter { text($0, "id") == args[1] }
+                let found = exact.isEmpty ? rows("allowed").filter { text($0, "name").caseInsensitiveCompare(args[1]) == .orderedSame } : exact
+                guard let device = found.first else { return failC("This device is not in the list.") }
+                guard found.count == 1 else { return failC("More than one device has this name. Use its ID.") }
+                body = ["remove": text(device, "id")]
+            } else {
+                guard let question = rows("asking").first(where: { text($0, "number") == args[1] }) else {
+                    return fail("Nobody is asking with the number " + args[1] + ".")
+                }
+                body = [action: text(question, "id")]
+            }
+            if let failed = call("POST", body) { return failed }
+        }
+
+        puts((list["on"] as? Bool) == true ? "New devices: wait for a yes" : "New devices: connect without asking")
+        if !rows("asking").isEmpty { puts("Asking:") }
+        for question in rows("asking") { puts("  - " + text(question, "number") + ": " + text(question, "name")) }
+        puts(rows("allowed").isEmpty ? "Allowed: none" : "Allowed:")
+        for device in rows("allowed") {
+            puts("  - " + text(device, "name") + " (" + ((device["online"] as? Bool) == true ? "online" : "offline") + ", ID " + text(device, "id") + ")")
+        }
+        if !rows("log").isEmpty { puts("Last entries:") }
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd HH:mm"
+        for entry in rows("log").prefix(10) {
+            let time = Date(timeIntervalSince1970: TimeInterval(JSONObject.int(entry, "at") ?? 0))
+            puts("  - " + format.string(from: time) + ", " + text(entry, "what") + ", " + text(entry, "name"))
+        }
+        return 0
     }
 
     @inline(never)

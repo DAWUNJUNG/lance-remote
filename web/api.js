@@ -80,6 +80,7 @@ export async function api(path, method = 'GET', body, { signal, headers } = {}) 
     const error = new Error(localizeError(rawError, data.code, response.status));
     error.status = response.status;
     error.code = data.code;
+    error.by = typeof data.by === 'string' ? data.by : '';
     error.authRequired = Boolean(data.authRequired);
     error.detail = rawError || `HTTP ${response.status}`;
     throw error;

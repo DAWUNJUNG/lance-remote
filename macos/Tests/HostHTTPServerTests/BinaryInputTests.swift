@@ -547,6 +547,7 @@ final class BinaryInputTests: XCTestCase {
     func testDragsMoveAndClicksCountAsThisMacIsSet() {
         var posted: [CGEvent] = []
         let session = PlatformInputSession(bounds: CGRect(x: 0, y: 0, width: 1001, height: 501)) { posted.append($0) }
+        session.isSecureEventInputEnabled = { false } // some window of this Mac may ask for a password just now
         var now: TimeInterval = 1000
         session.clock = { now }
         func at(_ x: Int, _ y: Int) -> [UInt8] {

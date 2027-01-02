@@ -14,10 +14,18 @@ object HostClient {
     private const val MAX_BODY = 1_000_000
 
     suspend fun status(address: HostAddress): HostInfo? = withContext(Dispatchers.IO) {
-        val answer = runCatching { HostInfo.parseStatus(get(address.origin + if (address.isPhone) "/api/device" else "/api/status")) ?: throw IOException() }
+        val answer = runCatching { HostInfo.parseStatus(about(address)) ?: throw IOException() }
         ConnectionLog.add(if (answer.isSuccess) R.string.log_answered else R.string.log_no_answer, address, answer.exceptionOrNull()?.javaClass?.simpleName)
         answer.getOrNull()
     }
+
+    /** A computer that has not let this phone in yet tells at least its name; its own page then asks to be let in. */
+    private fun about(address: HostAddress): String {
+        val short = address.origin + "/api/device"
+        return if (address.isPhone) get(short) else try { get("${address.origin}/api/status") } catch (error: NotLetIn) { get(short) }
+    }
+
+    private class NotLetIn : IOException("HTTP 401")
 
     /** Android apps cannot ask Tailscale for the device list, but a computer already added can. */
     suspend fun peers(address: HostAddress): List<HostInfo.Peer> = if (address.isPhone) emptyList() else withContext(Dispatchers.IO) {
@@ -40,6 +48,7 @@ object HostClient {
     private fun get(url: String, timeout: Int = 6_000, redirects: Boolean = false): String {
         val connection = open(url, timeout, redirects)
         try {
+            if (connection.responseCode == 401) throw NotLetIn()
             if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
             val body = connection.inputStream.use { it.readUpTo(MAX_BODY) }
             return body.toString(Charsets.UTF_8)

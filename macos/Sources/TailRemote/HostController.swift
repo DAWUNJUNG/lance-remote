@@ -26,6 +26,7 @@ final class HostController {
     }
     var deviceName: String { Host.current().localizedName ?? "Mac" }
     var access: TSAccess?
+    var gate: DeviceGate?
     var peersDiscoverer: (@Sendable ([TSAccess.Node], Bool) async throws -> [[String: Any]])?
     var networkError: String?
     var displayError: String?
@@ -236,7 +237,9 @@ final class HostController {
                 AppUpdater.shared.checkIfStale()
                 let system = await PlatformStatusCache.shared.snapshot()
                 let sessions = await media.sessionSummaries()
-                response = buildStatusPayload(req, sessions: sessions, system: system)
+                var status = buildStatusPayload(req, sessions: sessions, system: system)
+                if let gate, !req.direct, req.local || !isSameDeviceRequest(req) { status["asking"] = await gate.open().count }
+                response = status
             case ("GET", "/api/peers"):
                 guard !req.direct else { throw PlatformError("Tailnet access required.", status: 403) }
                 guard let access, access.online else {
@@ -303,6 +306,8 @@ final class HostController {
             return try .json(response)
         } catch is ReverseControlActive {
             return .error("Another device is already controlling this host.", status: 409, code: "reverse-control")
+        } catch let error as InUseByAnother {
+            return .error("Another device is using this computer.", status: 409, code: "in-use", by: error.name)
         } catch let error as PlatformError {
             return .error(error.localizedDescription, status: error.status)
         } catch {

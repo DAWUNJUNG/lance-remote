@@ -17,6 +17,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inspector.WindowInspector
+import android.widget.RemoteViews
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
@@ -903,6 +904,17 @@ class SessionTest {
             press(By.text("저장"))
             until("changed") { Settings.widget(id) == listOf("책상", "${office.address.origin}\n1") }
 
+            // An update of the app emptied it, and the home screen missed the new content: opening the app brings the name back.
+            val onHome = ui { home.createView(context, id, AppWidgetManager.getInstance(context).getAppWidgetInfo(id)) }
+            fun shown() = ui { onHome.findViewById<TextView>(R.id.name)?.text?.toString() }
+            ui { home.startListening() }
+            goHome()
+            AppWidgetManager.getInstance(context).updateAppWidget(id, RemoteViews(app, R.layout.widget_small).apply { setTextViewText(R.id.name, "-") })
+            until("emptied") { shown() == "-" }
+            comeBack()
+            until("named again") { shown() == "책상" }
+            ui { home.stopListening() }
+
             // Its computers are gone: it asks again. A number that is no widget of ours gets nothing.
             ui { activity -> activity.sessions.toList().forEach(activity::close) }
             Settings.hosts = emptyList()
@@ -917,6 +929,36 @@ class SessionTest {
             device.executeShellCommand("appwidget revokebind --package $app --user 0")
         }
         until("forgotten") { Settings.widget(id) == null }
+    }
+
+    @Test fun aComputerThatHasNotLetThisPhoneInIsNotCalledOff() {
+        office.letsIn = false
+        try {
+            val answer = runBlocking { HostClient.status(office.address) }
+            assertEquals("사무실 PC" to "windows", answer?.run { name to platform })
+        } finally {
+            office.letsIn = true
+        }
+    }
+
+    @Test fun theCodeOfThisPhoneIsSealed() {
+        val context = instrumentation.targetContext
+        val prefs = context.getSharedPreferences("settings", 0)
+        val before = Settings.phoneCode
+        try {
+            prefs.edit().remove("phoneCodeSealed").putString("phoneCode", "from-2.5.109").commit()
+            Settings.init(context)
+            assertEquals("from-2.5.109", Settings.phoneCode)
+            assertFalse("still readable", prefs.all.values.any { "from-2.5.109" in it.toString() })
+            Settings.init(context) // the app starts again
+            assertEquals("from-2.5.109", Settings.phoneCode)
+            val sealed = prefs.getString("phoneCodeSealed", null)!!
+            prefs.edit().putString("phoneCodeSealed", sealed.reversed()).commit()
+            Settings.init(context)
+            assertEquals("", Settings.phoneCode)
+        } finally {
+            Settings.phoneCode = before
+        }
     }
 
     @Test fun helpAndLogNameNobody() {

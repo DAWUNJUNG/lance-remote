@@ -56,6 +56,7 @@ class FakeHost(private val name: String, private val platform: String, private v
     val pages = CopyOnWriteArrayList<String>()
     @Volatile var lastPointer = ""
     @Volatile var refusing = false
+    @Volatile var letsIn = true
     val statusChecks = java.util.concurrent.atomic.AtomicInteger()
     @Volatile var wheel = 0
 
@@ -131,8 +132,9 @@ class FakeHost(private val name: String, private val platform: String, private v
         return when {
             path == "/api/trace" -> json(JSONObject()).also { note("page ${request.url.query}") }
             refusing -> json(JSONObject().put("error", "busy"), 503).also { if (path == "/api/offer") note("refused an offer") }
+            path == "/api/status" && !letsIn -> json(JSONObject().put("error", "This device is not allowed yet.").put("code", "device").put("authRequired", true), 401)
             path == "/api/status" -> json(status()).also { statusChecks.incrementAndGet() }
-            path == "/api/device" -> json(JSONObject().put("service", "tailremote").put("name", name).put("viewing", false))
+            path == "/api/device" -> json(JSONObject().put("service", "tailremote").put("name", name).put("platform", platform).put("viewing", false))
             path == "/api/peers" -> json(JSONArray())
             path == "/api/offer" -> answering.read { if (painter.isShutdown) json(JSONObject(), 503) else offer(JSONObject(request.body!!.utf8())) }
             path == "/api/files/upload" -> {

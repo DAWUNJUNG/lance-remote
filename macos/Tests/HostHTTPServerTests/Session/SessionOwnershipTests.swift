@@ -68,6 +68,55 @@ final class SessionOwnershipTests: XCTestCase {
         XCTAssertFalse(MediaEngine.hasFreeSlot(among: seven + ["a", "a"], for: "a"))
     }
 
+    @MainActor
+    func testOneDeviceAtATime() async throws {
+        let host = HostController()
+        let token = "A3K9M7"
+        host.directConfig = DirectNetworkConfig(enabled: true, port: 7444, token: token)
+        defer { host.media.endDirectViewers() }
+        guard let displayID = host.displays.list().first?["id"] as? String else {
+            throw XCTSkip("No display available for offer test")
+        }
+        func offer(from address: String, takeOver: Any? = nil) async throws -> HostResponse {
+            var payload: [String: Any] = ["sdp": sampleSDP, "displayID": displayID, "fps": 60, "audio": false, "showCursor": false]
+            if let takeOver { payload["takeOver"] = takeOver }
+            return await host.handle(HostRequest(
+                method: "POST", path: "/api/offer", body: try JSONSerialization.data(withJSONObject: payload),
+                local: false, direct: true, directToken: token, clientIP: address, hostHeader: "192.168.1.10:7444"
+            ))
+        }
+        func owners() -> Set<String?> { Set(host.media.sessionOwners) }
+        let (one, two) = ("203.0.113.5", "203.0.113.9")
+        for _ in 0..<2 { // two monitors side by side
+            let answer = try await offer(from: one)
+            XCTAssertEqual(answer.status, 200)
+        }
+        for notYes in [nil, false, "true", 1] as [Any?] {
+            let answer = try await offer(from: two, takeOver: notYes)
+            XCTAssertNotEqual(answer.status, 200, "\(String(describing: notYes))")
+            if notYes == nil {
+                XCTAssertEqual(answer.status, 409)
+                XCTAssertEqual(try parseJSON(answer.body)["code"] as? String, "in-use")
+                XCTAssertNil(host.media.lastSessionError, "nothing is wrong with this Mac")
+            }
+        }
+        XCTAssertEqual(host.media.sessionCount, 2)
+        XCTAssertEqual(owners(), [one])
+
+        var answer = try await offer(from: two, takeOver: true)
+        XCTAssertEqual(answer.status, 200)
+        XCTAssertEqual(host.media.sessionCount, 1)
+        XCTAssertEqual(owners(), [two])
+        answer = try await offer(from: one)
+        XCTAssertEqual(answer.status, 409, "the one that lost it does not take it back by itself")
+
+        host.media.endDirectViewers()
+        async let first = offer(from: one)
+        async let second = offer(from: two)
+        let both = try await [first.status, second.status]
+        XCTAssertEqual(both.sorted(), [200, 409])
+    }
+
     /// One device that keeps losing its connection must not fill every place with viewers that are gone.
     @MainActor
     func testVanishedViewerGivesUpItsPlaceWhenAllAreTaken() async throws {
@@ -84,7 +133,7 @@ final class SessionOwnershipTests: XCTestCase {
         func assertFull() async {
             do {
                 _ = try await host.media.answer(sdp: sampleSDP, displayID: CGMainDisplayID(), fps: 60, codec: nil, audio: false,
-                                                hostIPs: ["127.0.0.1"], viewer: nil, switchDirection: false)
+                                                hostIPs: ["127.0.0.1"], viewer: nil, direct: true, ownerClientIP: "203.0.113.5", switchDirection: false)
                 XCTFail("all eight viewers are there")
             } catch {
                 XCTAssertEqual((error as? PlatformError)?.status, 429)

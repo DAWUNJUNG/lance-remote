@@ -1,4 +1,4 @@
-export const I18N_VERSION = '1b493ae17e07';
+export const I18N_VERSION = '722f7f982d63';
 
 /** What each language calls itself. */
 export const LANGUAGE_NAMES = {
@@ -276,6 +276,32 @@ const EN_DICT = {
   "phone.askedWhere": "Check that the phone shows the number {number} too, then press “Allow” there.",
   "phone.askRefused": "It was not allowed on the phone, or nobody answered.",
   "phone.askLater": "The phone cannot be asked right now. Try again in a minute.",
+  "gate.askTitle": "This computer doesn’t know this device yet",
+  "gate.askWhere": "It asks only once. Somebody has to say yes at the computer, or on a device that may already connect.",
+  "gate.ask": "Ask to connect",
+  "gate.askedTitle": "Now allow this device",
+  "gate.askedWhere": "Check that the computer also shows the number {number}, then press “Allow” there. On a device that may already connect: Stream, then Devices.",
+  "gate.askRefused": "It wasn’t allowed, or nobody answered.",
+  "gate.askLater": "You can ask again in a minute.",
+  "conn.inUse": "{name} is using this computer",
+  "conn.inUseWhere": "Only one device can connect at a time. If you use it here, the other one is disconnected.",
+  "devices.title": "Devices",
+  "devices.desc": "Only these devices can connect to this computer.",
+  "devices.descOff": "Every device in your Tailscale network can connect to this computer.",
+  "devices.allow": "Allow",
+  "devices.refuse": "Don’t allow",
+  "devices.remove": "Remove",
+  "devices.removeSure": "Really remove?",
+  "devices.here": "This device",
+  "devices.new": "New devices",
+  "devices.ask": "Ask first",
+  "devices.letIn": "Let in",
+  "devices.wants": "{name} wants to connect",
+  "devices.number": "Number {number}",
+  "devices.was.connected": "connected",
+  "devices.was.allowed": "allowed",
+  "devices.was.refused": "not allowed",
+  "devices.was.removed": "removed",
   "phone.slow": "This is a slow preview",
   "phone.share": "Allow screen sharing",
   "phone.byHand": "Please press the button in the picture to allow it",
@@ -292,7 +318,7 @@ const EN_DICT = {
   "panel.auto": "Auto",
   "panel.language": "Language",
   "conn.full": "The remote computer can’t take another connection. Try again in a moment, or disconnect the others.",
-  "conn.takeOver": "Disconnect the others and connect",
+  "conn.takeOver": "Use it here",
   "conn.takenOver": "Another device connected, so this connection has ended. Reconnect to go on here.",
   "panel.licenses": "Open source licences",
   "panel.zoomHint": "Pinch to zoom, or double-tap, hold and slide up or down.",
@@ -594,6 +620,8 @@ export function initLanguage() {
 
 // What the hosts send, in the order to try; they only speak English.
 const HOST_SENTENCES = [
+  [/^This device is not allowed yet/, 'gate.askTitle'],
+  [/^(The other person said no|Nobody answered)/, 'gate.askRefused'],
   [/virtual displays? (?:is disabled|unavailable)|windows on arm/i, 'err.virtualOff'],
   [/display mode changes are (?:only|not)/i, 'err.sizeFixed'],
   [/virtual display (?:not found|is unavailable)/i, 'conn.displayGone'],
@@ -655,7 +683,10 @@ export function localizeError(raw, code, status, general = status ? 'err.request
   }
   if (code === 'no-physical-monitor') return t('mode.noPhysicalMonitor');
   if (code === 'vdd-not-installed') return t('err.virtualMissing');
-  if (code === 'reverse-control') return t('err.inUse');
+  if (code === 'reverse-control' || code === 'in-use') return t('err.inUse');
+  if (code === 'refused') return t(status === 429 ? 'gate.askLater' : 'gate.askRefused');
+  if (code === 'unanswered') return t('gate.askRefused');
+  if (code === 'device') return t('gate.askTitle');
   if (code === 'session-locked') return t('conn.sessionLocked');
   if (code === 'session-ended') return t('phone.ended');
   if (code === 'ask-refused') return t('phone.askRefused');

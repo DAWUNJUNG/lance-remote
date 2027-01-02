@@ -69,6 +69,7 @@ final class NonModalAlert: NSObject {
     static func present(
         _ alert: NSAlert,
         tag: String? = nil,
+        takesFocus: Bool = true,
         onButton: ((NSApplication.ModalResponse, NSButton) -> Bool)? = nil,
         onResponse: @escaping (NSApplication.ModalResponse) -> Void = { _ in }
     ) {
@@ -100,6 +101,7 @@ final class NonModalAlert: NSObject {
         )
         window.level = .floating
         window.center()
+        guard takesFocus else { return window.orderFrontRegardless() }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
@@ -144,11 +146,11 @@ final class NonModalAlert: NSObject {
         controller.buttonClicked(controller.alert.buttons[index])
         return true
     }
+    #endif
 
     static func dismiss(tag: String) {
         active.first(where: { $0.tag == tag })?.finish(.cancel)
     }
-    #endif
 
     deinit {
         NotificationCenter.default.removeObserver(self)

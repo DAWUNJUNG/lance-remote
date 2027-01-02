@@ -159,6 +159,7 @@ extension HostController {
         let trace: Bool
         let switchDirection: Bool
         let clientID: String?
+        let takeOver: Bool
     }
 
     @inline(never)
@@ -201,7 +202,7 @@ extension HostController {
             maxBitrateMbps: maxBitrateMbps, showCursor: showCursor,
             codec: codec, preferredCodec: preferredCodec, hdr: hdr, hevcLevel: hevcLevel,
             maxCaptureSize: maxCaptureSize, trace: trace, switchDirection: switchDirection,
-            clientID: clientID
+            clientID: clientID, takeOver: try JSONObject.optBool(o, "takeOver") == true
         )
     }
 
@@ -244,9 +245,19 @@ extension HostController {
                 maxCaptureSize: parsed.maxCaptureSize, audio: parsed.audio,
                 hostIPs: hostIPs, viewer: viewer, direct: req.direct,
                 ownerClientIP: Self.normalizeClientIP(req.clientIP),
-                switchDirection: parsed.switchDirection, clientID: parsed.clientID, trace: parsed.trace
+                switchDirection: parsed.switchDirection, clientID: parsed.clientID, takeOver: parsed.takeOver, trace: parsed.trace
             )
+            if let gate, let viewer {
+                // It may have been removed while the session was being made.
+                guard await gate.mayControl(viewer.ID) else {
+                    media.close(sessionID: result.sessionID)
+                    throw PlatformError("This device is not allowed yet.", status: 401)
+                }
+                await gate.connected(viewer)
+            }
             return ["sessionID": result.sessionID, "sdp": result.sdp]
+        } catch let error as InUseByAnother {
+            throw error // nothing is wrong with this computer
         } catch {
             media.lastSessionError = error.localizedDescription
             throw error

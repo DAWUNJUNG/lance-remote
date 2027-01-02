@@ -16,7 +16,7 @@ class App : Application(), Application.ActivityLifecycleCallbacks {
         UpdateJob.schedule(this)
     }
 
-    override fun onActivityStarted(activity: Activity) { shown++ }
+    override fun onActivityStarted(activity: Activity) { if (shown++ == 0) ScreensWidget.drawAll(this) }
     override fun onActivityStopped(activity: Activity) { shown-- }
     override fun onActivityCreated(activity: Activity, state: Bundle?) = Unit
     override fun onActivityResumed(activity: Activity) = Unit

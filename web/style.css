@@ -431,6 +431,8 @@ body.view-mode {
 #connection :has(> :is(#dataSaverButton, #fallbackH264Button):not([hidden])) > #reconnect:hover {
   opacity: 1;
 }
+/* Another device uses the computer: there is nothing else to press. */
+#connection #takeOver:has(~ #reconnect[hidden]) { background: #2563eb; border-color: #3b82f6; color: #ffffff; opacity: 1; }
 #connection #copyForAI.copied {
   background: rgba(34, 197, 94, 0.18);
   border-color: rgba(34, 197, 94, 0.42);
@@ -1916,6 +1918,9 @@ dialog select:hover {
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
+.devices .field small { display: block; font-size: 12px; font-weight: 400; color: var(--faint); }
+.devices .field > span { overflow-wrap: anywhere; }
+.devices .segmented { flex: none; }
 #panelContent details summary {
   font-size: 13px;
   font-weight: 600;

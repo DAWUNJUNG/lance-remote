@@ -72,8 +72,9 @@ struct HostResponse: Sendable {
     }
 
     @inline(never)
-    static func error(_ message: String, status: Int, code: String? = nil, authRequired: Bool = false, extraHeaders: [String: String] = [:]) -> Self {
+    static func error(_ message: String, status: Int, code: String? = nil, authRequired: Bool = false, by: String? = nil, extraHeaders: [String: String] = [:]) -> Self {
         var fields: [String: Any] = ["error": message]
+        if let by { fields["by"] = by }
         if let code { fields["code"] = code }
         if authRequired { fields["authRequired"] = true }
         return Self(status: status, type: "application/json", body: (try? JSONSerialization.data(withJSONObject: fields)) ?? Data(), extraHeaders: extraHeaders)
@@ -102,6 +103,7 @@ actor HostHTTPServer {
     private let downloadLookup: DownloadLookup
     private let appleTouchIconProvider: (@Sendable () -> Data?)?
     private let tailscaleProxyVerifier: TailscaleProxyVerifier
+    private let gate: DeviceGate?
     nonisolated let localKey: String
     private let localKeyURL: URL?
     private var persistedLocalKey = false
@@ -158,9 +160,11 @@ actor HostHTTPServer {
         tailscaleProxyVerifier: @escaping TailscaleProxyVerifier = {
             TailscaleProxyPeer.isTrustedLoopbackProxy(clientIP: $0, clientPort: $1, serverPort: $2)
         },
+        gate: DeviceGate? = nil,
         localKey: String = LocalKeyStore.generateKey(),
         localKeyURL: URL? = nil
     ) {
+        self.gate = gate
         self.pacer = pacer
         self.listener = TailHTTPServer(host: "127.0.0.1", port: port, pacer: pacer)
         self.webRoot = webRoot
@@ -353,7 +357,79 @@ actor HostHTTPServer {
         if !local, let clientIP, ownAddresses.contains(clientIP), !Self.ownAddressMay(request.method, request.path) {
             return .error("This is your own Mac. Choose another desktop from the Lance Remote menu.", status: 409)
         }
-        return await response(to: request, local: local, direct: false, origin: origin, clientIP: clientIP, hostHeader: host)
+        var inlineStatus = true
+        if let gate {
+            if !local, clientIP.map({ ownAddresses.contains($0) }) != true {
+                let verdict = await gate.verdict(for: clientIP)
+                if case .allowed = verdict {} else {
+                    if request.path.hasPrefix("/api/") {
+                        return await responseToStranger(request, verdict: verdict, gate: gate, origin: origin, clientIP: clientIP)
+                    }
+                    inlineStatus = false
+                }
+            }
+            if request.path == "/api/devices" || request.path == "/api/ask" {
+                return await responseAboutDevices(request, local: local, gate: gate, origin: origin, clientIP: clientIP)
+            }
+        }
+        return await response(to: request, local: local, direct: false, origin: origin, clientIP: clientIP, hostHeader: host, inlineStatus: inlineStatus)
+    }
+
+    // MARK: - Devices that wait for a yes (see DeviceGate)
+
+    /// A device that is not allowed yet learns this Mac's name and may ask, nothing else.
+    private func responseToStranger(_ request: HTTPRequest, verdict: DeviceGate.Verdict, gate: DeviceGate, origin: String, clientIP: String?) async -> HostResponse {
+        let notYet = HostResponse.error("This device is not allowed yet.", status: 401, code: "device", authRequired: true)
+        if request.path == "/api/device", request.method == "GET" {
+            let full = try? await handler(HostRequest(
+                method: "GET", path: request.path, body: Data(), local: false, direct: false, directToken: nil, clientIP: clientIP, hostHeader: nil
+            ))
+            let fields = full.flatMap { try? JSONObject.decode($0.body) } ?? [:]
+            let told = fields.filter { ["service", "name", "deviceType", "platform", "deviceId"].contains($0.key) }
+            return (try? .json(told)) ?? notYet
+        }
+        guard case .asks(let node) = verdict, request.path == "/api/ask", request.method == "POST" else { return notYet }
+        guard originMatches(request.headers["origin"], expected: origin) else {
+            return .error("Open this action from Lance Remote.", status: 403)
+        }
+        do {
+            let data = try await request.readBodyData(maxBytes: 1024)
+            let body = try JSONObject.decode(data.isEmpty ? Data("{}".utf8) : data)
+            switch await gate.ask(node, questionID: body["id"] as? String) {
+            case .asked(let id, let number): return try .json(["id": id, "number": number])
+            case .waiting: return try .json(["waiting": true])
+            case .allowed: return try .json(["waiting": false])
+            case .refused: return .error("The other person said no.", status: 403, code: "refused")
+            case .unanswered: return .error("Nobody answered.", status: 410, code: "unanswered")
+            case .tooSoon(let seconds):
+                return .error("The other person said no.", status: 429, code: "refused", extraHeaders: ["Retry-After": String(seconds)])
+            }
+        } catch HTTPBodyError.payloadTooLarge {
+            return .error("Request body too large.", status: 413)
+        } catch {
+            return .error("Invalid request.", status: 400)
+        }
+    }
+
+    private func responseAboutDevices(_ request: HTTPRequest, local: Bool, gate: DeviceGate, origin: String, clientIP: String?) async -> HostResponse {
+        guard request.method == "GET" || request.method == "POST" else { return .error("Method not supported.", status: 405) }
+        if request.method == "POST", !originMatches(request.headers["origin"], expected: origin) {
+            return .error("Open this action from Lance Remote.", status: 403)
+        }
+        do {
+            if request.path == "/api/ask" { return try .json(["waiting": false]) }
+            let caller = local ? nil : await gate.id(at: clientIP)
+            if request.method == "POST" {
+                try await gate.change(try JSONObject.decode(try await request.readBodyData(maxBytes: 4096)), caller: caller)
+            }
+            return try .json(await gate.payload(caller: caller))
+        } catch HTTPBodyError.payloadTooLarge {
+            return .error("Request body too large.", status: 413)
+        } catch let error as PlatformError {
+            return .error(error.localizedDescription, status: error.status)
+        } catch {
+            return .error("Invalid request.", status: 400)
+        }
     }
 
     /// This Mac through its own tailnet address: any account on it can do that, and has no local key to show.
