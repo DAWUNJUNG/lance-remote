@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 namespace tv::host_detail {
 namespace {
@@ -229,8 +230,13 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
                 hostIPs = net.candidateIps();
                 if (hostIPs.empty()) return replyError(res, "No Tailscale IP address", 400);
                 if (!test) {
-                    for (const auto& peer : net.peers) for (const auto& address : peer.ips)
-                        if (address == owner) dns = peer.dns;
+                    for (const auto& peer : net.peers) {
+                        if (std::find(peer.ips.begin(), peer.ips.end(), owner) == peer.ips.end()) continue;
+                        const char* os = peer.os.c_str();
+                        if (_stricmp(os, "iOS") && _stricmp(os, "android") && _stricmp(os, "tvOS"))
+                            dns = peer.dns;
+                        break;
+                    }
                 }
             }
             auto outputs=available();
@@ -245,7 +251,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
         if (inUse) {
             // This answer comes first, and before anybody loses a session for an offer that is refused. With switchDirection
             // the other desktop gives way further down.
-            if (!isDirect && !test && !switchDirection && reverseActive(dns, false)) return replyReverseControl(res);
+            if (!dns.empty() && !switchDirection && reverseActive(dns, false)) return replyReverseControl(res);
             if (!takeOver) return replyInUse(res, usedBy);
         }
         // Construct Session outside `mutex`.
@@ -291,7 +297,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             }
             return replyError(res, msg, 400);
         };
-        if (!isDirect && !test && reverseActive(dns, switchDirection)) {
+        if (!dns.empty() && reverseActive(dns, switchDirection)) {
             std::lock_guard lock(mutex);
             sessions.erase(key);
             return replyReverseControl(res);

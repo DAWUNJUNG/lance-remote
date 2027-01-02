@@ -148,6 +148,8 @@ constexpr char kEnBlob[] =
     "{n}m ago\0"
     "{n}h ago\0"
     "{n}d ago\0"
+    "For Remote unlock, install Lance Remote in a protected system folder with the official installer.\0"
+    "Remote unlock is off for this folder. To use Remote unlock, choose a protected system folder such as Program Files.\0"
     "A new device wants to control this PC. Allow it only if it is yours and shows the same number.\0"
     "Allow\0"
     "Don’t allow\0"

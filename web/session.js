@@ -5,10 +5,7 @@ import { t } from './i18n.js';
 import { inputSender } from './input.js';
 import { decodeHostMessage } from './input-sender.js';
 import {
-  $,
-  resetRemoteCursor,
-  resolveSlowConnectActions,
-  setTouchCursorShape,
+  $, resetRemoteCursor, resolveSlowConnectActions, setTouchCursorShape, syncHdrComposition,
 } from './overlay.js';
 import { createPresentationWatchdog } from './presentation-watchdog.js';
 import { readInboundVideoDiag, summarizeRtcStats } from './rtc-stats.js';
@@ -43,6 +40,7 @@ const HIDDEN_RELEASE_MS = 600000;
 const ALLOWED_CURSOR_SHAPES = new Set([
   'default', 'none', 'text', 'pointer', 'ew-resize', 'ns-resize', 'nwse-resize',
   'nesw-resize', 'move', 'wait', 'progress', 'crosshair', 'not-allowed', 'grab', 'grabbing',
+  'zoom-in', 'zoom-out', 'context-menu', 'copy', 'alias', 'col-resize', 'row-resize',
 ]);
 
 export function initSession({
@@ -300,6 +298,7 @@ export function initSession({
     clearFirstFrameWatchdog(session, false);
     session.sendInput?.cancelPending?.();
     if (session === current) {
+      syncHdrComposition(null);
       ov()?.resetHud();
       clearTimeout(pauseResumeTimer);
       pauseResumeTimer = null;
@@ -671,6 +670,7 @@ export function initSession({
         if (track.kind === 'audio') track.enabled = !silenced;
         if (track.kind === 'video') {
           jb.setReceiver(receiver);
+          syncHdrComposition(session);
           video.srcObject = stream;
           ensureVideoPlaying();
           track.onunmute = () => {
@@ -686,6 +686,7 @@ export function initSession({
       pc.onconnectionstatechange = () => {
         if (current !== session) return;
         lastConnState = pc.connectionState || 'none';
+        syncHdrComposition(session);
         lastIceState = pc.iceConnectionState || lastIceState;
         if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') ov()?.resetHud();
         if (pc.connectionState === 'connected') {

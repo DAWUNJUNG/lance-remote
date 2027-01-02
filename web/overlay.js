@@ -5,6 +5,14 @@ import { formatNetworkPath, initConnectionAuth } from './panels.js';
 
 export const $ = (id) => document.getElementById(id);
 
+export function syncHdrComposition(session, stats) {
+  if (!/\bAndroid\b/i.test(navigator.userAgent || '')) return;
+  if (stats && stats.framesEncoded > 0) session.streamHdr = stats.hdr === true;
+  const state = session?.pc.connectionState;
+  const hdr = session?.streamHdr ?? session?.preferHdr;
+  $('screen').classList.toggle('hdr-gpu', Boolean(hdr) && state !== 'disconnected' && state !== 'failed');
+}
+
 const redactToken = (s) => String(s ?? '').replace(/\btoken=[^\s&'"`,;)\]]+/gi, 'token=<redacted>');
 
 const TOUCH_CURSORS = {
@@ -152,6 +160,8 @@ export function setTouchCursorShape(shape) {
     return;
   }
   touchCursor.style.display = '';
+  if (shape === 'col-resize') shape = 'ew-resize';
+  if (shape === 'row-resize') shape = 'ns-resize';
   const key = TOUCH_CURSORS[shape] ? shape : 'default';
   if (key === activeTouchCursorShape) return;
   activeTouchCursorShape = key;
@@ -420,6 +430,7 @@ export function initOverlay({
               if (generation !== hudGeneration || getCurrent() !== curSession) return;
               if (rec.framesEncoded === 0) hudPathFetchedAt = 0;
               curSession.hdr = rec.hdr === true;
+              syncHdrComposition(curSession, rec);
               hudPath = rec.networkPath || '';
               setRevealRelayState(hudPath);
             })
@@ -440,11 +451,13 @@ export function initOverlay({
         latestStats = { session: curSession, report, at: performance.now() };
         recordRtcStats?.(report, curSession.pc);
         notifyStats(curSession, report, null);
-        let videoIn, codec, pair;
+        let videoIn, codec, selectedPairId, fallbackPair;
         for (const s of report.values()) {
           if (s.type === 'inbound-rtp' && s.kind === 'video') videoIn = s;
-          if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded') pair = s;
+          else if (s.type === 'transport' && s.selectedCandidatePairId) selectedPairId = s.selectedCandidatePairId;
+          else if (s.type === 'candidate-pair' && (s.selected || (!fallbackPair && s.nominated && s.state === 'succeeded'))) fallbackPair = s;
         }
+        const pair = (selectedPairId && report.get?.(selectedPairId)) || fallbackPair;
         if (videoIn?.codecId) codec = report.get(videoIn.codecId);
         if (!videoIn) return;
         const now = videoIn.timestamp;

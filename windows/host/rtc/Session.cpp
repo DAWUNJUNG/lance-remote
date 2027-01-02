@@ -260,14 +260,12 @@ void Session::startVideoLocked(VideoCodec codec, H264Profile h264Profile, Captur
 
 void Session::syncAudioLocked(bool wantAudio) {
     if (wantAudio) {
-        if (!loopback_.running()) {
-            loopback_.start([this](const uint8_t* opusData, size_t len, uint32_t rtpTs48k) {
-                if (closed_.load(std::memory_order_acquire) ||
-                    !connected_.load(std::memory_order_acquire) || !transport_ || !opusData || len == 0) return;
-                tailrtc_send_audio_packet(transport_, opusData, len, rtpTs48k);
-            });
-        }
-    } else if (loopback_.running()) {
+        loopback_.start([this](const uint8_t* opusData, size_t len, uint32_t rtpTs48k) {
+            if (closed_.load(std::memory_order_acquire) ||
+                !connected_.load(std::memory_order_acquire) || !transport_ || !opusData || len == 0) return;
+            tailrtc_send_audio_packet(transport_, opusData, len, rtpTs48k);
+        });
+    } else {
         loopback_.stop();
     }
 }

@@ -130,6 +130,8 @@ enum class Key {
     TimeMinAgoFmt,
     TimeHourAgoFmt,
     TimeDayAgoFmt,
+    ErrRemoteUnlockFolder,
+    InstRemoteUnlockFolder,
 
     // The window that asks whether a new device may connect
     DeviceAskText,
