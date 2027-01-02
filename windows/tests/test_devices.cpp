@@ -1,8 +1,13 @@
 #include "../host/Devices.h"
+#include "../host/SmallContainers.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace tv;
@@ -28,6 +33,7 @@ struct Fixture {
     bool diskFull = false;
     int saves = 0, draws = 0;
     Devices::Clock::time_point now{};
+    int64_t unix = 1798830000;
     Fixture() {
         list.save = [this](const std::string& text) {
             if (diskFull) return false;
@@ -42,9 +48,9 @@ struct Fixture {
             return std::string(id);
         };
         list.now = [this] { return now; };
-        list.unixNow = [] { return int64_t{1798830000}; };
+        list.unixNow = [this] { return unix; };
     }
-    void wait(int seconds) { now += std::chrono::seconds(seconds); }
+    void wait(int seconds) { now += std::chrono::seconds(seconds); unix += seconds; }
     struct Answer { int status; JsonDoc body; int retryAfter; };
     Answer ask(const DeviceNode& who, const std::string& body = "{}") {
         auto doc = MutJsonDoc::object();
@@ -250,10 +256,84 @@ void limits() {
     CHECK(f.list.allows("n255"));
     CHECK(f.change(R"({"allow":")" + f.question(kNew) + "\"}") == 409 && !f.list.allows("nNew"));
 
-    for (int i = 0; i < 250; ++i) f.list.connected({"n1", "pc " + std::to_string(i), true});
+    for (int i = 0; i < 250; ++i, f.wait(600)) f.list.connected({"n1", "pc " + std::to_string(i), true});
     CHECK(f.saved()["log"].size() == 200);
     CHECK(at(f.saved()["log"], 199).str("name") == "pc 249" && at(f.saved()["log"], 199).str("what") == "connected");
     CHECK(f.view()["log"].size() == 50 && at(f.view()["log"], 0).str("name") == "pc 249");
+}
+
+void reconnects() {
+    Fixture f;
+    f.list.load("", true);
+    f.list.seed({kPhone, kLaptop});
+    auto logged = [&] { return f.saved()["log"].size(); };
+    f.list.connected(kPhone);
+    const int saves = f.saves;
+    f.wait(599);
+    f.list.connected(kPhone);
+    CHECK(logged() == 1 && f.saves == saves);
+    f.wait(1); // counted from the entry, not from the connection that was left out
+    f.list.connected(kPhone);
+    CHECK(logged() == 2);
+    f.list.connected(kLaptop);
+    f.list.connected(kPhone);
+    CHECK(logged() == 4);
+    CHECK(f.change(R"({"remove":"nPhone"})") == 200 && logged() == 5);
+    f.list.connected(kPhone); // the newest entry of this device is another one
+    CHECK(logged() == 6);
+    f.unix -= 86400; // a clock that was set back must not silence the log for a day
+    f.list.connected(kPhone);
+    CHECK(logged() == 7);
+}
+
+struct FakeSession {
+    bool dead = false;
+    bool expired() const { return dead; }
+};
+struct Use {
+    std::string user;
+    std::shared_ptr<FakeSession> session = std::make_shared<FakeSession>();
+};
+
+void oneDeviceAtATime() {
+    FlatMap<std::string, Use> sessions;
+    std::vector<std::shared_ptr<FakeSession>> ended;
+    CHECK(otherUser(sessions, "nPhone") == sessions.end());
+    CHECK(publishSession(sessions, "p1", Use{"nPhone"}, false, ended) && publishSession(sessions, "p2", Use{"nPhone"}, false, ended));
+    CHECK(sessions.size() == 2 && ended.empty());
+
+    CHECK(otherUser(sessions, "nLaptop")->first == "p1" && otherUser(sessions, "nPhone") == sessions.end());
+    CHECK(!publishSession(sessions, "l1", Use{"nLaptop"}, false, ended) && sessions.size() == 2 && ended.empty());
+    const auto first = sessions.find("p1")->second.session;
+    CHECK(publishSession(sessions, "l1", Use{"nLaptop"}, true, ended));
+    CHECK(sessions.size() == 1 && sessions.contains("l1") && ended.size() == 2 && ended[0] == first);
+
+    // A session that is over and only waits to be swept away is in nobody's way.
+    ended.clear();
+    sessions.find("l1")->second.session->dead = true;
+    CHECK(otherUser(sessions, "nPhone") == sessions.end());
+    CHECK(publishSession(sessions, "p3", Use{"nPhone"}, false, ended) && sessions.size() == 1 && ended.size() == 1);
+
+    // Both saw a free computer, both got ready: one of them is told no.
+    for (int round = 0; round < 200; ++round) {
+        sessions.clear();
+        std::mutex mutex;
+        std::atomic<int> ready{0}, in{0};
+        auto offer = [&](const std::string& who) {
+            {
+                std::lock_guard lock(mutex);
+                if (otherUser(sessions, who) != sessions.end()) return;
+            }
+            for (++ready; ready < 2;) std::this_thread::yield();
+            std::vector<std::shared_ptr<FakeSession>> none;
+            std::lock_guard lock(mutex);
+            if (publishSession(sessions, who, Use{who}, false, none)) ++in;
+        };
+        std::thread a(offer, "a"), b(offer, "b");
+        a.join();
+        b.join();
+        CHECK(in == 1 && sessions.size() == 1);
+    }
 }
 
 void names() {
@@ -266,6 +346,8 @@ void names() {
     auto name = [&](size_t i) { return at(f.saved()["allowed"], i).str("name"); };
     CHECK(name(0) == "ab[2J" && name(1) == longName.substr(0, 64 * 3) && name(2) == "c");
     CHECK(name(3) == "xyz" && name(4) == "ok" && name(5) == "휴대폰 📱");
+
+    CHECK(Devices::label({"n1", "a\nb", true}) == "ab" && Devices::label({"n1", "", true}) == "n1" && Devices::label({}).empty());
 
     // Names and states are those Tailscale gives now.
     auto view = f.view({{"a", "renamed", true}}, "a");
@@ -285,6 +367,8 @@ int main() {
     removeAndSwitch();
     diskFull();
     limits();
+    reconnects();
+    oneDeviceAtATime();
     names();
     std::printf("test_devices: PASS (%d checks)\n", g_checks);
     return 0;

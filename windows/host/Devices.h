@@ -1,5 +1,6 @@
 #pragma once
 #include "Json.h"
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <ctime>
@@ -7,6 +8,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace tv {
@@ -44,6 +46,8 @@ public:
     int change(JsonVal body, std::string_view self, std::string& removed, std::string& error);
     void write(MutJsonVal out, const std::vector<DeviceNode>& nodes, std::string_view here) const;
     void connected(const DeviceNode& who);
+    // The name as the list and the log show it, empty when nothing is known of the device.
+    static std::string label(const DeviceNode& who);
 
 private:
     struct Allowed { std::string id, name; int64_t since = 0; };
@@ -62,4 +66,26 @@ private:
     std::vector<Entry> log_;
     std::vector<Question> questions_;
 };
+
+// A computer is used by one device at a time, which may hold several sessions. `sessions` maps to values with a `user`
+// and a `session`; the caller holds their lock. One that is over and only waits to be swept away is in nobody's way.
+template <class Sessions>
+auto otherUser(Sessions& sessions, std::string_view user) {
+    return std::find_if(sessions.begin(), sessions.end(), [&](const auto& item) {
+        return item.second.user != user && !item.second.session->expired();
+    });
+}
+
+// Adds a session, unless another device came first and is not to be replaced. What others had goes to `ended`.
+template <class Sessions, class Entry, class Ended>
+bool publishSession(Sessions& sessions, std::string key, Entry entry, bool takeOver, Ended& ended) {
+    if (!takeOver && otherUser(sessions, entry.user) != sessions.end()) return false;
+    for (auto it = sessions.begin(); it != sessions.end();) {
+        if (it->second.user == entry.user) { ++it; continue; }
+        ended.push_back(std::move(it->second.session));
+        it = sessions.erase(it);
+    }
+    sessions.emplace(std::move(key), std::move(entry));
+    return true;
+}
 } // namespace tv

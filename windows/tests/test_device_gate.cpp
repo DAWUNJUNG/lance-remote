@@ -1,5 +1,6 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include "DirectNetwork.h"
 #include "HostInternal.h"
 #include "SettingsStore.h"
 #include "WinFs.h"
@@ -286,6 +287,63 @@ int main() {
     asked = from(kPhone, "POST", "/api/ask", "{}");
     check(local("POST", "/api/devices", "{\"allow\":\"" + asked.str("id") + "\"}").status == 200 &&
           from(kPhone, "GET", "/api/control-state").status == 200, "and set a broken file right");
+
+    // One device at a time. `test` keeps the offers from asking the other desktop over the network; they end at the
+    // missing sdp, after the place was given to them.
+    check(local("POST", "/api/devices", R"({"on":false})").status == 200, "the rule does not need the switch");
+    setTailnet({peer("nPhone", kPhone, "phone", "phone.ts.net"), peer("nLate", kNew, "late", "late.ts.net")});
+    age(61);
+    check(from(kNew, "GET", "/api/control-state").status == 200, "the second device");
+    Display screen;
+    screen.id = "d1";
+    screen.bounds = {0, 0, 1280, 720};
+    state.available = [&] { return std::vector<Display>{screen}; };
+    state.test = true;
+    http::Server offers, directOffers;
+    const int offerPort = offers.bind_to_any_port("127.0.0.1"), directOfferPort = directOffers.bind_to_any_port("127.0.0.1");
+    if (offerPort <= 0 || directOfferPort <= 0) return 1;
+    registerSessionRoutes(offers, false, state);
+    registerSessionRoutes(directOffers, true, state);
+    std::thread offerWorker([&] { offers.listen_after_bind(); }), directOfferWorker([&] { directOffers.listen_after_bind(); });
+    auto use = [&](const char* key, const char* owner, const char* user, const char* name) {
+        auto session = std::make_shared<Session>(state.rtc, screen, 60, 25000000);
+        std::lock_guard lock(state.mutex);
+        state.sessions.emplace(key, Active{owner, "page", {}, false, session, "", user, name});
+    };
+    auto offer = [&](const char* ip, const std::string& more = {}) {
+        return request(offerPort, "POST", "/api/offer", {{"Host", kHost}, {"X-Forwarded-For", ip}},
+                       R"({"fps":60,"displayID":"d1")" + more + "}");
+    };
+    auto went = [](const Answer& got) { return got.status == 400 && got.str("error") == "Missing sdp"; };
+    check(went(offer(kPhone)), "a free computer");
+    use("phone", kPhone, "nPhone", "phone");
+    check(went(offer(kPhone)) && has("phone"), "a second session of the same device");
+    for (const char* more : {"", R"(,"takeOver":"true")", R"(,"takeOver":1)", R"(,"takeOver":false)", R"(,"clientId":"page")"}) {
+        const auto got = offer(kNew, more);
+        check(got.status == 409 && got.str("code") == "in-use" && got.str("by") == "phone" &&
+                  got.str("error") == "Another device is using this computer." && has("phone"), std::string("in use") + more);
+    }
+    check(went(offer(kNew, R"(,"takeOver":true)")) && !has("phone"), "taken over");
+    use("late", kNew, "nLate", "late");
+    check(offer(kPhone).str("by") == "late", "the one before does not take it back by itself");
+    if (!resolveDirectHostIP("", "127.0.0.1").empty()) { // needs a network to be direct on
+        auto directOffer = [&](const std::string& more = {}) {
+            return request(directOfferPort, "POST", "/api/offer", cookie, R"({"fps":60,"displayID":"d1")" + more + "}");
+        };
+        check(directOffer().status == 409 && directOffer().str("by") == "late", "Direct waits too");
+        check(went(directOffer(R"(,"takeOver":true)")) && !has("late"), "and can take over");
+        use("direct", "100.64.0.60", "direct 100.64.0.60", "");
+        const auto got = directOffer();
+        check(got.status == 409 && got.body.find("\"by\"") == std::string::npos, "nobody knows the name of a Direct device");
+    }
+    offers.stop();
+    directOffers.stop();
+    offerWorker.join();
+    directOfferWorker.join();
+    {
+        std::lock_guard lock(state.mutex);
+        state.sessions.clear();
+    }
 
     server.stop();
     direct.stop();

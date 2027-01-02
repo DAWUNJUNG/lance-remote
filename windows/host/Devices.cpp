@@ -6,6 +6,7 @@ namespace tv {
 namespace {
 constexpr size_t kMaxAllowed = 256, kMaxLog = 200, kShownLog = 50, kMaxName = 64;
 constexpr ptrdiff_t kMaxQuestions = 8;
+constexpr int64_t kReconnect = 600; // seconds
 constexpr auto kQuestionLife = std::chrono::seconds(120), kAfterNo = std::chrono::seconds(60);
 
 int secondsLeft(Devices::Clock::duration left) {
@@ -246,8 +247,17 @@ void Devices::write(MutJsonVal out, const std::vector<DeviceNode>& nodes, std::s
 
 void Devices::connected(const DeviceNode& who) {
     std::lock_guard lock(mutex_);
-    logLocked(who.id, cleanName(who.name, who.id), "connected");
+    // A device that keeps losing its connection must not push everything else out of the log.
+    if (!log_.empty() && log_.back().id == who.id && log_.back().what == "connected") {
+        const auto passed = unixNow() - log_.back().at;
+        if (passed >= 0 && passed < kReconnect) return;
+    }
+    logLocked(who.id, label(who), "connected");
     saveLocked();
+}
+
+std::string Devices::label(const DeviceNode& who) {
+    return cleanName(who.name, who.id);
 }
 
 void Devices::logLocked(const std::string& id, const std::string& name, const char* what) {
