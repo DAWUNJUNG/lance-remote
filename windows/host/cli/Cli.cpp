@@ -13,6 +13,7 @@
 #include <charconv>
 #include <cstdarg>
 #include <cstdio>
+#include <ctime>
 
 namespace tv {
 namespace {
@@ -96,6 +97,11 @@ void printHelp() {
         "                                     Create or resize the virtual display\n"
         "  lance-remote display remove          Remove the virtual display\n"
         "  lance-remote wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC\n"
+        "  lance-remote devices                 Show who may control this PC, and who is asking\n"
+        "  lance-remote devices allow <number>  Say yes to the device that shows this number\n"
+        "  lance-remote devices refuse <number> Say no to it\n"
+        "  lance-remote devices remove <device> Take a device off the list\n"
+        "  lance-remote devices on|off          Ask before a new device may connect, or do not\n"
         "  lance-remote --help                  Show this help message\n"
         "\n"
         "Troubleshooting & agent guide: https://github.com/DAWUNJUNG/lance-remote/blob/main/SKILL.md\n");
@@ -400,6 +406,72 @@ int runWake(const std::vector<std::string>& args) {
     return 0;
 }
 
+int runDevices(const std::vector<std::string>& args) {
+    const std::string action = args.size() > 2 ? args[2] : std::string{};
+    const bool named = action == "allow" || action == "refuse" || action == "remove";
+    if (args.size() != (named ? 4u : action.empty() ? 2u : 3u) || !(named || action.empty() || action == "on" || action == "off"))
+        return fail("Usage: lance-remote devices [allow <number> | refuse <number> | remove <device> | on | off]");
+
+    JsonDoc list;
+    const auto call = [&](const wchar_t* method, const std::string& body, std::string& error) {
+        const auto res = localApi(method, L"/api/devices", body);
+        list = JsonDoc::parse(res.body);
+        if (res.status == 200 && list.isObject()) return true;
+        error = list.root().str("error");
+        if (res.status == 0) error = "Lance Remote is not running. Run `lance-remote start` first.";
+        else if (error.empty()) error = "Could not read the list of devices.";
+        return false;
+    };
+    std::string error;
+    if (!call(L"GET", {}, error)) return fail(error);
+    if (!action.empty()) {
+        auto body = MutJsonDoc::object();
+        if (action == "on" || action == "off") {
+            body.root().set("on", action == "on");
+        } else if (action == "remove") {
+            std::string id;
+            int found = 0;
+            list["allowed"].forEachArray([&](JsonVal device) {
+                if (device.str("id") == args[3]) { id = args[3]; found = -1; }
+                if (found < 0 || _wcsicmp(i18n::toWide(device.str("name")).c_str(), i18n::toWide(args[3]).c_str()) != 0) return;
+                id = device.str("id");
+                ++found;
+            });
+            if (!found) return fail("This device is not in the list.");
+            if (found > 1) return fail("More than one device has this name. Use its ID.");
+            body.root().set("remove", id);
+        } else {
+            std::string id;
+            list["asking"].forEachArray([&](JsonVal question) { if (question.str("number") == args[3]) id = question.str("id"); });
+            if (id.empty()) return fail("Nobody is asking with the number " + args[3] + ".");
+            body.root().set(action.c_str(), id);
+        }
+        if (!call(L"POST", body.dump(), error)) return fail(error);
+    }
+
+    cli::say(stdout, list.root().boolean("on") ? "New devices: wait for a yes\n" : "New devices: connect without asking\n");
+    if (list["asking"].size()) cli::say(stdout, "Asking:\n");
+    list["asking"].forEachArray([](JsonVal question) {
+        cli::say(stdout, "  - %s: %s\n", question.str("number").c_str(), question.str("name").c_str());
+    });
+    cli::say(stdout, list["allowed"].size() ? "Allowed:\n" : "Allowed: none\n");
+    list["allowed"].forEachArray([](JsonVal device) {
+        cli::say(stdout, "  - %s (%s, ID %s)\n", device.str("name").c_str(), device.boolean("online") ? "online" : "offline", device.str("id").c_str());
+    });
+    if (list["log"].size()) cli::say(stdout, "Last entries:\n");
+    int shown = 0;
+    list["log"].forEachArray([&](JsonVal entry) {
+        if (++shown > 10) return;
+        const std::time_t at = static_cast<std::time_t>(entry.i64("at"));
+        std::tm local{};
+        char time[32] = "?";
+        if (localtime_s(&local, &at) == 0) std::strftime(time, sizeof(time), "%Y-%m-%d %H:%M", &local);
+        cli::say(stdout, "  - %s, %s, %s\n", time, entry.str("what").c_str(), entry.str("name").c_str());
+    });
+    std::fflush(stdout);
+    return 0;
+}
+
 } // namespace
 
 namespace cli {
@@ -446,7 +518,7 @@ bool isCliCommand(const std::vector<std::string>& args) {
     if (args.size() < 2) return false;
     const auto& cmd = args[1];
     return cmd == "start" || cmd == "stop" || cmd == "url" || cmd == "status" ||
-           cmd == "update" || cmd == "direct" || cmd == "display" || cmd == "wake" ||
+           cmd == "update" || cmd == "direct" || cmd == "display" || cmd == "wake" || cmd == "devices" ||
            cmd == "help" || cmd == "--help" || cmd == "-h";
 }
 
@@ -470,6 +542,7 @@ int runCli(const std::vector<std::string>& args, bool attachConsole) {
     if (cmd == "direct") return runDirect(args);
     if (cmd == "display") return runDisplay(args);
     if (cmd == "wake") return runWake(args);
+    if (cmd == "devices") return runDevices(args);
     printHelp();
     return 2;
 }

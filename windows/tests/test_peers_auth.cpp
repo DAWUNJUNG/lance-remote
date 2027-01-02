@@ -140,6 +140,10 @@ int main() {
     state.directCfg.enabled = true;
     state.directCfg.token = "A3K9M7";
 
+    // Both are allowed: this test is about who reaches the routes, test_device_gate about who may use them.
+    state.devices.seed(deviceNodes(state.net.peers));
+    state.readPeers = [] { TailnetResult none; none.errKind = TailnetErrKind::Transient; return none; };
+
     std::atomic<bool> trustedProxy{true};
     state.tailscaleProxyVerifier = [&](int, int) { return trustedProxy.load(); };
 
@@ -288,7 +292,7 @@ int main() {
             break;
         }
 
-        // 5. Unauthenticated / untrusted remote requests on main listener -> 403
+        // 5. Unauthenticated / untrusted remote requests on main listener -> 403, an address nobody knows -> 401
         auto rNoXff = rawRequest(mainPort, "GET", "/api/peers", "win.ts.net:7443");
         auto rWrongHost = rawRequest(mainPort, "GET", "/api/peers", "other.ts.net:7443",
                                      {{"X-Forwarded-For", "100.64.0.99"}});
@@ -300,7 +304,7 @@ int main() {
         auto rUntrustedProxy = rawRequest(mainPort, "GET", "/api/peers", "win.ts.net:7443",
                                           {{"X-Forwarded-For", "100.64.0.99"}});
         trustedProxy.store(true);
-        if (rNoXff.status != 403 || rWrongHost.status != 403 || rUnknownIp.status != 403 ||
+        if (rNoXff.status != 403 || rWrongHost.status != 403 || rUnknownIp.status != 401 ||
             rFunnel.status != 403 || rUntrustedProxy.status != 403) {
             std::fprintf(stderr, "FAIL: unauth checks %d %d %d %d %d\n",
                          rNoXff.status, rWrongHost.status, rUnknownIp.status,

@@ -33,4 +33,8 @@ void removeLocalKey(std::string_view expectedKey = {}, const std::wstring& pathO
 bool refreshLocalKeyAcl(const std::wstring& pathOverride = {}, bool onlyIfUserChanged = false);
 bool verifyLocalKeyAcl(const std::wstring& path, bool checkRead = true);
 
+// The text of devices.json. `missing` only when there is none: one that cannot be read comes back empty.
+std::string readDevices(bool& missing, const std::wstring& pathOverride = {});
+bool writeDevices(const std::string& text, const std::wstring& pathOverride = {});
+
 } // namespace tv::settings

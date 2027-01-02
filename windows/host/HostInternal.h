@@ -1,4 +1,5 @@
 #pragma once
+#include "Devices.h"
 #include "DirectNetwork.h"
 #include "rtc/Session.h"
 #include "Tailnet.h"
@@ -20,7 +21,14 @@
 namespace tv::host_detail {
 using Req = http::Request;
 using Res = http::Response;
-struct Active { std::string owner, clientId; std::vector<std::string> hostIPs; bool direct = false; std::shared_ptr<Session> session; };
+struct Active {
+    std::string owner, clientId;
+    std::vector<std::string> hostIPs;
+    bool direct = false;
+    std::shared_ptr<Session> session;
+    std::string deviceId;
+    std::string user, userName; // the device this computer is used by, see `otherUser`; the name only where it is known
+};
 using SessionMap = tv::FlatMap<std::string, Active>;
 struct AuthFailures {
     tv::FlatMap<std::string, std::vector<std::chrono::steady_clock::time_point>> byPeer;
@@ -39,6 +47,11 @@ struct HostState {
     std::mutex displayModeMutex;
     Tailnet net;
     PeerCache peerCache;
+    Devices devices; // may be asked while `mutex` is held, never the other way round
+    std::mutex peersReader; // one reads the peers again, the others wait for its result; locked before `mutex`
+    std::chrono::steady_clock::time_point peersAt{};      // when `net.peers` was read, guarded by `mutex`
+    std::chrono::steady_clock::time_point peersTriedAt{}; // guarded by `peersReader`
+    std::function<TailnetResult()> readPeers; // a test's own instead of readTailnet
     DirectConfig directCfg;
     std::string directError;
     std::string lastSessionError;
@@ -93,7 +106,15 @@ JsonDoc parseBody(const std::string& text);
 std::string peerIP(const Req& req);
 std::string directPeerIP(const Req& req);
 bool isDirectCookieValid(const Req& req, const std::string& token);
+// Who sends a request on the main listener. `node` is the device behind it, when it is a known one of the tailnet.
+enum class Caller { Local, Self, Allowed, Stranger };
+struct CallerInfo { Caller kind = Caller::Stranger; DeviceNode node; };
+// `decide`: this answer lets the request in, so the list of peers it rests on must not be an old one.
+CallerInfo callerOf(HostState& state, const Req& r, bool decide = false);
+std::vector<DeviceNode> deviceNodes(const std::vector<TailnetPeer>& peers);
+void replyDeviceNotAllowed(Res& res);
 void registerTailnetAuth(http::Server& server, HostState& state);
+void registerDeviceRoutes(http::Server& server, HostState& state);
 void registerDirectAuth(http::Server& srv, HostState& state);
 void expireAuthFailures(HostState& state);
 void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state);

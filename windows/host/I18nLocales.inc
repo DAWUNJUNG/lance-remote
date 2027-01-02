@@ -92,6 +92,9 @@ constexpr char kZhHansBlob[] =
     "{n} 分钟前\0"
     "{n} 小时前\0"
     "{n} 天前\0"
+    "有新设备想要控制这台电脑。只有当它是您的设备并显示相同的数字时才允许。\0"
+    "允许\0"
+    "不允许\0"
     "已开启，但没有可用的网络连接。\0"
     "无法加载设备。请按 F5 重试。\0"
     "剪贴板正被占用。请重试。\0"
@@ -202,6 +205,9 @@ constexpr char kZhHantBlob[] =
     "{n} 分鐘前\0"
     "{n} 小時前\0"
     "{n} 天前\0"
+    "有新裝置想要控制這台電腦。只有當它是您的裝置並顯示相同的數字時才允許。\0"
+    "允許\0"
+    "不允許\0"
     "已開啟，但沒有可用的網路連線。\0"
     "無法載入裝置。請按 F5 再試一次。\0"
     "剪貼簿使用中。請再試一次。\0"
@@ -312,6 +318,9 @@ constexpr char kJaBlob[] =
     "{n}分前\0"
     "{n}時間前\0"
     "{n}日前\0"
+    "新しいデバイスがこのパソコンを操作しようとしています。自分のデバイスで、同じ番号が表示されているときだけ許可してください。\0"
+    "許可\0"
+    "許可しない\0"
     "オンですが、ネットワークに接続されていません。\0"
     "デバイスを読み込めませんでした。F5 を押してもう一度お試しください。\0"
     "クリップボードを使用中です。もう一度お試しください。\0"
@@ -424,6 +433,9 @@ constexpr char kKoBlob[] =
     "{n}분 전\0"
     "{n}시간 전\0"
     "{n}일 전\0"
+    "새 기기가 이 컴퓨터를 조작하려고 해요. 내 기기가 맞고 같은 번호가 보일 때만 허락해 주세요.\0"
+    "허락\0"
+    "거절\0"
     "연결된 네트워크가 없어요.\0"
     "기기 목록을 불러오지 못했어요. F5를 눌러 다시 해 주세요.\0"
     "다른 프로그램이 복사하는 중이에요. 잠시 뒤에 다시 해 주세요.\0"
@@ -532,7 +544,10 @@ constexpr char kDeBlob[] =
     "gerade eben\0"
     "vor {n} Min.\0"
     "vor {n} Std.\0"
-    "vor {n} T.\0";
+    "vor {n} T.\0"
+    "Ein neues Gerät möchte diesen PC steuern. Nur erlauben, wenn es ein eigenes Gerät ist und dieselbe Zahl anzeigt.\0"
+    "Erlauben\0"
+    "Nicht erlauben\0";
 
 
 constexpr char kFrBlob[] =
@@ -628,7 +643,10 @@ constexpr char kFrBlob[] =
     "à l’instant\0"
     "il y a {n} min\0"
     "il y a {n} h\0"
-    "il y a {n} j\0";
+    "il y a {n} j\0"
+    "Un nouvel appareil veut contrôler ce PC. Ne l’autorisez que s’il est à vous et affiche le même numéro.\0"
+    "Autoriser\0"
+    "Refuser\0";
 
 
 constexpr char kEsBlob[] =
@@ -724,7 +742,10 @@ constexpr char kEsBlob[] =
     "ahora mismo\0"
     "hace {n} min\0"
     "hace {n} h\0"
-    "hace {n} d\0";
+    "hace {n} d\0"
+    "Un dispositivo nuevo quiere controlar este PC. Permítelo solo si es tuyo y muestra el mismo número.\0"
+    "Permitir\0"
+    "No permitir\0";
 
 
 constexpr char kPtBlob[] =
@@ -820,4 +841,7 @@ constexpr char kPtBlob[] =
     "agora\0"
     "há {n} min\0"
     "há {n} h\0"
-    "há {n} d\0";
+    "há {n} d\0"
+    "Um novo dispositivo quer controlar este PC. Permita apenas se ele for seu e mostrar o mesmo número.\0"
+    "Permitir\0"
+    "Não permitir\0";

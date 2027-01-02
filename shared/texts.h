@@ -1045,6 +1045,11 @@ static const char *const tr_text_table[][5] = {
      "                                     Create or resize the virtual display\n"
      "  lance-remote display remove          Remove the virtual display\n"
      "  lance-remote wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC\n"
+     "  lance-remote devices                 Show who may control this PC, and who is asking\n"
+     "  lance-remote devices allow <number>  Say yes to the device that shows this number\n"
+     "  lance-remote devices refuse <number> Say no to it\n"
+     "  lance-remote devices remove <device> Take a device off the list\n"
+     "  lance-remote devices on|off          Ask before a new device may connect, or do not\n"
      "  lance-remote --help                  Show this help message\n"
      "\n"
      "Troubleshooting & agent guide: https://github.com/DAWUNJUNG/lance-remote/blob/main/SKILL.md",
@@ -1064,9 +1069,31 @@ static const char *const tr_text_table[][5] = {
      "                                        가상 모니터 만들기, 크기 바꾸기\n"
      "  lance-remote display remove          가상 모니터 없애기\n"
      "  lance-remote wake <기기|MAC>         꺼진 컴퓨터 깨우기\n"
+     "  lance-remote devices                 연결할 수 있는 기기와 허락을 기다리는 기기 보기\n"
+     "  lance-remote devices allow <번호>    이 번호가 보이는 기기 허락하기\n"
+     "  lance-remote devices refuse <번호>   이 번호가 보이는 기기 거절하기\n"
+     "  lance-remote devices remove <기기>   목록에서 기기 빼기\n"
+     "  lance-remote devices on|off          새 기기를 허락받고 연결하기 켜기, 끄기\n"
      "  lance-remote --help                  이 도움말 보기\n"
      "\n"
      "문제 해결 안내: https://github.com/DAWUNJUNG/lance-remote/blob/main/SKILL.md"},
+    {"Could not read the list of devices.", "기기 목록을 읽지 못했어요."},
+    {"Could not save the list of devices.", "기기 목록을 저장하지 못했어요."},
+    {"The list of devices is not ready yet.", "기기 목록이 아직 준비되지 않았어요. Tailscale에 연결된 뒤 다시 해 주세요."},
+    {"Too many devices. Remove one first.", "기기가 너무 많아요. 먼저 하나를 빼 주세요."},
+    {"This device is not in the list.", "목록에 없는 기기예요."},
+    {"More than one device has this name. Use its ID.", "이름이 같은 기기가 여러 대예요. ID로 골라 주세요."},
+    {"Nobody is asking with the number {}.", "{}번으로 기다리는 기기가 없어요."},
+    {"This question is over.", "이 요청은 이미 끝났어요."},
+    {"New devices: wait for a yes", "새 기기:  허락을 받아야 연결돼요"},
+    {"New devices: connect without asking", "새 기기:  허락 없이 연결돼요"},
+    {"Asking:", "기다리는 기기:"},
+    {"Allowed: none", "허락한 기기: 없음"},
+    {"Allowed:", "허락한 기기:"},
+    {"Last entries:", "최근 기록:"},
+    {"allowed", "허락함"},
+    {"refused", "거절함"},
+    {"removed", "목록에서 뺌"},
 
     /* --- Windows: windows and setup --- */
     {"TailRemote or another build of this program is on this PC:\r\n{}\r\n\r\nBoth use the same settings and port, so only one can be used. Close or uninstall it first. If it was installed after this build, run this build's setup again afterwards.",

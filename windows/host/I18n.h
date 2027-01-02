@@ -131,6 +131,11 @@ enum class Key {
     TimeHourAgoFmt,
     TimeDayAgoFmt,
 
+    // The window that asks whether a new device may connect
+    DeviceAskText,
+    DeviceAskAllow,
+    DeviceAskRefuse,
+
     // Technical errors (tables other than English and Korean omit these and fall back to kEn)
     DirectStatusNoInterface,
     DevicesLoadFailed,

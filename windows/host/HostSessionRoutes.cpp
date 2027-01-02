@@ -76,6 +76,25 @@ bool parseFiniteDouble(const std::string& raw, double& out) {
     return true;
 }
 
+void replyInUse(Res& res, const std::string& by) {
+    auto doc = MutJsonDoc::object();
+    doc.root().set("error", "Another device is using this computer.").set("code", "in-use");
+    if (!by.empty()) doc.root().set("by", by);
+    reply(res, doc, 409);
+}
+
+void replyReverseControl(Res& res) {
+    auto doc = MutJsonDoc::object();
+    doc.root().set("code", "reverse-control").set("error", "The other desktop is controlling this one.");
+    reply(res, doc, 409);
+}
+
+// Tells the viewers that another one came in their place, and closes them.
+void endReplaced(std::vector<std::shared_ptr<Session>>& replaced) {
+    for (const auto& s : replaced) s->sendMessage("session-replaced");
+    replaced.clear();
+}
+
 RECT resolveDisplayBounds(const std::string& displayId) {
     auto list = displays();
     if (!displayId.empty()) {
@@ -151,6 +170,11 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
         std::vector<std::string> hostIPs;
         if (!generateId(key, &idErr)) return replyError(res, idErr, 400);
         auto owner = ownerOf(r);
+        const auto caller = isDirect ? CallerInfo{} : callerOf(state, r);
+        // Never the clientId for this: a page says that about itself.
+        const auto user = isDirect ? "direct " + owner : caller.node.id.empty() ? owner : caller.node.id;
+        const bool takeOver = offer["takeOver"].isBool() && offer.boolean("takeOver", false);
+        const bool switchDirection = offer.boolean("switchDirection", false);
         if (!offer["displayID"].isString()) return replyError(res, "Missing displayID", 400);
         const auto displayID = offer.str("displayID");
         const bool showCursor = offer.boolean("showCursor", false);
@@ -167,10 +191,9 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             }
         }
         auto survivingSessions = [&]() -> size_t {
-            if (clientId.empty()) return sessions.size();
             size_t count = 0;
             for (const auto& [sid, active] : sessions) {
-                if (active.clientId == clientId) ++count;
+                if (active.user == user && (clientId.empty() || active.clientId == clientId)) ++count;
             }
             return count;
         };
@@ -190,6 +213,8 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             }
         }
         vanished.reset();
+        bool inUse = false;
+        std::string usedBy;
         {
             std::lock_guard lock(mutex);
             if (survivingSessions() >= 8) return replyError(res, "Host session limit reached", 429);
@@ -212,6 +237,16 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             auto d=std::find_if(outputs.begin(),outputs.end(),[&](const auto& display){return display.id==displayID;});
             if(d==outputs.end()) return replyError(res, "Display unavailable", 404);
             targetDisplay = *d;
+            if (auto other = otherUser(sessions, user); other != sessions.end()) {
+                inUse = true;
+                usedBy = other->second.userName;
+            }
+        }
+        if (inUse) {
+            // This answer comes first, and before anybody loses a session for an offer that is refused. With switchDirection
+            // the other desktop gives way further down.
+            if (!isDirect && !test && !switchDirection && reverseActive(dns, false)) return replyReverseControl(res);
+            if (!takeOver) return replyInUse(res, usedBy);
         }
         // Construct Session outside `mutex`.
         std::shared_ptr<Session> session = std::make_shared<Session>(rtc, targetDisplay, fps, cap, showCursor);
@@ -220,6 +255,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
         }
         int rejectStatus = 0;
         const char* rejectMsg = nullptr;
+        std::vector<std::shared_ptr<Session>> displaced;
         {
             std::lock_guard lock(mutex);
             if (survivingSessions() >= 8) {
@@ -228,13 +264,21 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             } else if (isDirect && (!directCfg.enabled || !isDirectCookieValid(r, directCfg.token))) {
                 rejectStatus = 401;
                 rejectMsg = "Authentication required.";
+            } else if (!isDirect && caller.kind != Caller::Local && !state.devices.allows(caller.node.id)) {
+                rejectStatus = 401; // removed since the request came in; from here on a removal finds the session
+            } else if (!publishSession(sessions, key, Active{owner, clientId, hostIPs, isDirect, session, caller.node.id, user,
+                                                             Devices::label(caller.node)}, takeOver, displaced)) {
+                rejectStatus = 409; // another device was faster
+                if (auto other = otherUser(sessions, user); other != sessions.end()) usedBy = other->second.userName;
             } else {
-                sessions.emplace(key, Active{owner, clientId, hostIPs, isDirect, session});
                 idleSince.reset();
             }
         }
+        endReplaced(displaced);
         if (rejectStatus != 0) {
             session.reset();
+            if (rejectStatus == 409) return replyInUse(res, usedBy);
+            if (!rejectMsg) return replyDeviceNotAllowed(res);
             return replyError(res, rejectMsg, rejectStatus);
         }
         auto failOffer = [&](const std::string& msg) {
@@ -247,12 +291,10 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             }
             return replyError(res, msg, 400);
         };
-        if (!isDirect && !test && reverseActive(dns, offer.boolean("switchDirection",false))) {
+        if (!isDirect && !test && reverseActive(dns, switchDirection)) {
             std::lock_guard lock(mutex);
             sessions.erase(key);
-            auto doc = MutJsonDoc::object();
-            doc.root().set("code", "reverse-control").set("error", "The other desktop is controlling this one.");
-            return reply(res, doc, 409);
+            return replyReverseControl(res);
         }
         {
             std::lock_guard lock(mutex);
@@ -282,7 +324,6 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
                              codec, preferred, isDirect, hevcLevel, maxWidth, maxHeight, hdr)) {
             return failOffer(ansErr.empty() ? "Session offer failed" : ansErr);
         }
-        std::vector<std::shared_ptr<Session>> displaced;
         {
             std::lock_guard lock(mutex);
             if (isDirect && (!directCfg.enabled || !isDirectCookieValid(r, directCfg.token))) {
@@ -303,11 +344,8 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
                 }
             }
         }
-        if (!displaced.empty()) {
-            const std::string msg = "session-replaced";
-            for (const auto& s : displaced) s->sendMessage(msg);
-            displaced.clear();
-        }
+        endReplaced(displaced);
+        if (!caller.node.id.empty()) state.devices.connected(caller.node);
         auto doc = MutJsonDoc::object();
         doc.root().set("sessionID", key)
                   .set("sdp", sdp);
