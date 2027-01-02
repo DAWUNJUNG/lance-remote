@@ -1,6 +1,9 @@
 #ifdef TAILREMOTE_HAS_PIPEWIRE
 #include "capture/tr_capture_pipewire_internal.h"
+#include <spa/param/param.h>
+#if __has_include(<spa/param/buffers.h>) /* not in the PipeWire of older distributions */
 #include <spa/param/buffers.h>
+#endif
 #include <spa/param/video/format-utils.h>
 #include <spa/pod/filter.h>
 #include <spa/pod/iter.h>

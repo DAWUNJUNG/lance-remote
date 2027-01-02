@@ -153,7 +153,8 @@ static int run_multicall_mock(int argc, char **argv) {
     }
     if (argc >= 4 && strcmp(argv[1], "serve") == 0 &&
         strcmp(argv[2], "status") == 0 && strcmp(argv[3], "--json") == 0) {
-        puts("{\"Web\":{\"nixos-box.tailnet.ts.net:7443\":{}}}");
+        puts("{\"Web\":{\"nixos-box.tailnet.ts.net:7443\":{\"Handlers\":{\"/\":"
+             "{\"Proxy\":\"http://127.0.0.1:7442\"}}}}}");
         return 0;
     }
     if (argc >= 4 && strcmp(argv[1], "serve") == 0 && strcmp(argv[3], "off") == 0) {
