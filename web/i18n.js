@@ -633,7 +633,7 @@ const HOST_SENTENCES = [
   [/configure displays|display mode|that resolution|original mode|display (?:size|dimensions)/i, 'err.resolution'],
   [/^(?:the selected |this )?display (?:is )?(?:not found|unavailable|disconnected|no longer available)|could not switch display/i, 'conn.displayGone'],
   [/session (?:is )?closed|host shutting down/i, 'err.sessionClosed'],
-  [/already controlling|is controlling this one/i, 'err.inUse'],
+  [/already controlling|is controlling this one|another device is using/i, 'err.inUse'],
   [/host is locked/i, 'conn.sessionLocked'],
   [/session limit reached/i, 'conn.full'],
   [/too many (?:failed )?attempts/i, 'unlock.limited'],
