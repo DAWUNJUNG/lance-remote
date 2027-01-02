@@ -126,6 +126,15 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         state.directCfg.token = generateDirectToken();
         if (!state.directCfg.token.empty()) saveDirectConfig(state.directCfg);
     }
+    state.devices.random = settings::generateLocalKey;
+    if (test) {
+        state.devices.seed({}); // nothing of a test is written down
+    } else {
+        bool missing = false;
+        const auto devices = settings::readDevices(missing);
+        state.devices.load(devices, missing);
+        state.devices.save = [](const std::string& text) { return settings::writeDevices(text); };
+    }
     state.restorePending = state.physicalModes;
 
     http::Server server;
@@ -204,14 +213,18 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
             std::lock_guard lock(mutex);
             wasConnected = !net.authority.empty();
         }
+        std::chrono::steady_clock::time_point peersAt{};
         auto attempt = [&]() -> TailnetResult {
             TailnetResult r;
             if (test) {
                 r.net.ip = "127.0.0.1";
                 return r;
             }
+            const auto started = std::chrono::steady_clock::now();
             r = readTailnet();
             if (!r.ok()) return r;
+            peersAt = started;
+            state.devices.seed(deviceNodes(r.net.peers));
             if (!configureServe(r.net, r.error, &r.errKind)) {
                 if (r.errKind == TailnetErrKind::None) r.errKind = TailnetErrKind::Fatal;
             }
@@ -231,6 +244,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         {
             std::lock_guard lock(mutex);
             net = std::move(current);
+            state.peersAt = peersAt;
         }
         syncMdns();
     };
@@ -430,6 +444,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     };
 
     registerCommonRoutes(server, false, state);
+    registerDeviceRoutes(server, state);
     registerPeersRoute(server, state, [&] {
         if (!test) updaterMgr.checkIfStale(resolvedLanguage(), skippedUpdateVersion());
     });

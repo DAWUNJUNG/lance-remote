@@ -209,7 +209,7 @@ bool checkBodyLimit(const Req& r, Res& res) {
         replyError(res, "Chunked transfer encoding is not supported on this endpoint", 411);
         return false;
     }
-    const size_t limit = r.path == "/api/clipboard" ? (4 * 1024 * 1024) : r.path == "/api/auth" ? 4096 : (512 * 1024);
+    const size_t limit = r.path == "/api/clipboard" ? (4 * 1024 * 1024) : r.path == "/api/auth" || r.path == "/api/ask" ? 4096 : (512 * 1024);
     if (r.contentLength > limit) {
         replyError(res, "Request body too large", 413);
         return false;
@@ -237,11 +237,75 @@ DirectAuthResult attemptDirectTokenAuth(std::mutex& mutex, const DirectConfig& d
 }
 } // namespace
 
+std::vector<DeviceNode> deviceNodes(const std::vector<TailnetPeer>& peers) {
+    std::vector<DeviceNode> out;
+    for (const auto& p : peers) // a rented exit server is nobody's device
+        if (!p.id.empty() && !p.dns.ends_with(".mullvad.ts.net")) out.push_back({p.id, p.name, p.online});
+    return out;
+}
+
+// An address may belong to another device by now, so a list that is a minute old decides nothing, and an unknown
+// address is looked up again. Strangers must not keep this computer busy with it: once in five seconds for all.
+static DeviceNode deviceAt(HostState& state, const std::string& ip, bool decide) {
+    const auto look = [&](DeviceNode& out) {
+        std::lock_guard lock(state.mutex);
+        const auto peer = std::find_if(state.net.peers.begin(), state.net.peers.end(), [&](const auto& p) {
+            return std::find(p.ips.begin(), p.ips.end(), ip) != p.ips.end();
+        });
+        auto nodes = peer == state.net.peers.end() ? std::vector<DeviceNode>{} : deviceNodes({*peer});
+        out = nodes.empty() ? DeviceNode{} : std::move(nodes.front());
+        return peer != state.net.peers.end() && Clock::now() - state.peersAt < std::chrono::seconds(60);
+    };
+    DeviceNode out;
+    if (look(out) || !decide) return out;
+    std::lock_guard reader(state.peersReader);
+    if (look(out) || Clock::now() - state.peersTriedAt < std::chrono::seconds(5)) return out;
+    const auto started = Clock::now();
+    auto read = state.readPeers ? state.readPeers() : readTailnet();
+    state.peersTriedAt = Clock::now();
+    if (read.ok()) {
+        std::lock_guard lock(state.mutex);
+        if (read.net.authority == state.net.authority) {
+            state.net.peers = std::move(read.net.peers);
+            state.peersAt = started;
+        }
+    }
+    look(out);
+    return out;
+}
+
+CallerInfo callerOf(HostState& state, const Req& r, bool decide) {
+    if (state.local(r)) return {Caller::Local, {}};
+    const auto ip = peerIP(r);
+    {
+        std::lock_guard lock(state.mutex);
+        const auto& own = state.net.selfIps;
+        if (std::find(own.begin(), own.end(), ip) != own.end()) return {Caller::Self, {}};
+    }
+    auto node = deviceAt(state, ip, decide);
+    const bool allowed = state.devices.allows(node.id);
+    return {allowed ? Caller::Allowed : Caller::Stranger, std::move(node)};
+}
+
+void replyDeviceNotAllowed(Res& res) {
+    auto doc = MutJsonDoc::object();
+    doc.root().set("error", "This device is not allowed yet.").set("code", "device").set("authRequired", true);
+    reply(res, doc, 401);
+}
+
+// The page and what it needs to ask a person here. It is decided before a body is read, so no upload starts.
+static bool openToStrangers(const Req& r, const CallerInfo& caller) {
+    if (r.method == "POST") return r.path == "/api/ask" && !caller.node.id.empty();
+    return (r.method == "GET" || r.method == "HEAD") &&
+           (!r.path.starts_with("/api/") || (r.method == "GET" && r.path == "/api/device"));
+}
+
 void registerTailnetAuth(http::Server& server, HostState& state) {
     server.set_pre_routing_handler([&state](const Req& r, Res& res) {
         bool hostLocal = state.local(r);
         auto host = r.get_header_value("Host");
-        bool allowed = hostLocal;
+        bool allowed = hostLocal, fromTailnet = false;
+        CallerInfo caller{Caller::Local, {}};
         if (!allowed && !state.test && !r.has_header("Tailscale-Funnel-Request")) {
             const bool proxyOk = state.tailscaleProxyVerifier
                 ? state.tailscaleProxyVerifier(r.remote_port, state.port)
@@ -257,17 +321,25 @@ void registerTailnetAuth(http::Server& server, HostState& state) {
                             allowed = (r.method == "GET" || r.method == "HEAD") &&
                                       (!r.path.starts_with("/api/") || r.path == "/api/status" ||
                                        r.path == "/api/device" || r.path == "/api/peers");
+                            caller.kind = Caller::Self;
                         } else {
-                            for (const auto& p : state.net.peers)
-                                if (std::find(p.ips.begin(), p.ips.end(), ip) != p.ips.end()) {allowed = true; break;}
+                            fromTailnet = true;
                         }
                     }
                 }
             }
         }
+        if (fromTailnet) {
+            caller = callerOf(state, r, true);
+            allowed = caller.kind == Caller::Allowed || (state.devices.ready() && state.devices.on());
+        }
         if (!allowed || r.has_header("Tailscale-Funnel-Request") ||
             (r.method != "GET" && r.method != "HEAD" && r.get_header_value("Origin") != (hostLocal ? "http://" : "https://") + host)) {
             replyError(res, "Private same-origin connection required", 403);
+            return http::Server::HandlerResponse::Handled;
+        }
+        if (caller.kind == Caller::Stranger && !openToStrangers(r, caller)) {
+            replyDeviceNotAllowed(res);
             return http::Server::HandlerResponse::Handled;
         }
         if (!checkBodyLimit(r, res)) {
@@ -275,6 +347,56 @@ void registerTailnetAuth(http::Server& server, HostState& state) {
         }
         return http::Server::HandlerResponse::Unhandled;
     });
+}
+
+void registerDeviceRoutes(http::Server& server, HostState& state) {
+    server.Post("/api/ask", [&state](const Req& r, Res& res) {
+        const auto caller = callerOf(state, r);
+        auto doc = MutJsonDoc::object();
+        if (caller.kind == Caller::Local) {
+            doc.root().set("waiting", false);
+            return reply(res, doc);
+        }
+        int retryAfter = 0;
+        const auto body = parseBody(r.body);
+        const int status = state.devices.ask(caller.node, body.root(), doc.root(), retryAfter);
+        if (retryAfter > 0) res.set_header("Retry-After", std::to_string(retryAfter));
+        reply(res, doc, status);
+    });
+    auto list = [&state](const Req& r, Res& res) {
+        const auto caller = callerOf(state, r);
+        if (caller.kind != Caller::Local && caller.kind != Caller::Allowed) return replyDeviceNotAllowed(res);
+        if (r.method == "POST") {
+            const auto body = parseBody(r.body);
+            std::string removed, error;
+            const int status = state.devices.change(body.root(), caller.node.id, removed, error);
+            std::vector<std::shared_ptr<Session>> ended;
+            {
+                std::lock_guard lock(state.mutex);
+                for (auto it = state.sessions.begin(); it != state.sessions.end(); ) {
+                    const auto& id = it->second.deviceId;
+                    if (!id.empty() && (id == removed || !state.devices.allows(id))) {
+                        ended.push_back(std::move(it->second.session));
+                        it = state.sessions.erase(it);
+                    } else {
+                        ++it;
+                    }
+                }
+            }
+            ended.clear(); // outside the lock, as for Direct sessions
+            if (status != 200) return replyError(res, error, status);
+        }
+        std::vector<DeviceNode> nodes;
+        {
+            std::lock_guard lock(state.mutex);
+            nodes = deviceNodes(state.net.peers);
+        }
+        auto doc = MutJsonDoc::object();
+        state.devices.write(doc.root(), nodes, caller.node.id);
+        reply(res, doc);
+    };
+    server.Get("/api/devices", list);
+    server.Post("/api/devices", list);
 }
 
 void registerDirectAuth(http::Server& srv, HostState& state) {
@@ -367,7 +489,7 @@ void registerDirectAuth(http::Server& srv, HostState& state) {
             return http::Server::HandlerResponse::Unhandled;
         }
 
-        if (r.path == "/api/direct" || r.path == "/api/settings" || r.path == "/api/peers") {
+        if (r.path == "/api/direct" || r.path == "/api/settings" || r.path == "/api/peers" || r.path == "/api/devices") {
             replyError(res, "Local access required.", 403);
             return http::Server::HandlerResponse::Handled;
         }

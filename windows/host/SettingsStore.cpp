@@ -453,7 +453,7 @@ bool restoreServiceUserAccess() {
     if (dir.empty()) return false;
     if (GetFileAttributesW(dir.c_str()) != INVALID_FILE_ATTRIBUTES) {
         if (!securePathHandle(dir, true, true, &sid)) return false;
-        for (const auto& file : {path, fs::join(dir, L"local.key")}) {
+        for (const auto& file : {path, fs::join(dir, L"local.key"), fs::join(dir, L"devices.json")}) {
             if (GetFileAttributesW(file.c_str()) != INVALID_FILE_ATTRIBUTES &&
                 !securePathHandle(file, false, true, &sid)) return false;
         }
@@ -728,6 +728,37 @@ bool verifyLocalKeyAcl(const std::wstring& path, bool checkRead) {
         return false;
     }
     return verifyHandleSecurity(h, authorizedUserSidBytes(), checkRead);
+}
+
+static std::wstring devicesPath(const std::wstring& pathOverride) {
+    const auto settingsPath = pathOverride.empty() ? resolveSettingsPath() : std::wstring{};
+    return settingsPath.empty() ? pathOverride : fs::join(fs::parentPath(settingsPath), L"devices.json");
+}
+
+std::string readDevices(bool& missing, const std::wstring& pathOverride) {
+    std::lock_guard lock(gSettingsMutex);
+    missing = false;
+    const auto path = devicesPath(pathOverride);
+    if (path.empty()) return {};
+    // Asked before the folder is secured: that puts a stranger's file aside, which must not look like a first start.
+    if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        const DWORD error = GetLastError();
+        missing = error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+        return {};
+    }
+    const auto parent = fs::parentPath(path);
+    if (isPathReparsePoint(parent) || isPathReparsePoint(path) || !ensurePrivateMachineDirAcl(parent, path, true)) return {};
+    return readFileBytes(path);
+}
+
+bool writeDevices(const std::string& text, const std::wstring& pathOverride) {
+    std::lock_guard lock(gSettingsMutex);
+    const auto path = devicesPath(pathOverride);
+    if (path.empty()) return false;
+    const auto parent = fs::parentPath(path);
+    return !isPathReparsePoint(parent) && !isPathReparsePoint(path) && createPrivateDirectory(parent) &&
+           ensurePrivateMachineDirAcl(parent, path, true) &&
+           writeAtomicNoReparse(path, text, "devices file", nullptr) && securePathHandle(path, false, true);
 }
 
 bool isValidDeviceId(std::string_view id) {

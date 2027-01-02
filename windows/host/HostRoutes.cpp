@@ -197,6 +197,8 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
     };
     srv.Get("/api/device", [&, ownerOf, isDirect, writeLanList](const Req& r, Res& res){
         const std::string caller = ownerOf(r);
+        // Who is not allowed yet learns which computer this is, and nothing about its network or who watches it.
+        const bool stranger = !isDirect && callerOf(state, r).kind == Caller::Stranger;
         bool viewing = false;
         if (!caller.empty()) {
             std::lock_guard lock(mutex);
@@ -209,8 +211,9 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         doc.root().set("service", "tailremote");
         if (!devId.empty()) doc.root().set("deviceId", devId);
         doc.root().set("name", deviceName())
-                  .set("deviceType", deviceType())
-                  .set("viewing", viewing);
+                  .set("deviceType", deviceType());
+        if (stranger) return reply(res, doc);
+        doc.root().set("viewing", viewing);
         if (!isDirect) {
             writeLanList(doc.root().addArr("lan"), wol::activeLanInterfaces());
         }
@@ -395,6 +398,10 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
                     if (!w.lastSeen.empty() && w.lastSeen.rfind("0001-", 0) != 0) row.set("lastSeen", w.lastSeen);
                 }
             }
+        }
+        if (!isDirect) {
+            const auto caller = callerOf(state, r).kind;
+            if (caller == Caller::Local || caller == Caller::Allowed) payload.set("asking", state.devices.asking());
         }
         if (hostLocal) {
             payload.set("skippedUpdateVersion", skippedVer);
@@ -728,7 +735,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         res.set_header("Cache-Control", "public, max-age=86400");
     });
     auto serveIndexHtml = [&, web, isDirect, buildStatusDoc](const Req& r, Res& res) {
-        bool allowInline = !isDirect;
+        bool allowInline = !isDirect && callerOf(state, r).kind != Caller::Stranger;
         if (isDirect) {
             std::string tok;
             { std::lock_guard lock(mutex); tok = directCfg.token; }

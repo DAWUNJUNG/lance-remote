@@ -151,6 +151,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
         std::vector<std::string> hostIPs;
         if (!generateId(key, &idErr)) return replyError(res, idErr, 400);
         auto owner = ownerOf(r);
+        const auto caller = isDirect ? CallerInfo{} : callerOf(state, r);
         if (!offer["displayID"].isString()) return replyError(res, "Missing displayID", 400);
         const auto displayID = offer.str("displayID");
         const bool showCursor = offer.boolean("showCursor", false);
@@ -228,13 +229,16 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             } else if (isDirect && (!directCfg.enabled || !isDirectCookieValid(r, directCfg.token))) {
                 rejectStatus = 401;
                 rejectMsg = "Authentication required.";
+            } else if (!isDirect && caller.kind != Caller::Local && !state.devices.allows(caller.node.id)) {
+                rejectStatus = 401; // removed since the request came in; from here on a removal finds the session
             } else {
-                sessions.emplace(key, Active{owner, clientId, hostIPs, isDirect, session});
+                sessions.emplace(key, Active{owner, clientId, hostIPs, isDirect, session, caller.node.id});
                 idleSince.reset();
             }
         }
         if (rejectStatus != 0) {
             session.reset();
+            if (!rejectMsg) return replyDeviceNotAllowed(res);
             return replyError(res, rejectMsg, rejectStatus);
         }
         auto failOffer = [&](const std::string& msg) {
@@ -308,6 +312,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             for (const auto& s : displaced) s->sendMessage(msg);
             displaced.clear();
         }
+        if (!caller.node.id.empty()) state.devices.connected(caller.node);
         auto doc = MutJsonDoc::object();
         doc.root().set("sessionID", key)
                   .set("sdp", sdp);

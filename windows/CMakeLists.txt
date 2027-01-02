@@ -145,6 +145,7 @@ add_library(host STATIC
   host/transfer/Transfer.cpp
   host/transfer/TransferClipboard.cpp
   host/transfer/TransferClipboardBridge.cpp
+  host/Devices.cpp
   host/DirectNetwork.cpp
   host/mdns/DirectMdns.cpp
   host/Firewall.cpp
@@ -161,6 +162,7 @@ target_link_libraries(host PUBLIC rtc winhttp wtsapi32 wintrust version setupapi
 
 add_executable(TailRemote WIN32
   host/Main.cpp
+  host/DeviceQuestion.cpp
   Packaging/Icon.rc
   panel/Panel.cpp
   panel/PanelMessages.cpp
@@ -227,6 +229,14 @@ if(TAILREMOTE_BUILD_TESTS)
   add_executable(test_json tests/test_json.cpp host/json/Json.cpp)
   target_include_directories(test_json PRIVATE host host/json)
   add_test(NAME test_json COMMAND test_json)
+
+  add_executable(test_devices tests/test_devices.cpp host/Devices.cpp host/json/Json.cpp)
+  target_include_directories(test_devices PRIVATE host host/json)
+  add_test(NAME test_devices COMMAND test_devices)
+
+  add_executable(test_device_gate tests/test_device_gate.cpp)
+  target_link_libraries(test_device_gate PRIVATE host)
+  add_test(NAME test_device_gate COMMAND test_device_gate)
 
   add_executable(test_capture_fit tests/test_capture_fit.cpp)
   target_include_directories(test_capture_fit PRIVATE host)
@@ -334,7 +344,7 @@ if(TAILREMOTE_BUILD_TESTS)
   add_test(NAME test_wgc_seh COMMAND test_wgc_seh)
 
   if(MSVC)
-    foreach(_tv_test test_json test_capture_fit test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_wake_on_lan test_direct_network test_input test_stylus test_wheel test_tailnet_serve test_session_bitrate test_transfer_download test_privileged_boundaries test_firewall_sync test_peers_auth test_peer_discovery test_wgc_seh)
+    foreach(_tv_test test_json test_devices test_device_gate test_capture_fit test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_wake_on_lan test_direct_network test_input test_stylus test_wheel test_tailnet_serve test_session_bitrate test_transfer_download test_privileged_boundaries test_firewall_sync test_peers_auth test_peer_discovery test_wgc_seh)
       target_compile_options(${_tv_test} PRIVATE /utf-8)
     endforeach()
   endif()

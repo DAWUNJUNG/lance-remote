@@ -1,6 +1,7 @@
 #include "media/TimerResolution.h"
 #include "media/WgcTrayBridge.h"
 #include "cli/Cli.h"
+#include "DeviceQuestion.h"
 #include "Firewall.h"
 #include "Host.h"
 #include "I18n.h"
@@ -39,6 +40,7 @@ NOTIFYICONDATAW icon{sizeof(icon)};
 constexpr UINT tray = WM_APP + 1;
 constexpr UINT msgStartupWarning = WM_APP + 2;
 constexpr UINT msgOpenPanel = WM_APP + 3;
+constexpr UINT msgDeviceQuestion = WM_APP + 4;
 constexpr wchar_t kPanelWindowClass[] = L"TailRemote.NativePanel";
 constexpr wchar_t kPanelPortProp[] = L"TailRemote.ApiPort";
 UINT taskbarCreatedMsg = 0;
@@ -59,11 +61,19 @@ struct TrayUpdateState {
     std::string state;
     std::string available;
     uint64_t connections = 0;
+    int64_t asking = 0;
 };
 
 bool trayServiceMode = false; // Written once, before the icon is there.
 std::mutex trayUpdateMutex;
 TrayUpdateState trayUpdateState;
+
+// A new device that asks, on its way from the poller to the window, and the answer on its way back.
+std::mutex questionMutex;
+tv::DeviceQuestion openQuestion;
+std::string answeredQuestion;
+bool answeredYes = false;
+HANDLE answerEvent = nullptr;
 
 uint16_t trayApiPort() {
     static const uint16_t cached = []() -> uint16_t {
@@ -81,7 +91,7 @@ uint16_t trayApiPort() {
     return cached;
 }
 
-bool fetchTrayUpdateState(TrayUpdateState& out) {
+tv::http::ClientResponse trayApi(const wchar_t* method, const wchar_t* path, std::string body = {}) {
     const uint16_t port = trayApiPort();
     std::wstring headers = L"Origin: http://127.0.0.1:" + std::to_wstring(port) + L"\r\n";
     if (const std::string localKey = tv::settings::readLocalKey(); !localKey.empty()) {
@@ -91,21 +101,57 @@ bool fetchTrayUpdateState(TrayUpdateState& out) {
         headers += L"\r\n";
     }
     tv::http::RequestOptions opts;
-    opts.method = L"GET";
-    opts.path = L"/api/status";
+    opts.method = method;
+    opts.path = path;
     opts.headers = headers.c_str();
+    opts.body = std::move(body);
     opts.maxBytes = 256 * 1024;
     opts.shouldCancel = [] { return quitting.load(); };
-    auto resp = tv::http::requestDirect(L"127.0.0.1", port, opts, 500, 500, 500, 1000);
+    return tv::http::requestDirect(L"127.0.0.1", port, opts, 500, 500, 500, 1000);
+}
+
+bool fetchTrayUpdateState(TrayUpdateState& out) {
+    auto resp = trayApi(L"GET", L"/api/status");
     if (!resp.transportOk || resp.truncated || resp.status != 200) return false;
     auto doc = tv::JsonDoc::parse(resp.body);
     if (!doc) return false;
     out.connections = static_cast<uint64_t>((std::max)(int64_t{0}, doc.root().i64("connections")));
+    out.asking = doc.root().i64("asking");
     auto u = doc.root()["update"];
     if (!u.isObject()) return false;
     out.state = u.str("state", "idle");
     out.available = u.str("available");
     return true;
+}
+
+// Passes the answer on, then shows the question that waits longest, or takes the window away.
+void syncDeviceQuestion(bool asking) {
+    std::string answered;
+    bool yes = false;
+    {
+        std::lock_guard lock(questionMutex);
+        answered = answeredQuestion;
+        yes = answeredYes;
+    }
+    if (!answered.empty()) {
+        auto body = tv::MutJsonDoc::object();
+        body.root().set(yes ? "allow" : "refuse", answered);
+        if (!trayApi(L"POST", L"/api/devices", body.dump()).transportOk) return; // again with the next round
+        std::lock_guard lock(questionMutex);
+        answeredQuestion.clear();
+    }
+    tv::DeviceQuestion next;
+    if (asking) {
+        const auto resp = trayApi(L"GET", L"/api/devices");
+        const auto doc = tv::JsonDoc::parse(resp.status == 200 ? resp.body : std::string{});
+        doc["asking"].forEachArray([&](tv::JsonVal q) {
+            if (next.id.empty() && q.str("id") != answered) next = {q.str("id"), q.str("name"), q.str("number")};
+        });
+    }
+    std::lock_guard lock(questionMutex);
+    if (next.id == openQuestion.id || (!next.id.empty() && next.id == answeredQuestion)) return;
+    openQuestion = std::move(next);
+    PostMessageW(icon.hWnd, msgDeviceQuestion, 0, 0);
 }
 
 void sleepInterruptible(DWORD ms) {
@@ -138,11 +184,13 @@ void pollUpdateStateLoop() {
     while (!quitting) {
         TrayUpdateState next;
         bool inFlight = false;
+        int64_t asking = 0;
         if (fetchTrayUpdateState(next)) {
             inFlight = (next.state == "downloading" ||
                         next.state == "verifying" ||
                         next.state == "installing");
             showConnections(next.connections);
+            asking = next.asking;
             std::lock_guard lock(trayUpdateMutex);
             trayUpdateState = std::move(next);
         } else if (!quitting) {
@@ -151,7 +199,10 @@ void pollUpdateStateLoop() {
             std::lock_guard lock(trayUpdateMutex);
             trayUpdateState.connections = 0;
         }
-        sleepInterruptible(inFlight ? 2000 : 5000);
+        if (!quitting) syncDeviceQuestion(asking > 0);
+        const DWORD pause = inFlight || asking > 0 ? 2000 : 5000;
+        const HANDLE wake[] = {stopEvent, answerEvent};
+        if (!stopEvent || !answerEvent || WaitForMultipleObjects(2, wake, FALSE, pause) == WAIT_FAILED) sleepInterruptible(pause);
     }
 }
 
@@ -413,6 +464,23 @@ LRESULT CALLBACK messages(HWND window, UINT msg, WPARAM w, LPARAM l) {
         }
         return 0;
     }
+    if (msg == msgDeviceQuestion) {
+        tv::DeviceQuestion question;
+        {
+            std::lock_guard lock(questionMutex);
+            question = openQuestion;
+        }
+        if (!quitting) tv::showDeviceQuestion(question, [](const std::string& id, bool allow) {
+            {
+                std::lock_guard lock(questionMutex);
+                openQuestion = {};
+                answeredQuestion = id;
+                answeredYes = allow;
+            }
+            if (answerEvent) SetEvent(answerEvent);
+        });
+        return 0;
+    }
     if (msg == msgOpenPanel) { panel(); return 0; }
     if (msg == tray && l == WM_LBUTTONUP) { panel(); return 0; }
     if (msg == tray && l == WM_RBUTTONUP) {
@@ -597,6 +665,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     wcscpy_s(icon.szTip,L"Lance Remote");
     Shell_NotifyIconW(NIM_ADD, &icon);
     stopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    answerEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     int result = 0;
     std::thread host;
     std::thread bridge;
@@ -648,7 +717,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     } else if (!serviceMode && openPanel) {
         panel();
     }
-    MSG msg{}; while (GetMessageW(&msg,nullptr,0,0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+    MSG msg{}; while (GetMessageW(&msg,nullptr,0,0) > 0) {
+        if (tv::deviceQuestionMessage(msg)) continue;
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
     quitting = true;
     if (stopEvent) SetEvent(stopEvent);
     if (serviceStartup.joinable()) serviceStartup.join();
@@ -667,6 +740,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
         CloseHandle(stopEvent);
         stopEvent = nullptr;
     }
+    if (answerEvent) CloseHandle(answerEvent);
     CloseHandle(traySingle);
     if (hostSingle) CloseHandle(hostSingle);
     return result;
