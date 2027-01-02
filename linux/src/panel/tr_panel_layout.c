@@ -397,7 +397,7 @@ void tr_panel_compute_layout(const tr_gfx_t *g, int w, int h, const tr_panel_sta
         15.0, 15.0
     };
 
-    if (st && st->update_sheet_open) {
+    if (st && tr_panel_sheet_open(st)) {
         double sw = content_w - 48.0;
         if (sw > 344.0) sw = 344.0;
         if (sw < 280.0) sw = 280.0;
@@ -471,6 +471,11 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
         return h;
     }
 
+    if (st->ask_id[0]) {
+        h.kind = rect_contains(l->update_sheet_now_btn, x, y) ? TR_HIT_ASK_REFUSE
+               : rect_contains(l->update_sheet_later_btn, x, y) ? TR_HIT_ASK_ALLOW : TR_HIT_UPDATE_SHEET_CARD;
+        return h;
+    }
     if (st->update_sheet_open) {
         if (rect_contains(l->update_sheet_now_btn, x, y)) {
             h.kind = TR_HIT_UPDATE_SHEET_NOW;
@@ -614,6 +619,11 @@ bool tr_panel_focus_target(const tr_layout_t *l, const tr_panel_state_t *st, int
     if (index-- == 0) { *hit = (tr_hit_t){ kind_, peer_ }; \
         *rect = (rect_); *body = (body_); return true; } \
 } while (0)
+    if (st->ask_id[0]) {
+        TARGET(TR_HIT_ASK_REFUSE, l->update_sheet_now_btn, false, -1);
+        TARGET(TR_HIT_ASK_ALLOW, l->update_sheet_later_btn, false, -1);
+        return false;
+    }
     if (st->update_sheet_open) {
         TARGET(TR_HIT_UPDATE_SHEET_NOW, l->update_sheet_now_btn, false, -1);
         TARGET(TR_HIT_UPDATE_SHEET_LATER, l->update_sheet_later_btn, false, -1);

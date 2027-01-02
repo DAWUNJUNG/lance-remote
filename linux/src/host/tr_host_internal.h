@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tr_host.h"
+#include "tr_host_devices.h"
 #include "tr_capture_fit.h"
 #include "tr_vdisp_state.h"
 #include "tr_update.h"
@@ -31,7 +32,9 @@ typedef struct tr_x11_clipboard_watch tr_x11_clipboard_watch_t;
 typedef struct {
     bool active;
     uint64_t id;
+    bool direct;
     char owner[64];
+    char device[TR_DEVICE_ID_CAP]; /* as in tr_session_t */
     char client_id[65];
     bool invalidated;
     bool replaced;
@@ -48,6 +51,7 @@ typedef struct tr_session {
     bool in_use;
     char id[40];
     char owner[64];
+    char device[TR_DEVICE_ID_CAP]; /* in the tailnet; empty for a local or a Direct viewer */
     char client_id[65];
     char display_id[64];
     char host_ips[8][64];
@@ -144,6 +148,7 @@ struct tr_host {
     tr_input_t *input;
     tr_x11_clipboard_watch_t *clipboard_watch;
     tr_ts_status_t ts;
+    tr_devices_t *devices; /* has its own lock, taken after mu and never before it */
     void *peer_cache;
     tr_omarchy_theme_t omarchy;
     tr_sleep_inhibit_t sleep_inhibit;
@@ -202,6 +207,9 @@ void tr_host_get_caller_ip(const tr_host_t *host, const tailhttp_req_t *req, boo
 bool tr_host_is_local_request(const tr_host_t *host, const tailhttp_req_t *req, bool is_direct_req);
 tailhttp_server_t *tr_host_start_direct_listener(tr_host_t *host, uint16_t port);
 void tr_host_sync_direct_mdns(tr_host_t *host);
+void tr_host_open_devices(tr_host_t *host);
+/* Devices that wait for an answer, or -1 for a viewer that is not to know. */
+int tr_host_asking(tr_host_t *host, const tailhttp_req_t *req, bool is_direct_req);
 int tr_host_start_http(tr_host_t *host);
 
 /* tr_host_status.c */
@@ -212,7 +220,7 @@ void tr_host_handle_update_install(tr_host_t *host, tailhttp_conn_t *conn);
 void tr_host_handle_index_html(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req,
                                bool is_direct_req, bool inline_status, const char *extra_headers);
 void tr_host_handle_device(tr_host_t *host, tailhttp_conn_t *conn,
-                           const tailhttp_req_t *req, bool is_direct_req);
+                           const tailhttp_req_t *req, bool is_direct_req, bool stranger);
 void tr_host_handle_wake(tr_host_t *host, tailhttp_conn_t *conn,
                          const tailhttp_req_t *req, bool is_direct_req, bool local);
 
@@ -236,9 +244,9 @@ void *tr_host_ask_portal_consent(void *userdata);
 bool tr_host_restart_asks_consent(void);
 void tr_host_teardown_session_resources(tr_session_t *s);
 
-/* tr_host_offer.c */
+/* tr_host_offer.c: device is the one in the tailnet, or NULL for a local or a Direct viewer */
 void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req,
-                          bool is_direct_req, uint64_t offer_direct_gen);
+                          bool is_direct_req, uint64_t offer_direct_gen, const char *device);
 
 /* tr_host_sessions.c */
 bool tr_host_parse_valid_fps(const tr_jv_t *v, int *out);

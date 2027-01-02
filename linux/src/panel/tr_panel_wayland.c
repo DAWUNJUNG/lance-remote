@@ -595,6 +595,13 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
                 any_active_timer = true;
             }
         }
+        if (p.state.ask_id[0] && !p.ask_ready) {
+            p.ask_ready = tr_panel_ask_ready(&p.state, now);
+            p.dirty |= p.ask_ready; /* Allow works now, and looks like it */
+            any_active_timer = true;
+        } else if (!p.state.ask_id[0] || !tr_panel_ask_ready(&p.state, now)) {
+            p.ask_ready = false;
+        }
         for (size_t i = 0; i < p.state.peer_count; ++i) {
             tr_panel_peer_t *peer = &p.state.peers[i];
             if (peer->connecting_until_ms > 0) {

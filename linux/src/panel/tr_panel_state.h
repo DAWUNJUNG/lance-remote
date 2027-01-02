@@ -1,6 +1,7 @@
 #pragma once
 
 #include "MiniQr.h"
+#include "host/tr_host_devices.h"
 #include "tr_panel.h"
 #include "tr_settings.h"
 #include "tr_tailscale.h"
@@ -104,11 +105,27 @@ typedef struct {
     char update_pkg_url[320];
     char update_sha256[65];
 
+    /* The device that asks to be let in, while one does (ask_id is its question) */
+    char ask_id[40];
+    char ask_name[TR_DEVICE_NAME_CAP];
+    char ask_number[8];
+    int64_t ask_since_ms;
+
     int64_t stop_armed_until_ms;
     int64_t copied_until_ms;
     char toast_text[128];
     int64_t toast_until_ms;
 } tr_panel_state_t;
+
+/* A sheet lies over everything else. */
+static inline bool tr_panel_sheet_open(const tr_panel_state_t *st) {
+    return st->update_sheet_open || st->ask_id[0];
+}
+
+/* Not in the first second: a click that was meant for what was there before must not let anybody in. */
+static inline bool tr_panel_ask_ready(const tr_panel_state_t *st, int64_t now_ms) {
+    return st->ask_id[0] && now_ms - st->ask_since_ms >= 1000;
+}
 
 int64_t tr_panel_monotonic_ms(void);
 void tr_panel_update_direct_url_and_qr(tr_panel_state_t *st);
@@ -122,6 +139,7 @@ bool tr_panel_local_http_request(uint16_t port, const char *method, const char *
                                  int *http_status_out);
 bool tr_panel_post_local_direct(uint16_t port, const char *json_body, tr_panel_state_t *st,
                                 char *err_out, size_t err_cap);
+bool tr_panel_post_device_answer(uint16_t port, const char *id, bool allow, char *err_out, size_t err_cap);
 void tr_panel_init_state_defaults(tr_panel_state_t *st);
 void tr_panel_refresh_live_state(tr_panel_state_t *st, uint16_t host_port, bool fuzz_mode);
 bool tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *src);

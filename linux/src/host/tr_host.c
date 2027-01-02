@@ -506,6 +506,7 @@ tr_host_t *tr_host_create(const tr_host_config_t *cfg) {
     host->transfer = tr_transfer_create();
     host->input = tr_input_create();
     tr_omarchy_read_theme(&host->omarchy);
+    if (!cfg->direct_mode) tr_host_open_devices(host);
     return host;
 }
 
@@ -537,6 +538,7 @@ int tr_host_start(tr_host_t *host) {
     }
 
     tr_tailscale_query(&host->ts, host->cfg.https_port);
+    tr_devices_set_peers(host->devices, &host->ts);
     if (host->ts.hostname[0]) {
         snprintf(host->hostname, sizeof(host->hostname), "%s", host->ts.hostname);
     }
@@ -718,6 +720,7 @@ void tr_host_destroy(tr_host_t *host) {
     pthread_mutex_destroy(&host->direct_ctrl_mu);
     pthread_mutex_destroy(&host->mu);
     tr_ts_status_free(&host->ts);
+    tr_devices_free(host->devices);
     free(host);
 }
 

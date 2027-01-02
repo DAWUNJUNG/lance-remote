@@ -936,6 +936,10 @@ static const char *const tr_text_table[][5] = {
      "  lance-remote direct status           Show Direct Network status and share URLs\n"
      "  lance-remote direct token            Print the Direct Network access token\n"
      "  lance-remote update [--check]        Check for updates and install if available\n"
+     "  lance-remote devices                 Show who may connect, who is asking and the last events\n"
+     "  lance-remote devices allow <number>  Let in the device that shows this number (or: refuse <number>)\n"
+     "  lance-remote devices remove <name>   Take a device off the list and end its session (or its id)\n"
+     "  lance-remote devices on|off          Whether new devices have to be allowed (default: on)\n"
      "  lance-remote wake <peer|mac> [--broadcast <ip>]\n"
      "                                     Send Wake-on-LAN packet to an offline peer or MAC\n"
      "  lance-remote panel [options]         Open the native Wayland / Omarchy Hub UI\n"
@@ -970,6 +974,10 @@ static const char *const tr_text_table[][5] = {
      "  lance-remote direct status           직접 연결 상태와 공유 주소 보기\n"
      "  lance-remote direct token            접속 코드 보기\n"
      "  lance-remote update [--check]        새 버전이 있으면 업데이트하기 (--check: 확인만)\n"
+     "  lance-remote devices                 연결할 수 있는 기기, 기다리는 기기, 지난 기록 보기\n"
+     "  lance-remote devices allow <번호>    이 번호가 보이는 기기 허용하기 (거절: refuse <번호>)\n"
+     "  lance-remote devices remove <이름>   기기를 목록에서 빼고 연결 끊기 (ID도 돼요)\n"
+     "  lance-remote devices on|off          새 기기를 허용해야 연결되게 할지 정하기 (기본: on)\n"
      "  lance-remote wake <기기|MAC> [--broadcast <ip>]\n"
      "                                        꺼진 컴퓨터 깨우기\n"
      "  lance-remote panel [옵션]            창 열기\n"
@@ -991,6 +999,33 @@ static const char *const tr_text_table[][5] = {
      "  --no-serve                            'tailscale serve --bg'를 실행하지 않기\n"
      "  --allow-local                         127.0.0.1에서 오는 연결 허용 (시험용)\n\n"
      "문제 해결 안내: https://github.com/DAWUNJUNG/lance-remote/blob/main/SKILL.md"},
+    {"Another device is using this computer.",
+     "다른 기기가 이 컴퓨터를 쓰고 있어요.",
+     "ほかのデバイスがこのパソコンを使用中です。",
+     "其他设备正在使用这台电脑。",
+     "其他裝置正在使用這台電腦。"},
+    {"A new device wants to use this computer",
+     "새 기기가 이 컴퓨터를 쓰려고 해요",
+     "新しいデバイスが使用許可を求めています",
+     "有新设备想使用这台电脑",
+     "有新裝置想使用這台電腦"},
+    {"Allow it only if that device shows this number.",
+     "그 기기에 이 번호가 보일 때만 허용해 주세요.",
+     "そのデバイスにこの番号が表示されているときだけ許可してください。",
+     "仅当该设备上显示此号码时才允许。",
+     "僅當該裝置上顯示此號碼時才允許。"},
+    {"Allow", "허용", "許可", "允许", "允許"},
+    {"Don't allow", "허용 안 함", "許可しない", "不允许", "不允許"},
+    {"A new device is asking",
+     "새 기기가 기다리고 있어요",
+     "新しいデバイスが許可を待っています",
+     "有新设备正在等待允许",
+     "有新裝置正在等待允許"},
+    {"{} wants to use this computer. Answer in the Lance Remote window.",
+     "{}에서 이 컴퓨터를 쓰려고 해요. Lance Remote 창에서 답해 주세요.",
+     "{} がこのパソコンを使おうとしています。Lance Remote のウィンドウで答えてください。",
+     "{} 想使用这台电脑。请在 Lance Remote 窗口中答复。",
+     "{} 想使用這台電腦。請在 Lance Remote 視窗中答覆。"},
 
     /* --- Windows: commands --- */
     {"Timed out waiting for Lance Remote host to check for updates.", "Lance Remote가 응답하지 않아 업데이트를 확인하지 못했어요."},
@@ -1067,6 +1102,23 @@ static const char *const tr_text_table[][5] = {
      "  lance-remote --help                  이 도움말 보기\n"
      "\n"
      "문제 해결 안내: https://github.com/DAWUNJUNG/lance-remote/blob/main/SKILL.md"},
+    {"Could not read the list of devices.", "기기 목록을 읽지 못했어요."},
+    {"Could not save the list of devices.", "기기 목록을 저장하지 못했어요."},
+    {"The list of devices is not ready yet.", "기기 목록이 아직 준비되지 않았어요. Tailscale에 연결된 뒤 다시 해 주세요."},
+    {"Too many devices. Remove one first.", "기기가 너무 많아요. 먼저 하나를 빼 주세요."},
+    {"This device is not in the list.", "목록에 없는 기기예요."},
+    {"More than one device has this name. Use its ID.", "이름이 같은 기기가 여러 대예요. ID로 골라 주세요."},
+    {"Nobody is asking with the number {}.", "{}번으로 기다리는 기기가 없어요."},
+    {"This question is over.", "이 요청은 이미 끝났어요."},
+    {"New devices: wait for a yes", "새 기기:  허락을 받아야 연결돼요"},
+    {"New devices: connect without asking", "새 기기:  허락 없이 연결돼요"},
+    {"Asking:", "기다리는 기기:"},
+    {"Allowed: none", "허락한 기기: 없음"},
+    {"Allowed:", "허락한 기기:"},
+    {"Last entries:", "최근 기록:"},
+    {"allowed", "허락함"},
+    {"refused", "거절함"},
+    {"removed", "목록에서 뺌"},
 
     /* --- Windows: windows and setup --- */
     {"TailRemote or another build of this program is on this PC:\r\n{}\r\n\r\nBoth use the same settings and port, so only one can be used. Close or uninstall it first. If it was installed after this build, run this build's setup again afterwards.",

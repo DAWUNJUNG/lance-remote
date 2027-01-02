@@ -78,6 +78,10 @@ static void print_help(void) {
         "  lance-remote direct status           Show Direct Network status and share URLs\n"
         "  lance-remote direct token            Print the Direct Network access token\n"
         "  lance-remote update [--check]        Check for updates and install if available\n"
+        "  lance-remote devices                 Show who may connect, who is asking and the last events\n"
+        "  lance-remote devices allow <number>  Let in the device that shows this number (or: refuse <number>)\n"
+        "  lance-remote devices remove <name>   Take a device off the list and end its session (or its id)\n"
+        "  lance-remote devices on|off          Whether new devices have to be allowed (default: on)\n"
         "  lance-remote wake <peer|mac> [--broadcast <ip>]\n"
         "                                     Send Wake-on-LAN packet to an offline peer or MAC\n"
         "  lance-remote panel [options]         Open the native Wayland / Omarchy Hub UI\n"
@@ -712,6 +716,9 @@ int main(int argc, char **argv) {
     }
     if (strcmp(argv[1], "wake") == 0) {
         return tr_cli_cmd_wake(argc - 2, argv + 2);
+    }
+    if (strcmp(argv[1], "devices") == 0) {
+        return tr_cli_cmd_devices(argc - 2, argv + 2);
     }
     if (strcmp(argv[1], "panel") == 0) {
         return cmd_panel(argc - 2, argv + 2);

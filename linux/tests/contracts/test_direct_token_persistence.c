@@ -23,6 +23,9 @@ int tr_tailscale_serve_start(uint16_t lp, uint16_t hp, char *err, size_t cap) {
 int tr_tailscale_serve_stop(uint16_t hp) { (void)hp; return 0; }
 bool tr_tailscale_serve_is_active(uint16_t hp) { (void)hp; return false; }
 void tr_ts_status_free(tr_ts_status_t *st) { (void)st; }
+void tr_host_open_devices(tr_host_t *host) { (void)host; }
+void tr_devices_set_peers(tr_devices_t *d, const tr_ts_status_t *ts) { (void)d; (void)ts; }
+void tr_devices_free(tr_devices_t *d) { (void)d; }
 
 tr_input_t *tr_input_create(void) { return NULL; }
 void tr_input_destroy(tr_input_t *in) { (void)in; }

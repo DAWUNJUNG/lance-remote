@@ -211,13 +211,12 @@ bool tr_settings_parse_direct_port_jv(const tr_jv_t *v, uint16_t host_port, uint
     return true;
 }
 
-static tr_jv_t *read_settings_doc(void) {
-    char path[PATH_MAX];
-    if (!tr_settings_path(path, sizeof(path))) return NULL;
-    if (!verify_or_repair_parent_dir(path, false)) return NULL;
-    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-    if (fd < 0) return NULL;
+char *tr_settings_read_private(const char *path, size_t max, size_t *len, bool *missing) {
     struct stat st;
+    *missing = lstat(path, &st) != 0 && errno == ENOENT;
+    if (*missing || !verify_or_repair_parent_dir(path, false)) return NULL;
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) return NULL;
     if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != geteuid()) {
         close(fd);
         return NULL;
@@ -225,28 +224,39 @@ static tr_jv_t *read_settings_doc(void) {
     if ((st.st_mode & 0777) != 0600) {
         (void)fchmod(fd, 0600);
     }
-    enum { kMaxBytes = 65536 };
-    char *buf = (char *)malloc(kMaxBytes);
+    char *buf = (char *)malloc(max + 2);
     if (!buf) {
         close(fd);
         return NULL;
     }
     size_t n = 0;
-    while (n < (size_t)(kMaxBytes - 1)) {
-        ssize_t r = read(fd, buf + n, (size_t)(kMaxBytes - 1) - n);
+    while (n <= max) {
+        ssize_t r = read(fd, buf + n, max + 1 - n);
         if (r < 0) {
             if (errno == EINTR) continue;
+            n = 0; /* half a file is none */
             break;
         }
         if (r == 0) break;
         n += (size_t)r;
     }
     close(fd);
-    if (n == 0) {
+    if (n == 0 || n > max) {
         free(buf);
         return NULL;
     }
     buf[n] = '\0';
+    *len = n;
+    return buf;
+}
+
+static tr_jv_t *read_settings_doc(void) {
+    char path[PATH_MAX];
+    if (!tr_settings_path(path, sizeof(path))) return NULL;
+    size_t n = 0;
+    bool missing = false;
+    char *buf = tr_settings_read_private(path, 65535, &n, &missing);
+    if (!buf) return NULL;
     tr_jv_t *root = tr_json_parse(buf, n);
     free(buf);
     if (!tr_jv_is_obj(root)) {
@@ -290,7 +300,7 @@ static bool parse_share_tab_from_doc(const tr_jv_t *root) {
     return (tab && strcmp(tab, "direct") == 0);
 }
 
-static bool fill_csprng_bytes(uint8_t *buf, size_t len) {
+bool tr_settings_random_bytes(uint8_t *buf, size_t len) {
     size_t got = 0;
 #ifdef __linux__
     while (got < len) {
@@ -421,23 +431,31 @@ bool tr_settings_load_share_tab_is_direct(void) {
     return is_direct;
 }
 
-bool tr_settings_local_key_path(char *out, size_t cap) {
+static bool path_beside_settings(const char *name, char *out, size_t cap) {
     if (!out || cap == 0) return false;
     const char *override = getenv("TAILREMOTE_SETTINGS_PATH");
     if (override && override[0]) {
         const char *slash = strrchr(override, '/');
         if (slash && slash != override) {
             size_t dir_len = (size_t)(slash - override);
-            int n = snprintf(out, cap, "%.*s/local.key", (int)dir_len, override);
+            int n = snprintf(out, cap, "%.*s/%s", (int)dir_len, override, name);
             return n > 0 && (size_t)n < cap;
         }
-        int n = snprintf(out, cap, "local.key");
+        int n = snprintf(out, cap, "%s", name);
         return n > 0 && (size_t)n < cap;
     }
     char dir[PATH_MAX];
     if (!tr_settings_config_dir(dir, sizeof(dir))) return false;
-    int n = snprintf(out, cap, "%s/local.key", dir);
+    int n = snprintf(out, cap, "%s/%s", dir, name);
     return n > 0 && (size_t)n < cap;
+}
+
+bool tr_settings_local_key_path(char *out, size_t cap) {
+    return path_beside_settings("local.key", out, cap);
+}
+
+bool tr_settings_devices_path(char *out, size_t cap) {
+    return path_beside_settings("devices.json", out, cap);
 }
 
 bool tr_settings_is_valid_local_key(const char *key) {
@@ -641,7 +659,7 @@ bool tr_settings_load_or_create_device_id(char *out, size_t cap) {
     }
 
     uint8_t raw[16];
-    if (!fill_csprng_bytes(raw, sizeof(raw))) {
+    if (!tr_settings_random_bytes(raw, sizeof(raw))) {
         tr_json_free(root);
         tr_settings_lock_release(lock_fd);
         pthread_mutex_unlock(&g_device_id_mu);

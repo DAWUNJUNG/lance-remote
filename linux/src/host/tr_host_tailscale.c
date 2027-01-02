@@ -22,6 +22,7 @@ bool tr_host_refresh_tailscale_state(tr_host_t *host, bool force_query) {
 
     tr_ts_status_t fresh = {0};
     tr_tailscale_query(&fresh, https_port);
+    tr_devices_set_peers(host->devices, &fresh);
     if (fresh.running && fresh.url[0] == '\0' && fresh.error[0] == '\0') {
         snprintf(fresh.error, sizeof(fresh.error), "Tailscale MagicDNS URL unavailable");
     }

@@ -213,12 +213,7 @@ static void draw_wrapped_text(const tr_gfx_t *g, cairo_t *cr, const char *text,
     g->restore(cr);
 }
 
-void tr_panel_draw_update_sheet(const tr_gfx_t *g, cairo_t *cr,
-                                const tr_layout_t *l, const tr_palette_t *pal,
-                                const tr_panel_state_t *st,
-                                tr_hit_t hovered, tr_hit_t pressed) {
-    if (!st || !st->update_sheet_open) return;
-
+static void draw_sheet_card(const tr_gfx_t *g, cairo_t *cr, const tr_layout_t *l, const tr_palette_t *pal) {
     g->set_source_rgba(cr, 0.0, 0.0, 0.0, pal->is_light ? 0.28 : 0.56);
     g->rectangle(cr, 0.0, 0.0, (double)l->width, (double)l->height);
     g->fill(cr);
@@ -242,6 +237,50 @@ void tr_panel_draw_update_sheet(const tr_gfx_t *g, cairo_t *cr,
                                      pal->border_strong, 1.0);
     tr_panel_draw_top_specular(g, cr, card.x, card.y, card.w, card.h, (double)TR_CARD_RADIUS,
                                tr_panel_rgba_make(1.0, 1.0, 1.0, pal->is_light ? 0.90 : 0.12));
+}
+
+static void draw_primary_btn(const tr_gfx_t *g, cairo_t *cr, tr_rect_t r, const char *label,
+                             bool hot, bool prs, const tr_text_style_t *style, const tr_palette_t *pal) {
+    tr_rgba_t bg = prs ? pal->accent_press
+                 : hot ? pal->accent_hover
+                       : pal->accent;
+    tr_panel_draw_primary_btn_chrome(g, cr, r, 8.0, bg, pal);
+    tr_panel_draw_text_box(g, cr, label, r.x, r.y, r.w, r.h, style, pal->accent_fg);
+}
+
+void tr_panel_draw_ask_sheet(const tr_gfx_t *g, cairo_t *cr,
+                             const tr_layout_t *l, const tr_palette_t *pal,
+                             const tr_panel_state_t *st, int64_t now_ms,
+                             tr_hit_t hovered, tr_hit_t pressed) {
+    draw_sheet_card(g, cr, l, pal);
+    const tr_text_style_t f_title  = { "Inter, Sans", 15.0, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
+    const tr_text_style_t f_name   = { "Inter, Sans", 13.5, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
+    const tr_text_style_t f_number = { "Inter, Sans", 34.0, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
+    const tr_text_style_t f_notes  = { "Inter, Sans", 12.5, TR_PANGO_WEIGHT_NORMAL, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_NONE };
+    const tr_text_style_t f_btn    = { "Inter, Sans", 12.5, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_CENTER, TR_PANGO_ELLIPSIZE_END };
+
+    tr_rect_t card = l->update_sheet_card;
+    double x = card.x + 18.0, w = card.w - 36.0, y = card.y + 18.0;
+    tr_panel_draw_text_box(g, cr, "A new device wants to use this computer", x, y, w, 22.0, &f_title, pal->fg);
+    tr_panel_draw_text_box(g, cr, st->ask_name, x, y + 30.0, w, 20.0, &f_name, pal->fg);
+    tr_panel_draw_text_box(g, cr, st->ask_number, x, y + 52.0, w, 46.0, &f_number, pal->accent);
+    double notes_y = y + 102.0;
+    draw_wrapped_text(g, cr, "Allow it only if that device shows this number.", x, notes_y, w,
+                      l->update_sheet_now_btn.y - notes_y - 8.0, &f_notes, pal->fg_secondary);
+
+    tr_panel_draw_secondary_btn(g, cr, l->update_sheet_later_btn, "Allow", !tr_panel_ask_ready(st, now_ms),
+                                hovered.kind == TR_HIT_ASK_ALLOW, pressed.kind == TR_HIT_ASK_ALLOW, &f_btn, pal);
+    draw_primary_btn(g, cr, l->update_sheet_now_btn, "Don't allow",
+                     hovered.kind == TR_HIT_ASK_REFUSE, pressed.kind == TR_HIT_ASK_REFUSE, &f_btn, pal);
+}
+
+void tr_panel_draw_update_sheet(const tr_gfx_t *g, cairo_t *cr,
+                                const tr_layout_t *l, const tr_palette_t *pal,
+                                const tr_panel_state_t *st,
+                                tr_hit_t hovered, tr_hit_t pressed) {
+    if (!st || !st->update_sheet_open) return;
+    draw_sheet_card(g, cr, l, pal);
+    tr_rect_t card = l->update_sheet_card;
 
     const tr_text_style_t f_title = { "Inter, Sans", 15.0, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
     const tr_text_style_t f_notes = { "Inter, Sans", 12.5, TR_PANGO_WEIGHT_NORMAL, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_NONE };
@@ -275,14 +314,6 @@ void tr_panel_draw_update_sheet(const tr_gfx_t *g, cairo_t *cr,
     tr_panel_draw_secondary_btn(g, cr, l->update_sheet_later_btn, "Later",
                                 false, later_hot, later_prs, &f_btn, pal);
 
-    bool now_hot = (hovered.kind == TR_HIT_UPDATE_SHEET_NOW);
-    bool now_prs = (pressed.kind == TR_HIT_UPDATE_SHEET_NOW);
-    tr_rgba_t now_bg = now_prs ? pal->accent_press
-                     : now_hot ? pal->accent_hover
-                               : pal->accent;
-    tr_panel_draw_primary_btn_chrome(g, cr, l->update_sheet_now_btn, 8.0, now_bg, pal);
-    tr_panel_draw_text_box(g, cr, "Update Now",
-                           l->update_sheet_now_btn.x, l->update_sheet_now_btn.y,
-                           l->update_sheet_now_btn.w, l->update_sheet_now_btn.h,
-                           &f_btn, pal->accent_fg);
+    draw_primary_btn(g, cr, l->update_sheet_now_btn, "Update Now",
+                     hovered.kind == TR_HIT_UPDATE_SHEET_NOW, pressed.kind == TR_HIT_UPDATE_SHEET_NOW, &f_btn, pal);
 }
