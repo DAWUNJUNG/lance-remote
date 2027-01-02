@@ -46,4 +46,4 @@ Only the latest release and `main` receive fixes.
 
 ## What has been checked
 
-Before each release the code goes through CodeQL, Semgrep, OSV-Scanner, gitleaks and zizmor, and the C code runs its tests with AddressSanitizer and UndefinedBehaviorSanitizer. That finds known kinds of mistakes. It does not replace an audit by people from outside, which this project has not had.
+Before each release the code goes through CodeQL (C, C++, Swift, Kotlin, JavaScript, Python and the workflows), Semgrep, OSV-Scanner, gitleaks and zizmor, and the C code runs its tests with AddressSanitizer and UndefinedBehaviorSanitizer. That finds known kinds of mistakes. It does not replace an audit by people from outside, which this project has not had.
